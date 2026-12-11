@@ -9,13 +9,13 @@
     "check": "node scripts/check-csp.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.166.0"
+    "wrangler": "4.171.0"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.1",
     "@fontsource/inter-tight": "5.3.1",
     "dompurify": "3.5.1",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
     "leaflet": "1.9.4",
     "three": "0.147.0"
   },
