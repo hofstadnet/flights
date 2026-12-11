@@ -1,0 +1,61 @@
+# Infrastruktur (OpenTofu)
+
+Cloudflare-ressursene til flyloggen som kode: D1-databasen, R2-bøtta, Google-innlogging og Access-appene.
+Workeren, domenet `flights.hofstad.net` (custom domain) og hemmelighetene til Workeren publiseres av
+[deploy.yml](../.github/workflows/deploy.yml).
+
+```
+infra/
+  versions.tf        provider, backend (R2) og kryptering
+  main.tf            ressursene
+  variables.tf       variablene
+  terraform.tfvars   verdiene (ingen hemmeligheter)
+  outputs.tf         id-ene som skal inn i wrangler.jsonc
+```
+
+## Valg
+
+- **Samme oppsett som hofstad.net:** OpenTofu, provideren låst i `versions.tf`, state kryptert i R2-bøtta
+  `hofstadnet-tofu` (nøkkelen `flights/terraform.tfstate`). Se `infra/README.md` i hofstadnet-web for bakgrunnen.
+- **Ingen hemmeligheter eller e-postadresser i repoet.** E-postadressen som slipper inn, Google-klienten og
+  passfrasen kommer fra GitHub-miljøene som `TF_VAR_...`.
+- **Lesing og skriving er skilt.** `plan` kjører i miljøet `tofu-plan` med tokens som bare kan lese. `apply` kjører
+  i miljøet `cloudflare` etter godkjenning.
+
+## Flyt
+
+[infra.yml](../.github/workflows/infra.yml): `check` (fmt og validate) på alle endringer, `plan` på `main`, `apply`
+etter godkjenning og `drift` hver mandag. `plan` og `apply` kjører bare når repovariabelen `TOFU_ENABLED` er `true`.
+
+Etter første apply skal to verdier inn i `wrangler.jsonc` i en pull request:
+
+- `tofu output d1_database_id` → `database_id`
+- `tofu output access_aud` → `ACCESS_AUD`
+
+Loggen fra apply-jobben viser begge under «Outputs».
+
+## Utenfor koden (gjøres én gang)
+
+Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
+
+1. **Google-klienten:** Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID, type
+   *Web application*. Authorized redirect URI: `https://yellow-sun-72e5.cloudflareaccess.com/cdn-cgi/access/callback`.
+   Id og hemmelighet legges i begge miljøene som `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET`.
+2. **Cloudflare-tokens for OpenTofu** (Manage Account → Account API Tokens), med samme utløpsdato:
+   - `flights-tofu` (skriv): Account: *Access: Apps and Policies* (Edit), *Access: Organizations, Identity Providers,
+     and Groups* (Edit), *D1* (Edit), *Workers R2 Storage* (Edit).
+   - `flights-tofu-read` (les): de samme, men Read.
+3. **Cloudflare-token for publisering:** `flights-deploy`: Account: *Workers Scripts* (Edit), *D1* (Edit);
+   Zone `hofstad.net`: *Workers Routes* (Edit), *DNS* (Edit).
+4. **R2-tokenene** for state: de samme som hofstad.net bruker (`hofstadnet-tofu-state` og
+   `hofstadnet-tofu-state-read`), som bare har tilgang til bøtta `hofstadnet-tofu`.
+5. **GitHub-miljøene**, begge med bare `main` som tillatt gren:
+
+   | Miljø | Secrets |
+   |---|---|
+   | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY` |
+
+   `TOKEN_KEY` er nøkkelen som krypterer pgpilot-tokenet i D1: 32 tilfeldige byte i base64url, f.eks. fra `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+6. **Repovariabelen** `TOFU_ENABLED=true` når nøklene er på plass.

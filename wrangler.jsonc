@@ -1,0 +1,42 @@
+// Oppsett for Workeren på flights.hofstad.net.
+// Bygg: npm run build   ·   Lokalt: npm run dev   ·   Publisering: GitHub Actions (.github/workflows/deploy.yml)
+// D1-databasen, R2-bøtta og Access-appen lages av OpenTofu i infra/. Id-ene under kommer fra «tofu output».
+// Hemmelighetene (OWNER_EMAIL, OWNER_ID, OWNER_NAME, TOKEN_KEY) legges inn av deploy.yml fra GitHub-miljøet, og
+// lokalt fra .dev.vars. De står aldri her.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flights",
+  "main": "./src/worker.js",
+  "compatibility_date": "2026-11-21",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Workeren kjøres bare for /api/. Alt annet leveres som statiske filer med hodene i public/_headers.
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [{ "pattern": "flights.hofstad.net", "custom_domain": true }],
+  // Siden skal bare nås via flights.hofstad.net, der Access står foran, ikke på *.workers.dev.
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  // Lokalt: uten denne skriver wrangler dev om adressen til flights.hofstad.net, og testinnloggingen (som bare
+  // virker på localhost) blir avvist.
+  "dev": { "ip": "127.0.0.1", "port": 4341, "local_protocol": "http", "host": "localhost" },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
+    // Fra «tofu output access_aud» i infra/. Tom verdi betyr at ingen slipper inn.
+    "ACCESS_AUD": ""
+  },
+  "d1_databases": [
+    // database_id fra «tofu output d1_database_id» i infra/
+    { "binding": "DB", "database_name": "flights", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "r2_buckets": [{ "binding": "TRACKS", "bucket_name": "flights-tracks" }],
+  // Logger uten IP, nettleserinfo og adresser (samme regel som hofstad.net, beslutning 0006 der).
+  // invocation_logs og traces er av, fordi de tar med IP, nettleserinfo og hele adressen med spørrestreng.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 },
+    "traces": { "enabled": false }
+  }
+}

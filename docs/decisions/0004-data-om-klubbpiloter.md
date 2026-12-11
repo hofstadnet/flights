@@ -1,0 +1,26 @@
+# 0004: Data om klubbpiloter uten egne brukere
+
+- **Status:** Vedtatt
+
+## Bakgrunn
+Eieren vil se turene til de andre pilotene i klubben (Harstad Hang og Paragliderklubb) i flyloggen sin, også når
+de ikke har egen bruker: hvem som var i lufta samtidig, spor på kartet og statistikk for klubben. Dataene hentes
+fra klubbsidene på flightlog.org.
+
+## Beslutning
+- Dataene hentes med et bokmerke i nettleseren til eieren, mens eieren er logget inn på flightlog.org. Workeren
+  henter aldri noe fra flightlog.org selv, og omgår ingen tilgangskontroll der.
+- Dataene lagres under eieren (`ext_pilots`, `ext_flights`, `ext_sync`, `ext_blocked` og `x/<eier>/` i R2) og
+  vises bare for eieren. De finnes aldri i det åpne API-et eller MCP.
+- Kommentarer, lisensnummer og fødselsdato lagres ikke.
+- En pilot kan slettes. Da blokkeres piloten, så senere hentinger hopper over den.
+- En pilot kan kobles til en bruker senere (`linked_user`), hvis piloten får egen bruker.
+
+## Konsekvenser
+- Klubbpiloter vises uten å ha bruker, men bare for eieren.
+- Eieren er ansvarlig for å bruke dataene i tråd med vilkårene på flightlog.org og personvernet til pilotene.
+- Automatisk henting krever et API eller tillatelse fra flightlog.org.
+
+## Alternativer som ble vurdert
+- **Henting på serveren:** flightlog.org sender andre enn nettlesere videre, og det ville omgått tilgangskontrollen.
+- **Vise dataene for hele klubben:** krever samtykke og egne brukere.

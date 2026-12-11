@@ -1,0 +1,75 @@
+name: Deploy
+
+# Publiserer Workeren og de statiske filene til flights.hofstad.net etter merge til main, i miljøet «production».
+# Miljøet tillater bare main, så ingen branch eller pull request får tokenet eller hemmelighetene.
+# Hemmelighetene til Workeren (OWNER_EMAIL, OWNER_ID, OWNER_NAME, TOKEN_KEY) legges inn fra miljøet hver gang, så
+# en endret verdi i GitHub tas i bruk ved neste publisering. De skrives aldri til disk eller logg.
+# Publiseringen hoppes over til D1-databasen finnes (database_id i wrangler.jsonc er fylt ut etter første apply).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'infra/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci --ignore-scripts
+
+      - name: Signaturer på npm-pakkene
+        run: |
+          for i in 1 2 3; do npm audit signatures && exit 0; sleep 15; done; exit 1
+
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run check
+
+      - id: ready
+        name: Er infra på plass?
+        run: |
+          if grep -q '"database_id": "00000000-0000-0000-0000-000000000000"' wrangler.jsonc || grep -q '"ACCESS_AUD": ""' wrangler.jsonc; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::database_id eller ACCESS_AUD mangler i wrangler.jsonc. Kjør infra først (se infra/README.md)."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publiser
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+        run: npx wrangler deploy
+
+      # Hemmelighetene sendes til wrangler på stdin, aldri som argumenter eller filer.
+      - name: Hemmeligheter til Workeren
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
+          OWNER_NAME: ${{ secrets.OWNER_NAME }}
+          TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+        run: |
+          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY}))' \
+            | npx wrangler secret bulk

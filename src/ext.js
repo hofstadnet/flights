@@ -1,0 +1,235 @@
+// Eksterne piloter: andre piloters offentlige turer fra flightlog.org, hentet av serveren (src/extsync.js).
+// Alt er knyttet til brukeren som hentet det (owner) og vises bare for den brukeren. Aldri i det åpne API-et.
+// Struktur: pilot (fl-<user_id>, navn) → turer (fl-<trip_id>) → spor (R2 x/<owner>/<trip_id>).
+// Kommentarene fra turene lagres ikke. linked_user er satt av til den dagen piloten lager konto og tar over turene.
+
+export function extSchema(db) {
+  return db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS ext_pilots (id TEXT NOT NULL, owner TEXT NOT NULL, source TEXT NOT NULL, ext_id TEXT NOT NULL,
+      name TEXT, club TEXT, hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, PRIMARY KEY (owner, id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS ext_flights (id TEXT NOT NULL, owner TEXT NOT NULL, pilot_id TEXT NOT NULL, date TEXT, time TEXT,
+      data TEXT NOT NULL, has_track INTEGER DEFAULT 0, track_saved INTEGER DEFAULT 0, updated_at INTEGER, PRIMARY KEY (owner, id))`),
+    // Slettede piloter: bare ID-en, slik at neste henting hopper over dem
+    db.prepare('CREATE TABLE IF NOT EXISTS ext_blocked (owner TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (owner, id))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS ext_flights_pilot ON ext_flights (owner, pilot_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS ext_flights_date ON ext_flights (owner, date)'),
+  ]);
+}
+
+const ID = /^fl-\d{1,9}$/;
+const s = (v, n) => (v == null ? null : String(v).slice(0, n));
+const n = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
+const CLS = ['PG', 'SPG', 'PPG', 'PPG-T', 'HG', 'SEIL', 'BALLONG', 'TANDEM', 'ANNET'];
+
+function cleanFlight(f) {
+  return {
+    tripId: String(f.tripId), date: s(f.date, 10), time: s(f.time, 5), durationSec: n(f.durationSec, 0, 86400 * 2) ?? 0, starts: n(f.starts, 1, 999) ?? 1,
+    distanceKm: n(f.distanceKm, 0, 5000) ?? 0, odKm: n(f.odKm, 0, 5000), glider: s(f.glider, 120), cls: CLS.includes(f.cls) ? f.cls : 'ANNET', multiplace: !!f.multiplace,
+    takeoff: s(f.takeoff, 200), startId: /^\d{1,9}$/.test(String(f.startId || '')) ? String(f.startId) : null,
+    countryId: /^\d{1,5}$/.test(String(f.countryId || '')) ? String(f.countryId) : null, hasTrack: !!f.hasTrack,
+    icon: /^\w{3}$/.test(String(f.icon || '')) ? f.icon : null, // klasseikonet hos flightlog, for senere omklassifisering
+  };
+}
+
+// Lagrer piloter og turer for en eier. Brukes av API-et og av bakgrunnsjobben.
+export async function importExt(db, owner, pilots, flights) {
+  const now = Date.now(), st = [];
+  const blocked = new Set((await db.prepare('SELECT id FROM ext_blocked WHERE owner = ?').bind(owner).all()).results.map((x) => x.id));
+  // Sammenslåtte piloter: turene havner på piloten de er slått sammen med
+  const alias = new Map((await db.prepare('SELECT id, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(owner).all()).results.map((x) => [x.id, x.merged_into]));
+  for (const p of (pilots || []).slice(0, 500)) {
+    if (!/^\d{1,9}$/.test(String(p.extId)) || !p.name || blocked.has('fl-' + p.extId)) continue;
+    st.push(db.prepare(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, first_seen, updated_at) VALUES (?1, ?2, 'flightlog', ?3, ?4, ?5, ?6, ?6)
+      ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = COALESCE(?5, club), updated_at = ?6`).bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now));
+  }
+  for (const f0 of (flights || []).slice(0, 5000)) {
+    if (!/^\d{1,9}$/.test(String(f0.tripId)) || !/^\d{1,9}$/.test(String(f0.pilotExtId)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(f0.date)) || blocked.has('fl-' + f0.pilotExtId)) continue;
+    const f = cleanFlight(f0);
+    st.push(db.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+      ON CONFLICT(owner, id) DO UPDATE SET pilot_id = ?3, has_track = ?7, updated_at = ?8,
+        -- dato hentet fra sporet beholdes når flightlog fortsatt mangler dato
+        date = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN date ELSE ?4 END,
+        time = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN time ELSE ?5 END,
+        data = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN data ELSE ?6 END`)
+      .bind('fl-' + f.tripId, owner, alias.get('fl-' + f0.pilotExtId) || 'fl-' + f0.pilotExtId, f.date, f.time, JSON.stringify(f), f.hasTrack ? 1 : 0, now));
+  }
+  for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
+  return st.length;
+}
+// track_saved: 0 = mangler, 1 = lagret, -1 = flightlog har ikke spor likevel (hentes ikke på nytt)
+export async function saveExtTrack(env, owner, tripId, kml) {
+  if (typeof kml !== 'string' || !/<coordinates>|<gx:coord>/.test(kml)) {
+    await env.DB.prepare('UPDATE ext_flights SET track_saved = -1 WHERE owner = ? AND id = ?').bind(owner, 'fl-' + tripId).run();
+    return false;
+  }
+  await env.TRACKS.put(`x/${owner}/${tripId}`, kml, { httpMetadata: { contentType: 'application/vnd.google-earth.kml+xml; charset=utf-8' } });
+  await env.DB.prepare('UPDATE ext_flights SET track_saved = 1 WHERE owner = ? AND id = ?').bind(owner, 'fl-' + tripId).run();
+  await fixDateFromTrack(env.DB, owner, tripId, kml);
+  return true;
+}
+
+// Turer der flightlog mangler dato (f.eks. 0000-00-00 eller 2006-00-00): dato og klokkeslett hentes fra sporet.
+// Datoen fra flightlog tas vare på i data.flDate, og data.dateFrom = 'spor' viser hvor den nye datoen kom fra.
+const OSLO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export function trackStart(kml) {
+  const m = kml.match(/time_of_first_point="([^"]+)"/) || kml.match(/<when>([^<]+)<\/when>/);
+  if (!m) return null;
+  const t = Date.parse(m[1] + (/[zZ]|[+-]\d\d:?\d\d$/.test(m[1]) ? '' : 'Z'));
+  if (!Number.isFinite(t) || t < Date.UTC(1985, 0, 1) || t > Date.now() + 864e5) return null;
+  const p = Object.fromEntries(OSLO.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+export async function fixDateFromTrack(db, owner, tripId, kml) {
+  const row = await db.prepare('SELECT date, data FROM ext_flights WHERE owner = ? AND id = ?').bind(owner, 'fl-' + tripId).first();
+  if (!row || !/-00/.test(row.date || '')) return false;
+  const st = trackStart(kml);
+  if (!st || (!row.date.startsWith('0000') && row.date.slice(0, 4) !== st.date.slice(0, 4))) return false; // året må stemme hvis det er oppgitt
+  const d = JSON.parse(row.data);
+  Object.assign(d, { flDate: d.flDate || row.date, date: st.date, time: st.time, dateFrom: 'spor' });
+  await db.prepare('UPDATE ext_flights SET date = ?, time = ?, data = ? WHERE owner = ? AND id = ?').bind(st.date, st.time, JSON.stringify(d), owner, 'fl-' + tripId).run();
+  return true;
+}
+
+export async function extRoutes(path, m, req, env, url, me, h) {
+  if (!path.startsWith('/ext/')) return null;
+  if (!me) return h.err(401, 'Ikke logget inn'); // bare innlogget eier, aldri API-token
+  const db = env.DB;
+  if (path === '/ext/pilots' && m === 'GET') {
+    const { results } = await db.prepare(`SELECT p.*, COUNT(f.id) AS n, SUM(f.has_track) AS tracks, SUM(f.track_saved = 1) AS saved, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first, MAX(f.date) AS last,
+      SUM(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS sec FROM ext_pilots p LEFT JOIN ext_flights f ON f.owner = p.owner AND f.pilot_id = p.id
+      WHERE p.owner = ? AND p.merged_into IS NULL GROUP BY p.id ORDER BY n DESC`).bind(me.id).all();
+    const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
+    return h.json({ pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, club: r.club, hidden: !!r.hidden, linkedUser: r.linked_user,
+      n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0,
+      url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${r.ext_id}` })) });
+  }
+  // Avvik mot flightlog: det som mangler eller er usikkert, slik at det kan hentes på nytt
+  if (path === '/ext/issues' && m === 'GET') {
+    const q = (sql) => db.prepare(sql).bind(me.id).all().then((x) => x.results);
+    const flt = (where) => q(`SELECT f.id, f.pilot_id, p.name, f.date, f.time, json_extract(f.data, '$.takeoff') AS takeoff, json_extract(f.data, '$.icon') AS icon,
+      json_extract(f.data, '$.flDate') AS fl_date, f.has_track, f.track_saved FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE f.owner = ?1 AND ${where} ORDER BY f.date DESC LIMIT 20000`);
+    const [missing, empty, nodate, fixed, unknown, notFull, noFlights] = await Promise.all([
+      flt('f.has_track = 1 AND f.track_saved = 0'), flt('f.track_saved = -1'),
+      flt(`f.date LIKE '%-00%'`), flt(`json_extract(f.data, '$.dateFrom') = 'spor'`), flt(`json_extract(f.data, '$.cls') = 'ANNET'`),
+      q('SELECT id, ext_id, name FROM ext_pilots WHERE owner = ?1 AND merged_into IS NULL AND full_at IS NULL ORDER BY name'),
+      q('SELECT p.id, p.ext_id, p.name FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND NOT EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = p.owner AND f.pilot_id = p.id) ORDER BY p.name'),
+    ]);
+    const fl = (x) => ({ id: x.id, tripId: x.id.slice(3), pilotId: x.pilot_id, pilot: x.name, date: x.date, time: x.time, takeoff: x.takeoff, icon: x.icon, flDate: x.fl_date,
+      hasTrack: !!x.has_track, trackSaved: x.track_saved, url: `https://flightlog.org/fl.html?l=1&a=34&trip_id=${x.id.slice(3)}` });
+    const pl = (x) => ({ id: x.id, extId: x.ext_id, name: x.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${x.ext_id}` });
+    return h.json({ missing: missing.map(fl), empty: empty.map(fl), nodate: nodate.map(fl), fixed: fixed.map(fl), unknown: unknown.map(fl), notFull: notFull.map(pl), noFlights: noFlights.map(pl) });
+  }
+  // Merker spor som flightlog leverte tomme, for nytt forsøk ved neste kjøring av bokmerket
+  if (path === '/ext/issues/retry-empty' && m === 'POST') {
+    const b = await h.readBody(req, 2e5);
+    const ids = (Array.isArray(b.trips) ? b.trips : []).filter((t) => /^\d{1,9}$/.test(String(t))).slice(0, 5000);
+    const st = ids.length ? ids.map((t) => db.prepare('UPDATE ext_flights SET track_saved = 0 WHERE owner = ? AND id = ? AND track_saved = -1').bind(me.id, 'fl-' + t))
+      : [db.prepare('UPDATE ext_flights SET track_saved = 0 WHERE owner = ? AND track_saved = -1').bind(me.id)];
+    for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
+    return h.json({ ok: true });
+  }
+  let r = path.match(/^\/ext\/pilots\/(fl-\d{1,9})\/(merge|unmerge|refetch)$/);
+  if (r && m === 'POST') {
+    const from = await db.prepare('SELECT id, merged_into FROM ext_pilots WHERE owner = ? AND id = ?').bind(me.id, r[1]).first();
+    if (!from) return h.err(404, 'Ukjent pilot');
+    if (r[2] === 'refetch') {
+      // Hele turlista (også sammenslåtte kontoer) hentes på nytt ved neste kjøring av bokmerket
+      await db.prepare('UPDATE ext_pilots SET full_at = NULL WHERE owner = ?1 AND (id = ?2 OR merged_into = ?2)').bind(me.id, r[1]).run();
+      return h.json({ ok: true });
+    }
+    if (r[2] === 'unmerge') {
+      // Skiller ut piloten igjen. Turene hentes på nytt fra pilotsiden ved neste kjøring av bokmerket.
+      await db.prepare('UPDATE ext_pilots SET merged_into = NULL, full_at = NULL, updated_at = ? WHERE owner = ? AND id = ?').bind(Date.now(), me.id, r[1]).run();
+      return h.json({ ok: true });
+    }
+    const b = await h.readBody(req, 1000);
+    const into = await db.prepare('SELECT id FROM ext_pilots WHERE owner = ? AND id = ? AND merged_into IS NULL').bind(me.id, String(b.into || '')).first();
+    if (!into || into.id === from.id) return h.err(400, 'Ugyldig pilot å slå sammen med');
+    const now = Date.now();
+    await db.batch([
+      db.prepare('UPDATE ext_pilots SET merged_into = ?1, updated_at = ?2 WHERE owner = ?3 AND (id = ?4 OR merged_into = ?4)').bind(into.id, now, me.id, from.id),
+      db.prepare('UPDATE ext_flights SET pilot_id = ?1, updated_at = ?2 WHERE owner = ?3 AND pilot_id = ?4').bind(into.id, now, me.id, from.id),
+    ]);
+    return h.json({ ok: true });
+  }
+  r = path.match(/^\/ext\/pilots\/(fl-\d{1,9})$/);
+  if (r && m === 'PUT') {
+    const b = await h.readBody(req, 1000);
+    await db.prepare('UPDATE ext_pilots SET hidden = ?1, updated_at = ?2 WHERE owner = ?3 AND id = ?4').bind(b.hidden ? 1 : 0, Date.now(), me.id, r[1]).run();
+    return h.json({ ok: true });
+  }
+  if (r && m === 'DELETE') {
+    // Fjerner piloten med alle turer og spor (f.eks. når piloten ber om det)
+    const { results } = await db.prepare('SELECT id FROM ext_flights WHERE owner = ? AND pilot_id = ? AND track_saved = 1').bind(me.id, r[1]).all();
+    const keys = results.map((x) => `x/${me.id}/${x.id.slice(3)}`);
+    for (let i = 0; i < keys.length; i += 500) await env.TRACKS.delete(keys.slice(i, i + 500));
+    // Sammenslåtte kontoer for samme pilot slettes og sperres også
+    const ids = [r[1], ...(await db.prepare('SELECT id FROM ext_pilots WHERE owner = ? AND merged_into = ?').bind(me.id, r[1]).all()).results.map((x) => x.id)];
+    await db.batch([
+      db.prepare('DELETE FROM ext_flights WHERE owner = ? AND pilot_id = ?').bind(me.id, r[1]),
+      ...ids.flatMap((id) => [db.prepare('DELETE FROM ext_pilots WHERE owner = ? AND id = ?').bind(me.id, id),
+        db.prepare('INSERT OR IGNORE INTO ext_blocked (owner, id) VALUES (?, ?)').bind(me.id, id)]),
+    ]);
+    return h.json({ ok: true, tracks: keys.length });
+  }
+  if (path === '/ext/blocked' && m === 'GET') {
+    const { results } = await db.prepare('SELECT id FROM ext_blocked WHERE owner = ?').bind(me.id).all();
+    return h.json({ blocked: results.map((x) => x.id) });
+  }
+  r = path.match(/^\/ext\/blocked\/(fl-\d{1,9})$/);
+  if (r && m === 'DELETE') { await db.prepare('DELETE FROM ext_blocked WHERE owner = ? AND id = ?').bind(me.id, r[1]).run(); return h.json({ ok: true }); }
+  if (path === '/ext/import' && m === 'POST') {
+    const b = await h.readBody(req, 3e6);
+    return h.json({ ok: true, saved: await importExt(db, me.id, Array.isArray(b.pilots) ? b.pilots : [], Array.isArray(b.flights) ? b.flights.slice(0, 2000) : []) });
+  }
+  if (path === '/ext/missing-tracks' && m === 'GET') {
+    const { results } = await db.prepare('SELECT id FROM ext_flights WHERE owner = ? AND has_track = 1 AND track_saved = 0 ORDER BY date DESC LIMIT 20000').bind(me.id).all();
+    return h.json({ trips: results.map((x) => x.id.slice(3)) });
+  }
+  // Kompakt liste med tidspunkt for alle synlige klubbturer, for å finne hvem som var i lufta samtidig med turene dine
+  if (path === '/ext/times' && m === 'GET') {
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : '0000-00-00';
+    // Posisjonen til startstedet fra flystedsdatabasen, slik at bare piloter i nærheten telles
+    const { results } = await db.prepare(`SELECT f.id, f.date, f.time, CAST(json_extract(f.data, '$.durationSec') AS INTEGER) AS sec, json_extract(f.data, '$.takeoff') AS takeoff, p.name,
+      json_extract(f.data, '$.startId') AS start_id, s.lat, s.lon
+      FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      LEFT JOIN (SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM fl_sites WHERE start_id IS NOT NULL GROUP BY start_id) s ON s.start_id = json_extract(f.data, '$.startId')
+      WHERE f.owner = ? AND p.hidden = 0 AND f.date >= ? AND f.date NOT LIKE '%-00%'`).bind(me.id, from).all();
+    const sids = [...new Set((url.searchParams.get('starts') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)))].slice(0, 2000);
+    const sites = {};
+    for (let i = 0; i < sids.length; i += 90) {
+      const part = sids.slice(i, i + 90);
+      (await db.prepare(`SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM fl_sites WHERE start_id IN (${part.map(() => '?').join(',')}) GROUP BY start_id`).bind(...part).all())
+        .results.forEach((r) => { sites[r.start_id] = [r.lat, r.lon]; });
+    }
+    return h.json({ times: results.map((x) => [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id || null, x.lat, x.lon]), sites });
+  }
+  if (path === '/ext/flights' && m === 'GET') {
+    const q = url.searchParams, args = [me.id];
+    let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
+    if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); sql += ` AND f.pilot_id = ?${args.length}`; }
+    if (/^\d{1,9}$/.test(q.get('trip') || '')) { args.push('fl-' + q.get('trip')); sql += ` AND f.id = ?${args.length}`; }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '')) { args.push(q.get('date')); sql += ` AND f.date = ?${args.length}`; }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '')) { args.push(q.get('from')); sql += ` AND f.date >= ?${args.length}`; }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) { args.push(q.get('to')); sql += ` AND f.date <= ?${args.length}`; }
+    if (q.get('hidden') !== '1') sql += ' AND p.hidden = 0';
+    sql += ` ORDER BY f.date DESC, f.time DESC LIMIT ${Math.min(20000, Math.max(1, +q.get('limit') || 5000))}`;
+    const { results } = await db.prepare(sql).bind(...args).all();
+    return h.json({ flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
+      url: `https://flightlog.org/fl.html?l=1&a=34&trip_id=${x.id.slice(3)}` })) });
+  }
+  r = path.match(/^\/ext\/tracks\/(\d{1,9})$/);
+  if (r && m === 'PUT') {
+    const b = await h.readBody(req, 16e6);
+    const row = await db.prepare('SELECT id FROM ext_flights WHERE owner = ? AND id = ?').bind(me.id, 'fl-' + r[1]).first();
+    if (!row) return h.err(404, 'Ukjent tur');
+    return h.json({ ok: true, empty: !(await saveExtTrack(env, me.id, r[1], b.kml)) });
+  }
+  if (r && m === 'GET') {
+    const o = await env.TRACKS.get(`x/${me.id}/${r[1]}`);
+    if (!o) return h.err(404, 'Ingen spor');
+    return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+  return null;
+}

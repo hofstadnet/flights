@@ -1,0 +1,43 @@
+# Dependabot åpner PR-er når det kommer nye versjoner. Én samlet PR per økosystem per måned.
+# cooldown: nye versjoner foreslås først etter 7 dager, så en kompromittert release rekker å bli oppdaget. For npm venter
+# major-versjoner 30 dager.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: ["dependencies"]
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    labels: ["dependencies"]
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # three.js r148 fjernet examples/js (de globale skriptene 3D-visningen bruker). En oppgradering krever at
+      # view3d.js skrives om til ES-moduler.
+      - dependency-name: three
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+  - package-ecosystem: opentofu
+    directory: /infra
+    schedule:
+      interval: monthly
+    labels: ["dependencies"]
+    cooldown:
+      default-days: 7
+    groups:
+      opentofu:
+        patterns: ["*"]

@@ -1,0 +1,57 @@
+// Flystedsdatabase fra flightlog.org: alle startsteder per land, hentet med bokmerket (KML-eksporten «view all starts in
+// google earth»). Felles for alle brukere, fordi startstedene er offentlige på flightlog.org. Brukes til å foreslå
+// startsted og koordinater; flysteder.hpgt.com og egne startsteder går foran.
+
+export function flSchema(db) {
+  return db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS fl_sites (key TEXT PRIMARY KEY, start_id TEXT, country_id TEXT, name TEXT, lat REAL, lon REAL,
+      ele INTEGER, descr TEXT, updated_at INTEGER)`),
+    db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_lat ON fl_sites (lat)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_start ON fl_sites (start_id)'),
+  ]);
+}
+
+const clean = (v, n) => String(v ?? '').slice(0, n);
+const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
+const row = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, lat: r.lat, lon: r.lon, ele: r.ele, descr: r.descr,
+  url: r.start_id ? `https://flightlog.org/fl.html?l=1&a=22&country_id=${r.country_id}&start_id=${r.start_id}` : null });
+
+// Ruter etter innlogging: POST /flsites (høyst 500 per kall), GET /flsites?lat&lon&km, GET /flsites?start=ID, GET /flsites/stats
+export async function flRoutes(path, m, req, env, url, me, h) {
+  if (path === '/flsites/stats' && m === 'GET') {
+    const { results } = await env.DB.prepare('SELECT country_id, COUNT(*) AS n, MAX(updated_at) AS t FROM fl_sites GROUP BY country_id ORDER BY n DESC').all();
+    return h.json({ total: results.reduce((s, r) => s + r.n, 0), countries: results });
+  }
+  if (path === '/flsites' && m === 'GET') {
+    const start = url.searchParams.get('start');
+    if (start) {
+      const ids = start.split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, 200);
+      if (!ids.length) return h.json({ sites: [] });
+      const { results } = await env.DB.prepare(`SELECT * FROM fl_sites WHERE start_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+      return h.json({ sites: results.map(row) });
+    }
+    const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180), km = num(url.searchParams.get('km') ?? 5, 0.05, 100);
+    if (lat == null || lon == null) return h.err(400, 'Mangler lat og lon');
+    const dLat = km / 111.32, dLon = km / (111.32 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));
+    const { results } = await env.DB.prepare('SELECT * FROM fl_sites WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 LIMIT 500')
+      .bind(lat - dLat, lat + dLat, lon - dLon, lon + dLon).all();
+    return h.json({ sites: results.map(row) });
+  }
+  if (path === '/flsites' && m === 'POST') {
+    const b = await h.readBody(req, 4e6);
+    const list = Array.isArray(b.sites) ? b.sites.slice(0, 500) : [];
+    const now = Date.now(), stmts = [];
+    for (const s of list) {
+      const lat = num(s.lat, -90, 90), lon = num(s.lon, -180, 180);
+      const sid = /^\d{1,9}$/.test(String(s.startId || '')) ? String(s.startId) : null, cid = /^\d{1,5}$/.test(String(s.countryId || '')) ? String(s.countryId) : null;
+      if (lat == null || lon == null || !cid || !s.name) continue;
+      const key = sid ? 's' + sid : `c${cid}-${lat.toFixed(5)},${lon.toFixed(5)}`;
+      stmts.push(env.DB.prepare(`INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon, ele, descr, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        ON CONFLICT(key) DO UPDATE SET name = ?4, lat = ?5, lon = ?6, ele = ?7, descr = ?8, updated_at = ?9`)
+        .bind(key, sid, cid, clean(s.name, 200), lat, lon, num(s.ele, -500, 9000), clean(s.descr, 3000), now));
+    }
+    for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+    return h.json({ ok: true, saved: stmts.length });
+  }
+  return null;
+}

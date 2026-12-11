@@ -1,0 +1,27 @@
+# Security
+
+## Reporting a security issue
+
+Do not open a public issue. Use **Report a vulnerability** under this repository's **Security** tab, so only the
+maintainers see the report. Describe what you found, how to reproduce it and what it affects. This is a personal
+project, so replies may take a few days.
+
+## Scope
+
+- The site at https://flights.hofstad.net and the code in this repository.
+- The Worker API under `/api/`, including the token-based `/api/v1/` and `/api/mcp`.
+- The Cloudflare configuration in `infra/` and `wrangler.jsonc`.
+
+## What is in place
+
+- Cloudflare Access in front of the whole site, with Google as the only identity provider and a policy that admits
+  a single address. The Worker verifies the Access JWT (signature, issuer, audience, expiry) on every API request.
+  `/api/v1/` and `/api/mcp` bypass Access and require a personal bearer token instead.
+- A strict Content-Security-Policy: scripts, styles and fonts from the site's own origin only, no inline code or
+  style attributes, and Trusted Types with a default policy that sanitizes all HTML with DOMPurify.
+- Third-party libraries are pinned npm packages served from the site itself, never from a CDN.
+- Worker logs contain no IP addresses, user agents, query strings or request content.
+- All changes to `main` go through a pull request with required checks. Actions are pinned to commit SHAs, npm
+  packages are installed from the lockfile with install scripts disabled, and registry signatures are verified.
+- Secrets live in GitHub environments limited to `main`, never in the code. Cloudflare changes from OpenTofu require
+  approval in the `cloudflare` environment.

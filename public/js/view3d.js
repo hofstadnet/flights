@@ -1,0 +1,462 @@
+// 3D-visning med three.js: terreng fra høydefliser (Terrarium), flyfoto eller topokart som tekstur,
+// sporet som en farget linje med et «gardin»-bånd ned til bakken, og en markør for avspilling.
+(function () {
+  'use strict';
+  const ELEV = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+  const IMG = {
+    sat: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+    topo: (z, x, y) => `https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/${z}/${y}/${x}.png`,
+  };
+  const ORIGIN = 20037508.342789244;
+  const merc = (lat, lon) => {
+    const x = (lon * ORIGIN) / 180;
+    const y = (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * ORIGIN) / Math.PI;
+    return [x, y];
+  };
+  const tileOf = (lat, lon, z) => {
+    const n = 2 ** z;
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const r = (lat * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+    return [x, y];
+  };
+  const tileMerc = (x, y, z) => { const s = (2 * ORIGIN) / 2 ** z; return [-ORIGIN + x * s, ORIGIN - y * s]; };
+
+  function loadImg(url) {
+    return new Promise((res) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = url;
+    });
+  }
+
+  async function mosaic(urlFn, z, x0, y0, x1, y1) {
+    const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const jobs = [];
+    let ok = 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      jobs.push(loadImg(urlFn(z, x, y)).then((im) => { if (im) { ctx.drawImage(im, (x - x0) * 256, (y - y0) * 256); ok++; } }));
+    }
+    await Promise.all(jobs);
+    return { canvas: cv, ok, total: jobs.length };
+  }
+
+  // Stig og synk i tydelige trinn, så løftet skiller seg ut: synk blå, null lys grå, stig grønn → gul → oransje → rød → lilla
+  const VARIO_STOPS = [[-3, '#1d4fd8'], [-1.5, '#5b8def'], [-0.5, '#c9d6e8'], [0.3, '#e9ecef'], [0.8, '#57c26a'], [1.5, '#f2d024'], [2.5, '#f28a1d'], [3.5, '#e0321c'], [5, '#a3179e']];
+  function colorFor(v) {
+    const c = new THREE.Color();
+    if (v == null) return c.set('#cccccc');
+    if (v <= VARIO_STOPS[0][0]) return c.set(VARIO_STOPS[0][1]);
+    for (let i = 1; i < VARIO_STOPS.length; i++) {
+      const [v1, c1] = VARIO_STOPS[i], [v0, c0] = VARIO_STOPS[i - 1];
+      if (v <= v1) return c.set(c0).lerp(new THREE.Color(c1), (v - v0) / (v1 - v0));
+    }
+    return c.set(VARIO_STOPS[VARIO_STOPS.length - 1][1]);
+  }
+  // Høyde: lav (grønn) → høy (rød)
+  function colorAlt(a, lo, hi) { return new THREE.Color().setHSL(0.33 - 0.33 * Math.max(0, Math.min(1, (a - lo) / Math.max(1, hi - lo))), 0.75, 0.5); }
+
+  // Paraglider: buet kalott, liner og pilot. Fremover er +z, spennvidden langs x.
+  function gliderModel(size, color) {
+    const g = new THREE.Group(), N = 11, R = size * 0.62, cells = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    const edge = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), side: THREE.DoubleSide });
+    const anchors = [];
+    for (let i = 0; i < N; i++) {
+      const a = -1.05 + (2.1 * (i + 0.5)) / N, w = (2 * R * Math.sin(1.05 / N)) * 1.02;
+      const chord = size * (0.36 - 0.12 * Math.abs(a));
+      const cell = new THREE.Mesh(new THREE.BoxGeometry(w, size * 0.035, chord), i % 2 ? mat : edge);
+      cell.position.set(Math.sin(a) * R, Math.cos(a) * R, 0); cell.rotation.z = -a;
+      cells.add(cell); anchors.push(cell.position);
+    }
+    g.add(cells);
+    const pilotY = -size * 0.05;
+    const lp = [];
+    anchors.forEach((q, i) => { if (i % 2 === 0) lp.push(new THREE.Vector3(0, pilotY, 0), q.clone()); });
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#333' })));
+    const pilot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.07, 12, 8), new THREE.MeshBasicMaterial({ color: '#12354A' }));
+    pilot.position.y = pilotY; g.add(pilot);
+    g.rotation.order = 'YZX';
+    return g;
+  }
+  // Retter modellen etter flyretningen og legger den i sving etter hvor raskt retningen endrer seg
+  function orient(model, a, b, c) {
+    if (!a || !b) return;
+    const yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    let bank = 0;
+    if (c) { let d = Math.atan2(c[0] - b[0], c[2] - b[2]) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); bank = Math.max(-0.7, Math.min(0.7, -d * 4)); }
+    model.rotation.y = yaw; model.rotation.z = bank;
+  }
+  const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+
+  async function create(container, an, opts = {}) {
+    const status = document.createElement('div');
+    status.className = 'v3d-status';
+    status.textContent = 'Henter terreng …';
+    container.appendChild(status);
+
+    const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
+    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+    const others = opts.others || [];
+    for (const p of [...an.points, ...others.flatMap((o) => o.points)]) {
+      minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
+      minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
+    }
+    const lat0 = (minLat + maxLat) / 2;
+    const padLat = 2500 / 111320, padLon = 2500 / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
+
+    let z = 13, x0, y0, x1, y1;
+    for (; z >= 6; z--) {
+      [x0, y0] = tileOf(maxLat, minLon, z);
+      [x1, y1] = tileOf(minLat, maxLon, z);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 20) break;
+    }
+    let dz = 3;
+    while (dz > 0 && Math.max(x1 - x0 + 1, y1 - y0 + 1) * 256 * 2 ** dz > 4096) dz--;
+    const zi = z + dz, f = 2 ** dz;
+
+    const kind = opts.texture || 'sat';
+    const [elev, img] = await Promise.all([
+      mosaic(ELEV, z, x0, y0, x1, y1),
+      mosaic(IMG[kind], zi, x0 * f, y0 * f, (x1 + 1) * f - 1, (y1 + 1) * f - 1),
+    ]);
+
+    // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
+    const k = Math.cos((lat0 * Math.PI) / 180);
+    const [mx0, my0] = tileMerc(x0, y0, z);
+    const [mx1, my1] = tileMerc(x1 + 1, y1 + 1, z);
+    const cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2;
+    const toLocal = (lat, lon) => { const [x, y] = merc(lat, lon); return [(x - cx) * k, -(y - cy) * k]; };
+    const Wm = (mx1 - mx0) * k, Hm = (my0 - my1) * k;
+
+    const ew = elev.canvas.width, eh = elev.canvas.height;
+    const ed = elev.canvas.getContext('2d').getImageData(0, 0, ew, eh).data;
+    const elevPx = (px, py) => {
+      px = Math.max(0, Math.min(ew - 1, px | 0)); py = Math.max(0, Math.min(eh - 1, py | 0));
+      const o = (py * ew + px) * 4;
+      return ed[o] * 256 + ed[o + 1] + ed[o + 2] / 256 - 32768;
+    };
+    const groundAt = (x, zz) => elevPx(((x + Wm / 2) / Wm) * ew, ((zz + Hm / 2) / Hm) * eh);
+
+    const G = 256;
+    const geo = new THREE.PlaneGeometry(Wm, Hm, G - 1, G - 1);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(0, groundAt(pos.getX(i), pos.getZ(i))));
+    geo.computeVertexNormals();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    container.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const sky = (window.Theme && Theme.css('--sky')) || '#bcd3e0';
+    scene.background = new THREE.Color(sky);
+    scene.fog = new THREE.Fog(sky, Math.max(Wm, Hm) * 0.9, Math.max(Wm, Hm) * 2.2);
+    const world = new THREE.Group();
+    scene.add(world);
+
+    let mat;
+    if (img.ok > 0) {
+      const tex = new THREE.CanvasTexture(img.canvas);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.encoding = THREE.sRGBEncoding;
+      mat = new THREE.MeshBasicMaterial({ map: tex });
+      renderer.outputEncoding = THREE.sRGBEncoding;
+    } else {
+      mat = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
+      scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 1));
+      const sun = new THREE.DirectionalLight('#ffffff', 0.6); sun.position.set(-1, 2, 1); scene.add(sun);
+    }
+    world.add(new THREE.Mesh(geo, mat));
+
+    // Sporet
+    const step = Math.max(1, Math.ceil(pts.length / 5000));
+    const sel = [];
+    for (let i = 0; i < pts.length; i += step) sel.push(i);
+    if (sel[sel.length - 1] !== pts.length - 1) sel.push(pts.length - 1);
+    const lp = new Float32Array(sel.length * 3), lc = new Float32Array(sel.length * 3);
+    const cp = new Float32Array(sel.length * 6), cc = new Float32Array(sel.length * 6);
+    const xyz = [];
+    sel.forEach((i, j) => {
+      const p = pts[i];
+      const [x, zz] = toLocal(p.lat, p.lon);
+      const g = groundAt(x, zz);
+      xyz.push([x, p.alt, zz]);
+      lp.set([x, p.alt, zz], j * 3);
+      const col = colorFor(p.vario);
+      lc.set([col.r, col.g, col.b], j * 3);
+      cp.set([x, p.alt, zz, x, Math.min(g, p.alt), zz], j * 6);
+      cc.set([col.r, col.g, col.b, col.r, col.g, col.b], j * 6);
+    });
+    let lineMat = null, mainLine = null;
+    const otherMats = [];
+    if (THREE.Line2) {
+      const lgeo = new THREE.LineGeometry();
+      lgeo.setPositions(lp); lgeo.setColors(lc);
+      lineMat = new THREE.LineMaterial({ linewidth: 3, vertexColors: true });
+      mainLine = new THREE.Line2(lgeo, lineMat);
+      mainLine.computeLineDistances();
+      world.add(mainLine);
+    } else {
+      const lgeo = new THREE.BufferGeometry();
+      lgeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+      lgeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+      mainLine = new THREE.Line(lgeo, new THREE.LineBasicMaterial({ vertexColors: true }));
+      world.add(mainLine);
+    }
+
+    const cgeo = new THREE.BufferGeometry();
+    cgeo.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+    cgeo.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+    const idx = [];
+    for (let j = 0; j < sel.length - 1; j++) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    cgeo.setIndex(idx);
+    const curtain = new THREE.Mesh(cgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+    world.add(curtain);
+
+    // Termikksøyler: fra der sirklingen startet til toppen, farget etter snittstig, med etikett for de store
+    const thermGroup = new THREE.Group(); thermGroup.visible = opts.thermals !== false; world.add(thermGroup);
+    const thList = (an.thermals || []).filter((t) => t.gain >= 50 && pts[t.s] && pts[t.e]);
+    const topTh = new Set([...thList].sort((a, b) => b.gain - a.gain).slice(0, 8));
+    thList.forEach((t) => {
+      const [x, zz] = toLocal(t.lat, t.lon), lo = pts[t.s].alt, hi = pts[t.e].alt, r = Math.max(40, Math.min(250, t.radius || 70));
+      const col = colorFor(t.avg);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, Math.max(10, hi - lo), 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      cyl.position.set(x, (lo + hi) / 2, zz);
+      const capG = new THREE.RingGeometry(r * 0.75, r, 24); capG.rotateX(-Math.PI / 2);
+      const cap = new THREE.Mesh(capG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); cap.position.set(x, hi, zz);
+      thermGroup.add(cyl, cap);
+      if (topTh.has(t)) {
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+        const c2 = cv.getContext('2d'); c2.fillStyle = 'rgba(18,53,74,0.85)'; c2.beginPath(); c2.roundRect(0, 6, 256, 52, 10); c2.fill();
+        c2.fillStyle = '#' + col.getHexString(); c2.fillRect(10, 18, 10, 28);
+        c2.fillStyle = '#fff'; c2.font = '600 26px system-ui, sans-serif'; c2.textBaseline = 'middle';
+        c2.fillText(`+${t.avg.toFixed(1)} m/s · ${Math.round(t.gain)} m`, 30, 33);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+        const sp0 = Math.max(Wm, Hm); sp.scale.set(sp0 / 18, sp0 / 72, 1); sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); thermGroup.add(sp);
+      }
+    });
+    const altLo = Math.min(...pts.map((p) => p.alt)), altHi = Math.max(...pts.map((p) => p.alt));
+    function setColors(mode) {
+      const cols = new Float32Array(sel.length * 3), cc2 = new Float32Array(sel.length * 6);
+      sel.forEach((i, j) => {
+        const p = pts[i], col = mode === 'alt' ? colorAlt(p.alt, altLo, altHi) : colorFor(p.vario);
+        cols.set([col.r, col.g, col.b], j * 3); cc2.set([col.r, col.g, col.b, col.r, col.g, col.b], j * 6);
+      });
+      if (THREE.Line2 && mainLine.geometry.setColors) mainLine.geometry.setColors(cols); else mainLine.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      curtain.geometry.setAttribute('color', new THREE.BufferAttribute(cc2, 3));
+    }
+    // Fargeforklaring
+    const legend = document.createElement('div'); legend.className = 'v3d-legend';
+    const legendFor = (mode) => {
+      legend.textContent = '';
+      const bar = document.createElement('div'); bar.className = 'v3d-legend-bar';
+      bar.style.background = mode === 'alt' ? 'linear-gradient(90deg, hsl(119,75%,50%), hsl(60,75%,50%), hsl(0,75%,50%))'
+        : `linear-gradient(90deg, ${VARIO_STOPS.map(([v, c]) => `${c} ${((v + 3) / 8) * 100}%`).join(', ')})`;
+      const lab = document.createElement('div'); lab.className = 'v3d-legend-lab';
+      (mode === 'alt' ? [`${Math.round(altLo)} m`, `${Math.round(altHi)} m`] : ['−3', '0', '+1,5', '+3', '+5 m/s']).forEach((x) => { const sp2 = document.createElement('span'); sp2.textContent = x; lab.appendChild(sp2); });
+      legend.append(bar, lab);
+    };
+    legendFor('vario'); container.appendChild(legend);
+
+    // Markør
+    const span = Math.max(Wm, Hm);
+    // Glideren lages i størrelse 1 og skaleres etter avstanden til kameraet (fast størrelse på skjermen)
+    const gsize = 1;
+    const marker = gliderModel(gsize, '#C8F238');
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#12354A', transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    const stickGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const stick = new THREE.Line(stickGeo, new THREE.LineBasicMaterial({ color: '#12354A' }));
+    world.add(marker, ring, stick);
+    // Dagsvisning: ingen hovedtur, bare klokka styrer de andre sporene
+    const hide = !!opts.hideMain;
+    if (hide) mainLine.visible = curtain.visible = marker.visible = ring.visible = stick.visible = false;
+
+    // Andre piloter: spor, markør, loddlinje og navnelapp
+    const label = (text, color) => {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+      const c = cv.getContext('2d');
+      c.fillStyle = color; c.beginPath(); c.roundRect(0, 8, 256, 48, 10); c.fill();
+      c.fillStyle = '#fff'; c.font = '600 28px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText(text.slice(0, 16), 14, 33);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
+      sp.scale.set(span / 16, span / 64, 1); sp.center.set(-0.08, -0.4);
+      return sp;
+    };
+    const otherObjs = others.map((o) => {
+      const st = Math.max(1, Math.ceil(o.points.length / 3000));
+      const arr = [];
+      for (let i = 0; i < o.points.length; i += st) { const p = o.points[i]; const [x, zz] = toLocal(p.lat, p.lon); arr.push(x, p.alt, zz); }
+      let line;
+      if (THREE.Line2) {
+        const g = new THREE.LineGeometry(); g.setPositions(arr);
+        const m = new THREE.LineMaterial({ color: o.color, linewidth: 2, transparent: true, opacity: 0.85 });
+        line = new THREE.Line2(g, m); line.computeLineDistances(); otherMats.push(m);
+      } else {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+        line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: o.color }));
+      }
+      const mk = gliderModel(0.8, o.color);
+      const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color }));
+      const lb = label(o.name, o.color);
+      world.add(line, mk, st2, lb);
+      return { o, mk, st: st2, lb };
+    });
+    // Luftrom: vegger og tak fra nedre til øvre grense, klippet til kartutsnittet. Toppen kuttes 1500 m over høyeste spor.
+    const asGroup = new THREE.Group(); asGroup.visible = !!opts.airspaceOn; world.add(asGroup);
+    const asList = [];
+    if (opts.airspace && opts.airspace.length) {
+      const allAlt = [...pts, ...others.flatMap((o) => o.points)].map((p) => p.alt).filter(Number.isFinite);
+      const cap = Math.max(...allAlt, 1000) + 1500;
+      const clip = (poly) => {
+        const X0 = -Wm / 2, X1 = Wm / 2, Z0 = -Hm / 2, Z1 = Hm / 2;
+        const edges = [[(q) => q[0] >= X0, (a, b) => [X0, a[1] + (b[1] - a[1]) * (X0 - a[0]) / (b[0] - a[0])]],
+          [(q) => q[0] <= X1, (a, b) => [X1, a[1] + (b[1] - a[1]) * (X1 - a[0]) / (b[0] - a[0])]],
+          [(q) => q[1] >= Z0, (a, b) => [a[0] + (b[0] - a[0]) * (Z0 - a[1]) / (b[1] - a[1]), Z0]],
+          [(q) => q[1] <= Z1, (a, b) => [a[0] + (b[0] - a[0]) * (Z1 - a[1]) / (b[1] - a[1]), Z1]]];
+        let out = poly;
+        for (const [inside, cut] of edges) {
+          const inp = out; out = [];
+          for (let i = 0; i < inp.length; i++) {
+            const a = inp[(i + inp.length - 1) % inp.length], b = inp[i];
+            if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); } else if (inside(a)) out.push(cut(a, b));
+          }
+          if (!out.length) break;
+        }
+        return out;
+      };
+      for (const ft of opts.airspace) {
+        const pr = ft.properties || {};
+        // pr.lo / pr.hi: { m, gnd } – meter, og om de er over bakken (GND) i stedet for over havet
+        const ring = clip(ft.geometry.coordinates[0].map(([lon, lat]) => toLocal(lat, lon)));
+        if (ring.length < 3) continue;
+        const gAvg = ring.reduce((a, [x, zz]) => a + Math.max(0, groundAt(x, zz)), 0) / ring.length;
+        const at = (lim, x, zz) => Math.min(cap, lim.m + (lim.gnd ? Math.max(0, groundAt(x, zz)) : 0));
+        const lo = Math.min(cap, pr.lo.m + (pr.lo.gnd ? gAvg : 0)), hi = Math.min(cap, pr.hi.m + (pr.hi.gnd ? gAvg : 0));
+        if (lo >= cap || hi <= lo) continue;
+        const col = new THREE.Color(pr.color || '#c04040');
+        const wall = [];
+        for (let i = 0; i < ring.length; i++) {
+          const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+          const al = at(pr.lo, ax, az), bl = at(pr.lo, bx, bz), ah = at(pr.hi, ax, az), bh = at(pr.hi, bx, bz);
+          wall.push(ax, al, az, bx, bl, bz, bx, bh, bz, ax, al, az, bx, bh, bz, ax, ah, az);
+        }
+        const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
+        const shape = new THREE.Shape(ring.map(([x, zz]) => new THREE.Vector2(x, zz)));
+        const roof = new THREE.ShapeGeometry(shape); roof.rotateX(Math.PI / 2); roof.translate(0, hi, 0);
+        const roofMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+        const outline = [];
+        for (let i = 0; i < ring.length; i++) {
+          const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+          outline.push(ax, at(pr.hi, ax, az), az, bx, at(pr.hi, bx, bz), bz); if (pr.lo.m > 0) outline.push(ax, at(pr.lo, ax, az), az, bx, at(pr.lo, bx, bz), bz);
+        }
+        const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
+        const grp = new THREE.Group();
+        grp.add(new THREE.Mesh(wg, mat), new THREE.Mesh(roof, roofMat), new THREE.LineSegments(og, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.7 })));
+        if (pr.lo.m > 0) { const fl = new THREE.ShapeGeometry(shape); fl.rotateX(Math.PI / 2); fl.translate(0, lo, 0); grp.add(new THREE.Mesh(fl, roofMat)); }
+        asGroup.add(grp); asList.push({ name: pr.name, label: pr.label });
+      }
+    }
+    function placeOthers(t) {
+      for (const ob of otherObjs) {
+        const pts2 = ob.o.points;
+        const vis = t != null && t >= pts2[0].t && t <= pts2[pts2.length - 1].t;
+        ob.mk.visible = ob.st.visible = ob.lb.visible = vis;
+        if (!vis) continue;
+        let lo = 0, hi = pts2.length - 1;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (pts2[m].t < t) lo = m + 1; else hi = m; }
+        const p = pts2[lo];
+        const [x, zz] = toLocal(p.lat, p.lon);
+        ob.mk.position.set(x, p.alt, zz); ob.lb.position.set(x, p.alt, zz);
+        const q1 = pts2[Math.min(pts2.length - 1, lo + 3)], q2 = pts2[Math.min(pts2.length - 1, lo + 6)];
+        const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
+        if (q1 !== p) orient(ob.mk, [x, p.alt, zz], loc(q1), q2 !== q1 ? loc(q2) : null);
+        ob.st.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, groundAt(x, zz), zz)]);
+      }
+    }
+
+    // Kamera
+    const camera = new THREE.PerspectiveCamera(50, 1, 20, span * 6);
+    let sx = 0, sz = 0, sa = 0;
+    if (hide) { xyz.length = 0; others.forEach((o) => o.points.forEach((p, i) => { if (i % 20 === 0) { const [x, zz] = toLocal(p.lat, p.lon); xyz.push([x, p.alt, zz]); } })); }
+    xyz.forEach(([x, y, zz]) => { sx += x; sa += y; sz += zz; });
+    const tgt = new THREE.Vector3(sx / xyz.length, sa / xyz.length, sz / xyz.length);
+    camera.position.set(tgt.x - span * 0.25, tgt.y + span * 0.42, tgt.z + span * 0.4);
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.copy(tgt);
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.enableDamping = true;
+
+    let follow = false, curJ = 0, alive = true, exag = 1;
+    function placeMarker(i) {
+      // i er indeks i an.points
+      const rel = Math.max(0, Math.min(pts.length - 1, i - an.takeoffIdx));
+      const p = pts[rel];
+      const [x, zz] = toLocal(p.lat, p.lon);
+      marker.position.set(x, p.alt, zz);
+      const g = groundAt(x, zz);
+      ring.position.set(x, g + 2, zz);
+      const p1 = pts[Math.min(pts.length - 1, rel + 3)], p2 = pts[Math.min(pts.length - 1, rel + 6)];
+      const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
+      if (p1 !== p) orient(marker, [x, p.alt, zz], loc(p1), p2 !== p1 ? loc(p2) : null);
+      stick.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, g, zz)]);
+      curJ = rel;
+      placeOthers(p.t);
+      // follow: false, 'main' (hovedsporet) eller id-en til en annen pilot. Kameraet flyttes med, vinkelen beholdes.
+      const ob = typeof follow === 'string' && follow !== 'main' ? otherObjs.find((x) => x.o.id === follow) : null;
+      const fo = ob ? (ob.mk.visible ? ob.mk : null) : (follow && !hide ? marker : null);
+      if (fo) {
+        const d = fo.position.clone().multiply(world.scale).sub(controls.target);
+        controls.target.add(d); camera.position.add(d);
+      }
+      return { ground: g, agl: p.alt - g };
+    }
+    placeMarker(an.takeoffIdx);
+
+    const ro = new ResizeObserver(() => {
+      const w = container.clientWidth, h = container.clientHeight;
+      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (lineMat) lineMat.resolution.set(w, h); otherMats.forEach((m) => m.resolution.set(w, h));
+    });
+    ro.observe(container);
+    const tmpV = new THREE.Vector3();
+    const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(25, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
+    (function loop() {
+      if (!alive) return;
+      controls.update();
+      fit(marker, 0.1); fit(ring, 0.08, true); otherObjs.forEach((ob) => fit(ob.mk, 0.09));
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    })();
+
+    status.textContent = img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '';
+    if (!status.textContent) status.remove();
+
+    return {
+      setIndex: placeMarker,
+      groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
+      setFollow(v) { follow = v === true ? 'main' : v || false; placeMarker(an.takeoffIdx + curJ); },
+      setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
+      setCurtain(v) { curtain.visible = v && !hide; },
+      setThermals(v) { thermGroup.visible = !!v && !hide; },
+      setColorMode(m) { setColors(m); legendFor(m); },
+      setAirspace(v) { asGroup.visible = !!v; },
+      airspaces: asList,
+      _debug: { camera, controls, marker, world },
+      resetView() {
+        controls.target.copy(tgt).multiply(world.scale);
+        camera.position.set(tgt.x - span * 0.25, tgt.y * exag + span * 0.42, tgt.z + span * 0.4);
+      },
+      dispose() { alive = false; ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove(); },
+    };
+  }
+
+  window.View3D = { create, colorFor };
+})();

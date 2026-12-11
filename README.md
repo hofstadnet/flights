@@ -1,0 +1,49 @@
+# flights
+
+Flyloggen på [flights.hofstad.net](https://flights.hofstad.net): loggbok for paraglider, speedflying og SPG med
+import av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram, statistikk, utstyr og klubbens turer fra
+flightlog.org. Siden heter «Flylogg» og er bare for eieren.
+
+## Oppsett
+
+| Del | Hva |
+|---|---|
+| `public/` | Siden: HTML, CSS og JavaScript uten byggesteg. Bibliotekene kopieres til `public/vendor/` ved bygging. |
+| `src/` | Workeren: API under `/api/`, innlogging med Cloudflare Access, D1 og R2. |
+| `infra/` | Cloudflare som kode (OpenTofu): D1, R2, Google-innlogging og Access. |
+| `scripts/` | Kopiering av biblioteker, CSP-sjekk og flytting av data fra prototypen. |
+| `tests/unit/` | Enhetstester for innloggingen og loggreglene. |
+| `docs/` | [Funksjoner](docs/funksjoner.md) og [beslutningsnotater](docs/decisions/README.md). |
+
+## Kommandoer
+
+| Kommando | Hva |
+|---|---|
+| `npm ci` | Installerer avhengighetene |
+| `npm run dev` | Bygger og starter lokalt på http://localhost:4341/ med testbrukere (krever `DEV_LOGIN=1` i `.dev.vars`) |
+| `npm run build` | Kopierer bibliotekene og skriftene til `public/vendor/` |
+| `npm run check` | CSP-sjekken: ingen innebygd kode eller ressurser fra andre opprinnelser |
+| `npm run test:unit` | Enhetstestene |
+
+`.dev.vars` lokalt (ligger aldri i git):
+
+```
+TOKEN_KEY=<32 tilfeldige byte i base64url>
+DEV_LOGIN=1
+```
+
+## Publisering
+
+- **Workeren:** [deploy.yml](.github/workflows/deploy.yml) publiserer etter merge til `main`, i miljøet `production`.
+- **Cloudflare-ressursene:** [infra.yml](.github/workflows/infra.yml) med plan, godkjenning og apply. Se
+  [infra/README.md](infra/README.md), også for nøklene som lages én gang.
+- **Data fra prototypen:** `node scripts/migrate-data.mjs <kopi av .state>` etter `npx wrangler login`.
+
+## Sikkerhet
+
+- Cloudflare Access foran hele siden, bare innlogging med Google, og Workeren sjekker JWT-en på hver forespørsel
+  ([0002](docs/decisions/0002-cloudflare-access.md)).
+- Streng CSP med Trusted Types, og alle biblioteker fra egen opprinnelse
+  ([0003](docs/decisions/0003-streng-csp-og-egne-biblioteker.md)).
+- Data om klubbpiloter bare for eieren ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
+- Logger uten IP, nettleserinfo og innhold fra forespørselen. Se [SECURITY.md](SECURITY.md).

@@ -1,0 +1,260 @@
+# Funksjoner
+
+Hva flyloggen gjør, og hvor koden ligger: opplasting av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram,
+statistikk, utstyr, klubb og dagsvisning. Turene lagres i en Cloudflare Worker med D1 og R2.
+
+På flights.hofstad.net logger Cloudflare Access inn ([beslutning 0002](decisions/0002-cloudflare-access.md)).
+Lokalt (`npm run dev`, http://localhost:4341/) finnes testbrukere med falsk innlogging. Tilgangen håndheves på
+serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstart.
+
+## Lagring og tilgang
+
+| Hva | Hvor |
+|---|---|
+| Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
+| Sporfiler (IGC, GPX, KML som tekst) | R2, nøkkel `t/<tur-id>`, med eieren i metadata |
+| Tema | localStorage i nettleseren |
+
+Synlighet per tur: **privat** (bare eieren), **klubb** (medlemmer av samme klubb) eller **offentlig** (alle innloggede).
+Standard for nye turer er privat, og kan endres på Turer-siden, der også mange turer kan endres samtidig.
+
+Serveren:
+
+- avgjør synlighet i SQL-spørringen, så turer man ikke har tilgang til, aldri sendes til nettleseren
+- svarer 404 både for «finnes ikke» og «ikke din» på turer og spor
+- lar bare eieren endre og slette turer og spor
+- sender aldri notater, vinge-id, hendelser eller vurdering til andre enn eieren
+- bruker økt-cookie med HttpOnly og SameSite=Strict (Secure på https), lagrer bare SHA-256 av øktnøkkelen, og
+  krever hodet `X-Flylogg: 1` og samme opphav på alle endringer (CSRF)
+- logger ingenting fra forespørselen
+
+Testbrukere på innloggingssiden: Kristoffer (klubben, med eksempeldata), klubbmedlem og gjest utenfor klubben.
+I en ekte løsning byttes den falske innloggingen ut med OAuth/OIDC (Google, Microsoft, Apple) eller passnøkler.
+
+## pgpilot.app
+
+Siden «pgpilot» kobler flyloggen til pgpilot.app (https://pgpilot.app/docs/api.md). API-et der kan bare lese.
+
+- Uten kobling: startsteder i nærheten (navn, høyde, vindretninger) brukes først når ukjente startsteder slås opp, og
+  luftrom for områder utenfor klubbens region (flysteder.hpgt.com brukes innenfor 60 km fra klubbens flysteder).
+- Med kobling (OAuth 2 med PKCE, dynamisk registrert klient, scopes `flights:read world:read`): turene hentes og kobles
+  til turene i loggen på starttid. Tallene fra pgpilot vises på turen («Samme tur hos pgpilot»), og turer som bare
+  finnes hos pgpilot, kan lastes ned som IGC og importeres.
+- Bare flyturer hentes: aktivitet «fly», eller importert til pgpilot fra flightlog.org, med paraglider, speedvinge eller
+  hangglider. Gåturer, bilturer og ukjent aktivitet tas ikke med. Turer uten dato hos pgpilot (1970) og turer pgpilot
+  har to ganger, vises, men er ikke valgt.
+- Vario-fila vinner: finnes turen fra før, hoppes kopien fra pgpilot over. Kom turen inn fra pgpilot (ofte appens egen
+  sporing uten ekstern vario), erstatter en senere importert vario-fil sporet. Turens id, synlighet, notater og
+  koblingen til pgpilot beholdes.
+- Tokenet lagres kryptert (AES-GCM, nøkkel `TOKEN_KEY` i `.dev.vars`) i D1 og sendes aldri til nettleseren.
+  «Koble fra» trekker det tilbake hos pgpilot. Tilbakekallet fra pgpilot finner brukeren via `state` (tilfeldig, 30
+  minutter, brukes én gang), fordi økt-cookien med SameSite=Strict ikke følger med fra et annet nettsted.
+
+## flightlog.org
+
+flightlog.org har ikke noe API ennå, så flyloggen henter turene med et bokmerke til de får det. pgpilot og
+flightlog.org ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen.
+
+- Bokmerket kjører på flightlog.org i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
+  innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
+  fra `https://flightlog.org` og fra vinduet som åpnet den.
+- Bokmerket laster ned eksporten «Export all flights to excel» (`a=214`). Den har alle turene tilbake til første tur
+  på ett kall, med vinge, klasse (PG/SPG), tandem, startsted-ID, notater og om turen har spor. Turene sendes til
+  flyloggen, som kobler dem til turene her (lagret kobling, starttid innen 15 min, eller samme dag og lik flytid) og
+  svarer med de sporene og startstedene den mangler. Bare de hentes.
+- Vinge og klasse fra flightlog.org er fasit, også for turer som finnes her fra før. En vinge som mangler under
+  Utstyr, opprettes som inaktiv, med første tur som «i bruk fra».
+- Turer med spor hentes som KML fra GpsDump. Den har ekte tidsstempler (`SecondsFromTimeOfFirstPoint`) og trykkhøyde,
+  og går gjennom vanlig import. Har en tur her ikke spor, men flightlog.org har det, legges sporet til turen.
+- Turer uten spor kan lagres som manuelle turer med dato, flytid, antall starter, klasse, startsted, vinge og notat.
+  Turer med ugyldig dato på flightlog.org (f.eks. «2024-01-00») listes for retting der.
+- Startsteder: fra flightlog.org brukes bare koordinater, beskrivelse og lenke. Et flysted her (flysteder.hpgt.com)
+  innen 400 m går foran, så et startsted fra pgpilot. Først når ingen finnes, opprettes et eget. Høyden regnes ut fra
+  koordinatene (Copernicus DEM via Open-Meteo), ikke tatt fra flightlog.org. Turer får startstedet når det blir kjent.
+- Vario-fila vinner også her: et spor fra flightlog.org erstattes av en vario-fil av samme tur som importeres senere.
+
+## Glidetall
+
+Utstyr › «Sammenlign glidetall» sammenligner vingene over år og på samme startsted. Analysen regner ut tre mål per tur
+med spor:
+
+- **Gjennom lufta:** glid på minst 300 m og 30 s, samlet som sum distanse delt på sum høydetap, med vinden trukket
+  fra. Vinden er den som er målt i termikken på samme tur, så målet finnes bare for turer med termikk. Best egnet til
+  å sammenligne vinger.
+- **Over bakken:** de samme glidene uten vindkorreksjon. Medvind gir høyere tall.
+- **Start til landing:** rett linje fra start til landing delt på høydeforskjellen, bare for turer uten løft
+  (topp til bunn). Avhenger av hvor du lander.
+
+Vinger kan merkes som miniwing eller single skin under Utstyr. De vises bare når vingetypen er valgt, så de ikke
+blandes med vanlige vinger. Tall utenfor 1–20 regnes som feil og holdes utenfor. Siden viser median og de midterste 50 % per vinge, alle turene
+over tid farget etter vinge, og en tabell over startsteder der minst to vinger har minst to turer. Vekt, trim,
+speedbar og luftmasse påvirker også tallene, så små forskjeller sier lite.
+
+## Bygg opp startsteder
+
+Flysteder › «Bygg opp startsteder» finner startsteder du bruker som mangler på flysteder.hpgt.com. Analysen lagrer
+startpunkt, startretning (de første ~20 s) og landingspunkt per tur med spor. Starter som ikke ligger innen 400 m fra
+et startsted på flysteder.hpgt.com, grupperes innen 300 m. Hvert forslag får posisjon (median av startpunktene),
+startretninger (minst hver femte start), høyde fra terrengmodellen, vanligste landing og høydeforskjell, og navn fra
+det egne startstedet eller pgpilot.
+
+- «Last ned GeoJSON» gir de valgte forslagene med samme felter som flysteder.hpgt.com, merket `reviewed: false` og
+  `source: flylogg`, så de kan gjennomgås før de legges inn der.
+- «Bruk posisjonen fra sporene» flytter egne startsteder (fra flightlog.org, OpenStreetMap o.l.) til der du starter.
+- Turer uten spor og uten koordinater kan plasseres på kart (søk med Nominatim). Alle turene fra samme startsted
+  på flightlog.org får det. Det samme skjer når du velger startsted på én slik tur under Rediger.
+- Siden viser også turer som starter over 1,5 km fra flystedet de er koblet til.
+
+## Eksport
+
+Innstillinger › «Eksporter dataene dine»: ZIP med `flylogg.json` (turer med alle felter, vinger, egne startsteder,
+innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
+åpnes rett i Excel). Koblinger til pgpilot og flightlog.org tas med som ID-er, aldri tokener.
+
+## API og MCP
+
+`src/publicapi.js`. Personlige tokener lages og trekkes tilbake under Innstillinger.
+
+- Tokenene (`fll_…`) kan bare lese. Bare SHA-256 lagres, og tokenet vises én gang. Utløp 30 dager, 90 dager, 1 år
+  eller aldri; høyst 20 per bruker. «Sist brukt» oppdateres høyst én gang i minuttet.
+- `/api/v1` og `/api/mcp` godtar bare `Authorization: Bearer`, aldri økt-cookien, så CSRF-sjekken trengs ikke der og
+  CORS er åpen (`*`). Tilgangen er den samme som i appen. Andres turer kommer uten notater, vinge-id og koblinger.
+- REST: `GET /api/v1/me`, `/v1/flights` (`from`, `to`, `limit`, `offset`, `all=1`), `/v1/flights/{id}`,
+  `/v1/flights/{id}/track`, `/v1/wings`, `/v1/takeoffs`, `/v1/stats?year=`.
+- MCP: JSON-RPC over HTTP uten økter (`initialize`, `ping`, `tools/list`, `tools/call`; varsler gir 202).
+  Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `get_track`.
+- Ikke ennå: grenser for antall kall, og OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
+
+## Flystedsdatabase fra flightlog.org
+
+Bokmerket for flightlog.org kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
+Velg under Innstillinger › flightlog.org. For hvert land hentes KML-eksporten bak «view all starts in google earth»
+(`a=21&country_id=…&gm=2`): navn, koordinater, høyde og beskrivelse. Det er én forespørsel per land, og én om gangen.
+Norge har 3 882 startsteder (4,7 MB), og eksporten tar rundt et minutt.
+
+- Startstedets ID hos flightlog.org står i den siste lenken i beskrivelsen. Beskrivelsen kan også lenke til andre
+  startsteder.
+- Navn og beskrivelser er kodet to ganger (UTF-8 lest som Latin-1). Bokmerket retter det.
+- Startstedene lagres i tabellen `fl_sites`, felles for alle brukere, fordi de er offentlige på flightlog.org
+  (`src/flsites.js`). De vises ikke i det åpne API-et.
+- Brukes til navneforslag og lenke i «Bygg opp startsteder» (innen 400 m). flysteder.hpgt.com og egne startsteder går
+  foran.
+- Bokmerket må dras til bokmerkelinja på nytt etter en endring, fordi koden ligger i selve bokmerket.
+- For 90 av 109 land er KML-eksporten tom, uansett «last days». Da søker bokmerket i startstedene med bokstavene
+  a, e, i, o, u og y (`form=find_start`), som gir alle startstedene i landet, og henter siden til hvert startsted for å
+  få koordinatene (to om gangen).
+- Land som allerede finnes i databasen, hoppes over (`skipCountries`). Bokmerket prøver igjen etter 3, 10 og 30 s når
+  flightlog.org svarer 5xx.
+
+## Klubbpiloter fra flightlog.org
+
+Bokmerket kan også hente alle de offentlige turene til pilotene i en klubb på flightlog.org, for piloter som ikke har
+konto i flyloggen. Velg klubben under Innstillinger › flightlog.org. Formålet er statistikk (hvor og når på året det
+flys), og navn på pilotene når du sammenligner turer du selv var med på.
+
+- Første gang: klubbsiden (`a=26`) gir pilotene. For hver pilot hentes pilotens egen turliste (`a=28&user_id=…`), som
+  har hele historikken i alle land og alle klasser. En side har høyst 1000 turer, så bokmerket blar med
+  `offset=1000, 2000 …` til en side har færre. Eksempler: én pilot har 1 206 turer på to sider tilbake til 2000, en
+  annen har turer tilbake til 1990 (HG).
+- Senere: bare piloter som ikke er hentet før (`full_at`), får hele historikken. Nye turer for de andre kommer fra
+  klubbens turliste (`a=43&year=…`) for i år og i fjor.
+- Bokmerket henter sidene i nettleseren og sender dem til flyloggen. Serveren tolker dem (`src/extsync.js`, uten
+  DOMParser) og lagrer turene. HTML-en lagres ikke. Svaret (antall rader) avgjør om neste side skal hentes.
+- Per tur lagres: pilot (navn og flightlog-ID), dato, klokkeslett, startsted (navn og ID), land, vinge, klasse,
+  ikonet for klassen hos flightlog (`e3u` PG, `f1c` SPG, `tgf` HG, `v9n` paramotor, `k7m` paramotor tandem, `j4p` paramotor-trike som telles som paramotor, `q8s` seilfly, `b5y` varmluftsballong; andre blir
+  «Annet»), starter, varighet, distanse, åpen distanse og om turen har spor (`k9r`/`p3t`). Kommentarene lagres ikke.
+  Dine egne turer hoppes over (flightlog-ID-en din kommer fra bokmerket). Noen gamle turer har dato `0000-00-00` eller
+  `2000-00-00` og vises som «ukjent dato» eller bare året.
+- Sporene hentes som KML (`rqtid=19&trip_id=…`, GpsDump-format med ekte tid i `FsInfo`) for turer som har spor og ikke
+  er lagret fra før, to om gangen. Har flightlog likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke
+  igjen.
+- Alt er knyttet til en pilot: `ext_pilots` (id `fl-<user_id>`, navn, klubb, skjult, `full_at`, `linked_user`) →
+  `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Innstillingen
+  ligger i `ext_sync`. `linked_user` er satt av til den dagen piloten lager konto, slik at turene kan flyttes over.
+- Bare den som hentet dataene, ser dem (`owner`). Rutene under `/api/ext/` krever innlogget økt, aldri API-token, og er
+  ikke med i det åpne API-et eller MCP. Svarene caches ikke (`no-store`).
+- Siden Klubb › Klubbpiloter viser pilotene (turer, spor, timer, første og siste tur), hver pilots turer, og
+  startstedene måned for måned. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
+  turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
+- Har samme person flere flightlog-kontoer, slås de sammen fra pilotens side («Samme person som»). Turene flyttes, og
+  den andre kontoen får `merged_into`, slik at senere hentinger havner på samme pilot. «Skill ut» opphever det, og
+  turene flyttes tilbake ved neste kjøring av bokmerket. Sletter du piloten, slettes og sperres begge kontoene.
+- Noen turer mangler dato hos flightlog (`0000-00-00`, eller bare året som `2006-00-00`). De fleste er samleføringer
+  for et helt år uten spor. Har turen spor, hentes dato og klokkeslett (norsk tid) fra sporet når det lagres, så turen
+  kommer med på kartet og i «I lufta samtidig». Året må stemme hvis flightlog har det. Datoen fra flightlog tas vare
+  på (`flDate`), og turen merkes med `*` i pilotens turliste.
+- Klubbpiloter › Avvik mot flightlog viser det som mangler eller er usikkert: spor som ikke er lagret ennå, spor som
+  flightlog leverte tomme (kan settes til nytt forsøk), turer uten fullstendig dato, datoer hentet fra sporet, ukjent
+  klasse, piloter uten hele turlista og piloter uten turer. Neste kjøring av bokmerket henter det som mangler. På hver
+  pilots side kan hele turlista settes til å hentes på nytt. Nye klasseikoner rettes i turer som allerede er lagret,
+  ut fra ikonet som er tatt vare på.
+- En klubbpilots tur åpnes i samme turvisning som dine egne (`#/tur/x-<trip_id>`): 3D, kart, grafer, debrief og «I lufta
+  samtidig» med dine og andre klubbpiloters turer samme dag. Datoen i pilotens turliste og på avvikssiden lenker dit.
+  Turen kan ikke endres, og høydekilden kan ikke byttes.
+- Turer og Nylige turer har kolonnen «Samtidig»: antall andre piloter i lufta samtidig. Navnene vises når du holder
+  musa over tallet. Tallet regnes ut fra starttid og flytid (uten å laste sporene), og bare piloter som startet innen
+  25 km teller, eller fra samme startsted hos flightlog når posisjonen mangler. Skjulte klubbpiloter teller ikke. En
+  delt tur hoppes over når en klubbpilot med samme fornavn er i lufta samtidig, så samme person ikke telles to ganger.
+  `GET /api/ext/times` gir tidene i kompakt form.
+- Turtabellen sorteres ved å klikke på overskriftene (klikk igjen for å snu). Valget huskes. «Bare med andre i lufta»
+  viser bare turene der noen andre var i lufta, og søket finner også navnene på dem.
+- På dine egne turer vises klubbpiloter med lagret spor samme dag i «I lufta samtidig», i 3D, på kartet og i grafen,
+  med navn.
+- Sletter du kontoen, slettes også klubbpilotene, turene, sporene og innstillingen.
+- Ingen bakgrunnsjobb på serveren: flightlog.org sender forespørsler som ikke kommer fra en nettleser, til forsiden
+  (302), og merker sidene `noindex, nofollow`. Vi later ikke som vi er en nettleser. Automatisk henting krever et API
+  eller tillatelse fra flightlog.org.
+
+## 3D
+
+- Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
+  Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.
+- Termikk med minst 50 m høydegevinst vises som en søyle fra der sirklingen startet til toppen, farget etter
+  snittstig. De 8 største får en etikett med m/s og meter.
+- Piloten vises som en paraglider (kalott, liner og pilot). Den peker i flyretningen, legger seg i sving og har samme
+  størrelse på skjermen uansett zoom. Andre piloter i sammenligningen får sin farge.
+
+## Statistikk
+
+- Rekorder: lengste tur, lengste XC, lengst fra start, største trekant, høyest, høyest over start, mest samlet
+  stigning, sterkeste stig, beste arbeidsstigning og glidetall.
+- Snitt: tid og XC per tur, turer og timer per år, turer per aktiv måned.
+- Fordeling: stablede søyler per år, eller per måned i et valgt år. Viser tid, antall eller XC km, delt på gren eller
+  vinge.
+- Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
+  sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
+  slår sjelden til.
+
+## Utstyr og profil
+
+- Vinger har «i bruk fra–til». Til-datoen settes når vingen pensjoneres, og kan endres.
+- Glidetallet fra produsenten kan legges inn. Det sammenlignes med medianen av dine glid gjennom lufta.
+- «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
+  andre år, eller etter intervallet du velger.
+- Innstillinger › Pilotprofil: IPPI-nivå for paraglider, speedflying og hang, FANET/FLARM/OGN-ID, hjemmeflysted og klubb.
+  Lisensnummer og fødselsdato lagres ikke.
+- Klubbsiden viser de lengste delte turene siste 7 dager. Er det ingen, vises de siste 30 dager, 90 dager eller året.
+
+## Filer
+
+| Fil | Innhold |
+|---|---|
+| `src/worker.js`, `wrangler.jsonc` | API (`/api/…`): innlogging, turer, spor, innstillinger, tilgangsregler. |
+| `js/flightlog-bookmarklet.js` | Bokmerket for flightlog.org (kjører på flightlog.org, sender turene med postMessage). |
+| `src/flsites.js` | Flystedsdatabase fra flightlog.org: lagring og oppslag på posisjon eller ID. |
+| `src/ext.js` | Klubbpiloter fra flightlog.org: piloter, turer og spor, bare for eieren. |
+| `src/extsync.js` | Klubbpiloter: tolking av sidene fra flightlog.org og innstillingen for klubben. |
+| `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
+| `src/pgpilot.js` | Kobling til pgpilot.app: OAuth, krypterte tokener, turer, IGC, startsteder og luftrom. |
+| `js/store.js` | Klient mot API-et. Turene hentes én gang og holdes i minnet. |
+| `js/parsers.js` | IGC (B-poster, H-header, G-signatur), GPX (trkpt) og KML (gx:Track eller LineString, også GpsDump). ZIP via fflate. |
+| `js/analysis.js` | Start/landing, høyder (filtrerer GPS-hopp og ødelagt baro), stig, fart, termikk, glid og XC-poeng. |
+| `js/view3d.js` | three.js: terreng, flyfoto eller topokart, spor med gardin, andre piloter, luftrom som volumer, følg pilot. |
+| `js/charts.js` | Barogram med bakkeprofil, termikkbånd og stigstripe. Søylediagram. |
+| `js/sitelookup.js` | Ukjente startsteder: pgpilot, OpenStreetMap (Overpass), stedsnavn fra Kartverket eller Nominatim. Terrenghøyde fra Open-Meteo. |
+| `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |
+| `sites.js` | Startsteder og landinger fra flysteder.hpgt.com/flysteder.geojson (CC BY 4.0). |
+| `/api/airspace` | Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet av Workeren fordi fila mangler CORS. Dekker området rundt klubbens flysteder. Bare veiledende. |
+| `data/tracklog/` | Kopi av egne sporfiler for testimport. |
+
+XC-poengene er omtrentlige. En ekte løsning bør bruke `igc-xc-score` med regelsett for XContest, Leonardo og FFVL.

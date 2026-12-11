@@ -1,0 +1,3117 @@
+// Flylogg-prototype: ruting, sider og import. Starter når Store vet hvem som er logget inn.
+Store.ready.then(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const view = $('#view');
+  const TZ = 'Europe/Oslo';
+  const CATS = { PG: 'Paraglider', SPG: 'Speedflying (SPG)', TANDEM: 'Tandem', HG: 'Hang' };
+  // Vingetype innen grenen: mini- og single skin-vinger glir annerledes og holdes for seg i sammenligninger
+  const WING_TYPES = { '': 'Vanlig vinge', mini: 'Miniwing', single: 'Single skin' };
+
+  // ---------- Formatering ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v, d = 0) => (v == null || !Number.isFinite(v) ? '–' : v.toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const km = (m, d = 1) => (m == null ? '–' : num(m / 1000, d) + ' km');
+  const fmtDur = (s) => { if (s == null) return '–'; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h} t ${m} min` : `${m} min`; };
+  const hours = (s) => num(s / 3600, 1);
+  const fmtClock = (ms) => new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(ms);
+  const fmtClockS = (ms) => new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: TZ }).format(ms);
+  const fmtDate = (d) => new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }).format(new Date(d + 'T12:00:00Z'));
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 3500);
+  }
+
+  // ---------- Flysteder (HPGT) ----------
+  const HPGT = window.HPGT_SITES || [];
+  const LAUNCHES = [], LANDINGS = [], SITE_IDS = [];
+  // Egne flysteder (fra OpenStreetMap, filnavn eller stedsnavn) ligger i localStorage. extra = forslag under import.
+  function loadSites(extra = []) {
+    LAUNCHES.length = 0; LANDINGS.length = 0; SITE_IDS.length = 0;
+    for (const x of [...HPGT, ...Store.LS.get('sites', []), ...Store.sharedSites, ...extra]) (x.kind === 'landing' ? LANDINGS : LAUNCHES).push(x);
+    SITE_IDS.push(...new Set(LAUNCHES.map((x) => x.site)));
+  }
+  loadSites();
+  const isCustomSite = (id) => !!(LAUNCHES.find((x) => x.site === id) || {}).custom;
+  const siteName = (id) => (LAUNCHES.find((s) => s.site === id) || {}).siteName || id || 'Ukjent';
+  const siteMain = (id) => LAUNCHES.find((s) => s.site === id && s.main) || LAUNCHES.find((s) => s.site === id);
+  function nearest(list, p, maxM) {
+    let best = null, bd = Infinity;
+    for (const s of list) { const d = Analysis.dist(p, s); if (d < bd) { bd = d; best = s; } }
+    return bd <= maxM ? { ...best, distance: bd } : null;
+  }
+
+  // ---------- Vinger ----------
+  const wings = () => Store.wings();
+  const wingById = (id) => wings().find((w) => w.id === id);
+  function matchWing(name) {
+    if (!name) return null;
+    const n = name.toLowerCase().replace(/\s+/g, ' ').trim();
+    return wings().find((w) => [w.name, ...(w.aliases || [])].some((a) => a && n.includes(a.toLowerCase()))) || null;
+  }
+
+  // Vingenavn fra flightlog.org er fasit. Finnes vingen ikke under Utstyr, opprettes den (tidligste dato blir «i bruk fra»).
+  const SPG_RE = /mirage|speed|blade|nano|session|hook|kestrel|fazer|mitril|r-?zero|\bflash\b/i;
+  function ensureWing(name, cat, date) {
+    if (date && !/^(19[89]|20)\d\d-/.test(date)) date = null;
+    name = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!name || /^(ukjent|unknown|-)$/i.test(name)) return null;
+    const ws = wings();
+    let w = matchWing(name);
+    if (w) {
+      if (w.from === 'flightlog' && date && (!w.since || date < w.since)) { const x = ws.find((y) => y.id === w.id); x.since = date; Store.saveWings(ws); }
+      return w;
+    }
+    w = { id: 'w-' + Store.uid(), name, category: cat === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: date || null, lastCheck: date || null, checkMonths: 24, active: false, from: 'flightlog' };
+    ws.push(w); Store.saveWings(ws);
+    return w;
+  }
+
+  // ---------- Termikk, fullskjerm og følg ----------
+  // Fargeskala for snittstig i en termikk (m/s). Samme skala på alle kart.
+  const CLIMB = [[0.5, '#7aa6c2', 'under 0,5'], [1, '#4cc38a', '0,5–1'], [1.5, '#c8e03a', '1–1,5'], [2, '#ffd23f', '1,5–2'], [3, '#ff8a3d', '2–3'], [99, '#e8364f', 'over 3']];
+  const climbColor = (v) => (CLIMB.find(([max]) => v < max) || CLIMB[CLIMB.length - 1])[1];
+  function climbLegend(title = 'Snittstig i termikken') {
+    const c = L.control({ position: 'bottomright' });
+    c.onAdd = () => { const d = L.DomUtil.create('div', 'climb-legend'); d.innerHTML = `<b>${title}</b>${CLIMB.map(([, col, t]) => `<span><i style="background:${col}"></i>${t} m/s</span>`).join('')}`; return d; };
+    return c;
+  }
+  function thermalMarker(t, extra = '') {
+    return L.circleMarker([t.lat, t.lon], { radius: 4 + Math.min(10, Math.sqrt(Math.max(0, t.gain)) / 3), color: '#0b1d2a', weight: 1, fillColor: climbColor(t.avg), fillOpacity: 0.85 })
+      .bindTooltip(`<b>${num(t.avg, 1)} m/s</b> i snitt · +${num(t.gain)} m${t.top != null ? ` · topp ${num(t.top)} moh` : ''}${t.best30 ? ` · beste 30 s ${num(t.best30, 1)} m/s` : ''}${extra}`);
+  }
+  // Fullskjerm for et kort med kart eller 3D. Leaflet og three.js tilpasser seg størrelsen selv (ResizeObserver / invalidateSize).
+  // Ekte fullskjerm der nettleseren tillater det, ellers fyller kortet hele vinduet. Esc lukker begge.
+  function fullscreenButton(section, onChange) {
+    const b = document.createElement('button'); b.className = 'btn sm fsbtn'; b.type = 'button'; b.title = 'Fullskjerm (Esc for å gå ut)';
+    const isOn = () => document.fullscreenElement === section || section.classList.contains('pseudo-fs');
+    const update = () => { b.textContent = isOn() ? '✕ Lukk' : '⛶ Fullskjerm'; document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs')); onChange && onChange(isOn()); };
+    const pseudo = (on) => { section.classList.toggle('pseudo-fs', on); update(); };
+    b.onclick = async () => {
+      if (section.classList.contains('pseudo-fs')) return pseudo(false);
+      if (document.fullscreenElement) return document.exitFullscreen();
+      try { if (!document.fullscreenEnabled) throw new Error(); await section.requestFullscreen(); } catch { pseudo(true); }
+    };
+    const key = (e) => { if (e.key === 'Escape' && section.classList.contains('pseudo-fs')) pseudo(false); };
+    document.addEventListener('fullscreenchange', update); document.addEventListener('keydown', key);
+    cleanup.push(() => { document.removeEventListener('fullscreenchange', update); document.removeEventListener('keydown', key); document.body.classList.remove('has-pseudo-fs'); });
+    update();
+    return b;
+  }
+  // Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet via Workeren. Bare veiledende: sjekk alltid AIP og NOTAM.
+  // Grensene gjøres om til { m, gnd }: meter, over bakken (GND) eller over havet (MSL og flygenivå).
+  const FT = 0.3048;
+  const asM = (l) => ({ m: l.unit === 'FL' ? l.value * 100 * FT : l.unit === 'M' ? l.value : l.value * FT, gnd: l.ref === 'GND' });
+  const asText = (l) => (l.ref === 'GND' && !l.value ? 'bakken' : l.unit === 'FL' ? `FL${l.value}` : `${num(l.value)} ${l.unit === 'M' ? 'm' : 'ft'} ${l.ref === 'GND' ? 'over bakken' : 'MSL'} (${num(asM(l).m)} m)`);
+  const AS_COLOR = (q) => (['R', 'P'].includes(q.type) ? '#e8364f' : q.type === 'D' || q.type === 'MTA' || q.type === 'TSA' ? '#ff8a3d' : ['CTR', 'TMA', 'CTA'].includes(q.type) ? '#3b82f6' : q.type === 'TIZ' || q.type === 'RMZ' || q.type === 'TMZ' ? '#a855f7' : q.type === 'ASRA' ? '#4cc38a' : '#8a94a6');
+  const loadAirspace = () => (loadAirspace.p = loadAirspace.p || fetch('/api/airspace', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [] }))
+    .then((j) => (j.features || []).map((ft) => {
+      const q = ft.properties;
+      const lo = asM(q.lower), hi = asM(q.upper);
+      return { ...ft, properties: { ...q, lo, hi, color: AS_COLOR(q), source: 'flysteder.hpgt.com', label: `${q.typeLabel || q.type}${q.class ? ', klasse ' + q.class : ''} · ${asText(q.lower)} – ${asText(q.upper)}${q.byNotam ? ' · aktiveres ved NOTAM' : ''}` } };
+    })).catch(() => []));
+  // pgpilot (luftrom.info/openAIP) for områder utenfor klubbens region. Formatet gjøres om til det samme som over.
+  const PG_TYPE = { CTA: 'CTA', TMA: 'TMA', CTR: 'CTR', TIZ: 'TIZ', TIA: 'TIZ', RMZ: 'RMZ', TMZ: 'TMZ', R: 'R', P: 'P', D: 'D' };
+  async function pgAirspace(b) {
+    const key = b.map((v) => v.toFixed(2)).join(',');
+    pgAirspace.c = pgAirspace.c || {};
+    if (!pgAirspace.c[key]) pgAirspace.c[key] = fetch('/api/pgpilot/airspaces?b=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [] })).then((j) => (j.features || []).map((ft) => {
+      const q = ft.properties || {};
+      const type = PG_TYPE[(q.typeLabel || '').toUpperCase()] || (q.category === 'restricted' ? 'R' : q.category === 'danger' ? 'D' : q.typeLabel);
+      const lo = { m: +q.floorM || 0, gnd: q.floorRef === 'GND' || q.floorRef === 'SFC' }, hi = { m: +q.ceilingM || 0, gnd: q.ceilingRef === 'GND' };
+      return { ...ft, properties: { name: q.name, type, class: q.classLabel, lo, hi, color: AS_COLOR({ type }), source: 'pgpilot', label: `${q.typeLabel || ''}${q.classLabel ? ', klasse ' + q.classLabel : ''} · ${q.floorLabel || num(lo.m) + ' m'} – ${q.ceilingLabel || num(hi.m) + ' m'}` } };
+    })).catch(() => []);
+    return pgAirspace.c[key];
+  }
+  // Velg kilde for et område: [minLat, minLon, maxLat, maxLon]
+  async function airspaceFor(b) {
+    const c = { lat: (b[0] + b[2]) / 2, lon: (b[1] + b[3]) / 2 };
+    const nearClub = HPGT.some((x) => x.kind !== 'landing' && Analysis.dist(c, x) < 60000);
+    if (nearClub) return airspaceIn(await loadAirspace(), b);
+    const pad = [b[0] - 0.2, b[1] - 0.4, b[2] + 0.2, b[3] + 0.4];
+    return pgAirspace([pad[1], pad[0], Math.min(pad[3], pad[1] + 6), Math.min(pad[2], pad[0] + 4)]);
+  }
+  const bboxOf = (pts) => pts.reduce((b, p) => [Math.min(b[0], p.lat), Math.min(b[1], p.lon), Math.max(b[2], p.lat), Math.max(b[3], p.lon)], [90, 180, -90, -180]);
+  const AS_MAX = 6000; // luftrom som starter over dette (m), er ikke aktuelle for oss
+  function airspaceIn(features, b) { // b: [minLat, minLon, maxLat, maxLon]
+    return features.filter((ft) => {
+      if (ft.properties.lo.m > AS_MAX) return false;
+      let a = 90, c = 180, d = -90, e = -180;
+      for (const [lon, lat] of ft.geometry.coordinates[0]) { a = Math.min(a, lat); c = Math.min(c, lon); d = Math.max(d, lat); e = Math.max(e, lon); }
+      return a <= b[2] && d >= b[0] && c <= b[3] && e >= b[1];
+    });
+  }
+  function airspaceLayer(features) {
+    return L.geoJSON({ type: 'FeatureCollection', features: features.filter((ft) => ft.properties.lo.m <= AS_MAX) }, {
+      style: (ft) => ({ color: ft.properties.color, weight: 1.5, fillColor: ft.properties.color, fillOpacity: 0.1, dashArray: ft.properties.byNotam ? '5 5' : null }),
+      onEachFeature: (ft, l) => l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}`, { sticky: true }),
+    });
+  }
+  const AS_NOTE = 'Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0) nær klubbens flysteder, ellers fra pgpilot.app. Bare veiledende – sjekk alltid AIP og NOTAM før du flyr.';
+
+  // Hold et punkt synlig på kartet: flytt bare når det nærmer seg kanten
+  function keepInView(map, ll) { if (map && ll && !map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll, { animate: false }); }
+
+  // ---------- Import ----------
+  // Opplysninger fra nettjenester per fil (relPath): notater, vinge og startsted fra flightlog.org
+  const EXT = new Map();
+  const fromWeb = (path) => /^(pgpilot|flightlog)\//.test(path || '');
+  function hashText(t) { let h = 2166136261; for (let i = 0; i < t.length; i += 7) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
+
+  function analyzeTrack(track, siteEle) {
+    const first = track.points.find((p) => p.baro != null);
+    const opts = {};
+    if (first && siteEle != null) { opts.altSource = 'baro'; opts.baroOffset = siteEle - first.baro; }
+    return { an: Analysis.analyze(track, opts), opts };
+  }
+
+  // Pilotnavnet i fila avgjør om turen er min. Uten navn antas den å være min.
+  function isMeName(n) {
+    if (!n) return true;
+    const me = (Store.LS.get('session', {}).fullName || Store.LS.get('session', {}).name || '').toLowerCase();
+    return !!me && n.toLowerCase().includes(me.split(' ')[0]);
+  }
+
+  // Hint fra filnavn og mappe. Mange piloter navngir filene selv: «2021-01-30_11-44 - Hinnstein (Supair Taska).igc»,
+  // og legger andres spor i egne mapper: «2021-05-24 - XC Heia/… - Ola (Vinge X).igc».
+  const JUNK = /^(nkn|nil|null|default|paraglider|glider|unknown|none|ukjent|-+)?$/i;
+  const clean = (v) => { const t = String(v ?? '').trim(); return t && !JUNK.test(t) ? t : null; };
+  const LEAD = /^(\d{4}-\d{2}-\d{2}[_-]\d{2}-\d{2}(-\d{2})?|\d{12}|\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}-[A-Z]{3}-[A-Z0-9]+-\d{2})\s*(-\s*)?/;
+  function fileHints(relPath) {
+    const parts = String(relPath || '').split('/');
+    const file = parts.pop();
+    const stem = file.replace(/\.[^.]+$/, '');
+    let gear = clean((stem.match(/\(([^)]+)\)\s*$/) || [])[1]);
+    if (gear && /landing|tandem|test|øving|kurs/i.test(gear)) gear = null; // en merknad, ikke utstyr
+    const rest = stem.replace(/\([^)]*\)\s*$/, '').trim().replace(/\s*-$/, '').replace(LEAD, '').trim();
+    const segs = rest.split(/\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+    const inSub = parts.length > 0;
+    const top = parts[0] || '';
+    const h = { gear, site: null, pilot: null, folderGear: null, lent: /lån/i.test(top), spg: /speed\s*fl|\bspg\b/i.test(stem) };
+    // I undermapper er siste ledd pilotens navn (ett eller to ord med stor forbokstav)
+    if (inSub && segs.length && /^\p{Lu}[\p{L}.]*( \p{Lu}[\p{L}.]*)?$/u.test(segs[segs.length - 1])) h.pilot = segs.pop();
+    if (!inSub && segs.length) h.site = segs.join(' - ').replace(/\s+(speed\s*fly\w*\s*)?\d*$/i, '').trim() || null;
+    // En mappe som heter som en vinge («Ozone Zeolite 2») sier hvilken vinge turen er fløyet med
+    if (inSub && !/^\d/.test(top) && !h.lent) h.folderGear = top;
+    return h;
+  }
+  const mergeHints = (list) => list.reduce((a, b) => {
+    for (const k of Object.keys(b)) if (a[k] == null || a[k] === false) a[k] = b[k];
+    return a;
+  }, {});
+  const shareName = (a, b) => { const t = (x) => String(x || '').toLowerCase().split(/[\s.]+/).filter((w) => w.length > 1); const A = t(a); return t(b).some((w) => A.includes(w)); };
+
+  async function buildCandidate(name, text, fromZip, hints = {}, parsed = null) {
+    const track = parsed || Parsers.parse(name, text);
+    if (track.points.length < 10) throw new Error('For få punkter i sporet');
+    let { an } = analyzeTrack(track);
+    const launch = nearest(LAUNCHES, an.takeoff, 1500);
+    let opts = {};
+    if (launch && launch.ele != null && an.hasBaro) ({ an, opts } = analyzeTrack(track, launch.ele));
+    const landing = nearest(LANDINGS, an.landing, 800);
+    // Vinge: fila først, så mappenavn, så parentes i filnavnet. «NKN», «Default» o.l. regnes som tomt.
+    const extGlider = EXT.get(hints.relPath)?.glider || null;
+    const glider = extGlider || clean(track.meta.glider) || hints.folderGear || hints.gear || null;
+    const wing = extGlider ? ensureWing(extGlider, hints.spg ? 'SPG' : null, track.meta.date) : matchWing(glider);
+    // Pilot: navnet i filnavnet vinner hvis det ikke ligner på navnet i fila (lånt instrument, «NIL» osv.)
+    let pilotName = clean(track.meta.pilot);
+    if (hints.pilot && (!pilotName || !shareName(pilotName, hints.pilot))) pilotName = hints.pilot;
+    hints.ownAccount = fromWeb(hints.relPath);
+    const ext = EXT.get(hints.relPath) || null;
+    const start = an.takeoff.t || track.meta.startTime || null;
+    let cat = wing ? wing.category : 'PG';
+    if (hints.spg || (!wing && an.duration && an.duration < 900 && an.avgSpeed > 11)) cat = 'SPG';
+    if (EXT.get(hints.relPath)?.cat) cat = EXT.get(hints.relPath).cat; // klassen fra flightlog.org er fasit
+    return {
+      sel: true, name, relPath: hints.relPath || name, fromZip, format: track.format, text, meta: track.meta, an, opts, hints, glider,
+      f: {
+        id: Store.uid(),
+        date: track.meta.date || (start ? new Date(start).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)),
+        start, category: cat, wingId: wing ? wing.id : '', gliderInFile: glider,
+        pilot: { name: pilotName, me: hints.ownAccount || isMeName(pilotName), inFile: clean(track.meta.pilot) },
+        siteId: launch ? launch.site : (ext?.siteId || ''), launchName: launch ? launch.name : ext?.siteId ? siteMain(ext.siteId).name : (hints.site || 'Ukjent startsted'),
+        landingName: landing ? `${landing.siteName}: ${landing.name}` : (an.straight < 1500 ? 'Toplanding / nær start' : 'Utelanding'),
+        landingSite: landing ? landing.site : null,
+        landingPos: { lat: an.landing.lat, lon: an.landing.lon },
+        duration: an.duration, starts: 1,
+        track: { file: name, path: hints.relPath || null, format: track.format, device: track.meta.device || null, signed: !!track.meta.signed, hash: hashText(text), points: track.points.length, approxTime: !!track.meta.approxTime },
+        altSource: opts.altSource || 'gps', baroOffset: opts.baroOffset || 0,
+        stats: summarize(an),
+        notes: ext?.notes || (hints.lent && !isMeName(pilotName) ? 'Fløyet med utlånt vinge.' : ''), rating: 0, wind: '', visibility: defaultVis(), createdAt: Date.now(),
+        ...(ext?.flightlog ? { flightlog: ext.flightlog } : {}),
+      },
+    };
+  }
+
+  function summarize(an) {
+    return {
+      trackLength: an.trackLength, straight: an.straight, maxDist: an.maxDistFromTakeoff,
+      maxAlt: an.maxAlt, takeoffAlt: an.takeoff.alt, maxAboveTakeoff: an.maxAboveTakeoff, altGain: an.altGain,
+      maxClimb: an.maxClimb, maxSink: an.maxSink, maxSpeed: an.maxSpeed, avgSpeed: an.avgSpeed,
+      thermals: an.thermals.length, circlingShare: an.circlingShare, avgThermalClimb: an.avgThermalClimb, avgGlideRatio: an.avgGlideRatio,
+      score: an.score ? { type: an.score.best.type, key: an.score.best.key, km: an.score.best.km, points: an.score.best.points, leonardo: an.score.rules.leonardo.best.points } : null,
+      workingClimb: an.avgThermalClimb, glideRatio: an.avgGlideRatio,
+      v: STATS_VERSION,
+      thermalSec: an.thermals.reduce((x, t) => x + t.duration, 0), thermalGain: an.thermals.reduce((x, t) => x + t.gain, 0),
+      glideKm: an.glideKm, maxClimb60: an.maxClimb60,
+      glide: an.glideStats ? Object.fromEntries(Object.entries(an.glideStats).map(([k, v]) => [k, v == null ? null : +(+v).toFixed(2)])) : null,
+      sled: an.sled ? { d: Math.round(an.sled.d), drop: Math.round(an.sled.drop), ratio: +an.sled.ratio.toFixed(2) } : null,
+      landingAlt: an.landing.alt,
+      // Gåturen før start (hvis sporet er slått på før start): stigning, strekning og tid
+      hike: (() => {
+        const P = an.points, i0 = an.takeoffIdx ?? 0;
+        if (i0 < 10) return null;
+        const pre = P.slice(0, i0 + 1).filter((q) => Number.isFinite(q.alt));
+        if (pre.length < 10) return null;
+        let gain = 0, d = 0, lo = pre[0].alt;
+        for (let i = 1; i < pre.length; i++) { d += Analysis.dist(pre[i - 1], pre[i]); lo = Math.min(lo, pre[i].alt); }
+        gain = pre[pre.length - 1].alt - lo;
+        return { gain: Math.round(gain), d: Math.round(d), sec: Math.round((pre[pre.length - 1].t - pre[0].t) / 1000) };
+      })(),
+      // Startpunkt med retning (de første ~20 s etter start) og landingspunkt, til å bygge opp flysteder
+      to: (() => {
+        const P = an.points, i0 = an.takeoffIdx ?? 0, a = P[i0];
+        if (!a) return null;
+        const b = P.slice(i0).find((q) => q.t - a.t >= 20000 && Analysis.dist(a, q) > 40);
+        return [+a.lat.toFixed(5), +a.lon.toFixed(5), Math.round(a.alt), b ? Math.round((Analysis.bearing(a, b) + 360) % 360) : null];
+      })(),
+      ld: an.landing ? [+an.landing.lat.toFixed(5), +an.landing.lon.toFixed(5), Math.round(an.landing.alt)] : null,
+      left: an.left, right: an.right, wind: an.wind,
+      bestThermal: an.bestThermal ? { avg: an.bestThermal.avg, gain: an.bestThermal.gain } : null,
+      th: an.thermals.filter((t) => t.gain >= 30).map((t) => [+t.lat.toFixed(5), +t.lon.toFixed(5), +t.avg.toFixed(2), Math.round(t.gain), Math.round(t.endAlt)]),
+      earlyExits: (an.insights.find((x) => x.title.startsWith('Forlot')) || { refs: [] }).refs.length,
+    };
+  }
+  const STATS_VERSION = 10; // 10: gåturen før start (hike & fly) // 9: start- og landingspunkt med startretning // 8: 8: glidetall over bakken, gjennom lufta og start til landing // 7: termikkene lagres for termikkartet // 3: filter mot høydehopp i GPS, 4–5: ødelagt baro
+  // Turer lagret med en eldre analyse regnes om når statistikken åpnes
+  async function ensureStats(list) {
+    const todo = list.filter((f) => f.track && !(f.stats && f.stats.v === STATS_VERSION));
+    let k = 0, t = 0;
+    for (const f of todo) {
+      if (todo.length > 10 && performance.now() - t > 150) { view.innerHTML = `<section class="card progress"><div class="prog-head"><b>Regner om turene med ny analyse</b><span class="muted">${k} av ${todo.length}</span></div><div class="pbar"><i style="width:${(k / todo.length) * 100}%"></i></div></section>`; await new Promise((r) => setTimeout(r)); t = performance.now(); }
+      k++;
+      const tr = await Store.getTrack(f.id); if (!tr) continue;
+      try { f.stats = summarize(Analysis.analyze(Parsers.parse(tr.name, tr.text), { altSource: f.altSource, baroOffset: f.baroOffset })); await Store.putFlight(f); } catch (e) { console.error(e); }
+    }
+    return list;
+  }
+
+  async function saveCandidate(c) {
+    // Vario-fil som erstatter et spor fra pgpilot: behold turens id, synlighet, notater og koblingen til pgpilot
+    if (c.replaces) {
+      const o = c.replaces;
+      c.f = { ...c.f, id: o.id, visibility: o.visibility || c.f.visibility, notes: o.notes || c.f.notes, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
+        wingId: c.f.wingId || o.wingId, pgpilot: o.pgpilot || c.f.pgpilot, flightlog: o.flightlog || c.f.flightlog, replacedTrack: o.track ? { file: o.track.file, path: o.track.path } : null };
+    }
+    await Store.putTrack({ id: c.f.id, name: c.name, text: c.text });
+    await Store.putFlight(c.f);
+  }
+
+  // ---------- Demo-data ----------
+  async function seed() {
+    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
+    if (Store.LS.get('seeded')) return;
+    Store.saveWings([
+      { id: 'w-zeolite2', name: 'Ozone Zeolite 2', category: 'PG', cls: '', aliases: ['Zeolite 2', 'Zeolite2'], since: '2025-04-01', lastCheck: '2025-04-01', checkMonths: 24, active: true },
+      { id: 'w-spg', name: 'Speedvinge (eksempel)', category: 'SPG', cls: '', aliases: [], since: '2024-09-01', lastCheck: '2024-09-01', checkMonths: 24, active: true, demo: true },
+      { id: 'w-old', name: 'Gammel vinge (eksempel)', category: 'PG', cls: '', aliases: [], since: '2021-05-01', lastCheck: '2023-05-01', checkMonths: 24, active: false, demo: true },
+    ]);
+    try {
+      const c = await buildCandidate(window.SAMPLE_IGC_NAME, window.SAMPLE_IGC);
+      c.f.notes = 'Importert fra eksempelfila. Sammenlign tallene med XContest, Leonardo og flightlog.org.';
+      c.f.wind = 'SV 3–5 m/s';
+      c.f.rating = 5;
+      await saveCandidate(c);
+    } catch (e) { console.error(e); }
+    // Manuelle eksempelturer, merket som demo
+    const demo = [
+      ['2025-05-24', 'PG', 'w-old', 'sollifjellet', 42, 1], ['2025-06-14', 'PG', 'w-zeolite2', 'haugfjellet', 95, 1],
+      ['2025-06-28', 'PG', 'w-zeolite2', 'nona', 64, 1], ['2025-07-19', 'PG', 'w-zeolite2', 'keipen', 131, 1],
+      ['2025-08-09', 'PG', 'w-zeolite2', 'sollifjellet', 25, 2], ['2025-09-06', 'SPG', 'w-spg', 'sollifjellet', 18, 6],
+      ['2025-10-11', 'SPG', 'w-spg', 'storhornet', 9, 3], ['2026-02-21', 'SPG', 'w-spg', 'sollifjellet', 22, 8],
+      ['2026-03-14', 'SPG', 'w-spg', 'reinebringen', 12, 4], ['2026-04-25', 'PG', 'w-zeolite2', 'sollifjellet', 38, 1],
+      ['2026-06-06', 'PG', 'w-zeolite2', 'nona', 76, 1], ['2026-07-04', 'PG', 'w-zeolite2', 'haugfjellet', 142, 1],
+      ['2026-08-15', 'PG', 'w-zeolite2', 'keipen', 55, 1], ['2026-10-03', 'SPG', 'w-spg', 'sollifjellet', 14, 5],
+    ];
+    for (const [date, cat, wing, site, min, starts] of demo) {
+      const s = siteMain(site) ? site : 'sollifjellet';
+      await Store.putFlight({
+        id: Store.uid(), date, start: null, category: cat, wingId: wing, siteId: s, launchName: siteMain(s).name,
+        landingName: 'Hovedlanding', duration: min * 60, starts, track: null, stats: null,
+        notes: '', rating: 0, wind: '', visibility: 'privat', createdAt: Date.now(), demo: true,
+      });
+    }
+    Store.LS.set('seeded', true);
+  }
+
+  // Tre demopiloter laget av eksempelturen: forskjøvet i tid, sted og høyde. Bare for å vise flere spor samtidig.
+  function makeIGC(src, { name, glider, shift, east, north, alt, cut }) {
+    const pts = src.points.slice(0, Math.round(src.points.length * (cut || 1)));
+    const pad = (v, n) => String(Math.max(0, Math.round(v))).padStart(n, '0');
+    const coord = (v, degW, pos, neg) => { const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60; return pad(d, degW) + pad(m * 1000, 5) + (v >= 0 ? pos : neg); };
+    const n = pts.length;
+    const lines = ['AXXXDEMO', 'HFDTE' + src.meta.date.slice(8, 10) + src.meta.date.slice(5, 7) + src.meta.date.slice(2, 4), 'HFPLTPILOTINCHARGE:' + name, 'HFGTYGLIDERTYPE:' + glider, 'HFFTYFRTYPE:Demo'];
+    pts.forEach((p, i) => {
+      const ramp = Math.min(1, i / 600, (n - i) / 600);
+      const t = new Date(p.t + shift * 1000);
+      const dn = north * ramp * Math.cos(i / 1300), de = east * ramp * Math.sin(i / 900);
+      const lat = p.lat + dn / 111320, lon = p.lon + de / (111320 * Math.cos(p.lat * Math.PI / 180));
+      const da = alt * ramp * Math.sin(i / 700);
+      lines.push('B' + t.toISOString().slice(11, 19).replace(/:/g, '') + coord(lat, 2, 'N', 'S') + coord(lon, 3, 'E', 'W') + 'A' + pad(p.baro + da, 5) + pad(p.gps + da, 5));
+    });
+    return lines.join(String.fromCharCode(13, 10));
+  }
+  async function seedCompanions() {
+    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
+    if (Store.LS.get('seededDay')) return;
+    const src = Parsers.parseIGC(window.SAMPLE_IGC);
+    const demo = [
+      { name: 'Demo-pilot A', glider: 'Demovinge EN-C', shift: 240, east: 900, north: -600, alt: 120 },
+      { name: 'Demo-pilot B', glider: 'Demovinge EN-B', shift: -420, east: -1200, north: 700, alt: -150, cut: 0.62 },
+      { name: 'Demo-pilot C', glider: 'Demovinge EN-D', shift: 780, east: 500, north: 1400, alt: 200, cut: 0.85 },
+    ];
+    for (const d of demo) {
+      try {
+        const c = await buildCandidate(d.name.replace(/\s/g, '-') + '.igc', makeIGC(src, d));
+        c.f.pilot = { name: d.name, me: false }; c.f.demo = true; c.f.visibility = 'klubb';
+        await saveCandidate(c);
+      } catch (e) { console.error(e); }
+    }
+    Store.LS.set('seededDay', true);
+  }
+  async function seedMyDemo() {
+    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
+    if (Store.LS.get('seededMine')) return;
+    const src = Parsers.parseIGC(window.SAMPLE_IGC);
+    const mine = [
+      { date: '2026-05-30', shift: 0, east: 700, north: -400, alt: -180, cut: 0.35 },
+      { date: '2026-06-20', shift: 0, east: -900, north: 500, alt: 90, cut: 0.6 },
+      { date: '2026-07-25', shift: 0, east: 400, north: 900, alt: 160, cut: 0.82 },
+    ];
+    for (const d of mine) {
+      const s2 = { ...src, meta: { ...src.meta, date: d.date }, points: src.points.map((p) => ({ ...p, t: p.t + (Date.parse(d.date) - Date.parse(src.meta.date)) })) };
+      try {
+        const c = await buildCandidate(`demo-${d.date}.igc`, makeIGC(s2, { ...d, name: 'Kristoffer D. Hofstad', glider: 'Ozone Zeolite 2' }));
+        c.f.demo = true; c.f.visibility = 'privat'; c.f.notes = 'Demotur laget av eksempelturen, for å vise trender i statistikken.';
+        await saveCandidate(c);
+      } catch (e) { console.error(e); }
+    }
+    Store.LS.set('seededMine', true);
+  }
+
+  // ---------- Ruting ----------
+  let cleanup = [];
+  async function route() {
+    cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
+    cleanup = [];
+    const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
+    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (page === 'startsteder' && a.dataset.nav === 'flysteder')));
+    view.scrollTop = 0; window.scrollTo(0, 0);
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utstyr: pageGear, flysteder: pageSites, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
+    if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
+    await (pages[page] || pageOverview)(arg, arg2);
+  }
+
+  // ---------- Felles ----------
+  const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : f.launchName)}`;
+  // Hike & fly: valgt på turen, ellers automatisk når sporet viser minst 100 m stigning til fots over 300 m før start
+  const isHike = (f) => f.hike === 'ja' ? true : f.hike === 'nei' ? false : !!(f.stats?.hike && f.stats.hike.gain >= 100 && f.stats.hike.d >= 300 && f.stats.hike.sec < 6 * 3600);
+  const hikeBadge = (f) => isHike(f) ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : '';
+  const catBadge = (c) => `<span class="badge cat-${c}">${c === 'TANDEM' ? 'Tandem' : c}</span>`;
+  const flightKm = (f) => (f.stats && f.stats.score ? f.stats.score.km : 0);
+  function totals(list) {
+    return {
+      n: list.length,
+      starts: list.reduce((s, f) => s + (f.starts || 1), 0),
+      sec: list.reduce((s, f) => s + (f.duration || 0), 0),
+      km: list.reduce((s, f) => s + flightKm(f), 0),
+      pts: list.reduce((s, f) => s + (f.stats && f.stats.score ? f.stats.score.points : 0), 0),
+      maxDur: Math.max(0, ...list.map((f) => f.duration || 0)),
+      maxKm: Math.max(0, ...list.map(flightKm)),
+      maxAlt: Math.max(0, ...list.map((f) => (f.stats ? f.stats.maxAlt : 0))),
+    };
+  }
+  const isMine = (f) => f.own !== false && (!f.pilot || f.pilot.me !== false);
+  const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Offentlig' };
+  const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
+  const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
+  const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'privat';
+  const visOpts = (sel) => Object.entries(VIS_TEXT).map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${t}</option>`).join('');
+  const isOwner = (f) => f.own !== false; // lastet opp av meg (kan også være en annen pilots spor)
+  const myFlights = async () => (await Store.allFlights()).filter(isMine);
+  const sortFlights = (l) => l.sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || '')) || (b.start || 0) - (a.start || 0));
+
+  // ---------- Oversikt ----------
+  async function pageOverview() {
+    const all = sortFlights(await myFlights());
+    const year = new Date().getFullYear();
+    const thisYear = all.filter((f) => f.date.startsWith(String(year)));
+    const t = totals(thisYear), tAll = totals(all);
+    const last = all[0];
+    const daysSince = last ? Math.floor((Date.now() - Date.parse(last.date)) / 864e5) : null;
+    const last90 = all.filter((f) => Date.now() - Date.parse(f.date) < 90 * 864e5);
+    const months = MONTHS.map((m, i) => ({ label: m, value: thisYear.filter((f) => +f.date.slice(5, 7) === i + 1).reduce((s, f) => s + (f.duration || 0), 0) / 3600 }));
+    const warn = wings().filter((w) => w.active).map((w) => ({ w, due: addMonths(w.lastCheck, w.checkMonths) })).filter((x) => x.due < new Date().toISOString().slice(0, 10));
+    view.innerHTML = `
+      <header class="page-head"><h1>Hei, ${esc(Store.LS.get('session', {}).name || 'pilot')}</h1>
+        <a class="btn primary" href="#/logg">＋ Logg tur</a></header>
+      <section class="kpis">
+        ${kpi('Turer i ' + year, num(t.n), `${num(t.starts)} starter`)}
+        ${kpi('Flytid i ' + year, hours(t.sec) + ' t', `Totalt ${hours(tAll.sec)} t`)}
+        ${kpi('XC i ' + year, num(t.km, 1) + ' km', `${num(t.pts, 1)} poeng`)}
+        ${kpi('Siste 90 dager', num(last90.length) + ' turer', daysSince != null ? `Sist fløyet for ${daysSince} dager siden` : '')}
+      </section>
+      ${warn.length ? `<div class="alert">⚠ ${warn.map((x) => `<b>${esc(x.w.name)}</b>: sjekk var forfalt ${fmtDate(x.due)}`).join(' · ')} <a href="#/utstyr">Utstyr</a></div>` : ''}
+      <div class="grid2">
+        <section class="card"><h2>Flytimer per måned, ${year}</h2>${Charts.bars(months, { unit: 't' })}</section>
+        <section class="card">
+          <h2>Siste tur</h2>
+          ${last ? `<a class="last" href="#/tur/${last.id}">
+            <div class="last-title">${catBadge(last.category)} ${flightTitle(last)} <span class="muted">${fmtDate(last.date)}</span></div>
+            <div class="last-stats"><div><b>${fmtDur(last.duration)}</b><span>flytid</span></div>
+              <div><b>${last.stats && last.stats.score ? num(last.stats.score.km, 1) + ' km' : '–'}</b><span>${last.stats && last.stats.score ? last.stats.score.type : 'distanse'}</span></div>
+              <div><b>${last.stats ? num(last.stats.maxAlt) + ' m' : '–'}</b><span>maks høyde</span></div></div>
+            ${last.track ? '<div class="muted">Åpne for 3D, barogram og termikk →</div>' : ''}</a>` : '<p>Ingen turer ennå.</p>'}
+        </section>
+      </div>
+      <section class="card"><h2>Nylige turer</h2><div id="recent">${flightTable(all.slice(0, 6))}</div></section>`;
+    airTogether(all.slice(0, 6)).then((tg) => { const el = $('#recent'); if (el) el.innerHTML = flightTable(all.slice(0, 6), tg); });
+  }
+  const kpi = (label, value, sub) => `<div class="kpi"><div class="kpi-l">${label}</div><div class="kpi-v">${value}</div><div class="kpi-s">${sub || ''}</div></div>`;
+  function addMonths(d, m) { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + (m || 24)); return x.toISOString().slice(0, 10); }
+
+  // Hvem andre var i lufta samtidig med turene: delte turer og klubbpiloter fra flightlog.org (bare synlige piloter).
+  // Regnes ut fra starttid og flytid, uten å laste sporene. Bare piloter som startet innen 25 km teller (eller fra samme
+  // startsted hos flightlog når posisjonen er ukjent). Turer uten klokkeslett telles ikke.
+  const NEAR_M = 25000;
+  async function airTogether(list) {
+    const res = new Map();
+    if (!list.length) return res;
+    const from = list.reduce((a, f) => (f.date < a ? f.date : a), list[0].date);
+    const starts = [...new Set(list.filter((f) => !f.siteId && f.flightlog?.startId).map((f) => String(f.flightlog.startId)))];
+    let times = [], sites = {};
+    try { ({ times, sites } = await Store.ext.times(from, starts)); } catch { /* ingen klubbdata */ }
+    const posOf = (f) => { const m = f.siteId && siteMain(f.siteId); if (m && m.lat != null) return { lat: m.lat, lon: m.lon }; const s = sites[String(f.flightlog?.startId || '')]; return s ? { lat: s[0], lon: s[1] } : null; };
+    const byDate = new Map();
+    const add = (d, o) => { if (!byDate.has(d)) byDate.set(d, []); byDate.get(d).push(o); };
+    times.forEach(([trip, date, time, sec, name, takeoff, startId, lat, lon]) => { if (!time) return; const t0 = new Date(`${date}T${time}:00`).getTime();
+      add(date, { key: 'x-' + trip, t0, t1: t0 + Math.max(sec, 60) * 1000, name, where: takeoff, startId: startId ? String(startId) : null, pos: lat != null ? { lat, lon } : null }); });
+    (await Store.allFlights()).filter((o) => !isMine(o) && o.start).forEach((o) => add(o.date, { key: o.id, t0: o.start, t1: o.start + (o.duration || 60) * 1000, name: o.pilot?.name || o.sharedBy || 'Ukjent pilot', where: flightTitle(o), startId: o.flightlog?.startId ? String(o.flightlog.startId) : null, pos: posOf(o) }));
+    for (const f of list) {
+      if (!f.start || !byDate.has(f.date)) continue;
+      const a0 = f.start, a1 = f.start + (f.duration || 60) * 1000, own = String(f.flightlog?.tripId || ''), p = posOf(f), sid = f.flightlog?.startId ? String(f.flightlog.startId) : null;
+      const near = (o) => (sid && o.startId === sid) || (p && o.pos && Analysis.dist(p, o.pos) <= NEAR_M);
+      const l = byDate.get(f.date).filter((o) => o.key !== 'x-' + own && o.t0 <= a1 && o.t1 >= a0 && near(o));
+      // Samme person kan finnes både som klubbpilot og som delt tur (f.eks. «Ola D. Nordmann» og «Ola Nordmann»):
+      // en delt tur hoppes over når en klubbpilot med samme fornavn er i lufta samtidig
+      const first = (n) => String(n || '').trim().split(/\s+/)[0].toLowerCase();
+      const extFirst = new Set(l.filter((o) => o.key.startsWith('x-')).map((o) => first(o.name)));
+      const uniq = l.filter((o) => o.key.startsWith('x-') || !extFirst.has(first(o.name)));
+      const names = [...new Map(uniq.map((o) => [o.name, o])).values()];
+      if (names.length) res.set(f.id, names);
+    }
+    return res;
+  }
+  const togetherCell = (l) => l && l.length ? `<span class="badge src" title="${esc(l.map((o) => `${o.name} (${o.where})`).join('\n'))}">${l.length}</span>` : '';
+
+  // sort: { key, dir } gjør overskriftene klikkbare (data-sk), pila viser gjeldende sortering
+  function flightTable(list, together, sort) {
+    if (!list.length) return '<p class="muted">Ingen turer.</p>';
+    const th = (k, label, cls = '', title = '') => sort ? `<th class="sortable ${cls}" data-sk="${k}"${title ? ` title="${title}"` : ''}>${label}${sort.key === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>` : `<th class="${cls}"${title ? ` title="${title}"` : ''}>${label}</th>`;
+    return `<table class="tbl"><thead><tr>${th('date', 'Dato')}${th('cat', '')}${th('site', 'Flysted')}${th('wing', 'Vinge')}${th('dur', 'Tid', 'r')}${th('starts', 'Starter', 'r')}${th('km', 'XC', 'r')}${th('alt', 'Maks', 'r')}${together ? th('tg', 'Samtidig', 'r', 'Andre piloter i lufta samtidig') : ''}${th('src', 'Kilde')}${th('vis', 'Synlig for')}</tr></thead><tbody>
+      ${list.map((f) => `<tr data-href="#/tur/${f.id}">
+        <td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
+        <td>${catBadge(f.category)}${hikeBadge(f)}</td>
+        <td>${flightTitle(f)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
+        <td>${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
+        <td class="r">${fmtDur(f.duration)}</td><td class="r">${f.starts || 1}</td>
+        <td class="r">${f.stats && f.stats.score ? num(f.stats.score.km, 1) + ' km' : '–'}</td>
+        <td class="r">${f.stats ? num(f.stats.maxAlt) + ' m' : '–'}</td>
+        ${together ? `<td class="r">${togetherCell(together.get(f.id))}</td>` : ''}
+        <td>${f.track ? `<span class="badge src">${f.track.format}</span>` : '<span class="muted">manuell</span>'}</td><td>${visBadge(f)}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+  view.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-href]');
+    if (tr && !e.target.closest('a,button,input,select')) location.hash = tr.dataset.href;
+  });
+
+  // ---------- Turer ----------
+  async function pageFlights() {
+    const all = sortFlights(await myFlights());
+    const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
+    const usedSites = [...new Set(all.map((f) => f.siteId).filter(Boolean))];
+    view.innerHTML = `
+      <header class="page-head"><h1>Turer</h1><div class="actions">
+        <button class="btn" id="csv">Eksporter CSV</button><a class="btn primary" href="#/logg">＋ Logg tur</a></div></header>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Søk i flysted, vinge, notat …">
+        <select id="fc"><option value="">Alle grener</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+        <select id="fy"><option value="">Alle år</option>${years.map((y) => `<option>${y}</option>`).join('')}</select>
+        <select id="fw"><option value="">Alle vinger</option>${wings().map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
+        <select id="fs"><option value="">Alle flysteder</option>${usedSites.map((s) => `<option value="${s}">${esc(siteName(s))}</option>`).join('')}</select>
+        <select id="fv"><option value="">All synlighet</option>${visOpts('')}</select>
+        <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
+      </div>
+      <section class="card visbar">
+        <div><b>Hvem ser turene?</b> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, vinge og hendelser vises aldri til andre.</span></div>
+        <div class="visctl">
+          <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
+          <label>De <b id="vn">0</b> turene som vises <select id="vbulk">${visOpts('')}</select></label>
+          <button class="btn sm" id="vapply">Endre</button>
+        </div>
+      </section>
+      <div id="sum" class="sumline"></div>
+      <section class="card flush" id="list"></section>`;
+    let shown = all, together = null;
+    const sort = { key: 'date', dir: -1, ...(Store.LS.get('prefs', {}).flightSort || {}) };
+    const sortVal = {
+      date: (f) => f.date + (f.start ? String(f.start).padStart(15, '0') : ''), cat: (f) => f.category || '', site: (f) => String(flightTitle(f)).toLowerCase(),
+      wing: (f) => ((wingById(f.wingId) || {}).name || f.gliderInFile || '').toLowerCase(), dur: (f) => f.duration || 0, starts: (f) => f.starts || 1,
+      km: (f) => flightKm(f), alt: (f) => (f.stats ? f.stats.maxAlt : -1), tg: (f) => (together && together.get(f.id) || []).length,
+      src: (f) => (f.track ? f.track.format : ''), vis: (f) => f.visibility || '',
+    };
+    const apply = () => {
+      const q = $('#q').value.toLowerCase(), c = $('#fc').value, y = $('#fy').value, w = $('#fw').value, s = $('#fs').value, v = $('#fv').value, tgOnly = $('#ftg').checked;
+      const tgN = (f) => (together && together.get(f.id) || []).length;
+      shown = all.filter((f) => (!c || f.category === c) && (!y || f.date.startsWith(y)) && (!w || f.wingId === w) && (!s || f.siteId === s) && (!v || f.visibility === v) && (!tgOnly || tgN(f) > 0) &&
+        (!q || [siteName(f.siteId), f.launchName, f.landingName, (wingById(f.wingId) || {}).name, f.notes, ...(together && together.get(f.id) || []).map((x) => x.name)].join(' ').toLowerCase().includes(q)));
+      const sv = sortVal[sort.key] || sortVal.date;
+      shown = [...shown].sort((a, b) => { const x = sv(a), y2 = sv(b); return (x < y2 ? -1 : x > y2 ? 1 : 0) * sort.dir || sortVal.date(b).localeCompare(sortVal.date(a)); });
+      const t = totals(shown);
+      $('#sum').innerHTML = `<b>${t.n}</b> turer · <b>${t.starts}</b> starter · <b>${hours(t.sec)}</b> timer · <b>${num(t.km, 1)}</b> km XC`;
+      $('#list').innerHTML = flightTable(shown, together || new Map(), sort);
+      $('#vn').textContent = shown.length;
+    };
+    $('#vdef').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), visibility: e.target.value }); toast('Nye turer blir ' + VIS_TEXT[e.target.value].toLowerCase()); };
+    $('#vapply').onclick = async () => {
+      const v = $('#vbulk').value, list = shown.filter((f) => f.visibility !== v);
+      if (!list.length) { toast('Ingen turer å endre'); return; }
+      if (!confirm(`Sette ${list.length} turer til «${VIS_TEXT[v]}»?`)) return;
+      let n = 0;
+      await Promise.all(Array.from({ length: 6 }, async () => { while (list.length) { const f = list.pop(); f.visibility = v; f.updatedAt = Date.now(); await Store.putFlight(f); n++; } }));
+      toast(`${n} turer satt til ${VIS_TEXT[v].toLowerCase()}`); apply();
+    };
+    $$('.filters input, .filters select').forEach((el) => el.addEventListener('input', apply));
+    $('#csv').onclick = () => {
+      const rows = [['dato', 'start', 'gren', 'flysted', 'landing', 'vinge', 'sekunder', 'starter', 'xc_type', 'xc_km', 'xc_poeng', 'maks_hoyde', 'notat']];
+      shown.forEach((f) => rows.push([f.date, f.start ? new Date(f.start).toISOString() : '', f.category, siteName(f.siteId), f.landingName, (wingById(f.wingId) || {}).name || '',
+        f.duration || '', f.starts || 1, f.stats?.score?.type || '', f.stats?.score?.km?.toFixed(2) || '', f.stats?.score?.points?.toFixed(2) || '', f.stats ? Math.round(f.stats.maxAlt) : '', f.notes || '']));
+      download('flylogg.csv', rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
+    };
+    // Klikk på en overskrift sorterer, klikk igjen snur rekkefølgen. Valget huskes.
+    $('#list').addEventListener('click', (e) => {
+      const h = e.target.closest('th[data-sk]'); if (!h) return;
+      const k = h.dataset.sk;
+      if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = /^(site|wing|cat|src|vis)$/.test(k) ? 1 : -1; }
+      Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightSort: { key: sort.key, dir: sort.dir } });
+      apply();
+    });
+    apply();
+    airTogether(all).then((tg) => { together = tg; apply(); });
+  }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- Logg tur ----------
+  async function pageLog() {
+    const siteOpts = (sel) => `<option value="">Annet / ukjent</option>` + SITE_IDS.map((id) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(siteName(id))}</option>`).join('');
+    const wingOpts = (sel, cat) => `<option value="">Velg vinge</option>` + wings().filter((w) => w.active || w.id === sel).map((w) => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)} (${w.category})</option>`).join('');
+    const catOpts = (sel) => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+    view.innerHTML = `
+      <header class="page-head"><h1>Logg tur</h1></header>
+      <div class="tabs"><button class="tab active" data-tab="up">Last opp spor</button><button class="tab" data-tab="man">Uten spor (manuell)</button></div>
+      <section data-pane="up">
+        <label class="drop" id="drop">
+          <input type="file" id="files" multiple accept=".igc,.kml,.gpx,.zip" hidden>
+          <input type="file" id="dir" webkitdirectory multiple hidden>
+          <div class="drop-ico">⇪</div>
+          <div><b>Slipp filer her</b> eller klikk for å velge</div>
+          <div class="muted">.igc (anbefalt), .gpx fra klokke, .kml – eller en .zip eller en hel mappe. Hundrevis av filer går fint.</div>
+          <div class="muted">Startsted, landing og vinge kobles automatisk. Samme tur i to formater (IGC + KML) blir én tur.</div>
+        </label>
+        <div class="row-actions"><button class="btn" id="pickdir">Velg mappe …</button><button class="btn" id="sample">Bruk eksempelfila (16. mai 2026)</button>
+          <button class="btn" id="testdir" hidden>Importer testmappa (data/tracklog)</button></div>
+        <div id="review"></div>
+      </section>
+      <section data-pane="man" hidden>
+        <form class="card form" id="manual">
+          <p class="muted">For SPG og andre turer uten sporlogg. Én rad kan være en hel økt med flere starter.</p>
+          <div class="fgrid">
+            <label>Dato<input type="date" name="date" required value="${new Date().toISOString().slice(0, 10)}"></label>
+            <label>Gren<select name="category">${catOpts('SPG')}</select></label>
+            <label>Flysted<select name="siteId">${siteOpts('sollifjellet')}</select></label>
+            <label>Vinge<select name="wingId">${wingOpts('w-spg')}</select></label>
+            <label>Antall starter<input type="number" name="starts" min="1" value="1"></label>
+            <label>Samlet flytid (min)<input type="number" name="minutes" min="0" value="10"></label>
+            <label>Landing<input name="landingName" placeholder="Hovedlanding"></label>
+            <label>Vind<input name="wind" placeholder="f.eks. N 4 m/s"></label>
+            <label class="wide">Notat<textarea name="notes" rows="3" placeholder="Forhold, hendelser, læring …"></textarea></label>
+            <label>Synlighet<select name="visibility">${visOpts(defaultVis())}</select></label>
+          </div>
+          <button class="btn primary">Lagre tur</button>
+        </form>
+      </section>`;
+    $$('.tab').forEach((b) => b.onclick = () => {
+      $$('.tab').forEach((x) => x.classList.toggle('active', x === b));
+      $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+    });
+    $('#manual').onsubmit = async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target));
+      await Store.putFlight({
+        id: Store.uid(), date: d.date, start: null, category: d.category, wingId: d.wingId, siteId: d.siteId,
+        launchName: d.siteId ? siteMain(d.siteId).name : 'Annet', landingName: d.landingName || 'Hovedlanding',
+        duration: (+d.minutes || 0) * 60, starts: +d.starts || 1, track: null, stats: null, notes: d.notes, wind: d.wind,
+        rating: 0, visibility: d.visibility, createdAt: Date.now(),
+      });
+      toast('Turen er lagret'); location.hash = '#/turer';
+    };
+
+    let cands = [], skipped = [], errors = [], warnings = [], newSites = [], shown = 60, filter = 'alle';
+    const drop = $('#drop');
+    ['dragover', 'dragenter'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', async (e) => { e.preventDefault(); handle(await droppedFiles(e.dataTransfer)); });
+    $('#files').onchange = (e) => handle([...e.target.files]);
+    $('#dir').onchange = (e) => handle([...e.target.files].map((f) => withPath(f, f.webkitRelativePath.split('/').slice(1).join('/'))));
+    $('#pickdir').onclick = () => $('#dir').click();
+    if (pendingImport) { const fs = pendingImport; pendingImport = null; setTimeout(() => handle(fs)); }
+    if (window.SAMPLE_IGC) $('#sample').onclick = () => handle([new File([window.SAMPLE_IGC], window.SAMPLE_IGC_NAME)]);
+    else $('#sample').hidden = true;
+    // Prototype: tracklogene i data/tracklog (holdes utenfor git) kan lastes rett inn
+    fetch('data/tracklog/manifest.json').then((r) => (r.ok ? r.json() : null)).then((list) => {
+      if (!list || !$('#testdir')) return;
+      $('#testdir').hidden = false; $('#testdir').textContent = `Importer testmappa (${list.length} filer)`;
+      $('#testdir').onclick = async () => {
+        const out = []; let i = 0;
+        const worker = async () => { while (i < list.length) { const path = list[i++]; const r = await fetch('data/tracklog/' + path.split('/').map(encodeURIComponent).join('/')); out.push(withPath(new File([await r.blob()], path.split('/').pop()), path)); progress('Henter filer', out.length, list.length); } };
+        await Promise.all(Array.from({ length: 8 }, worker));
+        handle(out);
+      };
+    }).catch(() => {});
+
+    // Gi siden luft omtrent ti ganger i sekundet, ikke etter hver fil (skjulte faner bremser hver pause til 1 s)
+    let lastBreath = 0;
+    async function breathe() {
+      if (performance.now() - lastBreath < 100) return false;
+      // Skjult fane: MessageChannel blir ikke bremset slik setTimeout blir
+      await new Promise((r) => { if (document.hidden) { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); } else setTimeout(r); });
+      lastBreath = performance.now(); return true;
+    }
+    function withPath(file, path) { file.relPath = path || file.name; return file; }
+    // Mapper som dras inn: gå gjennom alle undermapper
+    async function droppedFiles(dt) {
+      const entries = [...dt.items].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+      if (!entries.some((en) => en.isDirectory)) return [...dt.files];
+      const out = [];
+      const walk = async (en, prefix) => { const f = await new Promise((res, rej) => en.file(res, rej)); out.push(withPath(f, prefix + f.name)); };
+      for (const en of entries) await (en.isDirectory ? walkDir(en, '') : walk(en, ''));
+      async function walkDir(dir, prefix) {
+        const reader = dir.createReader();
+        for (;;) {
+          const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const c of batch) {
+            if (c.isDirectory) await walkDir(c, `${prefix}${c.name}/`);
+            else { const f = await new Promise((res, rej) => c.file(res, rej)); out.push(withPath(f, prefix + f.name)); }
+          }
+        }
+      }
+      return out;
+    }
+
+    function progress(label, n, total, detail = '') {
+      $('#review').innerHTML = `<section class="card progress"><div class="prog-head"><b>${label}</b><span class="muted">${n} av ${total}</span></div>
+        <div class="pbar"><i style="width:${total ? (n / total) * 100 : 0}%"></i></div><div class="muted small ellipsis">${esc(detail)}</div></section>`;
+    }
+
+    // Samme tur ligger ofte i flere filer: IGC + KML, en kopi i en undermappe, eller en GpsDump-KML med og uten navn.
+    // Grupper filene, og analyser bare den beste i hver gruppe (IGC > GPX > KML, ekte tid > beregnet tid, flest punkter).
+    function groupKey(en) {
+      const dt = en.name.match(/^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2})/);
+      return dt ? 'dt:' + dt[1] : 'stem:' + en.name.replace(/\.[^.]+$/, '').toLowerCase();
+    }
+    const RANK = { IGC: 3, GPX: 2, KML: 1 };
+
+    async function handle(files) {
+      cands = []; skipped = []; errors = []; warnings = []; newSites = []; shown = 60; filter = 'alle'; loadSites();
+      files = files.filter((f) => /\.(igc|kml|gpx|zip)$/i.test(f.name));
+      if (!files.length) { $('#review').innerHTML = '<div class="alert">Fant ingen .igc-, .kml-, .gpx- eller .zip-filer.</div>'; return; }
+      const many = files.length > 5;
+      // 1. Les filene (zip pakkes ut)
+      const entries = [];
+      for (const [i, file] of files.entries()) {
+        if (await breathe()) progress('Leser filer', i, files.length, file.relPath || file.name);
+        try { (await Parsers.readFile(file)).forEach((en) => entries.push({ ...en, relPath: en.fromZip ? en.name : (file.relPath || file.name) })); }
+        catch (e) { errors.push(`${file.name}: ${e.message}`); }
+      }
+      // 2. Grupper og velg beste fil per tur
+      const groups = new Map();
+      entries.forEach((en) => { const k = groupKey(en); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(en); });
+      const best = [];
+      for (const list of groups.values()) {
+        const parsed = list.map((en) => { try { return { en, tr: Parsers.parse(en.name, en.text) }; } catch (e) { errors.push(`${en.relPath}: ${e.message}`); return null; } }).filter(Boolean);
+        if (!parsed.length) continue;
+        const score = (x) => (RANK[x.tr.format] || 0) * 1e7 + (x.tr.points[0]?.t != null && !x.tr.meta.approxTime ? 1e6 : 0) + x.tr.points.length;
+        parsed.sort((a, b) => score(b) - score(a));
+        const hints = mergeHints(parsed.map((x) => ({ ...fileHints(x.en.relPath), relPath: x.en.relPath })));
+        hints.relPath = parsed[0].en.relPath;
+        best.push({ ...parsed[0], hints });
+        parsed.slice(1).forEach((x) => skipped.push({ path: x.en.relPath, why: `samme tur som ${parsed[0].en.relPath}` }));
+      }
+      best.sort((a, b) => (a.tr.points[0]?.t || 0) - (b.tr.points[0]?.t || 0));
+      // 3. Analyser
+      const existing = await Store.allFlights();
+      for (const [i, { en, tr, hints }] of best.entries()) {
+        if (await breathe()) progress('Analyserer turer', i, best.length, en.relPath);
+        try {
+          const c = await buildCandidate(en.name, en.text, en.fromZip, hints, tr);
+          const samePilot = (f) => (f.pilot?.name || null) === (c.f.pilot.name || null) || (isMine(f) && c.f.pilot.me);
+          const dupe = existing.find((f) => f.track && (f.track.hash === c.f.track.hash || (samePilot(f) && f.start && c.f.start && Math.abs(f.start - c.f.start) < 120000)));
+          const twin = cands.find((o) => o.sel && (o.f.pilot.me === c.f.pilot.me && (o.f.pilot.me || o.f.pilot.name === c.f.pilot.name)) && o.f.start && c.f.start && Math.abs(o.f.start - c.f.start) < 120000);
+          // Sporet fra pgpilot (ofte appens egen sporing uten vario) viker for en vario-fil av samme tur
+          if (dupe && fromWeb(dupe.track?.path) && !fromWeb(c.f.track.path)) { c.replaces = dupe; c.note = `Erstatter sporet fra ${dupe.track.path.split('/')[0]}. Fila fra varioen er mer nøyaktig.`; }
+          else if (dupe) { c.sel = false; c.dupe = true; c.note = 'Finnes allerede i loggen'; }
+          // Turen finnes her uten spor: legg sporet fra flightlog.org til den
+          const fill = EXT.get(c.relPath)?.fill;
+          const fillTo = fill && !dupe ? existing.find((f) => f.id === fill && !f.track) : null;
+          if (fillTo) { c.replaces = fillTo; c.sel = true; c.dupe = false; c.note = 'Legger sporet fra flightlog.org til turen som manglet spor'; }
+          else if (twin) {
+            if ((RANK[c.format] || 0) > (RANK[twin.format] || 0)) { twin.sel = false; twin.dupe = true; twin.note = `Samme tur som ${c.relPath}`; }
+            else { c.sel = false; c.dupe = true; c.note = `Samme tur som ${twin.relPath}`; }
+          }
+          if (!c.f.wingId && !many) {
+            // Én fil uten vinge (typisk GPX fra klokke): bruk sist brukte vinge i samme gren
+            const lastUsed = sortFlights(existing.filter((f) => f.category === c.f.category && f.wingId))[0];
+            if (lastUsed) { c.f.wingId = lastUsed.wingId; c.note = (c.note ? c.note + '. ' : '') + 'Vinge satt til sist brukte'; }
+          }
+          if (!c.an.hasTime) c.note = (c.note ? c.note + '. ' : '') + 'Sporet har ingen tidsstempler: tid, fart og termikk mangler';
+          if (c.meta.approxTime) c.note = (c.note ? c.note + '. ' : '') + 'Tida er beregnet fra start og slutt i fila (GpsDump), så fart og stig er omtrentlig';
+          cands.push(c);
+        } catch (e) { errors.push(`${en.relPath}: ${e.message}`); }
+      }
+      // 4. Startsteder som ikke finnes i flysteder.hpgt.com
+      await resolveSites();
+      renderReview();
+    }
+
+    // Klynger av ukjente startsteder (innenfor 1,2 km) slås opp én gang hver
+    async function resolveSites() {
+      const un = cands.filter((c) => !c.dupe && !c.f.siteId && c.an?.takeoff?.lat != null);
+      if (!un.length) return;
+      const clusters = [];
+      for (const c of un) {
+        const p = c.an.takeoff;
+        let k = clusters.find((x) => Analysis.dist(x, p) < 1200);
+        if (!k) { k = { lat: p.lat, lon: p.lon, members: [], hints: {}, alts: [] }; clusters.push(k); }
+        k.members.push(c); k.alts.push(p.alt);
+        if (c.hints.site) k.hints[c.hints.site] = (k.hints[c.hints.site] || 0) + 1;
+        k.lat = k.members.reduce((x, m) => x + m.an.takeoff.lat, 0) / k.members.length;
+        k.lon = k.members.reduce((x, m) => x + m.an.takeoff.lon, 0) / k.members.length;
+      }
+      progress('Slår opp startsteder hos pgpilot', 0, clusters.length, `${clusters.length} startsteder er ikke på flysteder.hpgt.com`);
+      const pgp = await SiteLookup.pgpilot(clusters);
+      progress('Slår opp startsteder i OpenStreetMap', 0, clusters.length, `${pgp.filter(Boolean).length} funnet hos pgpilot`);
+      let osm = [];
+      const rest = clusters.filter((_, i) => !pgp[i]);
+      try { const o = rest.length ? await SiteLookup.osm(rest) : []; osm = clusters.map((k, i) => pgp[i] || o[rest.indexOf(k)] || null); } catch (e) { osm = pgp; warnings.push(e.message + '. Navnene på startstedene er tatt fra filnavn og stedsnavn i stedet. Prøv igjen senere, eller rett navnene under.'); }
+      for (const [i, k] of clusters.entries()) {
+        const o = osm[i];
+        const hint = Object.entries(k.hints).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+        let name = o?.name, source = o ? (o.source === 'pgpilot' ? 'pgpilot' : 'OpenStreetMap') : null, url = o?.url || null, extra = null;
+        if (!name && hint) { name = hint; source = 'filnavn'; }
+        if (!name) {
+          progress('Finner stedsnavn', i, clusters.length, `${num(k.lat, 4)}, ${num(k.lon, 4)}`);
+          const pn = await SiteLookup.placeName(k);
+          if (pn) { name = pn.name; source = pn.source; extra = pn.kind || null; }
+        }
+        if (!name) { name = `Startsted ${num(k.lat, 3)}, ${num(k.lon, 3)}`; source = 'koordinater'; }
+        const alts = k.alts.filter(Number.isFinite).sort((a, b) => a - b);
+        const site = {
+          site: 'egen-' + Store.uid(), siteName: name, kind: 'launch', name: 'Start', main: true,
+          lat: +k.lat.toFixed(5), lon: +k.lon.toFixed(5), ele: o?.ele ?? (alts.length ? Math.round(alts[alts.length >> 1]) : null),
+          cat: [...new Set(k.members.map((m) => m.f.category))], url: url || `https://www.openstreetmap.org/?mlat=${k.lat.toFixed(5)}&mlon=${k.lon.toFixed(5)}#map=14/${k.lat.toFixed(5)}/${k.lon.toFixed(5)}`,
+          custom: true, source, sourceKind: extra, hint, osmName: o?.source === 'pgpilot' ? null : o?.name || null, wind: o?.wind || null, pgpilotId: o?.pgpilotId || null, createdAt: Date.now(),
+        };
+        newSites.push(site);
+        k.members.forEach((m) => { m.f.siteId = site.site; m.f.launchName = name; });
+      }
+      loadSites(newSites);
+    }
+
+    const unmatchedWings = () => {
+      const m = new Map();
+      cands.filter((c) => c.sel && c.f.pilot.me && !c.f.wingId && c.glider).forEach((c) => { // bare dine turer: andres vinger er ikke ditt utstyr
+        const key = c.glider.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!m.has(key)) m.set(key, { name: c.glider, names: new Set(), list: [] });
+        m.get(key).names.add(c.glider); m.get(key).list.push(c);
+      });
+      return [...m.values()].sort((a, b) => b.list.length - a.list.length);
+    };
+    const FILTERS = {
+      alle: ['Alle', () => true], nye: ['Til lagring', (c) => c.sel], steder: ['Nye startsteder', (c) => isCustomSite(c.f.siteId) && newSites.some((x) => x.site === c.f.siteId)],
+      vinge: ['Uten vinge', (c) => c.sel && !c.f.wingId], andre: ['Andre piloter', (c) => !c.f.pilot.me], dup: ['Finnes fra før / dobbel', (c) => c.dupe],
+    };
+
+    function renderReview() {
+      if (!cands.length && !errors.length) { $('#review').innerHTML = ''; return; }
+      const sel = cands.filter((c) => c.sel);
+      const T = { n: sel.length, sec: sel.reduce((x, c) => x + (c.f.duration || 0), 0), others: sel.filter((c) => !c.f.pilot.me).length };
+      const years = sel.map((c) => c.f.date.slice(0, 4)).sort();
+      const uw = unmatchedWings();
+      const usedNew = newSites.filter((x) => cands.some((c) => c.f.siteId === x.site));
+      const list = cands.filter(FILTERS[filter][1]);
+      const wingSel = (i, v) => `<select data-uw="${i}"><option value="">Velg …</option><option value="__new">＋ Opprett som ny vinge</option>${wings().map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>`;
+      $('#review').innerHTML = `
+        <section class="kpis">
+          ${kpi('Turer til lagring', num(T.n), years.length ? `${years[0]}–${years[years.length - 1]}` : '')}
+          ${kpi('Flytid', hours(T.sec) + ' t', `${T.others} av turene er andre piloters`)}
+          ${kpi('Nye startsteder', num(usedNew.length), 'ikke på flysteder.hpgt.com')}
+          ${kpi('Hoppet over', num(skipped.length + cands.filter((c) => c.dupe).length), `${skipped.length} kopier · ${cands.filter((c) => c.dupe).length} finnes fra før`)}
+        </section>
+        ${warnings.map((w) => `<div class="alert">${esc(w)}</div>`).join('')}
+        ${usedNew.length ? `<section class="card flush"><div class="card-head"><h2>Nye startsteder <span class="muted">${usedNew.length} steder som ikke finnes på flysteder.hpgt.com</span></h2></div>
+          <div class="hscroll"><table class="tbl sitetbl"><thead><tr><th>Navn</th><th>Kilde</th><th class="r">Høyde</th><th class="r">Turer</th><th>Posisjon</th><th>Slå sammen med</th></tr></thead><tbody>
+          ${usedNew.map((x) => { const n = cands.filter((c) => c.f.siteId === x.site).length; return `<tr>
+            <td><input class="sname" data-site="${x.site}" value="${esc(x.siteName)}">${x.hint && x.hint !== x.siteName ? `<div class="muted small">filnavn: ${esc(x.hint)}</div>` : ''}</td>
+            <td><span class="badge src-${x.source === 'OpenStreetMap' ? 'osm' : x.source === 'pgpilot' ? 'pgp' : x.source === 'filnavn' ? 'file' : 'name'}">${esc(x.source)}</span>${x.sourceKind ? `<div class="muted small">${esc(x.sourceKind)}</div>` : ''}</td>
+            <td class="r">${x.ele != null ? num(x.ele) + ' m' : '–'}</td><td class="r">${n}</td>
+            <td><a href="${esc(x.url)}" target="_blank" rel="noopener">${num(x.lat, 4)}, ${num(x.lon, 4)}</a></td>
+            <td><select data-merge="${x.site}"><option value="">– behold som eget –</option>${SITE_IDS.filter((id) => id !== x.site).map((id) => `<option value="${id}">${esc(siteName(id))}</option>`).join('')}</select></td></tr>`; }).join('')}
+          </tbody></table></div>
+          <p class="muted small pad2">Navnene er hentet fra OpenStreetMap der stedet er registrert, ellers fra filnavnet eller nærmeste stedsnavn (Kartverket, Nominatim). Rett navnet her. Stedene lagres som dine egne flysteder og kan foreslås for flysteder.hpgt.com senere.</p></section>` : ''}
+        ${uw.length ? `<section class="card flush"><div class="card-head"><h2>Vinger i filene <span class="muted">ikke koblet til utstyret ditt</span></h2></div>
+          <table class="tbl"><thead><tr><th>Navn i fila</th><th class="r">Turer</th><th>Koble til</th></tr></thead><tbody>
+          ${uw.map((w, i) => `<tr><td><b>${esc(w.name)}</b>${w.names.size > 1 ? `<div class="muted small">også ${[...w.names].filter((x) => x !== w.name).map(esc).join(', ')}</div>` : ''}</td><td class="r">${w.list.length}</td><td>${wingSel(i)}</td></tr>`).join('')}
+          </tbody></table><p class="muted small pad2">Navnet huskes, så neste import kobles av seg selv. En sele eller et instrument i filnavnet kan bare stå tom.</p></section>` : ''}
+        <section class="card flush">
+          <div class="card-head"><h2>Turer</h2><span class="sp"></span>
+            <div class="seg">${Object.entries(FILTERS).map(([k, [t, fn]]) => `<button class="${k === filter ? 'on' : ''}" data-f="${k}">${t} <span>${cands.filter(fn).length}</span></button>`).join('')}</div></div>
+          <div class="hscroll"><table class="tbl review"><thead><tr><th><input type="checkbox" id="selall" ${list.length && list.every((c) => c.sel) ? 'checked' : ''}></th><th>Fil</th><th>Dato / start</th><th>Gren</th><th>Pilot</th><th>Flysted</th><th>Vinge</th><th class="r">Tid</th><th class="r">XC</th><th>Synlighet</th></tr></thead><tbody>
+          ${list.slice(0, shown).map((c) => { const i = cands.indexOf(c); return `<tr class="${c.sel ? '' : 'off'}">
+            <td><input type="checkbox" data-i="${i}" data-k="sel" ${c.sel ? 'checked' : ''}></td>
+            <td class="fcell"><span class="badge src">${c.format}</span> <span title="${esc(c.relPath)}">${esc(c.relPath)}</span>${c.fromZip ? `<div class="muted small">fra ${esc(c.fromZip)}</div>` : ''}${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}</td>
+            <td class="nowrap">${fmtDate(c.f.date)}${c.f.start ? `<div class="muted small">${fmtClock(c.f.start)}</div>` : ''}</td>
+            <td><select data-i="${i}" data-k="category">${catOpts(c.f.category)}</select></td>
+            <td><select data-i="${i}" data-k="pilotMe"><option value="1" ${c.f.pilot.me ? 'selected' : ''}>Meg</option><option value="0" ${c.f.pilot.me ? '' : 'selected'}>${esc(c.f.pilot.name || 'Annen pilot')}</option></select>
+              ${c.f.pilot.me ? '' : '<div class="muted small">teller ikke i din statistikk</div>'}</td>
+            <td><select data-i="${i}" data-k="siteId">${siteOpts(c.f.siteId)}</select><div class="muted small">→ ${esc(c.f.landingName)}</div></td>
+            <td><select data-i="${i}" data-k="wingId">${wingOpts(c.f.wingId)}</select>${c.glider && !c.f.wingId ? `<div class="muted small">i fila: ${esc(c.glider)}</div>` : ''}</td>
+            <td class="r">${fmtDur(c.f.duration)}</td>
+            <td class="r">${c.f.stats.score ? num(c.f.stats.score.km, 1) + ' km' : '–'}</td>
+            <td><select data-i="${i}" data-k="visibility">${visOpts(c.f.visibility)}</select></td></tr>`; }).join('')}
+          </tbody></table></div>
+          ${list.length > shown ? `<p class="pad2"><button class="btn sm" id="more">Vis ${Math.min(100, list.length - shown)} til av ${list.length - shown}</button></p>` : ''}
+          ${errors.length ? `<details class="pad2"><summary class="muted">${errors.length} filer kunne ikke leses</summary><div class="muted small">${errors.map(esc).join('<br>')}</div></details>` : ''}
+          ${skipped.length ? `<details class="pad2"><summary class="muted">${skipped.length} filer er kopier av en tur i et bedre format</summary><div class="muted small">${skipped.slice(0, 300).map((x) => `${esc(x.path)}: ${esc(x.why)}`).join('<br>')}</div></details>` : ''}
+          <div class="row-actions pad"><button class="btn primary" id="saveAll" ${sel.length ? '' : 'disabled'}>Lagre ${sel.length} turer</button>
+            <button class="btn" id="clear">Tøm</button></div></section>`;
+
+      $$('#review [data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; shown = 60; renderReview(); });
+      const more = $('#more'); if (more) more.onclick = () => { shown += 100; renderReview(); };
+      $('#selall').onchange = (e) => { list.forEach((c) => { if (!c.dupe || !e.target.checked) c.sel = e.target.checked; }); renderReview(); };
+      $$('#review .sname').forEach((el) => el.onchange = () => {
+        const x = newSites.find((y) => y.site === el.dataset.site); x.siteName = el.value.trim() || x.siteName;
+        cands.filter((c) => c.f.siteId === x.site).forEach((c) => { c.f.launchName = x.siteName; });
+        loadSites(newSites);
+      });
+      $$('#review [data-merge]').forEach((el) => el.onchange = () => {
+        if (!el.value) return;
+        cands.filter((c) => c.f.siteId === el.dataset.merge).forEach((c) => { c.f.siteId = el.value; c.f.launchName = siteMain(el.value).name; });
+        newSites = newSites.filter((x) => x.site !== el.dataset.merge); loadSites(newSites); renderReview();
+      });
+      $$('#review [data-uw]').forEach((el) => el.onchange = () => {
+        const w = uw[+el.dataset.uw]; if (!el.value) return;
+        const ws = wings(); let target;
+        if (el.value === '__new') {
+          const cats = w.list.map((c) => c.f.category); const cat = cats.filter((x) => x === 'SPG').length > cats.length / 2 ? 'SPG' : 'PG';
+          const first = w.list.map((c) => c.f.date).sort()[0];
+          target = { id: 'w-' + Store.uid(), name: w.name, category: cat, cls: '', aliases: [...w.names], since: first, lastCheck: first, checkMonths: 24, active: true };
+          ws.push(target);
+        } else { target = ws.find((x) => x.id === el.value); target.aliases = [...new Set([...(target.aliases || []), ...w.names])]; }
+        Store.saveWings(ws);
+        w.list.forEach((c) => { c.f.wingId = target.id; });
+        toast(`${w.list.length} turer koblet til ${target.name}`); renderReview();
+      });
+      $$('#review [data-k]').forEach((el) => el.onchange = () => {
+        const c = cands[+el.dataset.i];
+        if (el.dataset.k === 'sel') { c.sel = el.checked; return renderReview(); }
+        if (el.dataset.k === 'pilotMe') { c.f.pilot.me = el.value === '1'; return renderReview(); }
+        c.f[el.dataset.k] = el.value;
+        if (el.dataset.k === 'siteId') c.f.launchName = el.value ? siteMain(el.value).name : 'Annet';
+        if (el.dataset.k === 'wingId' && c.glider && el.value) {
+          // Husk navnet fra fila som alias, så neste import kobles av seg selv
+          const ws = wings(); const w = ws.find((x) => x.id === el.value);
+          if (w && !matchWing(c.glider)) { w.aliases = [...(w.aliases || []), c.glider]; Store.saveWings(ws); toast(`«${c.glider}» kobles til ${w.name} heretter`); }
+        }
+      });
+      $('#clear').onclick = () => { cands = []; errors = []; skipped = []; newSites = []; loadSites(); renderReview(); };
+      $('#saveAll').onclick = async () => {
+        const toSave = cands.filter((c) => c.sel);
+        // Egne flysteder som faktisk brukes, lagres sammen med turene
+        const used = newSites.filter((x) => toSave.some((c) => c.f.siteId === x.site));
+        if (used.length) Store.LS.set('sites', [...Store.LS.get('sites', []), ...used]);
+        // Seks samtidige kall til serveren. Feil samles og vises, resten lagres.
+        let next = 0, done = 0; const failed = [];
+        progress('Lagrer turer', 0, toSave.length, '');
+        await Promise.all(Array.from({ length: 6 }, async () => {
+          while (next < toSave.length) {
+            const c = toSave[next++];
+            try { await saveCandidate(c); } catch (e) { failed.push(`${c.relPath}: ${e.message}`); }
+            done++; if (await breathe()) progress('Lagrer turer', done, toSave.length, c.relPath);
+          }
+        }));
+        await Store.flush();
+        if (failed.length) { alert(`${failed.length} turer ble ikke lagret:\n` + failed.slice(0, 10).join('\n')); }
+        loadSites();
+        toast(`${toSave.length} turer lagret${used.length ? `, ${used.length} nye startsteder` : ''}`);
+        location.hash = toSave.length === 1 ? '#/tur/' + toSave[0].f.id : '#/turer';
+      };
+    }
+  }
+
+  // ---------- Én tur ----------
+  const PHASE_LABEL = { termikk: 'Termikk', soaring: 'Soaring', glid: 'Glid', 'forsøk': 'Sirkling uten løft' };
+  const PHASE_ICON = { termikk: '⟳', soaring: '〰', glid: '↘', 'forsøk': '○' };
+  const compass = (d) => ['N', 'NØ', 'Ø', 'SØ', 'S', 'SV', 'V', 'NV'][Math.round(d / 45) % 8];
+  const signed = (v, d = 0) => (v > 0 ? '+' : '') + num(v, d);
+  // Frister for innsending. XContest: 14 dager (som pgpilot viser). De andre har ingen frist her.
+  const TARGETS = [
+    { key: 'xcontest', name: 'XContest', days: 14, url: 'https://www.xcontest.org/world/en/flights/' },
+    { key: 'leonardo', name: 'Leonardo', days: null, url: 'https://www.paraglidingforum.com/leonardo/' },
+    { key: 'flightlog', name: 'flightlog.org', days: null, url: 'https://flightlog.org/' },
+  ];
+
+  // En klubbpilots tur fra flightlog.org (#/tur/x-<trip_id>), gjort om til samme form som en tur i loggen. Bare for eieren.
+  async function extFlight(tripId) {
+    const x = ((await Store.ext.flights({ trip: tripId, hidden: '1' })).flights || [])[0];
+    if (!x) return {};
+    const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
+      date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || 'Ukjent startsted', landingName: '',
+      gliderInFile: x.glider, visibility: 'privat', flDate: x.flDate, dateFrom: x.dateFrom, distanceKm: x.distanceKm, hasTrack: x.hasTrack,
+      track: x.trackSaved ? { format: 'KML', device: 'flightlog.org' } : null };
+    let tr = null;
+    if (f.track) { const kml = await Store.ext.track(tripId); if (kml) tr = { name: tripId + '.kml', text: kml }; else f.track = null; }
+    return { f, tr };
+  }
+  function extInfoCard(f) {
+    return `<section class="card"><h2>Fra flightlog.org</h2><dl class="facts">
+      <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a></dd>
+      <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd>${esc(f.gliderInFile || '–')}</dd>
+      <dt>Startsted</dt><dd>${esc(f.launchName)}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos flightlog</dt><dd>${fmtDur(f.duration)}</dd>
+      ${f.distanceKm ? `<dt>Distanse hos flightlog</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
+      ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. Flightlog har ${esc(f.flDate)}.</dd>` : ''}
+      <dt>Spor</dt><dd>${f.track ? 'lagret' : f.hasTrack ? 'ikke hentet ennå' : 'ingen'}</dd></dl>
+      <p class="muted small">Klubbpilotenes turer er bare synlige for deg. Kommentarer fra flightlog lagres ikke.</p>
+      <a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener">Åpne på flightlog.org ↗</a></section>`;
+  }
+
+  async function pageFlight(id) {
+    let f, tr = null;
+    if (/^x-\d{1,9}$/.test(id || '')) ({ f, tr } = await extFlight(id.slice(2)));
+    else f = await Store.getFlight(id);
+    if (!f) { view.innerHTML = '<p>Fant ikke turen.</p>'; return; }
+    const wing = wingById(f.wingId);
+    const head = `
+      <header class="page-head flight-head">
+        <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Klubbpiloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : '<a href="#/turer">Turer</a> /'}</div>
+          <h1>${catBadge(f.category)}${hikeBadge(f)} ${flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
+          <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
+            ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}${f.demo ? ' · <span class="badge demo">demo</span>' : ''}</div>
+          <div class="chips" id="subchips"></div></div>
+        <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">flightlog.org ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
+      </header>`;
+    if (!f.track) {
+      view.innerHTML = head + `<section class="kpis">${kpi('Flytid', fmtDur(f.duration), '')}${kpi('Starter', f.starts || 1, '')}${kpi('Gren', f.ext ? EXT_CLS[f.cls] || f.cls : CATS[f.category], '')}</section>` + (f.ext ? extInfoCard(f) : logbookCard(f));
+      bindCommon(f); renderChips(f); return;
+    }
+    if (!tr) tr = await Store.getTrack(f.id);
+    const track = Parsers.parse(tr.name, tr.text);
+    const an = Analysis.analyze(track, { altSource: f.altSource, baroOffset: f.baroOffset });
+    const s = an.score, xc = s.rules.xcontest, leo = s.rules.leonardo;
+    const A = an.takeoffIdx;
+    if (f.ext && an.hasTime) f.start = an.takeoff.t;
+    const comps = await companions(f, an);
+    const totalSec = an.duration || 1;
+    const phaseBar = an.phases.map((p) => `<span class="pb ph-${p.type === 'forsøk' ? 'att' : p.type}" style="width:${(p.duration / totalSec) * 100}%" data-t="${A + p.s}" title="${PHASE_LABEL[p.type]} ${fmtClock(p.startT)}, ${fmtDur(p.duration)}"></span>`).join('');
+    const phaseSum = (t) => an.phases.filter((p) => p.type === t);
+    const sumSec = (l) => l.reduce((x, p) => x + p.duration, 0);
+
+    view.innerHTML = head + `
+      <section class="kpis six">
+        ${kpi('Flytid', fmtDur(an.duration), an.hasTime ? `${fmtClock(an.takeoff.t)}–${fmtClock(an.landing.t)}` : 'ingen tid i fila')}
+        ${kpi(xc.best.type, num(xc.best.km, 1) + ' km', `XContest ${num(xc.best.points, 2)} p · Leonardo ${num(leo.best.points, 2)} p`)}
+        ${kpi('Maks høyde', num(an.maxAlt) + ' moh', `+${num(an.maxAboveTakeoff)} m over start`)}
+        ${kpi('Arbeidsstigning', an.avgThermalClimb != null ? num(an.avgThermalClimb, 1) + ' m/s' : '–', `${an.thermals.length} termikker · ${num(an.thermalShare * 100)} % av tiden`)}
+        ${kpi('Glidetall', an.avgGlideRatio ? num(an.avgGlideRatio, 1) + ' : 1' : '–', `median · ${num(an.glideKm, 0)} km glid`)}
+        ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed * 3.6)} km/t` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), fra ${an.wind.n} termikker` : 'trenger sirkling')}
+      </section>
+      ${comps.length ? `<section class="card companions"><div class="card-head flushhead"><h2>I lufta samtidig</h2><span class="sp"></span>
+          <label class="chk"><input type="checkbox" id="allc" ${comps.every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
+        <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}"><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
+          <span><b>${esc(c.name)}</b>${c.f.demo ? ' <span class="badge demo">demo</span>' : ''}<br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}</span></span>
+          ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
+        <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og klubbpiloter fra flightlog.org (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
+          <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : ''}
+      <section class="card flush viz">
+        <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
+          <span class="sp"></span>
+          <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option><option value="main">Følg ${esc(isMine(f) ? 'meg' : f.pilot?.name || 'piloten')}</option>${comps.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <label class="chk"><input type="checkbox" id="curt" checked> Gardin</label>
+          <label class="chk"><input type="checkbox" id="therm3" checked> Termikk</label>
+          <select id="col3" title="Farge på sporet"><option value="vario">Farge: stig/synk</option><option value="alt">Farge: høyde</option></select>
+          <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
+          <select id="exag" title="Overdriv høyden"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
+          <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
+          <button class="btn sm" id="reset">Nullstill</button></div>
+        <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
+          <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
+        <div class="player">
+          <div class="player-ctl"><button class="btn sm" id="play">▶</button>
+            <select id="spd"><option value="20">20×</option><option value="60" selected>60×</option><option value="150">150×</option><option value="400">400×</option></select></div>
+          <canvas id="baro" class="baro"></canvas>
+        </div>
+        <div class="legend">
+          <span><i class="ph-termikk"></i>Termikk ${fmtDur(sumSec(phaseSum('termikk')))}</span><span><i class="ph-soaring"></i>Soaring ${fmtDur(sumSec(phaseSum('soaring')))}</span>
+          <span><i class="ph-glid"></i>Glid ${fmtDur(sumSec(phaseSum('glid')))}</span><span><i class="ph-att"></i>Sirkling uten løft ${fmtDur(sumSec(an.attempts))}</span>
+          <span><i class="ground"></i>Bakken</span>${an.hasBaro ? `<span><i class="alt2"></i>${an.altSource === 'baro' ? 'GPS' : 'Baro'}-høyde</span>` : ''}
+        </div>
+      </section>
+
+      <section class="card flush">
+        <div class="card-head"><h2>Grafer</h2><span class="sp"></span>
+          <label class="chk">Stig snittet over <select id="vwin"><option value="vario">10 s</option><option value="vario30">30 s</option><option value="vario60" selected>60 s</option></select></label></div>
+        <canvas id="graphs" class="graphs"></canvas>
+      </section>
+
+      <div class="grid2">
+        <section class="card"><h2>Debrief</h2>
+          ${an.insights.length ? an.insights.map((x) => `<div class="insight ${x.tone}" data-t="${A + x.refs[0]}">
+            <div class="ins-title">${esc(x.title)}</div><div class="ins-text">${esc(x.text)}</div>
+            <div class="ins-stat">${esc(x.stat)}</div><button class="link small">Vis ${x.refs.length > 1 ? 'første av ' + x.refs.length : ''} i grafen</button></div>`).join('') : '<p class="muted">For lite sirkling til å si noe.</p>'}
+          <p class="muted small">Termikk: minst én hel sving på 30 s, minst 40 s, og høydegevinst. Soaring: rett fram uten å tape høyde. Glid: rett fram og taper høyde.</p>
+        </section>
+        <section class="card"><h2>Distanse og poeng</h2>
+          <dl class="facts">
+            <dt>Rett linje start–landing</dt><dd>${km(an.straight)}</dd>
+            <dt>Maks avstand fra start</dt><dd>${km(an.maxDistFromTakeoff)}</dd>
+            <dt>Fri distanse (3 vendepunkter)</dt><dd><b>${km(xc.rows[0].km * 1000, 2)}</b></dd>
+            <dt>Sporlengde</dt><dd>${km(an.trackLength)} · snitt ${an.avgSpeed ? num(an.avgSpeed * 3.6) + ' km/t' : '–'}</dd>
+          </dl>
+          <table class="tbl small scoretbl"><thead><tr><th>Type</th><th class="r">Distanse</th><th class="r">XContest</th><th class="r">Leonardo</th></tr></thead><tbody>
+            ${xc.rows.map((x, i) => { const l = leo.rows[i]; return `<tr><td>${x.type}${x.closing != null ? `<div class="muted small">lukket innen ${num(x.closing, 2)} km</div>` : ''}</td><td class="r">${num(x.km, 2)} km</td>
+              <td class="r ${x === xc.best ? 'best' : ''}">${num(x.points, 2)} <span class="muted">×${num(x.factor, 1)}</span></td><td class="r ${l === leo.best ? 'best' : ''}">${num(l.points, 2)} <span class="muted">×${num(l.factor, 2)}</span></td></tr>`; }).join('')}
+          </tbody></table>
+          <p class="muted small">Beregnet i nettleseren og omtrentlig. Leonardo-faktoren 1,5 for fri flyging stemmer med 88,39 p for denne turen der. Bruk <code>igc-xc-score</code> i en ekte løsning.</p>
+        </section>
+      </div>
+
+      <div class="grid2">
+        <section class="card flush"><div class="card-head"><h2>Tidslinje</h2><span class="sp"></span><span class="muted small">${an.thermals.length} termikker · ${an.glides.length} glid · ${phaseSum('soaring').length} soaring</span></div>
+          <div class="phasebar">${phaseBar}</div>
+          <div class="scroll tall"><ol class="timeline">${an.phases.map((p) => phaseRow(p, A)).join('')}</ol></div>
+        </section>
+        <section class="card"><h2>Vind og vær</h2>
+          ${an.wind ? `<p>Estimert fra hvordan sirklene drev: <b>${num(an.wind.speed * 3.6)} km/t fra ${compass(an.wind.from)}</b> (${num(an.wind.speed, 1)} m/s, ${num(an.wind.from)}°).</p>` : ''}
+          <div class="scroll"><table class="tbl small"><thead><tr><th>Termikk</th><th>Tid</th><th class="r">Høyde</th><th class="r">Vind</th><th>Fra</th></tr></thead><tbody>
+            ${an.thermals.filter((t) => t.wind).map((t) => `<tr data-t="${A + t.s}"><td>nr. ${t.no}</td><td>${fmtClock(t.startT)}</td><td class="r">${num((t.startAlt + t.endAlt) / 2)} m</td><td class="r">${num(t.wind.speed * 3.6)} km/t</td><td><span class="arrow-dir" style="transform:rotate(${t.wind.from + 180}deg)">↑</span> ${compass(t.wind.from)}</td></tr>`).join('')}
+          </tbody></table></div>
+          <div id="wx"><button class="btn sm" id="wxbtn">Hent modellvarsel for turen (Open-Meteo)</button>
+            <p class="muted small">Henter timesvind fra værmodellen ved startstedet for dagen, i flere høyder, så du kan sammenligne med det du målte.</p></div>
+        </section>
+      </div>
+
+      <div class="grid2">
+        <section class="card"><h2>Høyde og stig</h2>
+          <dl class="facts">
+            <dt>Maks høyde GPS</dt><dd>${num(an.altSources.gps)} moh</dd>
+            ${an.hasBaro ? `<dt>Maks høyde baro (standardatmosfære)</dt><dd>${num(an.altSources.baroISA)} moh</dd>` : ''}
+            ${an.altSources.baroCal != null && f.baroOffset ? `<dt>Maks høyde baro, kalibrert</dt><dd>${num(an.altSources.baroCal)} moh <span class="muted">(${signed(f.baroOffset)} m mot startstedets ${num(an.takeoff.alt)} moh)</span></dd>` : ''}
+            <dt>Bruk høyde fra</dt><dd><select id="alts"><option value="gps" ${an.altSource === 'gps' ? 'selected' : ''}>GPS</option>${an.hasBaro ? `<option value="baro" ${an.altSource === 'baro' ? 'selected' : ''}>Baro${f.baroOffset ? ' (kalibrert)' : ''}</option>` : ''}</select></dd>
+            <dt>Lavest / høydegevinst</dt><dd>${num(an.minAlt)} moh / ${num(an.altGain)} m</dd>
+            <dt>Maks stig / synk, 10 s</dt><dd>${num(an.maxClimb, 1)} / ${num(an.maxSink, 1)} m/s</dd>
+            <dt>Maks stig / synk, 60 s</dt><dd>${num(an.maxClimb60, 1)} / ${num(an.maxSink60, 1)} m/s</dd>
+            <dt>Toppfart over bakken</dt><dd>${num(an.maxSpeed * 3.6)} km/t</dd>
+            <dt>Sirkling</dt><dd>${num(an.circlingShare * 100)} % av tiden, ${an.leftShare != null ? num(an.leftShare * 100) + ' % venstre' : ''}</dd>
+            <dt>Startsted</dt><dd>${f.siteId ? `<a href="${esc(siteMain(f.siteId).url)}" target="_blank" rel="noopener">${esc(siteName(f.siteId))} ↗</a>` : '–'}</dd>
+            <dt>Landing</dt><dd>${num(an.landing.lat, 5)}, ${num(an.landing.lon, 5)} <button class="link" id="geo">Finn stedsnavn</button></dd>
+          </dl>
+          <p class="muted small">Tjenestene viser ulik makshøyde fordi de bruker ulik kilde: flightlog.org bruker GPS (${num(an.altSources.gps)} m), andre bruker baro eller korrigerer den.</p>
+        </section>
+        ${f.ext ? extInfoCard(f) : `<section class="card"><h2>Innsending</h2>
+          <div id="subs"></div>
+          <p class="muted small">En ekte versjon kan sende IGC-fila videre der tjenesten tillater det, og ellers minne deg på fristen.</p>
+        </section>`}
+      </div>
+      ${pgCompareCard(f, an)}
+      ${f.ext ? '' : logbookCard(f)}`;
+    bindCommon(f, tr);
+    renderChips(f); if (!f.ext) renderSubs(f);
+
+    // Synkronisert avspilling: 3D, kart, grafer og direkteverdier
+    let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0;
+    const otherAlt = an.altSource === 'baro' ? (p) => p.gps : (p) => (p.baro != null ? p.baro + (f.baroOffset || 0) : null);
+    const baroDefs = () => [
+      { label: 'Høyde', height: 1, unit: 'm', phases: true, ground: true, series: [{ get: (p) => p.alt, color: '#12354A', width: 1.6 },
+        ...comps.filter((c) => c.on).map((c) => ({ get: (p) => (atTime(c.points, p.t) || {}).alt, color: c.color, width: 1.1 })),
+        ...(an.hasBaro && !comps.some((c) => c.on) ? [{ get: otherAlt, color: '#73AABD', width: 1, dash: [3, 3] }] : [])] },
+    ];
+    const baro = Charts.panels($('#baro'), an, baroDefs(), { onHover: (i) => setIdx(i) });
+    const graphDefs = (vk) => [
+      { label: 'Stig (m/s)', height: 1, zero: true, series: [{ get: (p) => p[vk], color: '#B4380B', width: 1.2 }] },
+      { label: 'Fart over bakken og nettoforflytning, snitt 60 s (km/t)', height: 1, minZero: true, series: [{ get: (p) => p.speed60 != null ? p.speed60 * 3.6 : null, color: '#12354A' }, { get: (p) => p.drift60 != null ? p.drift60 * 3.6 : null, color: '#F28B3D' }] },
+      { label: 'Avstand fra start (km)', height: 0.8, minZero: true, series: [{ get: (p) => Analysis.dist(an.takeoff, p) / 1000, color: '#204F6D', width: 1.6 }] },
+    ];
+    const graphs = Charts.panels($('#graphs'), an, graphDefs('vario60'), { onHover: (i) => setIdx(i) });
+    $('#vwin').onchange = (e) => graphs.setDefs(graphDefs(e.target.value));
+
+    function setIdx(i) {
+      cur = i;
+      const p = an.points[i];
+      const g = v3d ? v3d.setIndex(i) : null;
+      baro.setCursor(i); graphs.setCursor(i);
+      if (mapMarker) mapMarker.setLatLng([p.lat, p.lon]);
+      const fw = $('#follow').value;
+      if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], p.t); if (q) keepInView(map, [q.lat, q.lon]); }
+      const on = comps.filter((c) => c.on);
+      $('#liveo').innerHTML = on.map((c) => {
+        const q = atTime(c.points, p.t);
+        if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
+        return `<div class="lo${fw === c.f.id ? ' following' : ''}" data-follow="${c.f.id}" title="Klikk for å følge" style="--c:${c.color}"><span class="sw"></span><b>${esc(c.name)}</b>${q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>'}</div>`;
+      }).join('');
+      const ph = an.phases.find((x) => A + x.s <= i && i <= A + x.e);
+      $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(p.t) : '–'}</b><span>${ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
+        <div><b>${num(p.alt)} m</b><span>høyde</span></div>
+        ${g ? `<div><b>${num(g.agl)} m</b><span>over bakken</span></div>` : ''}
+        <div><b style="color:${p.vario > 0 ? '#ff7a59' : '#8ec5ff'}">${p.vario != null ? signed(p.vario, 1) : '–'}</b><span>m/s</span></div>
+        <div><b>${p.speed != null ? num(p.speed * 3.6) : '–'}</b><span>km/t</span></div>
+        <div><b>${km(Analysis.dist(an.takeoff, p))}</b><span>fra start</span></div>`;
+    }
+    async function build3d() {
+      if (v3d) v3d.dispose();
+      v3d = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      v3d.setFollow($('#follow').value);
+      v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
+      setIdx(cur);
+      const step = Math.max(1, Math.floor((an.landingIdx - A) / 600));
+      const ground = [];
+      for (let i = A; i <= an.landingIdx; i += step) ground.push([i, v3d.groundAt(an.points[i].lat, an.points[i].lon)]);
+      baro.setGround(ground);
+    }
+    build3d();
+    cleanup.push(() => { playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
+    setIdx(cur);
+
+    $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
+    $('#curt').onchange = (e) => v3d && v3d.setCurtain(e.target.checked);
+    $('#therm3').onchange = (e) => v3d && v3d.setThermals(e.target.checked);
+    $('#col3').onchange = (e) => v3d && v3d.setColorMode(e.target.value);
+    $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
+    $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
+    $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
+    $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
+    $('#tex').onchange = build3d;
+    $('#reset').onclick = () => v3d && v3d.resetView();
+    $('#alts').onchange = async (e) => {
+      if (f.ext) { toast('Høydekilden kan bare endres på dine egne turer'); e.target.value = an.altSource; return; }
+      f.altSource = e.target.value; f.stats = summarize(Analysis.analyze(track, { altSource: f.altSource, baroOffset: f.baroOffset }));
+      await Store.putFlight(f); route();
+    };
+    view.querySelectorAll('[data-t]').forEach((r) => r.addEventListener('click', () => {
+      setIdx(+r.dataset.t);
+      $('.viz').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    $$('.viz-tabs [data-v]').forEach((b) => b.onclick = () => {
+      $$('.viz-tabs [data-v]').forEach((x) => x.classList.toggle('active', x === b));
+      $('#v3d').hidden = b.dataset.v !== '3d'; $('#map').hidden = b.dataset.v !== 'map';
+      if (b.dataset.v === 'map' && !map) { ({ map, mapMarker, mapOthers } = buildMap($('#map'), an, comps.filter((c) => c.on))); setIdx(cur); }
+      if (map) map.invalidateSize();
+    });
+    $('#play').onclick = () => {
+      playing = !playing; $('#play').textContent = playing ? '❚❚' : '▶';
+      let last = performance.now();
+      const tick = (now) => {
+        if (!playing) return;
+        const spd = +($('#spd') || {}).value; if (!spd) { playing = false; return; }
+        const dt = (now - last) * spd; last = now;
+        let i = cur; const target = an.points[cur].t + dt;
+        while (i < an.landingIdx && an.points[i].t < target) i++;
+        setIdx(i);
+        if (i >= an.landingIdx) { playing = false; $('#play').textContent = '▶'; return; }
+        raf = requestAnimationFrame(tick);
+      };
+      if (cur >= an.landingIdx) cur = A;
+      if (playing) raf = requestAnimationFrame(tick);
+    };
+    $('#geo').onclick = async () => {
+      try {
+        const u = `https://ws.geonorge.no/stedsnavn/v1/punkt?nord=${an.landing.lat}&ost=${an.landing.lon}&koordsys=4258&radius=1500&treffPerSide=3&utkoordsys=4258`;
+        const j = await (await fetch(u)).json();
+        const nm = (j.navn || [])[0];
+        $('#geo').outerHTML = nm ? `<b>${esc(nm.stedsnavn[0].skrivemåte)}</b> <span class="muted">(${esc(nm.navneobjekttype)}, ${num(nm.meterFraPunkt)} m unna)</span>` : 'Fant ikke stedsnavn';
+      } catch { toast('Kunne ikke hente stedsnavn'); }
+    };
+    $('#wxbtn').onclick = () => loadWeather(an, f);
+    const refreshComps = () => {
+      baro.setDefs(baroDefs());
+      if (map) { map.remove(); map = null; mapOthers = {}; if (!$('#map').hidden) { ({ map, mapMarker, mapOthers } = buildMap($('#map'), an, comps.filter((c) => c.on))); } }
+      build3d(); setIdx(cur);
+    };
+    $$('[data-c]').forEach((el) => el.onchange = () => { comps[+el.dataset.c].on = el.checked; $('#allc').checked = comps.every((c) => c.on); refreshComps(); });
+    const allc = $('#allc'); if (allc) allc.onchange = () => { comps.forEach((c, i) => { c.on = allc.checked; $(`[data-c="${i}"]`).checked = allc.checked; }); refreshComps(); };
+  }
+
+  // Andre turer samme dag (andre piloter, eller dine egne andre turer), med punkter klare for avspilling.
+  const COMP_COLORS = ['#E4572E', '#7B2CBF', '#00A6A6', '#D4A017', '#2E86AB', '#C2185B'];
+  async function companions(f, an) {
+    const same = (await Store.allFlights()).filter((x) => x.id !== f.id && x.track && x.date === f.date)
+      .sort((a, b) => (a.start || 0) - (b.start || 0));
+    const out = [];
+    for (const o of same) {
+      const t2 = await Store.getTrack(o.id); if (!t2) continue;
+      let a2;
+      try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true }); } catch { continue; }
+      if (!a2.hasTime) continue;
+      const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+      const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
+      let minDist = Infinity;
+      for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
+      out.push({ f: o, name: o.pilot?.name || (isMine(o) ? (f.ext ? 'Meg' : 'Meg (annen tur)') : 'Ukjent pilot'), color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+    }
+    // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
+    if (isMine(f) || f.ext) {
+      let ext = [];
+      try { ext = (await Store.ext.flights({ date: f.date })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
+      for (const x of ext) {
+        if (x.id === f.extId || same.some((o) => String(o.flightlog?.tripId) === x.tripId)) continue;
+        const kml = await Store.ext.track(x.tripId); if (!kml) continue;
+        let a2;
+        try { a2 = Analysis.analyze(Parsers.parse(x.tripId + '.kml', kml), { light: true }); } catch { continue; }
+        if (!a2.hasTime) continue;
+        const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+        const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
+        let minDist = Infinity;
+        for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
+        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+      }
+    }
+    return out;
+  }
+  function atTime(points, t) {
+    if (t == null || t < points[0].t || t > points[points.length - 1].t) return null;
+    let lo = 0, hi = points.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (points[m].t < t) lo = m + 1; else hi = m; }
+    return points[lo];
+  }
+
+  function phaseRow(p, A) {
+    const t = p.thermal;
+    let det = '';
+    if (p.type === 'termikk') det = `<span><em>økning</em> ${signed(p.delta)} m</span><span><em>stig</em> ${num(t.avg, 1)} m/s</span><span><em>beste 30 s</em> ${num(t.best30, 1)}</span><span><em>svinger</em> ${num(t.turns, 0)} ${t.dir === 'V' ? '↺' : '↻'}</span><span><em>radius</em> ${num(t.radius || 0)} m</span>`;
+    else if (p.type === 'forsøk') det = `<span><em>tapt</em> ${num(-p.delta)} m</span><span><em>svinger</em> ${num(t.turns, 0)} ${t.dir === 'V' ? '↺' : '↻'}</span>`;
+    else if (p.type === 'glid') det = `<span><em>dist</em> ${km(p.dist)}</span><span><em>glid</em> ${p.ratio ? num(p.ratio, 1) + ':1' : '–'}</span><span><em>tapt</em> ${num(-p.delta)} m</span><span><em>fart</em> ${num(p.speed * 3.6)} km/t</span>`;
+    else det = `<span><em>dist</em> ${km(p.dist)}</span><span><em>${p.delta >= 0 ? 'vunnet' : 'tapt'}</em> ${num(Math.abs(p.delta))} m</span><span><em>fart</em> ${num(p.speed * 3.6)} km/t</span>`;
+    return `<li class="ph ph-${p.type === 'forsøk' ? 'att' : p.type}" data-t="${A + p.s}"><span class="ph-time">${fmtClock(p.startT)}</span>
+      <div><div class="ph-title"><span class="ph-ico">${PHASE_ICON[p.type]}</span> ${PHASE_LABEL[p.type]}${t && p.type === 'termikk' ? ' ' + t.no : ''}<span class="ph-dur">${fmtDur(p.duration)}</span></div>
+      <div class="ph-det">${det}</div></div></li>`;
+  }
+
+  // Modellvind for dagen ved startstedet (Open-Meteo, historisk varsel), i flere trykkflater.
+  async function loadWeather(an, f) {
+    const box = $('#wx');
+    box.innerHTML = '<p class="muted">Henter …</p>';
+    const levels = [['10m', 'Bakken (10 m)'], ['925hPa', '≈ 800 m'], ['850hPa', '≈ 1500 m'], ['700hPa', '≈ 3000 m']];
+    const vars = levels.flatMap(([l]) => [`wind_speed_${l}`, `wind_direction_${l}`]).concat(['cloud_cover_low', 'temperature_2m']);
+    const u = `https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=${an.takeoff.lat.toFixed(3)}&longitude=${an.takeoff.lon.toFixed(3)}&start_date=${f.date}&end_date=${f.date}&hourly=${vars.join(',')}&wind_speed_unit=ms&timezone=Europe%2FOslo`;
+    try {
+      const j = await (await fetch(u)).json();
+      if (!j.hourly) throw new Error(j.reason || 'ingen data');
+      const h0 = +fmtClock(an.takeoff.t).slice(0, 2), h1 = +fmtClock(an.landing.t).slice(0, 2);
+      const hrs = j.hourly.time.map((t, i) => [t, i]).filter(([t]) => { const h = +t.slice(11, 13); return h >= h0 - 1 && h <= h1 + 1; });
+      const cell = (l, i) => { const sp = j.hourly[`wind_speed_${l}`][i], dr = j.hourly[`wind_direction_${l}`][i];
+        return sp == null ? '<td>–</td>' : `<td class="wxc" style="background:${windBg(sp)}"><span class="arrow-dir" style="transform:rotate(${dr + 180}deg)">↑</span> ${num(sp * 3.6)}</td>`; };
+      box.innerHTML = `<div class="scroll"><table class="tbl small wx"><thead><tr><th>Høyde</th>${hrs.map(([t]) => `<th class="r">${t.slice(11, 13)}</th>`).join('')}</tr></thead><tbody>
+        ${[...levels].reverse().map(([l, name]) => `<tr><td>${name}</td>${hrs.map(([, i]) => cell(l, i)).join('')}</tr>`).join('')}
+        <tr><td>Lavt skydekke</td>${hrs.map(([, i]) => `<td class="r">${num(j.hourly.cloud_cover_low[i])} %</td>`).join('')}</tr>
+        <tr><td>Temperatur</td>${hrs.map(([, i]) => `<td class="r">${num(j.hourly.temperature_2m[i])}°</td>`).join('')}</tr>
+      </tbody></table></div><p class="muted small">km/t, pila viser hvor vinden blåser. Kilde: Open-Meteo, historisk varsel. En ekte versjon bør bruke MET (MEPS) og klubbens værstasjoner.</p>`;
+    } catch (e) { box.innerHTML = `<p class="muted">Fikk ikke hentet varselet (${esc(e.message)}).</p>`; }
+  }
+  const windBg = (ms) => ms < 4 ? '#E6F4D7' : ms < 7 ? '#FFF1B8' : ms < 10 ? '#FDD9B5' : '#F6B3A8';
+
+  function renderChips(f) {
+    const el = $('#subchips'); if (!el || f.ext) return;
+    const subs = f.submissions || {};
+    const days = Math.floor((Date.now() - Date.parse(f.date)) / 864e5);
+    el.innerHTML = TARGETS.map((t) => {
+      const s = subs[t.key];
+      if (s && s.done) return `<span class="chip ok">✓ ${t.name}</span>`;
+      if (!f.track) return '';
+      if (t.days && days > t.days) return `<span class="chip late">${t.name}: ikke sendt, fristen på ${t.days} dager er ute</span>`;
+      if (t.days) return `<span class="chip warn">${t.name}: ${t.days - days} dager igjen</span>`;
+      return `<span class="chip">${t.name}: ikke sendt</span>`;
+    }).join('');
+  }
+  function renderSubs(f) {
+    const subs = f.submissions || {};
+    $('#subs').innerHTML = `<table class="tbl small"><tbody>${TARGETS.map((t) => {
+      const s = subs[t.key] || {};
+      return `<tr><td><b>${t.name}</b>${t.days ? `<div class="muted small">frist ${t.days} dager</div>` : ''}</td>
+        <td><input class="suburl" data-k="${t.key}" placeholder="Lenke til turen der" value="${esc(s.url || '')}"></td>
+        <td><label class="chk"><input type="checkbox" data-done="${t.key}" ${s.done ? 'checked' : ''}> Sendt</label></td>
+        <td>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Åpne ↗</a>` : `<a href="${t.url}" target="_blank" rel="noopener">Gå til ↗</a>`}</td></tr>`;
+    }).join('')}</tbody></table>`;
+    const save = async () => {
+      f.submissions = {};
+      TARGETS.forEach((t) => { f.submissions[t.key] = { url: $(`.suburl[data-k="${t.key}"]`).value.trim(), done: $(`[data-done="${t.key}"]`).checked }; });
+      await Store.putFlight(f); renderChips(f); toast('Lagret');
+    };
+    $$('#subs input').forEach((i) => i.addEventListener('change', save));
+  }
+
+  function buildMap(el, an, others = []) {
+    el.hidden = false;
+    const map = L.map(el, { zoomControl: true });
+    const topo = L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '© Esri' });
+    const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
+    map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon])), { padding: [20, 20] });
+    // Del sporet i biter med samme farge
+    let seg = [], col = null;
+    const layer = L.layerGroup().addTo(map);
+    L.polyline(pts.map((p) => [p.lat, p.lon]), { color: '#12354A', weight: 6, opacity: 0.85 }).addTo(layer);
+    pts.forEach((p, i) => {
+      const c = View3D.colorFor(p.vario).getHexString();
+      seg.push([p.lat, p.lon]);
+      if ((c !== col && seg.length > 1) || i === pts.length - 1) {
+        L.polyline(seg, { color: '#' + (col || c), weight: 3, opacity: 1 }).addTo(layer);
+        seg = [[p.lat, p.lon]];
+      }
+      col = c;
+    });
+    const thermals = L.layerGroup().addTo(map);
+    [...an.thermals].sort((a, b) => a.avg - b.avg).forEach((t) => thermalMarker({ ...t, top: t.endAlt }).addTo(thermals));
+    const legend = climbLegend().addTo(map);
+    map.on('overlayremove', (e) => { if (e.layer === thermals) legend.remove(); });
+    map.on('overlayadd', (e) => { if (e.layer === thermals) legend.addTo(map); });
+    const best = an.score.best;
+    const xc = L.layerGroup().addTo(map);
+    L.polyline(best.path.map((p) => [p.lat, p.lon]), { color: '#12354A', weight: 2, dashArray: '6 6' }).addTo(xc);
+    best.path.forEach((p, i) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#12354A', fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindTooltip(i === 0 ? 'Start' : i === best.path.length - 1 ? 'Mål' : 'Vendepunkt ' + i).addTo(xc));
+    L.marker([an.takeoff.lat, an.takeoff.lon], { title: 'Start' }).addTo(map);
+    const asLayer = L.layerGroup();
+    airspaceFor(bboxOf(an.points)).then((fs) => airspaceLayer(fs).addTo(asLayer));
+    L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Termikker: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
+    const mapOthers = {};
+    const og = L.layerGroup().addTo(map);
+    others.forEach((c) => {
+      L.polyline(c.points.filter((_, i) => i % 3 === 0).map((p) => [p.lat, p.lon]), { color: c.color, weight: 2.5, opacity: 0.85 }).bindTooltip(c.name).addTo(og);
+      mapOthers[c.f.id] = L.circleMarker([c.points[0].lat, c.points[0].lon], { radius: 6, color: '#fff', fillColor: c.color, fillOpacity: 1, weight: 2 }).bindTooltip(c.name, { permanent: true, direction: 'right', className: 'maplbl' }).addTo(og);
+    });
+    if (others.length) L.control.layers(null, { 'Andre piloter': og }, { position: 'bottomleft' }).addTo(map);
+    const mapMarker = L.circleMarker([pts[0].lat, pts[0].lon], { radius: 7, color: '#12354A', fillColor: '#C8F238', fillOpacity: 1, weight: 2 }).addTo(map);
+    return { map, mapMarker, mapOthers };
+  }
+
+  const durText = (sec) => `${Math.floor((sec || 0) / 3600)}:${String(Math.round(((sec || 0) % 3600) / 60)).padStart(2, '0')}`;
+  const parseDur = (v) => { const m = String(v).trim().match(/^(\d{1,2})(?::(\d{1,2}))?$/); return m ? (+m[1] * 60 + +(m[2] || 0)) * 60 : null; };
+  const timeText = (t) => (t ? new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }) : '');
+
+  function logbookCard(f) {
+    if (!isOwner(f)) {
+      return `<section class="card"><h2>Loggbok</h2><p class="muted">Turen er delt av ${esc(f.sharedBy || f.pilot?.name || 'en annen pilot')} (${esc(VIS_TEXT[f.visibility] || f.visibility)}). Bare den som lastet den opp, kan endre eller slette den.</p>
+        ${f.notes ? `<p>${esc(f.notes)}</p>` : ''}</section>`;
+    }
+    const manual = !f.track;
+    const opt = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    const sites = [['', 'Annet / ukjent'], ...SITE_IDS.map((id) => [id, siteName(id)])];
+    const wl = [['', '–'], ...wings().filter((w) => w.active || w.id === f.wingId).map((w) => [w.id, `${w.name} (${w.category})`])];
+    return `<section class="card"><div class="card-head"><h2>Loggbok</h2><span class="sp"></span>
+        <span class="muted small">${f.updatedAt ? 'Sist endret ' + fmtDate(new Date(f.updatedAt).toISOString().slice(0, 10)) + ' ' + timeText(f.updatedAt) : ''}</span></div>
+      <form class="fgrid" id="lb">
+        <h3 class="wide fsec">Turen</h3>
+        ${manual ? `
+          <label>Dato<input type="date" name="date" required value="${esc(f.date)}"></label>
+          <label>Starttid <span class="muted">(valgfri)</span><input type="time" name="startTime" value="${timeText(f.start)}"></label>
+          <label>Flytid (t:mm)<input name="dur" required pattern="\\d{1,2}(:\\d{1,2})?" value="${durText(f.duration)}" title="F.eks. 1:25 eller 0:08"></label>
+          <label>Antall starter<input type="number" name="starts" min="1" max="99" required value="${f.starts || 1}"></label>`
+        : `<div class="wide ro">
+            <span><b>Dato</b>${fmtDate(f.date)}</span><span><b>I lufta</b>${timeText(f.start)}–${f.start ? timeText(f.start + f.duration * 1000) : ''}</span>
+            <span><b>Flytid</b>${fmtDur(f.duration)}</span><span><b>Starter</b>1</span>
+            <span class="muted small">Dato, tid og flytid kommer fra sporet og kan ikke endres. Er sporet feil, slett turen og last opp på nytt, eller legg den inn manuelt.</span></div>`}
+        <label>Gren<select name="category">${opt(Object.entries(CATS), f.category)}</select></label>
+        <label>Hike &amp; fly<select name="hike">${opt([['', f.stats?.hike ? `Automatisk (${f.stats.hike.gain} m opp til fots)` : 'Automatisk fra sporet'], ['ja', 'Ja, gikk opp'], ['nei', 'Nei']], f.hike || '')}</select></label>
+        <label>Vinge<select name="wingId">${opt(wl, f.wingId || '')}</select></label>
+        <label>Startsted<select name="siteId">${opt(sites, f.siteId || '')}</select></label>
+        <label>Landing<input name="landingName" value="${esc(f.landingName || '')}" placeholder="Hovedlanding"></label>
+        <h3 class="wide fsec">Logg</h3>
+        <label>Vind<input name="wind" value="${esc(f.wind || '')}"></label>
+        <label>Vurdering<select name="rating">${[0, 1, 2, 3, 4, 5].map((r) => `<option value="${r}" ${r === +f.rating ? 'selected' : ''}>${r ? '★'.repeat(r) : '–'}</option>`).join('')}</select></label>
+        <label>Synlighet<select name="visibility">${opt([['privat', 'Bare meg'], ['klubb', 'Klubben'], ['offentlig', 'Offentlig']], f.visibility)}</select></label>
+        <label>Hendelse<select name="incident">${opt([['', 'Ingen'], ['Klapp', 'Klapp'], ['Reserve', 'Reserve'], ['Hard landing', 'Hard landing'], ['Annet', 'Annet']], f.incident || '')}</select></label>
+        <label class="wide">Notat<textarea name="notes" rows="3">${esc(f.notes || '')}</textarea></label>
+        <div class="wide"><button class="btn primary">Lagre endringer</button> <span class="muted small" id="lbmsg">Bilder og video kan legges ved her i en ekte versjon (R2).</span></div>
+      </form></section>`;
+  }
+  function bindCommon(f, tr) {
+    const lb = $('#lb');
+    if (lb) lb.onsubmit = async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target));
+      if (!f.track) {
+        const sec = parseDur(d.dur);
+        if (sec == null) { $('#lbmsg').textContent = 'Skriv flytid som t:mm, f.eks. 1:25.'; return; }
+        f.date = d.date; f.duration = sec; f.starts = Math.max(1, +d.starts || 1);
+        f.start = d.startTime ? new Date(`${d.date}T${d.startTime}`).getTime() : null;
+      }
+      const before = { siteId: f.siteId };
+      ['category', 'wingId', 'siteId', 'wind', 'visibility', 'incident', 'notes', 'hike'].forEach((k) => { f[k] = d[k]; });
+      f.landingName = d.landingName || 'Hovedlanding';
+      f.launchName = f.siteId ? siteMain(f.siteId).name : (f.launchName || 'Annet');
+      f.rating = +d.rating; f.updatedAt = Date.now();
+      const hadSite = !!before.siteId;
+      await Store.putFlight(f);
+      // Startsted valgt på en tur fra flightlog.org: gjelder alle turene uten startsted fra samme startsted der
+      const fsid = f.flightlog?.startId;
+      if (!hadSite && f.siteId && fsid) {
+        const prefs = Store.LS.get('prefs', {});
+        Store.LS.set('prefs', { ...prefs, flightlogSites: { ...(prefs.flightlogSites || {}), [fsid]: f.siteId } });
+        const same = (await Store.allFlights()).filter((o) => o.id !== f.id && isMine(o) && !o.siteId && String(o.flightlog?.startId) === String(fsid));
+        for (const o of same) { o.siteId = f.siteId; o.launchName = f.launchName; await Store.putFlight(o); }
+        toast(same.length ? `Lagret. ${same.length} andre turer fra samme startsted på flightlog.org fikk det også.` : 'Endringene er lagret');
+      } else toast('Endringene er lagret');
+      route(); // tegn siden på nytt med de nye tallene
+    };
+    const del = $('#del');
+    if (del) del.onclick = async () => { if (confirm('Slette turen?')) { await Store.deleteFlight(f.id); location.hash = '#/turer'; } };
+    const dl = $('#dl'); if (dl) dl.onclick = () => download(tr.name, tr.text, 'text/plain');
+    const eb = $('#editbtn'); if (eb && lb) eb.onclick = () => { lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };
+  }
+
+  // ---------- Dagsvisning: alle turer på en dag, spilt av med felles klokke ----------
+  const ME_COLOR = '#9BD11E';
+  async function dayTracks(date) {
+    const list = (await Store.allFlights()).filter((x) => x.track && x.date === date).sort((a, b) => (a.start || 0) - (b.start || 0));
+    const out = [];
+    let k = 0;
+    for (const o of list) {
+      const t2 = await Store.getTrack(o.id); if (!t2) continue;
+      let a2;
+      try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true }); } catch { continue; }
+      if (!a2.hasTime) continue;
+      const me = isMine(o);
+      out.push({ f: o, me, name: me ? 'Meg' : (o.pilot?.name || 'Ukjent pilot'), color: me ? ME_COLOR : COMP_COLORS[k++ % COMP_COLORS.length],
+        points: a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1), an: a2, on: true });
+    }
+    return out;
+  }
+
+  async function pageDay(date, site) {
+    const all = (await Store.allFlights()).filter((x) => x.track);
+    const days = [...new Set(all.map((x) => x.date))].sort();
+    if (!date) {
+      // Dagen med flest turer, ellers den siste
+      const cnt = (d) => all.filter((x) => x.date === d).length;
+      date = [...days].sort((a, b) => cnt(b) - cnt(a) || b.localeCompare(a))[0];
+      if (!date) { view.innerHTML = '<header class="page-head"><h1>Dagsvisning</h1></header><p>Ingen turer med spor ennå.</p>'; return; }
+      location.replace(`#/dag/${date}`); return;
+    }
+    let tracks = await dayTracks(date);
+    const sites = [...new Set(tracks.map((c) => c.f.siteId).filter(Boolean))];
+    if (site) tracks = tracks.filter((c) => c.f.siteId === site);
+    const di = days.indexOf(date);
+    const prev = days[di - 1], next = days[di + 1];
+    const nav = `<div class="actions">
+        ${prev ? `<a class="btn" href="#/dag/${prev}">← ${fmtDate(prev)}</a>` : ''}
+        <select id="dsite"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${s}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
+        ${next ? `<a class="btn" href="#/dag/${next}">${fmtDate(next)} →</a>` : ''}</div>`;
+    const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>`;
+    if (!tracks.length) { view.innerHTML = title + '<p>Ingen turer med spor denne dagen.</p>'; bindDayNav(date); return; }
+
+    const best = (fn) => tracks.reduce((b, c) => (fn(c) > fn(b) ? c : b), tracks[0]);
+    const xcOf = (c) => c.f.stats?.score?.km || 0;
+    const durOf = (c) => (c.points[c.points.length - 1].t - c.points[0].t) / 1000;
+    const bx = best(xcOf), bd = best(durOf), ba = best((c) => c.an.maxAlt);
+    const pilots = new Set(tracks.map((c) => (c.me ? 'me' : c.name)));
+    view.innerHTML = title + `
+      <section class="kpis">
+        ${kpi('Piloter', num(pilots.size), `${tracks.length} turer med spor`)}
+        ${kpi('Lengste XC', num(xcOf(bx), 1) + ' km', esc(bx.name))}
+        ${kpi('Lengste tur', fmtDur(durOf(bd)), esc(bd.name))}
+        ${kpi('Høyest', num(ba.an.maxAlt) + ' moh', esc(ba.name))}
+      </section>
+      <section class="card flush">
+        <table class="tbl daytbl"><thead><tr><th><input type="checkbox" id="dall" checked></th><th>Pilot</th><th>Vinge</th><th>Flysted</th><th>I lufta</th><th class="r">Tid</th><th class="r">XC</th><th class="r">Maks</th><th></th></tr></thead><tbody>
+        ${tracks.map((c, i) => `<tr><td><input type="checkbox" data-d="${i}" checked></td>
+          <td><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b>${c.f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
+          <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
+          <td>${esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName)} → ${esc(c.f.landingName)}</td>
+          <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
+          <td class="r">${fmtDur(durOf(c))}</td><td class="r">${xcOf(c) ? num(xcOf(c), 1) + ' km' : '–'}</td><td class="r">${num(c.an.maxAlt)} m</td>
+          <td><a href="#/tur/${c.f.id}">Åpne</a></td></tr>`).join('')}
+        </tbody></table></section>
+      <section class="card flush viz">
+        <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
+          <span class="sp"></span>
+          <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option>${tracks.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
+          <select id="exag"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
+          <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
+          <button class="btn sm" id="reset">Nullstill</button></div>
+        <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
+          <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
+        <div class="player">
+          <div class="player-ctl"><button class="btn sm" id="play">▶</button>
+            <select id="spd"><option value="60">60×</option><option value="150" selected>150×</option><option value="400">400×</option><option value="1000">1000×</option></select></div>
+          <canvas id="baro" class="baro"></canvas>
+        </div>
+        <p class="muted small pad2">Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.</p>
+      </section>`;
+    bindDayNav(date);
+
+    // Felles klokke: et «spor» med ett punkt hvert 2. sekund
+    const T0 = Math.min(...tracks.map((c) => c.points[0].t)), T1 = Math.max(...tracks.map((c) => c.points[c.points.length - 1].t));
+    const lat0 = tracks[0].points[0].lat, lon0 = tracks[0].points[0].lon;
+    const clockPts = [];
+    for (let t = T0; t <= T1; t += 2000) clockPts.push({ t, lat: lat0, lon: lon0, alt: 0, vario: null });
+    const clock = { points: clockPts, takeoffIdx: 0, landingIdx: clockPts.length - 1, hasTime: true, phases: [], thermals: [],
+      takeoff: { lat: lat0, lon: lon0, alt: 0, t: T0 }, landing: { lat: lat0, lon: lon0, alt: 0, t: T1 } };
+
+    let cur = 0, v3d = null, map = null, markers = {}, playing = false, raf = 0;
+    const on = () => tracks.filter((c) => c.on);
+    const defs = () => [{ label: 'Høyde', height: 1, unit: 'm', series: on().length ? on().map((c) => ({ get: (p) => (atTime(c.points, p.t) || {}).alt, color: c.color, width: c.me ? 1.8 : 1.2 })) : [{ get: () => null }] }];
+    const baro = Charts.panels($('#baro'), clock, defs(), { onHover: (i) => setIdx(i) });
+
+    function setIdx(i) {
+      i = Math.max(0, Math.min(clockPts.length - 1, Number.isFinite(+i) ? Math.round(+i) : cur));
+      cur = i;
+      const t = clockPts[i].t;
+      if (v3d) v3d.setIndex(i);
+      baro.setCursor(i);
+      const rows = on().map((c) => ({ c, q: atTime(c.points, t) }));
+      rows.forEach(({ c, q }) => {
+        const m = markers[c.f.id]; if (!m) return;
+        if (q) m.setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else m.setStyle({ opacity: 0, fillOpacity: 0 });
+      });
+      const air = rows.filter((r) => r.q).sort((a, b) => b.q.alt - a.q.alt);
+      const state = (c) => (t < c.points[0].t ? `starter ${fmtClock(c.points[0].t)}` : 'landet');
+      $('#live').innerHTML = `<div><b>${fmtClockS(t)}</b><span>klokke</span></div><div><b>${air.length} av ${rows.length}</b><span>i lufta</span></div>`;
+      const fw = $('#follow').value;
+      if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
+      $('#liveo').innerHTML = [...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => `<div class="lo${fw === c.f.id ? ' following' : ''}" data-follow="${c.f.id}" title="Klikk for å følge" style="--c:${c.color}"><span class="sw"></span><b>${esc(c.name)}</b>
+        ${q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>`}</div>`).join('');
+    }
+    async function build3d() {
+      if (v3d) v3d.dispose();
+      v3d = await View3D.create($('#v3d'), clock, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      v3d.setFollow($('#follow').value);
+      v3d.setExaggeration(+$('#exag').value);
+      setIdx(cur);
+    }
+    function buildMapDay() {
+      $('#map').hidden = false;
+      map = L.map('map');
+      const topo = L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
+      const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '© Esri' });
+      const all = on().flatMap((c) => c.points.filter((_, i) => i % 20 === 0).map((p) => [p.lat, p.lon]));
+      map.fitBounds(L.latLngBounds(all.length ? all : [[lat0, lon0]]), { padding: [20, 20] });
+      markers = {};
+      on().forEach((c) => {
+        L.polyline(c.points.filter((_, i) => i % 3 === 0).map((p) => [p.lat, p.lon]), { color: c.color, weight: c.me ? 3.5 : 2.5, opacity: 0.9 }).addTo(map);
+        markers[c.f.id] = L.circleMarker([c.points[0].lat, c.points[0].lon], { radius: 7, color: '#fff', fillColor: c.color, fillOpacity: 1, weight: 2 })
+          .bindTooltip(c.name, { permanent: true, direction: 'right', className: 'maplbl' }).addTo(map);
+      });
+      const asLayer = L.layerGroup();
+      airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))).then((fs) => airspaceLayer(fs).addTo(asLayer));
+      L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Luftrom: asLayer }).addTo(map);
+    }
+    build3d();
+    setIdx(0);
+    cleanup.push(() => { playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
+
+    const refresh = () => {
+      baro.setDefs(defs());
+      if (map) { map.remove(); map = null; markers = {}; if (!$('#map').hidden) buildMapDay(); }
+      build3d();
+    };
+    $$('[data-d]').forEach((el) => el.onchange = () => { tracks[+el.dataset.d].on = el.checked; $('#dall').checked = tracks.every((c) => c.on); refresh(); });
+    $('#dall').onchange = (e) => { tracks.forEach((c, i) => { c.on = e.target.checked; $(`[data-d="${i}"]`).checked = c.on; }); refresh(); };
+    $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
+    $('#tex').onchange = build3d;
+    $('#reset').onclick = () => v3d && v3d.resetView();
+    $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
+    $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
+    $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
+    $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
+    $$('.viz-tabs [data-v]').forEach((b) => b.onclick = () => {
+      $$('.viz-tabs [data-v]').forEach((x) => x.classList.toggle('active', x === b));
+      $('#v3d').hidden = b.dataset.v !== '3d'; $('#map').hidden = b.dataset.v !== 'map';
+      if (b.dataset.v === 'map' && !map) { buildMapDay(); setIdx(cur); }
+      if (map) map.invalidateSize();
+    });
+    $('#play').onclick = () => {
+      playing = !playing; $('#play').textContent = playing ? '❚❚' : '▶';
+      let last = performance.now(), acc = 0;
+      const tick = (now) => {
+        if (!playing) return;
+        const spd = +($('#spd') || {}).value; if (!spd) { playing = false; return; }
+        acc += (now - last) * spd; last = now;
+        const steps = Math.floor(acc / 2000);
+        if (steps) { acc -= steps * 2000; setIdx(Math.min(clockPts.length - 1, cur + steps)); }
+        if (cur >= clockPts.length - 1) { playing = false; $('#play').textContent = '▶'; return; }
+        raf = requestAnimationFrame(tick);
+      };
+      if (cur >= clockPts.length - 1) cur = 0;
+      if (playing) raf = requestAnimationFrame(tick);
+    };
+  }
+  function bindDayNav(date) {
+    const s = $('#dsite'); if (s) s.onchange = () => { location.hash = `#/dag/${date}${s.value ? '/' + s.value : ''}`; };
+  }
+
+  // ---------- Klubb: statistikk for alle piloter ----------
+  const CLUB = { name: 'Harstad Hang- og Paragliderklubb', place: 'Harstad' };
+  // Åtte demopiloter med manuelle turer (uten spor) gjennom to sesonger. Bare for å fylle klubbsiden.
+  async function seedClub() {
+    if (Store.LS.get('seededClub')) return;
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const sites = ['sollifjellet', 'haugfjellet', 'nona', 'keipen', 'storhornet', 'heia', 'elgen', 'storlitinden'].filter((s) => siteMain(s));
+    const weight = sites.flatMap((s, i) => Array(Math.max(1, 6 - i)).fill(s));
+    const pilots = 'ABCDEFGH'.split('').map((l, i) => ({ name: 'Demo-pilot ' + l, glider: pick(['Demovinge EN-A', 'Demovinge EN-B', 'Demovinge EN-C', 'Demovinge EN-D']), n: 6 + Math.round(rnd() * 22), xc: 0.3 + rnd() * (i < 3 ? 1.4 : 0.6) }));
+    const today = Date.parse('2026-12-09');
+    for (const p of pilots) {
+      for (let k = 0; k < p.n; k++) {
+        const year = rnd() < 0.55 ? 2026 : 2025;
+        const month = rnd() < 0.08 ? pick([1, 2, 3, 11]) : 4 + Math.floor(rnd() * 6);
+        const date = `${year}-${String(month).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 28)).padStart(2, '0')}`;
+        if (Date.parse(date) > today) continue;
+        const site = pick(weight);
+        const xcDay = rnd() < 0.35 * p.xc;
+        const min = xcDay ? 60 + Math.round(rnd() * 240 * p.xc) : 5 + Math.round(rnd() * 50);
+        const kmv = xcDay ? +(min / 60 * (6 + rnd() * 10) * 0.6).toFixed(1) : +(rnd() * 4).toFixed(1);
+        const tri = xcDay && rnd() < 0.3;
+        const ele = (siteMain(site).ele || 500);
+        p.flights = p.flights || [];
+        await Store.putFlight({
+          id: Store.uid(), date, start: Date.parse(date + 'T' + String(10 + Math.floor(rnd() * 6)).padStart(2, '0') + ':' + String(Math.floor(rnd() * 60)).padStart(2, '0') + ':00Z'),
+          category: rnd() < 0.08 ? 'SPG' : 'PG', wingId: null, gliderInFile: p.glider, siteId: site, launchName: siteMain(site).name, landingName: xcDay ? 'Utelanding' : 'Hovedlanding',
+          duration: min * 60, starts: 1, track: null, pilot: { name: p.name, me: false }, demo: true, visibility: rnd() < 0.2 ? 'offentlig' : 'klubb', createdAt: Date.now(),
+          stats: { v: 0, maxAlt: Math.round(ele + (xcDay ? 600 + rnd() * 1400 : rnd() * 400)),
+            score: kmv ? { type: tri ? 'Flat trekant' : 'Fri flyging', key: tri ? 'flat' : 'free', km: kmv, points: +(kmv * (tri ? 1.2 : 1)).toFixed(2), leonardo: +(kmv * (tri ? 1.75 : 1.5)).toFixed(2) } : null },
+        });
+      }
+    }
+    Store.LS.set('seededClub', true);
+  }
+
+  const shared = (f) => f.visibility && f.visibility !== 'privat';
+  const pilotName = (f) => (isMine(f) ? (Store.LS.get('session')?.fullName || 'Meg') : f.pilot?.name || 'Ukjent');
+  const pilotKey = (f) => (isMine(f) ? '__me' : f.pilot?.name || '?');
+  const PERIODS = { '7': 'Siste 7 dager', '30': 'Siste 30 dager', season: 'Sesongen', all: 'Alt' };
+  let clubState = { period: 'season', cat: '', site: '', pilot: '', sort: 'date', dir: -1, shown: 40 };
+
+  async function pageClub(yearArg) {
+    const everything = await Store.allFlights();
+    const all = everything.filter(shared);
+    const minePrivate = everything.filter((f) => isMine(f) && !shared(f)).length;
+    const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
+    const year = years.includes(yearArg) ? yearArg : years[0];
+    const season = all.filter((f) => f.date.startsWith(year));
+    const pilotsN = new Set(season.map(pilotKey)).size;
+    const members = new Set(all.map(pilotKey)).size;
+
+    // Topplister for sesongen
+    const byPilot = new Map();
+    season.forEach((f) => { const k = pilotKey(f); if (!byPilot.has(k)) byPilot.set(k, { name: pilotName(f), me: isMine(f), l: [] }); byPilot.get(k).l.push(f); });
+    const P = [...byPilot.values()].map((p) => {
+      const pts = p.l.map((f) => f.stats?.score?.points || 0).sort((a, b) => b - a);
+      return { ...p, xc: pts.slice(0, 6).reduce((s, v) => s + v, 0), n: p.l.length, days: new Set(p.l.map((f) => f.date)).size,
+        sec: p.l.reduce((s, f) => s + (f.duration || 0), 0), alt: Math.max(0, ...p.l.map((f) => f.stats?.maxAlt || 0)), km: Math.max(0, ...p.l.map(flightKm)) };
+    });
+    const top = (title, key, fmt, sub) => `<div class="top"><h3>${title}</h3><ol>${[...P].filter((p) => p[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 5)
+      .map((p) => `<li class="${p.me ? 'mine' : ''}"><div><span>${esc(p.name)}</span><b>${fmt(p[key], p)}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol>${sub || ''}</div>`;
+    const siteCount = new Map(); season.forEach((f) => f.siteId && siteCount.set(f.siteId, (siteCount.get(f.siteId) || 0) + 1));
+    const topSites = [...siteCount.entries()].sort((a, b) => b[1] - a[1]);
+    const months = MONTHS.map((m, i) => ({ label: m, value: season.filter((f) => +f.date.slice(5, 7) === i + 1).length }));
+    const recent = sortFlights([...all]).slice(0, 6);
+    // Lengste turer siste dager (som forsiden til flightlog.org). Finnes ingen, utvides vinduet.
+    const lastN = (() => {
+      for (const d of [7, 30, 90, 365]) {
+        const from = new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+        const l = all.filter((f) => f.date >= from && flightKm(f) > 0).sort((a, b) => flightKm(b) - flightKm(a)).slice(0, 10);
+        if (l.length) return { d, l };
+      }
+      return { d: 0, l: [] };
+    })();
+
+    view.innerHTML = `
+      <header class="page-head"><div><div class="crumbs">Klubb · ${esc(CLUB.place)}</div><h1>${esc(CLUB.name)}</h1></div>
+        <div class="actions"><a class="btn sm" href="#/klubbpiloter">Klubbpiloter fra flightlog.org</a><span class="muted">${members} piloter med delte turer</span>
+        <select id="cyear">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div></header>
+      <section class="kpis">
+        ${kpi('Flyturer', num(season.length), `sesongen ${year}`)}
+        ${kpi('Flytid', hours(season.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', 'alle piloter')}
+        ${kpi('Piloter', num(pilotsN), 'som har fløyet i år')}
+        ${kpi('XC totalt', num(season.reduce((s, f) => s + flightKm(f), 0), 0) + ' km', `${season.filter((f) => flightKm(f) >= 15).length} turer over 15 km`)}
+      </section>
+      <section class="card flush"><h2 class="pad">Lengste turer${lastN.d === 365 ? ' siste år' : lastN.d ? ` siste ${lastN.d} dager` : ''}</h2>
+        ${lastN.l.length ? `<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Type</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
+          ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td>${fmtDate(f.date)}</td><td>${esc(pilotName(f))}</td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
+        </tbody></table>` : '<p class="muted pad">Ingen delte turer med distanse det siste året.</p>'}</section>
+      <div class="grid2">
+        <section class="card"><h2>Flyturer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0 })}
+          <p class="muted small">Bare turer som er delt med klubben eller offentlig, telles.${minePrivate ? ` ${minePrivate} av dine turer er private og er ikke med. Synligheten endrer du på hver tur.` : ''}</p></section>
+        <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div id="cmap" class="cmap"></div>
+          <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${esc(siteName(s))}</td><td class="r muted">${siteMain(s).ele != null ? siteMain(s).ele + ' m' : ''}</td><td class="r">${n} flyturer</td></tr>`).join('')}</table></section>
+      </div>
+      <section class="card"><h2>Sesongens toppliste <span class="muted small">${year}</span></h2>
+        <div class="tops">
+          ${top('Topp XC', 'xc', (v) => num(v, 1) + ' p', '<p class="muted small">Sum av de 6 beste turene, XContest-poeng.</p>')}
+          ${top('Lengste tur', 'km', (v) => num(v, 1) + ' km')}
+          ${top('Flest flyturer', 'n', (v, p) => `${v} turer · ${p.days} dager`)}
+          ${top('Flest timer', 'sec', (v) => hours(v) + ' t')}
+          ${top('Høyest', 'alt', (v) => num(v) + ' m')}
+          <div class="top"><h3>Mest brukte starter</h3><ol>${topSites.slice(0, 5).map(([s, n]) => `<li><div><span>${esc(siteName(s))}</span><b>${n} turer</b></div></li>`).join('')}</ol></div>
+        </div></section>
+      <section class="card flush"><h2 class="pad">Siste turer</h2>
+        <div class="recent">${recent.map((f) => `<a href="#/tur/${f.id}"><b>${esc(pilotName(f))}</b><span>${flightTitle(f)} · ${fmtDate(f.date)}${f.start ? ', ' + fmtClock(f.start) : ''}</span>
+          <em>${fmtDur(f.duration)}${flightKm(f) ? ' · ' + num(flightKm(f), 1) + ' km XC' : ''}</em></a>`).join('')}</div></section>
+      <section class="card flush"><div class="card-head pad"><h2>Alle turer</h2><span class="sp"></span>
+          <select id="fper">${Object.entries(PERIODS).map(([k, v]) => `<option value="${k}" ${k === clubState.period ? 'selected' : ''}>${v === 'Sesongen' ? 'Sesongen ' + year : v}</option>`).join('')}</select>
+          <select id="fcat"><option value="">Alle grener</option>${Object.keys(CATS).map((c) => `<option ${c === clubState.cat ? 'selected' : ''}>${c}</option>`).join('')}</select>
+          <select id="fsite"><option value="">Alle startsteder</option>${[...new Set(all.map((f) => f.siteId).filter(Boolean))].sort((a, b) => siteName(a).localeCompare(siteName(b), 'nb')).map((s) => `<option value="${s}" ${s === clubState.site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
+          <select id="fpil"><option value="">Alle piloter</option>${[...new Map(all.map((f) => [pilotKey(f), pilotName(f)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'nb')).map(([k, n]) => `<option value="${esc(k)}" ${k === clubState.pilot ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        </div><div id="clist"></div></section>`;
+
+    $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
+    const map = L.map('cmap', { scrollWheelZoom: false });
+    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
+    const pts = topSites.map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${m.siteName}: ${n} flyturer`).addTo(map); return [m.lat, m.lon]; });
+    if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10 }); else map.setView([68.6, 16.5], 8);
+    cleanup.push(() => map.remove());
+
+    const COLS = [['date', 'Start'], ['pilot', 'Pilot'], ['site', 'Startsted'], ['type', 'Type'], ['km', 'Distanse', 'r'], ['points', 'Poeng', 'r'], ['dur', 'Flytid', 'r'], ['glider', 'Vinge']];
+    const val = {
+      date: (f) => f.date + String(f.start || 0).padStart(15, '0'), pilot: pilotName, site: (f) => flightTitle(f), type: (f) => f.stats?.score?.type || '',
+      km: flightKm, points: (f) => f.stats?.score?.points || 0, dur: (f) => f.duration || 0, glider: (f) => (wingById(f.wingId) || {}).name || f.gliderInFile || '',
+    };
+    function renderList() {
+      const cut = clubState.period === 'season' ? null : clubState.period === 'all' ? 0 : Date.parse('2026-12-09') - +clubState.period * 864e5;
+      let l = all.filter((f) => (cut == null ? f.date.startsWith(year) : Date.parse(f.date) >= cut)
+        && (!clubState.cat || f.category === clubState.cat) && (!clubState.site || f.siteId === clubState.site) && (!clubState.pilot || pilotKey(f) === clubState.pilot));
+      const v = val[clubState.sort];
+      l.sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'string' ? x.localeCompare(y, 'nb') : x - y) * clubState.dir; });
+      const T = totals(l);
+      $('#clist').innerHTML = `<p class="muted small pad2">${l.length} turer · ${hours(T.sec)} timer · ${num(T.km, 0)} km XC · ${new Set(l.map(pilotKey)).size} piloter. Klikk på en kolonne for å sortere.</p>
+        <div class="hscroll"><table class="tbl clubtbl"><thead><tr><th>#</th>${COLS.map(([k, t, c]) => `<th class="sortable ${c || ''}" data-s="${k}">${t}${clubState.sort === k ? (clubState.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}<th></th></tr></thead><tbody>
+        ${l.slice(0, clubState.shown).map((f, i) => `<tr class="${isMine(f) ? 'mine' : ''}"><td class="muted">${i + 1}</td><td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
+          <td><b>${esc(pilotName(f))}</b>${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || (f.track ? '' : 'uten spor'))}</td>
+          <td class="r">${flightKm(f) ? num(flightKm(f), 2) + ' km' : '–'}</td><td class="r"><b>${f.stats?.score ? num(f.stats.score.points, 2) : '–'}</b></td><td class="r">${fmtDur(f.duration)}</td>
+          <td>${esc(val.glider(f))}</td><td class="nowrap"><a href="#/tur/${f.id}">Åpne</a>${f.track ? ` · <a href="#/dag/${f.date}">Dagen</a>` : ''}</td></tr>`).join('')}
+        </tbody></table></div>
+        ${l.length > clubState.shown ? `<p class="pad2"><button class="btn sm" id="more">Vis ${Math.min(40, l.length - clubState.shown)} til</button></p>` : ''}`;
+      $$('#clist [data-s]').forEach((th) => th.onclick = () => {
+        const k = th.dataset.s; clubState.dir = clubState.sort === k ? -clubState.dir : (['pilot', 'site', 'glider', 'type'].includes(k) ? 1 : -1); clubState.sort = k; renderList();
+      });
+      const more = $('#more'); if (more) more.onclick = () => { clubState.shown += 40; renderList(); };
+    }
+    [['#fper', 'period'], ['#fcat', 'cat'], ['#fsite', 'site'], ['#fpil', 'pilot']].forEach(([s, k]) => $(s).onchange = (e) => { clubState[k] = e.target.value; clubState.shown = 40; renderList(); });
+    renderList();
+  }
+
+  // ---------- Statistikk ----------
+  // Samletall fra den nye analysen: poeng, arbeidsstigning (vektet med tid i termikk) og median glidetall
+  function agg(list) {
+    const tr = list.filter((f) => f.stats);
+    const tSec = tr.reduce((s, f) => s + (f.stats.thermalSec || 0), 0);
+    return {
+      ...totals(list),
+      xcPts: tr.reduce((s, f) => s + (f.stats.score?.points || 0), 0),
+      leoPts: tr.reduce((s, f) => s + (f.stats.score?.leonardo || 0), 0),
+      climb: tSec ? tr.reduce((s, f) => s + (f.stats.thermalGain || 0), 0) / tSec : null,
+      tSec,
+      glide: medianOf(tr.map((f) => f.stats.glideRatio).filter(Boolean)),
+      tracked: tr.length,
+    };
+  }
+  const medianOf = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  // Liten linjegraf over tid for én verdi per tur
+  function trend(list, get, { unit = '', d = 1, color = '#204F6D' } = {}) {
+    let pts = list.map((f) => ({ f, v: get(f) })).filter((x) => x.v != null && Number.isFinite(x.v));
+    if (pts.length < 2) return '<p class="muted small">Trenger minst to turer med spor.</p>';
+    // Mange turer: snitt per måned, ellers blir grafen bare støy
+    const monthly = pts.length > 40;
+    if (monthly) {
+      const m = new Map();
+      pts.forEach((x) => { const k = x.f.date.slice(0, 7); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+      pts = [...m.entries()].map(([k, l]) => ({ f: { ...l[0].f, date: k + '-15' }, id: l[0].f.id, n: l.length, v: l.reduce((a, x) => a + x.v, 0) / l.length }));
+    }
+    const W = 300, H = 90, P = 6;
+    const lo = Math.min(...pts.map((x) => x.v)), hi = Math.max(...pts.map((x) => x.v));
+    const t0 = Date.parse(pts[0].f.date), t1 = Date.parse(pts[pts.length - 1].f.date) || t0 + 1;
+    const X = (f) => P + ((Date.parse(f.date) - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
+    const Y = (v) => H - P - ((v - lo) / Math.max(1e-9, hi - lo)) * (H - 2 * P - 14);
+    const path = pts.map((x, i) => `${i ? 'L' : 'M'}${X(x.f).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
+    const last = pts[pts.length - 1], first = pts[0];
+    return `<svg class="trend" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">
+      <path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"></path>
+      ${pts.map((x) => `<a href="#/tur/${x.id || x.f.id}"><circle cx="${X(x.f)}" cy="${Y(x.v)}" r="${monthly ? 2.5 : 3.5}" fill="${color}"><title>${monthly ? `${MONTHS[+x.f.date.slice(5, 7) - 1]} ${x.f.date.slice(0, 4)}, snitt av ${x.n} turer` : fmtDate(x.f.date)}: ${num(x.v, d)} ${unit}</title></circle></a>`).join('')}
+    </svg><div class="trend-foot"><span>${fmtDate(first.f.date)}: ${num(first.v, d)} ${unit}</span><span>${fmtDate(last.f.date)}: <b>${num(last.v, d)} ${unit}</b></span></div>`;
+  }
+
+  async function pageStats(yearArg) {
+    const all = await ensureStats(await myFlights());
+    const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort();
+    const year = years.includes(yearArg) ? yearArg : years[years.length - 1];
+    const group = (keyFn, labelFn) => {
+      const m = new Map();
+      all.forEach((f) => { const k = keyFn(f); if (!m.has(k)) m.set(k, []); m.get(k).push(f); });
+      return [...m.entries()].map(([k, l]) => ({ k, label: labelFn(k), ...agg(l), last: l.map((f) => f.date).sort().pop() })).sort((a, b) => b.sec - a.sec);
+    };
+    const tbl = (rows, first) => `<div class="hscroll"><table class="tbl"><thead><tr><th>${first}</th><th class="r">Turer</th><th class="r">Starter</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengst XC</th><th class="r">XContest p</th><th class="r">Leonardo p</th><th class="r" title="Høydegevinst delt på tid i termikk">Arb.stig</th><th class="r" title="Median av glidetallet per tur">Glidetall</th><th class="r">Maks høyde</th><th>Sist</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${r.label}</td><td class="r">${r.n}</td><td class="r">${r.starts}</td><td class="r">${hours(r.sec)}</td><td class="r">${num(r.km, 1)}</td><td class="r">${r.maxKm ? num(r.maxKm, 1) + ' km' : '–'}</td>
+        <td class="r">${r.xcPts ? num(r.xcPts, 1) : '–'}</td><td class="r">${r.leoPts ? num(r.leoPts, 1) : '–'}</td>
+        <td class="r">${r.climb != null ? num(r.climb, 2) + ' m/s' : '–'}</td><td class="r">${r.glide ? num(r.glide, 1) + ':1' : '–'}</td>
+        <td class="r">${r.maxAlt ? num(r.maxAlt) + ' m' : '–'}</td><td class="nowrap">${fmtDate(r.last)}</td></tr>`).join('')}</tbody></table></div>`;
+    const yearBars = years.map((y) => ({ label: y, value: all.filter((f) => f.date.startsWith(y)).reduce((s, f) => s + (f.duration || 0), 0) / 3600 }));
+    const tracked = all.filter((f) => f.stats).sort((a, b) => a.date.localeCompare(b.date));
+    const rec = (fn, fmt, label, filter = () => true) => {
+      const f = tracked.filter(filter).reduce((b, x) => ((fn(x) ?? -Infinity) > (b ? fn(b) ?? -Infinity : -Infinity) ? x : b), null);
+      return f && fn(f) != null ? `<a class="rec" href="#/tur/${f.id}"><span>${label}</span><b>${fmt(fn(f))}</b><em>${flightTitle(f)}</em><em>${fmtDate(f.date)}</em></a>` : '';
+    };
+    const longest = all.reduce((b, x) => ((x.duration || 0) > (b ? b.duration : -1) ? x : b), null);
+
+    // Sesong: de 6 beste turene teller i XContest
+    const season = tracked.filter((f) => f.date.startsWith(year) && f.stats.score);
+    const best6 = (key) => [...season].sort((a, b) => (b.stats.score[key] || 0) - (a.stats.score[key] || 0)).slice(0, 6);
+    const xc6 = best6('points'), leo6 = best6('leonardo');
+    const sum = (l, key) => l.reduce((s, f) => s + (f.stats.score[key] || 0), 0);
+
+    // Termikk og glid samlet
+    const A = agg(tracked);
+    const sideAgg = (k) => { const l = tracked.filter((f) => f.stats[k] && f.stats[k].n); const n = l.reduce((s, f) => s + f.stats[k].n, 0); return { n, avg: n ? l.reduce((s, f) => s + (f.stats[k].avg || 0) * f.stats[k].n, 0) / n : null }; };
+    const L = sideAgg('left'), Rt = sideAgg('right');
+    const early = tracked.reduce((s, f) => s + (f.stats.earlyExits || 0), 0);
+    const thermN = tracked.reduce((s, f) => s + (f.stats.thermals || 0), 0);
+    let sideNote = '';
+    if (L.n + Rt.n >= 4 && L.avg != null && Rt.avg != null) {
+      const usual = L.n >= Rt.n ? 'venstre' : 'høyre', better = L.avg >= Rt.avg ? 'venstre' : 'høyre';
+      sideNote = `Du sirkler oftest ${usual} (${num((Math.max(L.n, Rt.n) / (L.n + Rt.n)) * 100)} %). ${usual === better ? 'Det er også den retningen som stiger best.' : `Men ${better} stiger ${num(Math.abs(L.avg - Rt.avg), 1)} m/s bedre i snitt.`}`;
+    }
+
+    // Innsending til XContest (frist 14 dager)
+    const notSent = tracked.filter((f) => !(f.submissions?.xcontest?.done));
+    const late = notSent.filter((f) => Date.now() - Date.parse(f.date) > 14 * 864e5);
+
+    view.innerHTML = `
+      <header class="page-head"><h1>Statistikk</h1><span class="muted">${all.length} turer, ${tracked.length} med spor</span></header>
+      <section class="records">
+        ${longest ? `<a class="rec" href="#/tur/${longest.id}"><span>Lengste tur</span><b>${fmtDur(longest.duration)}</b><em>${flightTitle(longest)}</em><em>${fmtDate(longest.date)}</em></a>` : ''}
+        ${rec((f) => f.stats.score ? f.stats.score.km : null, (v) => num(v, 1) + ' km', 'Lengste XC')}
+        ${rec((f) => f.stats.score ? f.stats.score.leonardo : null, (v) => num(v, 1) + ' p', 'Flest Leonardo-poeng')}
+        ${rec((f) => f.stats.maxAlt, (v) => num(v) + ' moh', 'Høyest')}
+        ${rec((f) => f.stats.maxClimb60 ?? null, (v) => num(v, 1) + ' m/s', 'Sterkeste stig, 60 s')}
+        ${rec((f) => f.stats.workingClimb, (v) => num(v, 2) + ' m/s', 'Beste arbeidsstigning', (f) => f.stats.thermals >= 3)}
+        ${rec((f) => f.stats.glideRatio, (v) => num(v, 1) + ' : 1', 'Beste glidetall', (f) => (f.stats.glideKm || 0) >= 5)}
+        ${rec((f) => f.stats.maxDist ? f.stats.maxDist / 1000 : null, (v) => num(v, 1) + ' km', 'Lengst fra start')}
+        ${rec((f) => /trekant|fai|triangle/i.test(f.stats.score?.type || '') ? f.stats.score.km : null, (v) => num(v, 1) + ' km', 'Største trekant')}
+        ${rec((f) => f.stats.maxAboveTakeoff, (v) => num(v) + ' m', 'Høyest over start')}
+        ${rec((f) => f.stats.altGain, (v) => num(v) + ' m', 'Mest samlet stigning')}
+        ${rec((f) => isHike(f) ? f.stats.hike?.gain ?? null : null, (v) => num(v) + ' m', 'Lengst gått opp')}
+      </section>
+
+      <section class="card"><h2>Snitt</h2>${(() => {
+        const sec = all.reduce((x, f) => x + (f.duration || 0), 0), first = all.map((f) => f.date).sort()[0];
+        const months = first ? Math.max(1, (Date.now() - Date.parse(first)) / (30.44 * 864e5)) : 1, yrs = months / 12;
+        const km = tracked.reduce((x, f) => x + (f.stats.score?.km || 0), 0);
+        const act = new Set(all.map((f) => f.date.slice(0, 7))).size;
+        const cell = (l, v) => `<div><span class="kpi-l">${l}</span><b>${v}</b></div>`;
+        return `<div class="season avg6">
+          ${cell('Tid per tur', fmtDur(sec / Math.max(1, all.length)))}${cell('XC per tur med spor', num(km / Math.max(1, tracked.length), 1) + ' km')}
+          ${cell('Turer per år', num(all.length / yrs, 1))}${cell('Timer per år', num(sec / 3600 / yrs, 1))}
+          ${cell('Turer per aktiv måned', num(all.length / Math.max(1, act), 1))}${cell('Hike &amp; fly', `${all.filter(isHike).length} turer`)}
+        </div><p class="muted small">Per år og måned regnes fra første tur (${fmtDate(first)}). Aktive måneder er måneder med minst én tur (${act}).</p>`;
+      })()}</section>
+
+      <div class="grid2 wl">
+        <section class="card"><div class="card-head flushhead"><h2>Sesongen ${year}</h2><span class="sp"></span>
+            <select id="syear">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+          <div class="season">
+            <div><span class="kpi-l">XContest, 6 beste</span><b>${num(sum(xc6, 'points'), 1)} p</b></div>
+            <div><span class="kpi-l">Leonardo, 6 beste</span><b>${num(sum(leo6, 'leonardo'), 1)} p</b></div>
+            <div><span class="kpi-l">Flytid ${year}</span><b>${hours(all.filter((f) => f.date.startsWith(year)).reduce((s, f) => s + (f.duration || 0), 0))} t</b></div>
+          </div>
+          ${xc6.length ? `<table class="tbl small"><thead><tr><th>#</th><th>Dato</th><th>Flysted</th><th>Type</th><th class="r">km</th><th class="r">XContest</th><th class="r">Leonardo</th></tr></thead><tbody>
+            ${xc6.map((f, i) => `<tr data-href="#/tur/${f.id}"><td>${i + 1}</td><td>${fmtDate(f.date)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td><td>${flightTitle(f)}</td><td>${esc(f.stats.score.type)}</td><td class="r">${num(f.stats.score.km, 1)}</td><td class="r"><b>${num(f.stats.score.points, 1)}</b></td><td class="r">${num(f.stats.score.leonardo, 1)}</td></tr>`).join('')}
+          </tbody></table>` : '<p class="muted">Ingen turer med spor dette året.</p>'}
+          <p class="muted small">XContest teller de 6 beste turene i året. Leonardo-summen er tatt med til sammenligning. Poengene er omtrentlige.</p>
+        </section>
+        <section class="card"><h2>Termikk og glid</h2>
+          <div class="season">
+            <div><span class="kpi-l">Arbeidsstigning</span><b>${A.climb != null ? num(A.climb, 2) + ' m/s' : '–'}</b></div>
+            <div><span class="kpi-l">Glidetall, median</span><b>${A.glide ? num(A.glide, 1) + ' : 1' : '–'}</b></div>
+            <div><span class="kpi-l">Tid i termikk</span><b>${hours(A.tSec)} t</b></div>
+          </div>
+          <dl class="facts">
+            <dt>Termikker</dt><dd>${num(thermN)} på ${tracked.length} turer</dd>
+            <dt>Venstre / høyre</dt><dd>${L.n} / ${Rt.n} termikker · ${num(L.avg, 1)} / ${num(Rt.avg, 1)} m/s</dd>
+            <dt>Forlot mens det steg godt</dt><dd>${early} av ${thermN} termikker</dd>
+            <dt>Samlet høydegevinst i termikk</dt><dd>${num(tracked.reduce((x, f) => x + (f.stats.thermalGain || 0), 0) / 1000, 1)} km</dd>
+            <dt>Beste stig, snitt per tur</dt><dd>${num(tracked.reduce((x, f) => x + (f.stats.maxClimb60 || 0), 0) / Math.max(1, tracked.filter((f) => f.stats.maxClimb60).length), 1)} m/s over 60 s</dd>
+            <dt>Glid totalt</dt><dd>${num(tracked.reduce((s, f) => s + (f.stats.glideKm || 0), 0), 0)} km</dd>
+          </dl>
+          ${sideNote ? `<div class="insight ${sideNote.includes('Men') ? 'warn' : 'good'}"><div class="ins-text">${sideNote}</div></div>` : ''}
+        </section>
+      </div>
+
+      <section class="card"><h2>Utvikling over tid <span class="muted small">turer med spor, klikk på et punkt for å åpne turen</span></h2>
+        <div class="trends">
+          <div><h3>Arbeidsstigning</h3>${trend(tracked, (f) => f.stats.workingClimb, { unit: 'm/s', d: 2, color: '#F28B3D' })}</div>
+          <div><h3>Glidetall</h3>${trend(tracked, (f) => f.stats.glideRatio, { unit: ': 1', d: 1, color: '#73AABD' })}</div>
+          <div><h3>XC-distanse</h3>${trend(tracked, (f) => f.stats.score?.km, { unit: 'km', d: 1, color: '#204F6D' })}</div>
+          <div><h3>Tid i termikk</h3>${trend(tracked, (f) => (f.stats.circlingShare ?? null) != null ? f.stats.circlingShare * 100 : null, { unit: '%', d: 0, color: '#7BB33A' })}</div>
+        </div>
+      </section>
+
+      <div class="grid2">
+        <section class="card"><div class="card-head flushhead"><h2>Fordeling</h2><span class="sp"></span>
+          <div class="seg" id="dm">${[['tid', 'Tid'], ['antall', 'Antall'], ['km', 'XC km']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div>
+          <div class="seg" id="ds">${[['gren', 'Gren'], ['vinge', 'Vinge']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div>
+          <select id="dp"><option value="">Alle år</option>${years.slice().reverse().map((y) => `<option>${y}</option>`).join('')}</select></div>
+          <div id="dist"></div></section>
+        <section class="card"><h2>Innsending</h2>
+          <dl class="facts">
+            <dt>Ikke sendt til XContest</dt><dd>${notSent.length} av ${tracked.length} turer med spor</dd>
+            <dt>Fristen på 14 dager er ute</dt><dd class="${late.length ? 'bad' : ''}">${late.length}</dd>
+          </dl>
+          ${notSent.length - late.length > 0 ? `<p>Rekker fortsatt: ${notSent.filter((f) => !late.includes(f)).map((f) => `<a href="#/tur/${f.id}">${fmtDate(f.date)}</a>`).join(', ')}</p>` : ''}
+        </section>
+      </div>
+      <section class="card flush"><h2 class="pad">Per gren</h2>${tbl(group((f) => f.category, (k) => catBadge(k) + ' ' + CATS[k]), 'Gren')}</section>
+      <section class="card flush"><h2 class="pad">Per vinge</h2>${tbl(group((f) => f.wingId || '-', (k) => esc((wingById(k) || {}).name || 'Ukjent')), 'Vinge')}</section>
+      <section class="card flush"><h2 class="pad">Per flysted</h2>${tbl(group((f) => f.siteId || '-', (k) => (k !== '-' ? `<a href="${esc(siteMain(k).url)}" target="_blank" rel="noopener">${esc(siteName(k))}</a>` : 'Annet')), 'Flysted')}</section>
+      <section class="card flush"><h2 class="pad">Per år</h2>${tbl(group((f) => f.date.slice(0, 4), (k) => k).sort((a, b) => b.k.localeCompare(a.k)), 'År')}</section>
+      <p class="muted small">Arbeidsstigning er høydegevinsten i termikk delt på tiden i termikk. Glidetall er medianen av glidene per tur. Turer uten spor teller bare i tid, antall og starter.</p>`;
+    $('#syear').onchange = (e) => { location.hash = '#/statistikk/' + e.target.value; };
+    // Fordeling: stablede søyler per år (eller per måned i valgt år), delt på gren eller vinge
+    const dst = { m: 'tid', s: 'gren', p: '', ...(Store.LS.get('prefs', {}).dist || {}) };
+    const MN = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+    const drawDist = () => {
+      const val = (f) => dst.m === 'tid' ? (f.duration || 0) / 3600 : dst.m === 'antall' ? 1 : (f.stats?.score?.km || 0);
+      const key = (f) => dst.s === 'gren' ? f.category : (f.wingId || '');
+      const lab = (k) => dst.s === 'gren' ? (CATS[k] || k) : ((wingById(k) || {}).name || 'Uten vinge');
+      const cols = dst.p ? MN.map((m, i) => [`${dst.p}-${String(i + 1).padStart(2, '0')}`, m]) : years.map((y) => [y, "'" + y.slice(2)]);
+      const pick = (f, c) => f.date.startsWith(c);
+      const tot = new Map(); all.forEach((f) => { if (cols.some(([c]) => pick(f, c))) tot.set(key(f), (tot.get(key(f)) || 0) + val(f)); });
+      const keys = [...tot.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+      const top = keys.slice(0, 8), other = keys.length > 8;
+      const cmap = (k) => (dst.s === 'gren' ? ({ PG: '#2E7DAF', SPG: '#3F9E5A', TANDEM: '#D9822B', HG: '#7E5BC2' }[k] || '#8A939C') : (top.includes(k) ? GLIDE_COLORS[top.indexOf(k) % GLIDE_COLORS.length] : '#B5BCC3'));
+      const data = cols.map(([c, l]) => {
+        const m = new Map(); all.filter((f) => pick(f, c)).forEach((f) => { const k = top.includes(key(f)) ? key(f) : '_'; m.set(k, (m.get(k) || 0) + val(f)); });
+        return { l, m, sum: [...m.values()].reduce((a, b) => a + b, 0) };
+      });
+      const max = Math.max(1e-9, ...data.map((d) => d.sum)), W = 640, H = 220, bw = W / data.length;
+      const fmtV = (v) => dst.m === 'antall' ? num(v) : num(v, v < 10 ? 1 : 0);
+      const bars = data.map((d, i) => {
+        let y = H - 20; const x = i * bw + bw * 0.15, w = bw * 0.7;
+        const segs = [...top, '_'].filter((k) => d.m.get(k)).map((k) => { const h = (d.m.get(k) / max) * (H - 45); y -= h; return `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(0.5, h)}" fill="${cmap(k)}"><title>${esc(k === '_' ? 'Andre' : lab(k))}: ${fmtV(d.m.get(k))}</title></rect>`; }).join('');
+        return segs + (d.sum ? `<text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" class="ax">${fmtV(d.sum)}</text>` : '') + `<text x="${x + w / 2}" y="${H - 5}" text-anchor="middle" class="ax">${d.l}</text>`;
+      }).join('');
+      $('#dist').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="distsvg">${bars}</svg>
+        <div class="legend">${top.map((k) => `<span><i class="dot" style="background:${cmap(k)}"></i>${esc(lab(k))}</span>`).join('')}${other ? '<span><i class="dot" style="background:#B5BCC3"></i>Andre</span>' : ''}</div>`;
+      document.querySelectorAll('#dm button').forEach((b) => b.classList.toggle('on', b.dataset.v === dst.m));
+      document.querySelectorAll('#ds button').forEach((b) => b.classList.toggle('on', b.dataset.v === dst.s));
+      $('#dp').value = dst.p;
+      const prefs = Store.LS.get('prefs', {}); prefs.dist = dst; Store.LS.set('prefs', prefs);
+    };
+    $('#dm').onclick = (e) => { const b = e.target.closest('button'); if (b) { dst.m = b.dataset.v; drawDist(); } };
+    $('#ds').onclick = (e) => { const b = e.target.closest('button'); if (b) { dst.s = b.dataset.v; drawDist(); } };
+    $('#dp').onchange = (e) => { dst.p = e.target.value; drawDist(); };
+    drawDist();
+  }
+
+  // ---------- Utstyr ----------
+  // ---------- Glidetall: sammenlign vinger over tid og på samme startsted ----------
+  const GLIDE_COLORS = ['#2E7DAF', '#D9822B', '#3F9E5A', '#B8457A', '#7E5BC2', '#1E9E95', '#C2413B', '#8A6B4E', '#B8901E', '#5C7A99'];
+  const GLIDE_METRICS = {
+    luft: ['Gjennom lufta', 'Glid på minst 300 m, med vinden målt i termikken trukket fra. Best for å sammenligne vinger, men krever termikk på turen.', (f) => f.stats?.glide?.air],
+    bakke: ['Over bakken', 'Glid på minst 300 m over bakken. Medvind gir høyere tall, motvind lavere.', (f) => f.stats?.glide?.ground],
+    topp: ['Start til landing', 'Rett linje fra start til landing delt på høydeforskjellen, for turer uten løft. Avhenger av hvor du lander.', (f) => f.stats?.sled?.ratio],
+  };
+  const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
+
+  async function pageGlide() {
+    const st = { metric: 'luft', cat: 'PG', site: '', type: '', ...(Store.LS.get('prefs', {}).glide || {}) };
+    view.innerHTML = '<section class="card"><p class="muted">Regner ut glidetall …</p></section>';
+    const all = (await ensureStats(await myFlights())).filter((f) => f.track && f.stats);
+    let order = [];
+    const color = (id) => (!id ? '#8A939C' : GLIDE_COLORS[order.indexOf(id) % GLIDE_COLORS.length]);
+    const wname = (id) => (wingById(id) || {}).name || 'Uten vinge';
+
+    function draw() {
+      Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), glide: st });
+      const [, mHelp, get] = GLIDE_METRICS[st.metric];
+      const base = all.filter((f) => (!st.cat || f.category === st.cat) && (st.type === 'alle' || ((wingById(f.wingId) || {}).type || '') === st.type)).map((f) => ({ f, v: get(f) })).filter((x) => Number.isFinite(x.v) && x.v >= 1 && x.v <= 20);
+      const list = base.filter((x) => !st.site || x.f.siteId === st.site);
+      // Per vinge
+      const by = new Map();
+      list.forEach((x) => { const k = x.f.wingId || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+      const rows = [...by].map(([id, l]) => {
+        const v = l.map((x) => x.v), d = l.map((x) => x.f.date).sort();
+        return { id, l, n: l.length, med: quant(v, 0.5), p25: quant(v, 0.25), p75: quant(v, 0.75), best: Math.max(...v), from: d[0].slice(0, 4), to: d[d.length - 1].slice(0, 4) };
+      }).sort((a, b) => b.med - a.med);
+      // Fargene fordeles på vingene som har tall i utvalget, i rekkefølgen de ble tatt i bruk
+      order = rows.filter((r) => r.id).map((r) => [r.id, r.l.map((x) => x.f.date).sort()[0]]).sort((a, b) => a[1].localeCompare(b[1])).map(([id]) => id);
+      const maxV = Math.ceil(Math.max(6, ...list.map((x) => x.v)));
+      const W = 360, X = (v) => 8 + ((v - 1) / (maxV - 1)) * (W - 16);
+      const strip = (r) => `<svg class="glide-strip" viewBox="0 0 ${W} 22" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="${X(r.p25)}" y="5" width="${Math.max(2, X(r.p75) - X(r.p25))}" height="12" rx="3" fill="${color(r.id)}" opacity=".18"/>
+        ${r.l.map((x) => `<circle cx="${X(x.v)}" cy="11" r="2.6" fill="${color(r.id)}" opacity=".55"><title>${esc(x.f.date)}: ${num(x.v, 1)}</title></circle>`).join('')}
+        <rect x="${X(r.med) - 1.5}" y="2" width="3" height="18" fill="${color(r.id)}"/></svg>`;
+      const ticks = Array.from({ length: maxV }, (_, i) => i + 1).filter((v) => maxV <= 12 || v % 2 === 1);
+      // Over tid
+      const dates = list.map((x) => Date.parse(x.f.date));
+      const t0 = Math.min(...dates), t1 = Math.max(...dates), TW = 720, TH = 220;
+      const tx = (d) => 40 + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (TW - 56), ty = (v) => TH - 24 - ((v - 1) / (maxV - 1)) * (TH - 40);
+      const years = []; for (let y = new Date(t0).getFullYear(); y <= new Date(t1).getFullYear(); y++) years.push(y);
+      // Samme startsted: steder med minst to vinger med minst to turer
+      const bySite = new Map();
+      base.filter((x) => x.f.siteId).forEach((x) => {
+        if (!bySite.has(x.f.siteId)) bySite.set(x.f.siteId, new Map());
+        const m = bySite.get(x.f.siteId), k = x.f.wingId || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(x.v);
+      });
+      const siteRows = [...bySite].map(([sid, m]) => ({ sid, wings: [...m].filter(([, v]) => v.length >= 2).map(([id, v]) => ({ id, n: v.length, med: quant(v, 0.5) })) }))
+        .filter((r) => r.wings.length >= 2).sort((a, b) => b.wings.reduce((s, w) => s + w.n, 0) - a.wings.reduce((s, w) => s + w.n, 0));
+      const siteOpts = [...bySite.keys()].map((sid) => [sid, siteMain(sid)?.siteName || siteMain(sid)?.name || sid]).sort((a, b) => a[1].localeCompare(b[1], 'nb'));
+
+      view.innerHTML = `
+        <header class="page-head"><h1><a class="crumb" href="#/utstyr">Utstyr</a> › Glidetall</h1></header>
+        <section class="card filters">
+          <div class="seg" role="group" aria-label="Mål">${Object.entries(GLIDE_METRICS).map(([k, [n]]) => `<button class="btn sm ${k === st.metric ? 'primary' : ''}" data-m="${k}">${n}</button>`).join('')}</div>
+          <select id="gcat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === st.cat ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <select id="gtype" title="Vingetype"><option value="alle" ${st.type === 'alle' ? 'selected' : ''}>Alle vingetyper</option>${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}" ${k === st.type ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <select id="gsite"><option value="">Alle startsteder</option>${siteOpts.map(([id, n]) => `<option value="${esc(id)}" ${id === st.site ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          <p class="muted small">${esc(mHelp)} Medianen er den tykke streken, feltet er de midterste 50 % av turene. Vekt, trim, speedbar og luftmasse påvirker også tallet.</p>
+        </section>
+        ${!list.length ? `<section class="card"><p class="muted">Ingen turer med dette målet${st.site ? ' på dette startstedet' : ''}. Prøv et annet mål eller alle startsteder.</p></section>` : `
+        <section class="card flush"><div class="card-head"><h2>Vingene${st.site ? ' på ' + esc(siteMain(st.site)?.siteName || '') : ''}</h2><span class="sp"></span><span class="muted small">${list.length} turer</span></div>
+          <div class="hscroll"><table class="tbl glide-tbl"><thead><tr><th>Vinge</th><th>År</th><th class="r">Turer</th><th class="r">Median</th><th class="r">Midt 50 %</th><th class="r">Beste</th><th class="glide-axis">${ticks.map((v) => `<span style="left:${(X(v) / W) * 100}%">${v}</span>`).join('')}</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr class="${r.n < 3 ? 'muted' : ''}"><td><span class="dot" style="background:${color(r.id)}"></span>${esc(wname(r.id))}</td><td class="nowrap">${r.from === r.to ? r.from : r.from + '–' + r.to}</td><td class="r">${r.n}</td>
+            <td class="r"><b>${num(r.med, 1)}</b></td><td class="r nowrap">${num(r.p25, 1)}–${num(r.p75, 1)}</td><td class="r">${num(r.best, 1)}</td><td class="glide-cell">${strip(r)}</td></tr>`).join('')}
+          </tbody></table></div>
+          ${rows.some((r) => r.n < 3) ? '<p class="muted small pad">Vinger med færre enn tre turer er tonet ned: der sier tallet lite.</p>' : ''}
+        </section>
+        <section class="card"><h2>Over tid</h2>
+          <svg class="glide-time" viewBox="0 0 ${TW} ${TH}" role="img" aria-label="Glidetall per tur over tid, farget etter vinge">
+            ${ticks.map((v) => `<line x1="40" x2="${TW - 16}" y1="${ty(v)}" y2="${ty(v)}" class="gl-grid"/><text x="32" y="${ty(v) + 4}" text-anchor="end" class="gl-lbl">${v}</text>`).join('')}
+            ${years.filter((y, i) => years.length < 12 || i % 2 === 0).map((y) => { const x = tx(`${y}-01-01`); return x >= 40 ? `<text x="${x}" y="${TH - 6}" class="gl-lbl" text-anchor="middle">${y}</text>` : ''; }).join('')}
+            ${list.map((x) => `<a href="#/tur/${esc(x.f.id)}"><circle cx="${tx(x.f.date)}" cy="${ty(x.v)}" r="3.4" fill="${color(x.f.wingId)}" opacity=".75"><title>${esc(x.f.date)} · ${esc(wname(x.f.wingId))} · ${esc(x.f.launchName || '')}: ${num(x.v, 1)}</title></circle></a>`).join('')}
+          </svg>
+          <div class="legend">${rows.map((r) => `<span><span class="dot" style="background:${color(r.id)}"></span>${esc(wname(r.id))}</span>`).join('')}</div>
+        </section>`}
+        ${!st.site && siteRows.length ? `<section class="card flush"><div class="card-head"><h2>Samme startsted</h2><span class="sp"></span><span class="muted small">steder der minst to vinger har minst to turer</span></div>
+          <div class="hscroll"><table class="tbl"><thead><tr><th>Startsted</th><th>Vinger (median, antall turer)</th></tr></thead><tbody>
+          ${siteRows.slice(0, 25).map((r) => { const best = Math.max(...r.wings.map((w) => w.med)); return `<tr><td><a href="#" data-site="${esc(r.sid)}">${esc(siteMain(r.sid)?.siteName || r.sid)}</a></td><td>${r.wings.sort((a, b) => b.med - a.med).map((w) => `<span class="gl-chip ${w.med === best ? 'best' : ''}"><span class="dot" style="background:${color(w.id)}"></span>${esc(wname(w.id))} <b>${num(w.med, 1)}</b> <span class="muted">(${w.n})</span></span>`).join(' ')}</td></tr>`; }).join('')}
+          </tbody></table></div></section>` : ''}`;
+      $$('[data-m]').forEach((b) => b.onclick = () => { st.metric = b.dataset.m; draw(); });
+      $('#gcat').onchange = (e) => { st.cat = e.target.value; st.site = ''; draw(); };
+      $('#gsite').onchange = (e) => { st.site = e.target.value; draw(); };
+      $('#gtype').onchange = (e) => { st.type = e.target.value; st.site = ''; draw(); };
+      $$('[data-site]').forEach((a) => a.onclick = (e) => { e.preventDefault(); st.site = a.dataset.site; draw(); window.scrollTo(0, 0); });
+    }
+    draw();
+  }
+
+  // ---------- Bygg opp startsteder fra sporene ----------
+  const DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  const med = (a) => quant(a, 0.5);
+  // Grupperer punkter som ligger innen r meter fra gruppens midtpunkt
+  function clusterPts(items, pos, r) {
+    const cl = [];
+    for (const it of items) {
+      const p = pos(it);
+      let best = null, bd = Infinity;
+      for (const c of cl) { const d = Analysis.dist(c, p); if (d < bd) { bd = d; best = c; } }
+      if (best && bd <= r) { best.items.push(it); const n = best.items.length; best.lat += (p.lat - best.lat) / n; best.lon += (p.lon - best.lon) / n; }
+      else cl.push({ lat: p.lat, lon: p.lon, items: [it] });
+    }
+    return cl;
+  }
+
+  async function pageTakeoffs() {
+    view.innerHTML = '<section class="card"><p class="muted">Leser startpunktene i sporene …</p></section>';
+    const all = await ensureStats(await myFlights());
+    loadSites();
+    const hpgtLaunch = HPGT.filter((s) => s.kind === 'launch');
+    const withTo = all.filter((f) => f.stats?.to);
+    const P = (f) => ({ lat: f.stats.to[0], lon: f.stats.to[1] });
+    // Starter som ikke ligger ved et flysted på flysteder.hpgt.com
+    const outside = withTo.filter((f) => !nearest(hpgtLaunch, P(f), 400));
+    const props = clusterPts(outside, P, 300).map((c) => {
+      const fl = c.items, lat = med(fl.map((f) => f.stats.to[0])), lon = med(fl.map((f) => f.stats.to[1]));
+      const hist = new Array(8).fill(0);
+      fl.forEach((f) => { const h = f.stats.to[3]; if (h != null) hist[Math.round(h / 45) % 8]++; });
+      const tot = hist.reduce((a, b) => a + b, 0);
+      const dirs = hist.map((n, i) => [DIRS8[i], n]).filter(([, n]) => tot && n / tot >= 0.2).sort((a, b) => b[1] - a[1]).map(([d]) => d);
+      const lds = clusterPts(fl.filter((f) => f.stats.ld), (f) => ({ lat: f.stats.ld[0], lon: f.stats.ld[1] }), 400).sort((a, b) => b.items.length - a.items.length)[0];
+      const siteIds = {}; fl.forEach((f) => { if (f.siteId) siteIds[f.siteId] = (siteIds[f.siteId] || 0) + 1; });
+      const sid = Object.entries(siteIds).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+      const cur = sid ? siteMain(sid) : null;
+      const years = fl.map((f) => f.date.slice(0, 4)).sort();
+      const cats = [...new Set(fl.map((f) => (f.category === 'SPG' ? 'SPG' : 'PG')))];
+      return { fl, lat, lon, dirs, hist, cats, sid, cur, name: cur?.siteName || '', from: years[0], to: years[years.length - 1],
+        landing: lds && lds.items.length >= 2 ? { lat: med(lds.items.map((f) => f.stats.ld[0])), lon: med(lds.items.map((f) => f.stats.ld[1])), n: lds.items.length } : null };
+    }).sort((a, b) => b.fl.length - a.fl.length);
+    // Høyde fra terrengmodellen, navneforslag fra pgpilot for steder uten navn
+    const [eles, pg] = await Promise.all([
+      SiteLookup.elevation(props.flatMap((p) => [p, p.landing || p])),
+      SiteLookup.pgpilot(props.map((p) => ({ lat: p.lat, lon: p.lon })), 400).catch(() => []),
+    ]);
+    // Nærmeste startsted i flystedsdatabasen fra flightlog.org (innen 400 m)
+    const fldb = await Promise.all(props.map((p) => Store.flSites.near(p.lat, p.lon, 0.4).then((r) => r.sites.map((x) => ({ ...x, d: Analysis.dist(p, x) })).filter((x) => x.d <= 400).sort((a, b) => a.d - b.d)[0] || null).catch(() => null)));
+    props.forEach((p, i) => {
+      p.ele = eles[i * 2]; p.ldEle = p.landing ? eles[i * 2 + 1] : null;
+      p.pg = pg[i] || null; p.fldb = fldb[i]; if (!p.name && p.fldb) p.name = p.fldb.name; if (!p.name && p.pg) p.name = p.pg.name;
+      p.sel = p.fl.length >= 2;
+    });
+    // Starter langt fra flystedet de er koblet til: trolig feil startsted
+    const far = withTo.filter((f) => f.siteId && !isCustomSite(f.siteId)).map((f) => ({ f, d: Analysis.dist(P(f), siteMain(f.siteId) || P(f)) })).filter((x) => x.d > 1500).sort((a, b) => b.d - a.d);
+    // Turer uten spor og uten startsted, gruppert etter startstedet på flightlog.org
+    const groups = new Map();
+    all.filter((f) => !f.siteId && !f.track).forEach((f) => { const k = f.flightlog?.startId ? 'fl' + f.flightlog.startId : 'n' + f.launchName; if (!groups.has(k)) groups.set(k, { name: f.launchName, startId: f.flightlog?.startId || null, fl: [] }); groups.get(k).fl.push(f); });
+    const noSite = [...groups.values()].sort((a, b) => b.fl.length - a.fl.length);
+
+    function draw() {
+      const sel = props.filter((p) => p.sel);
+      view.innerHTML = `
+        <header class="page-head"><h1><a class="crumb" href="#/flysteder">Flysteder</a> › Bygg opp startsteder</h1></header>
+        <div class="kpis">
+          ${kpi('Starter med spor', num(withTo.length), `${num(withTo.length - outside.length)} ved et flysted på flysteder.hpgt.com`)}
+          ${kpi('Startsteder som mangler der', num(props.length), `${num(outside.length)} turer · ${props.filter((p) => p.fl.length >= 2).length} med minst to turer`)}
+          ${kpi('Turer uten startsted', num(noSite.reduce((s, g) => s + g.fl.length, 0)), `${noSite.length} steder uten koordinater`)}
+          ${kpi('Mulig feil startsted', num(far.length), 'start over 1,5 km fra flystedet')}
+        </div>
+        <section class="card flush"><div class="card-head"><h2>Startsteder som mangler på flysteder.hpgt.com</h2><span class="sp"></span>
+          <button class="btn sm" id="tuse" title="Flytter dine egne startsteder til der du faktisk starter">Bruk posisjonen fra sporene</button>
+          <button class="btn sm primary" id="tgeo">Last ned GeoJSON (${sel.length})</button></div>
+          <div id="tmap" class="smap" style="height:320px"></div>
+          <p class="muted small pad">Posisjonen er medianen av startpunktene i sporene dine, og retningene er der du har startet minst hver femte gang.
+            Høyden er fra terrengmodellen (Copernicus via Open-Meteo), høydeforskjellen er til den vanligste landingen. GeoJSON-fila har samme felter som
+            flysteder.hpgt.com, merket <code>reviewed: false</code> og <code>source: flylogg</code>, så stedene kan gjennomgås før de legges inn.</p>
+          <div class="hscroll"><table class="tbl"><thead><tr><th></th><th>Navn</th><th class="r">Turer</th><th>År</th><th>Retning</th><th class="r">Høyde</th><th class="r">Høydeforskjell</th><th>Nå koblet til</th></tr></thead><tbody>
+          ${props.map((p, i) => `<tr><td><input type="checkbox" data-sel="${i}" ${p.sel ? 'checked' : ''}></td>
+            <td><input class="tname" data-name="${i}" value="${esc(p.name)}" placeholder="Navn …"></td>
+            <td class="r"><a href="#" data-zoom="${i}">${p.fl.length}</a></td><td class="nowrap">${p.from === p.to ? p.from : p.from + '–' + p.to}</td>
+            <td>${p.dirs.join(', ') || '–'}</td><td class="r">${p.ele != null ? p.ele + ' m' : '–'}</td>
+            <td class="r">${p.ele != null && p.ldEle != null ? Math.max(0, p.ele - p.ldEle) + ' m' : '–'}</td>
+            <td>${p.cur ? `${esc(p.cur.siteName)} <span class="badge">${esc(p.cur.source || 'eget')}</span>` : '<span class="muted">ingen</span>'}${p.pg && p.pg.name !== p.name ? `<div class="muted small">pgpilot: ${esc(p.pg.name)}</div>` : ''}${p.fldb ? `<div class="muted small">flightlog.org: ${p.fldb.url ? `<a href="${esc(p.fldb.url)}" target="_blank" rel="noopener">${esc(p.fldb.name)}</a>` : esc(p.fldb.name)} (${num(p.fldb.d)} m)</div>` : ''}</td></tr>`).join('')}
+          </tbody></table></div>
+        </section>
+        ${noSite.length ? `<section class="card flush"><div class="card-head"><h2>Turer uten startsted</h2><span class="sp"></span><span class="muted small">uten spor, og uten koordinater på flightlog.org</span></div>
+          <table class="tbl"><tbody>${noSite.map((g, i) => `<tr><td>${esc(g.name)}</td><td class="r">${g.fl.length} turer</td><td class="r"><button class="btn sm" data-place="${i}">Plasser på kart</button></td></tr>`).join('')}</tbody></table>
+          <p class="muted small pad">Plasserer du et startsted, får alle turene fra det samme startstedet på flightlog.org det.</p></section>` : ''}
+        ${far.length ? `<details class="card"><summary>${far.length} turer starter over 1,5 km fra flystedet de er koblet til</summary><div class="hscroll"><table class="tbl small"><tbody>
+          ${far.slice(0, 60).map((x) => `<tr><td class="nowrap"><a href="#/tur/${esc(x.f.id)}">${esc(x.f.date)}</a></td><td>${esc(siteName(x.f.siteId))}</td><td class="r">${num(x.d / 1000, 1)} km unna</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+        <dialog id="pdlg" class="wide-dlg"><form method="dialog">
+          <h2 id="ptitle"></h2><p class="muted small">Klikk der startstedet er. Søket bruker OpenStreetMap (Nominatim).</p>
+          <p><input id="pq" placeholder="Søk etter sted …" style="width:60%"> <button class="btn sm" type="button" id="pgo">Søk</button></p>
+          <div id="pmap" style="height:380px"></div>
+          <p><button class="btn primary" value="ok" id="pok" disabled>Lagre startsted</button> <button class="btn" value="cancel">Avbryt</button> <span class="muted small" id="ppos"></span></p>
+        </form></dialog>`;
+      // Kart over forslagene
+      const map = L.map('tmap');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+      L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+      cleanup.push(() => map.remove());
+      const mk = props.map((p) => L.circleMarker([p.lat, p.lon], { radius: 5 + Math.min(10, p.fl.length), color: p.sel ? '#2E7DAF' : '#8A939C', weight: 2, fillOpacity: 0.35 })
+        .bindTooltip(`${esc(p.name || 'Uten navn')} · ${p.fl.length} turer`).addTo(map));
+      if (props.length) map.fitBounds(L.latLngBounds(props.map((p) => [p.lat, p.lon])).pad(0.1)); else map.setView([65, 14], 4);
+      $$('[data-sel]').forEach((el) => el.onchange = () => { props[+el.dataset.sel].sel = el.checked; draw(); });
+      $$('[data-name]').forEach((el) => el.onchange = () => { props[+el.dataset.name].name = el.value.trim(); });
+      $$('[data-zoom]').forEach((a) => a.onclick = (e) => { e.preventDefault(); const p = props[+a.dataset.zoom]; map.setView([p.lat, p.lon], 14); mk[+a.dataset.zoom].openTooltip(); $('#tmap').scrollIntoView({ behavior: 'smooth' }); });
+      $('#tgeo').onclick = () => {
+        const feats = [];
+        sel.forEach((p) => {
+          const name = p.name || `Startsted ${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`, id = slug(name);
+          const base = { site_id: id, site_name: name, reviewed: false, source: 'flylogg', flights: p.fl.length, years: p.from === p.to ? p.from : `${p.from}–${p.to}` };
+          feats.push({ type: 'Feature', properties: { ...base, kind: 'launch', main: true, name, directions_primary: p.dirs, categories: p.cats, elevation_m: p.ele, height_difference_m: p.ele != null && p.ldEle != null ? Math.max(0, p.ele - p.ldEle) : null }, geometry: { type: 'Point', coordinates: [+p.lon.toFixed(5), +p.lat.toFixed(5)] } });
+          if (p.landing) feats.push({ type: 'Feature', properties: { ...base, kind: 'landing', main: false, name: `Landing (fra ${p.landing.n} spor)`, elevation_m: p.ldEle }, geometry: { type: 'Point', coordinates: [+p.landing.lon.toFixed(5), +p.landing.lat.toFixed(5)] } });
+        });
+        const blob = new Blob([JSON.stringify({ type: 'FeatureCollection', name: 'flylogg-forslag', generated: new Date().toISOString(), features: feats }, null, 2)], { type: 'application/geo+json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'flysteder-forslag.geojson'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast(`${sel.length} startsteder lastet ned`);
+      };
+      // Egne startsteder (fra flightlog.org, OpenStreetMap o.l.) flyttes til der sporene viser at du starter
+      $('#tuse').onclick = async () => {
+        const own = Store.LS.get('sites', []); let n = 0;
+        props.forEach((p) => {
+          if (!p.sid || p.fl.length < 2) return;
+          const s = own.find((x) => x.site === p.sid && x.main) || own.find((x) => x.site === p.sid); if (!s) return;
+          if (Analysis.dist(s, p) < 30) return;
+          s.lat = +p.lat.toFixed(5); s.lon = +p.lon.toFixed(5); if (p.ele != null) s.ele = p.ele; s.directions = p.dirs; s.fromTracks = p.fl.length; if (p.name) s.siteName = p.name; n++;
+        });
+        Store.LS.set('sites', own); loadSites();
+        toast(n ? `${n} egne startsteder flyttet til der du starter` : 'Ingen egne startsteder trengte å flyttes');
+      };
+      // Plasser startsted på kart for turer uten koordinater
+      let pm = null, marker = null, pick = null, group = null;
+      $$('[data-place]').forEach((b) => b.onclick = () => {
+        group = noSite[+b.dataset.place]; pick = null; $('#pok').disabled = true; $('#ppos').textContent = '';
+        $('#ptitle').textContent = group.name; $('#pq').value = group.name.replace(/\(.*?\)|«|»/g, '').trim();
+        $('#pdlg').showModal();
+        if (!pm) {
+          pm = L.map('pmap');
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(pm);
+          cleanup.push(() => pm.remove());
+          pm.on('click', (e) => { pick = { lat: e.latlng.lat, lon: e.latlng.lng }; if (marker) marker.setLatLng(e.latlng); else marker = L.marker(e.latlng).addTo(pm); $('#pok').disabled = false; $('#ppos').textContent = `${pick.lat.toFixed(5)}, ${pick.lon.toFixed(5)}`; });
+        }
+        if (marker) { marker.remove(); marker = null; }
+        pm.setView([62, 10], 4); setTimeout(() => pm.invalidateSize(), 50);
+        $('#pgo').click();
+      });
+      $('#pgo') && ($('#pgo').onclick = async () => {
+        const q = $('#pq').value.trim(); if (!q) return;
+        try {
+          const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`)).json();
+          if (r[0]) pm.setView([+r[0].lat, +r[0].lon], 13); else toast('Fant ikke stedet. Zoom inn og klikk selv.');
+        } catch { toast('Søket feilet. Zoom inn og klikk selv.'); }
+      });
+      $('#pok') && ($('#pok').onclick = async (e) => {
+        if (!pick || !group) { e.preventDefault(); return; }
+        const [ele] = await SiteLookup.elevation([pick]);
+        const own = Store.LS.get('sites', []);
+        const site = { site: 'egen-' + Store.uid(), siteName: group.name.trim(), kind: 'launch', name: 'Start', main: true, lat: +pick.lat.toFixed(5), lon: +pick.lon.toFixed(5), ele,
+          custom: true, source: 'plassert', flightlogStartId: group.startId, createdAt: Date.now() };
+        own.push(site); Store.LS.set('sites', own); loadSites();
+        if (group.startId) { const pr = Store.LS.get('prefs', {}); Store.LS.set('prefs', { ...pr, flightlogSites: { ...(pr.flightlogSites || {}), [group.startId]: site.site } }); }
+        for (const f of group.fl) { f.siteId = site.site; f.launchName = group.name.trim(); await Store.putFlight(f); }
+        await Store.flush();
+        toast(`${group.fl.length} turer fikk startstedet ${group.name.trim()}`);
+        route();
+      });
+    }
+    draw();
+  }
+
+  // Annet utstyr: reserve (pakkes om), sele, instrumenter, hjelm, radio
+  const GEAR_TYPES = { reserve: 'Reserve', sele: 'Sele', vario: 'Vario/instrument', radio: 'Radio', hjelm: 'Hjelm', annet: 'Annet' };
+  function gearCard(today) {
+    const g = Store.LS.get('gear', []);
+    return `<section class="card flush"><div class="card-head flushhead pad"><h2>Annet utstyr</h2><span class="sp"></span><button class="btn sm" id="gadd">＋ Legg til</button></div>
+      ${g.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Type</th><th>Navn</th><th>I bruk siden</th><th>Pakket / sjekket</th><th>Neste</th><th></th></tr></thead><tbody>
+      ${g.map((x) => { const due = x.packed ? addMonths(x.packed, x.months || (x.type === 'reserve' ? 6 : 24)) : null; const late = due && due < today;
+        return `<tr><td>${GEAR_TYPES[x.type] || x.type}</td><td>${esc(x.name)}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td>${x.since ? fmtDate(x.since) : '–'}</td>
+          <td>${x.packed ? fmtDate(x.packed) : '–'}</td><td class="${late ? 'bad' : ''}">${due ? fmtDate(due) + (late ? ' – forfalt' : '') : '–'}</td>
+          <td class="nowrap"><button class="btn sm" data-gpack="${x.id}">${x.type === 'reserve' ? 'Pakket i dag' : 'Sjekket i dag'}</button> <button class="btn sm" data-gdel="${x.id}">Fjern</button></td></tr>`; }).join('')}
+      </tbody></table></div>` : '<p class="muted pad">Legg inn reserve, sele og instrumenter. Reserven får varsel når den skal pakkes om (standard hvert halvår).</p>'}
+      <dialog id="gdlg"><form method="dialog" class="fgrid" id="gf"><h2 class="wide">Nytt utstyr</h2>
+        <label>Type<select name="type">${Object.entries(GEAR_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>Navn<input name="name" required placeholder="F.eks. Companion SQR 100"></label>
+        <label>I bruk siden<input type="date" name="since"></label>
+        <label>Sist pakket / sjekket<input type="date" name="packed"></label>
+        <label>Intervall (måneder)<input type="number" name="months" min="1" max="60" placeholder="6 for reserve, ellers 24"></label>
+        <label class="wide">Notat<input name="note" placeholder="Størrelse, maks vekt, serienummer …"></label>
+        <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Avbryt</button><button class="btn primary" value="ok">Lagre</button></div></form></dialog>
+    </section>`;
+  }
+  function bindGear() {
+    const today = new Date().toISOString().slice(0, 10);
+    const save = (g) => { Store.LS.set('gear', g); route(); };
+    $('#gadd').onclick = () => $('#gdlg').showModal();
+    $('#gf').onsubmit = (e) => {
+      if (e.submitter && e.submitter.value === 'cancel') return;
+      const d = Object.fromEntries(new FormData(e.target));
+      save([...Store.LS.get('gear', []), { id: 'g-' + Store.uid(), type: d.type, name: d.name.trim(), since: d.since || '', packed: d.packed || '', months: d.months ? +d.months : null, note: d.note.trim() }]);
+    };
+    $$('[data-gpack]').forEach((b) => b.onclick = () => { const g = Store.LS.get('gear', []); g.find((x) => x.id === b.dataset.gpack).packed = today; save(g); });
+    $$('[data-gdel]').forEach((b) => b.onclick = () => { if (confirm('Fjerne utstyret fra listen?')) save(Store.LS.get('gear', []).filter((x) => x.id !== b.dataset.gdel)); });
+  }
+
+  async function pageGear() {
+    const all = await myFlights();
+    const ws = wings();
+    const today = new Date().toISOString().slice(0, 10);
+    view.innerHTML = `
+      <header class="page-head"><h1>Utstyr</h1><a class="btn" href="#/glid">Sammenlign glidetall</a><button class="btn primary" id="add">＋ Ny vinge</button></header>
+      <div class="gear">${ws.map((w) => {
+        const l = all.filter((f) => f.wingId === w.id); const t = totals(l);
+        const sinceCheck = totals(l.filter((f) => f.date >= (w.lastCheck || '0')));
+        const due = addMonths(w.lastCheck, w.checkMonths);
+        const lastUse = l.map((f) => f.date).sort().pop();
+        const airs = l.map((f) => f.stats?.glide?.air).filter((v) => v > 1 && v < 20).sort((a, b) => a - b);
+        const myLd = airs.length >= 3 ? airs[airs.length >> 1] : null;
+        return `<section class="card gear-card ${w.active ? '' : 'inactive'}">
+          <div class="gear-top"><h2>${esc(w.name)}</h2>${catBadge(w.category)}${w.type ? `<span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.active ? '' : '<span class="badge">pensjonert</span>'}${w.demo ? '<span class="badge demo">demo</span>' : ''}</div>
+          <div class="gear-stats"><div><b>${hours(t.sec)}</b><span>timer</span></div><div><b>${t.n}</b><span>turer</span></div><div><b>${t.starts}</b><span>starter</span></div><div><b>${num(t.km, 0)}</b><span>XC km</span></div></div>
+          <dl class="facts">
+            <dt>I bruk</dt><dd>${w.since ? fmtDate(w.since) : '–'} – <input type="date" class="sm inl" data-until="${w.id}" value="${esc(w.until || '')}" title="I bruk til. Tomt = fortsatt i bruk">${!w.until && !w.active && lastUse ? ` <span class="muted small">siste tur ${fmtDate(lastUse)}</span>` : ''}</dd>
+            <dt>Glidetall</dt><dd>Produsent <input type="number" step="0.1" min="3" max="15" class="sm inl num" data-ld="${w.id}" value="${w.ld ?? ''}" placeholder="–">${myLd ? ` · dine glid ${num(myLd, 1)} (${airs.length} turer)${w.ld ? ` = ${num((myLd / w.ld) * 100)} %` : ''}` : ''}</dd>
+            <dt>Siste sjekk</dt><dd>${w.lastCheck ? fmtDate(w.lastCheck) : '–'} · ${hours(sinceCheck.sec)} t siden</dd>
+            <dt>Neste sjekk</dt><dd class="${due < today && w.active ? 'bad' : ''}">${fmtDate(due)}${due < today && w.active ? ' – forfalt' : ''}</dd>
+            <dt>Navn i sporfiler</dt><dd>${(w.aliases || []).map((a) => `<code>${esc(a)}</code>`).join(' ') || '<span class="muted">ingen</span>'}</dd>
+          </dl>
+          <div class="row-actions"><select class="sm" data-wtype="${w.id}" title="Vingetype">${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}" ${k === (w.type || '') ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn sm" data-check="${w.id}">Registrer sjekk i dag</button><button class="btn sm" data-toggle="${w.id}">${w.active ? 'Pensjoner' : 'Aktiver'}</button></div>
+        </section>`;
+      }).join('')}</div>
+      ${gearCard(today)}
+      <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
+        <h2 class="wide">Ny vinge</h2>
+        <label class="wide">Navn<input name="name" required placeholder="Produsent og modell"></label>
+        <label>Gren<select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>Klasse<input name="cls" placeholder="EN-B, EN-C …"></label>
+        <label>Type<select name="type">${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>I bruk siden<input type="date" name="since"></label>
+        <label>Siste sjekk<input type="date" name="lastCheck"></label>
+        <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
+        <div class="wide"><button class="btn primary" value="ok">Lagre</button> <button class="btn" value="cancel" formnovalidate>Avbryt</button></div>
+      </form></dialog>`;
+    $('#add').onclick = () => $('#dlg').showModal();
+    $('#wf').onsubmit = (e) => {
+      if (e.submitter && e.submitter.value === 'cancel') return;
+      const d = Object.fromEntries(new FormData(e.target));
+      const list = wings();
+      list.push({ id: 'w-' + Store.uid(), name: d.name, category: d.category, cls: d.cls, type: d.type || '', since: d.since || today, lastCheck: d.lastCheck || d.since || today, checkMonths: 24, aliases: d.aliases.split(',').map((s) => s.trim()).filter(Boolean), active: true });
+      Store.saveWings(list); route();
+    };
+    $$('[data-wtype]').forEach((el) => el.onchange = () => { const l = wings(); l.find((w) => w.id === el.dataset.wtype).type = el.value; Store.saveWings(l); route(); });
+    $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); route(); });
+    $$('[data-toggle]').forEach((b) => b.onclick = () => { const l = wings(); const w = l.find((x) => x.id === b.dataset.toggle); w.active = !w.active; if (!w.active && !w.until) w.until = all.filter((f) => f.wingId === w.id).map((f) => f.date).sort().pop() || today; if (w.active) w.until = ''; Store.saveWings(l); route(); });
+    $$('[data-until]').forEach((el) => el.onchange = () => { const l = wings(); const w = l.find((x) => x.id === el.dataset.until); w.until = el.value; if (el.value) w.active = false; Store.saveWings(l); route(); });
+    $$('[data-ld]').forEach((el) => el.onchange = () => { const l = wings(); l.find((x) => x.id === el.dataset.ld).ld = el.value ? +el.value : null; Store.saveWings(l); route(); });
+    bindGear();
+  }
+
+  // ---------- Flysteder ----------
+  async function pageSites() {
+    loadSites();
+    const all = await myFlights();
+    const custom = Store.LS.get('sites', []);
+    const rows = SITE_IDS.map((id) => {
+      const l = all.filter((f) => f.siteId === id); const m = siteMain(id);
+      return { id, m, n: l.length, sec: l.reduce((s, f) => s + (f.duration || 0), 0), last: l.map((f) => f.date).sort().pop() };
+    }).filter((r) => !r.m.custom || r.n).sort((a, b) => b.n - a.n || a.m.siteName.localeCompare(b.m.siteName, 'nb'));
+    const srcBadge = (m) => (m.custom ? `<span class="badge src-${m.source === 'OpenStreetMap' ? 'osm' : m.source === 'pgpilot' ? 'pgp' : m.source === 'filnavn' ? 'file' : 'name'}">${esc(m.source || 'eget')}</span>${windText(m.wind)}` : '<span class="badge src-hpgt">HPGT</span>');
+    const ownN = rows.filter((r) => r.m.custom).length;
+    view.innerHTML = `
+      <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra flysteder.hpgt.com · ${ownN} egne</div></div>
+        <a class="btn" href="#/startsteder">Bygg opp startsteder</a>
+        <div class="seg" id="sf"><button class="on" data-sf="alle">Alle</button><button data-sf="mine">Der jeg har fløyet</button><button data-sf="egne">Egne steder</button></div></header>
+      <div class="grid2 sites">
+        <section class="card flush"><div id="smap" class="smap"></div></section>
+        <section class="card flush"><div class="scroll tall"><table class="tbl"><thead><tr><th>Flysted</th><th class="r">Høyde</th><th class="r">Turer</th><th class="r">Timer</th><th>Sist</th></tr></thead><tbody id="srows"></tbody></table></div></section></div>
+      <p class="muted small">Flystedene hentes fra den åpne GeoJSON-fila til flysteder.hpgt.com (CC BY 4.0). Startsteder som ikke finnes der, slås opp i OpenStreetMap
+        (© OpenStreetMap-bidragsytere, ODbL), ellers brukes navnet i filnavnet eller nærmeste stedsnavn fra Kartverket. De lagres som dine egne steder.</p>`;
+    const map = L.map('smap');
+    // OpenStreetMap under, så steder utenfor Norge også får kart. Kartverket over i Norge.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+    const layer = L.layerGroup().addTo(map);
+    cleanup.push(() => map.remove());
+    // Termikkart: alle termikker fra turene du kan se (dine og delte), farget etter snittstig
+    const thermalsLayer = L.layerGroup({ pane: 'markerPane' });
+    const thList = (await Store.allFlights()).flatMap((f) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f })));
+    const canvas = L.canvas({ padding: 0.3 });
+    thList.sort((a, b) => a.avg - b.avg).forEach((t) => {
+      const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}${isMine(t.f) ? '' : ' · ' + esc(t.f.pilot?.name || '')}`); m.options.renderer = canvas;
+      m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
+    });
+    const tlegend = climbLegend(`Termikker fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
+    const asLayer = L.layerGroup(); loadAirspace().then((fs) => airspaceLayer(fs).addTo(asLayer));
+    L.control.layers(null, { [`Termikker (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
+    map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
+    map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
+    $('.sites .card').append(fullscreenButton($('.sites .card'), () => setTimeout(() => map.invalidateSize())));
+    function render(mode) {
+      const list = rows.filter((r) => (mode === 'mine' ? r.n : mode === 'egne' ? r.m.custom : true));
+      $('#srows').innerHTML = list.map((r) => `<tr><td><a href="${esc(r.m.url)}" target="_blank" rel="noopener">${esc(r.m.siteName)}</a>
+          <div class="site-meta">${srcBadge(r.m)}${r.m.custom && r.m.osmName && r.m.osmName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.osmName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
+        <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r">${r.n || ''}</td><td class="r">${r.n ? hours(r.sec) : ''}</td><td class="nowrap">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
+      layer.clearLayers();
+      list.forEach((r) => L.circleMarker([r.m.lat, r.m.lon], { radius: 5 + Math.min(10, Math.sqrt(r.n) * 2), color: r.m.custom ? '#F28B3D' : '#12354A', weight: r.m.custom ? 2.5 : 1.5, fillColor: r.n ? '#C8F238' : '#fff', fillOpacity: 0.9 })
+        .bindTooltip(`${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : ''}: ${r.n} turer`).addTo(layer));
+      if (list.length) map.fitBounds(L.latLngBounds(list.map((r) => [r.m.lat, r.m.lon])), { padding: [20, 20], maxZoom: 11 });
+      $$('#srows [data-ren]').forEach((b) => b.onclick = async () => {
+        const ss = Store.LS.get('sites', []); const x = ss.find((y) => y.site === b.dataset.ren); if (!x) return;
+        const name = prompt('Nytt navn på startstedet', x.siteName); if (!name || !name.trim()) return;
+        x.siteName = name.trim(); Store.LS.set('sites', ss);
+        for (const f of (await Store.allFlights()).filter((f) => f.siteId === x.site)) { f.launchName = x.siteName; await Store.putFlight(f); }
+        pageSites();
+      });
+    }
+    $$('#sf [data-sf]').forEach((b) => b.onclick = () => { $$('#sf button').forEach((x) => x.classList.toggle('on', x === b)); render(b.dataset.sf); });
+    render('alle');
+  }
+
+  // ---------- pgpilot ----------
+  const WIND_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const WIND_NO = { N: 'N', NE: 'NØ', E: 'Ø', SE: 'SØ', S: 'S', SW: 'SV', W: 'V', NW: 'NV' };
+  const windText = (w) => { if (!w) return ''; const d = WIND_DIRS.filter((k) => w[k] > 0); return d.length ? ` <span class="muted small" title="Vindretninger fra pgpilot">vind ${d.map((k) => WIND_NO[k]).join(', ')}</span>` : ''; };
+  async function pgApi(path, opts = {}) {
+    const r = await fetch('/api/pgpilot' + path, { credentials: 'same-origin', ...opts, headers: { 'X-Flylogg': '1', ...(opts.headers || {}) } });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || 'Feil ' + r.status), { status: r.status }); }
+    return r;
+  }
+  // Kobler pgpilot-turer til turene i loggen: starttid innen 5 min, ellers samme dag, start innen 1,5 km og lik flytid
+  function matchPg(own, pgl) {
+    const used = new Set(), pairs = [];
+    const ts = (p) => Date.parse(p.start_time);
+    const cand = own.filter((f) => f.date);
+    for (const p of [...pgl].sort((a, b) => ts(a) - ts(b))) {
+      const t = ts(p);
+      let best = null, bd = Infinity;
+      for (const f of cand) {
+        if (used.has(f.id)) continue;
+        if (f.start) {
+          // Starttid innen 5 min, eller avgangen vår ligger inne i opptaket hos pgpilot (som kan starte før avgang)
+          const end = Date.parse(p.end_time) || t + (p.duration_sec || 0) * 1000;
+          const d = Math.abs(f.start - t), inside = f.start >= t - 60000 && f.start <= end;
+          const score = d < 300000 ? d : inside ? 300000 + d : Infinity;
+          if (score < bd) { best = f; bd = score; }
+          continue;
+        }
+        const sameDay = f.date === new Date(t).toISOString().slice(0, 10);
+        const site = siteMain(f.siteId);
+        const near = site && p.launch_lat != null ? Analysis.dist(site, { lat: p.launch_lat, lon: p.launch_lng }) < 1500 : true;
+        const dur = f.duration && p.duration_sec ? Math.abs(f.duration - p.duration_sec) / Math.max(f.duration, p.duration_sec) : 1;
+        if (sameDay && near && dur < 0.25 && 600000 + dur * 1e6 < bd) { best = f; bd = 600000 + dur * 1e6; }
+      }
+      if (best) { used.add(best.id); pairs.push({ f: best, p }); }
+    }
+    // Turer pgpilot har to ganger (f.eks. tatt opp i appen og importert fra flightlog.org): samme tidsrom som en tur som alt er koblet
+    const dupOf = (p) => { const t = ts(p), end = Date.parse(p.end_time) || t + (p.duration_sec || 0) * 1000; return pairs.find((x) => x.f.start && (Math.abs(x.f.start - t) < 300000 || (x.f.start >= t - 60000 && x.f.start <= end)))?.f || null; };
+    const onlyPg = pgl.filter((p) => !pairs.some((x) => x.p === p));
+    onlyPg.forEach((p) => { p.dupOf = dupOf(p); });
+    return { pairs, onlyPg, onlyOwn: own.filter((f) => !used.has(f.id)) };
+  }
+  const pgSummary = (p) => ({ id: p.id, start: p.start_time, dur: p.duration_sec, dist: p.total_distance, maxAlt: p.max_altitude, gain: p.max_altitude_gain, launchAlt: p.launch_alt,
+    climb: p.max_climb, sink: p.max_sink, speed: p.max_speed, xcKm: p.xc_distance_m != null ? p.xc_distance_m / 1000 : null, xcPts: p.xc_score, xcType: p.xc_type, site: p.takeoff_site_name, glider: p.glider_type, imported: p.source_platform, synced: Date.now() });
+
+  function pgCompareCard(f, an) {
+    const p = f.pgpilot; if (!p) return '';
+    const XT = { free: 'fri flyging', free_flight: 'fri flyging', flat: 'flat trekant', flat_triangle: 'flat trekant', fai: 'FAI-trekant', fai_triangle: 'FAI-trekant', triangle: 'trekant', out_and_return: 'ut og hjem' };
+    const row = (label, ours, theirs, fmt, unit = '') => {
+      const d = ours != null && theirs != null ? ours - theirs : null;
+      return `<tr><td>${label}</td><td class="r">${ours != null ? fmt(ours) + unit : '–'}</td><td class="r">${theirs != null ? fmt(theirs) + unit : '–'}</td><td class="r muted">${d != null && Math.abs(d) > 1e-6 ? (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + unit : ''}</td></tr>`;
+    };
+    const sc = an.score?.best;
+    return `<section class="card flush"><div class="card-head"><h2>Samme tur hos pgpilot</h2><span class="sp"></span><span class="muted small">hentet ${fmtDate(new Date(p.synced).toISOString().slice(0, 10))}${p.imported ? ` · importert dit fra ${esc(p.imported)}` : ''}</span></div>
+      <table class="tbl"><thead><tr><th></th><th class="r">Flyloggen</th><th class="r">pgpilot</th><th class="r">Forskjell</th></tr></thead><tbody>
+      ${row('Flytid', f.duration, p.dur, (v) => fmtDur(v))}
+      ${row('Sporlengde', an.trackLength, p.dist, (v) => num(v / 1000, 1), ' km')}
+      ${row('Maks høyde', an.maxAlt, p.maxAlt, (v) => num(v), ' moh')}
+      ${row('Høyde over start', an.maxAboveTakeoff, p.gain, (v) => num(v), ' m')}
+      ${row('Beste stig (30–60 s)', an.maxClimb60, p.climb, (v) => num(v, 1), ' m/s')}
+      ${row('XC-distanse', sc ? sc.km : null, p.xcKm, (v) => num(v, 1), ' km')}
+      ${row('XC-poeng', sc ? sc.points : null, p.xcPts, (v) => num(v, 1), ' p')}
+      </tbody></table>
+      <p class="muted small pad2">${sc && p.xcType ? `Flyloggen: ${esc(sc.type)}. pgpilot: ${esc(XT[p.xcType] || p.xcType)}. ` : ''}Forskjeller kommer av høydekilde (GPS eller baro), hvor start og landing settes, og glatting. pgpilot bruker 30 s snitt for stig, vi 60 s.</p></section>`;
+  }
+
+  async function pagePgpilot() {
+    const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+    let st = { connected: false };
+    try { st = await (await pgApi('/status')).json(); } catch (e) { toast(e.message); }
+    view.innerHTML = `
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › pgpilot</h1></header>
+      ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget (${esc(q.get('feil'))}).</div>` : ''}
+      <section class="card">
+        <h2>Kobling</h2>
+        ${st.connected ? `<p>Koblet til <b>${esc(st.name || 'pgpilot')}</b>. Tilgangen varer til ${fmtDate(new Date(st.expiresAt).toISOString().slice(0, 10))}${st.scope ? ` (${esc(st.scope)})` : ''}.</p>
+          <p><button class="btn primary" id="pgsync">Hent turene fra pgpilot</button> <button class="btn" id="pgdis">Koble fra</button></p>`
+        : `<p>Koble flyloggen til pgpilot.app for å hente turene dine derfra og sammenligne tallene. Du logger inn hos pgpilot og godkjenner lesetilgang.</p>
+          <p><a class="btn primary" href="/api/pgpilot/connect">Koble til pgpilot</a></p>`}
+        <p class="muted small">Tilgangen er bare lesing (flights:read, world:read). Tokenet lagres kryptert på serveren og sendes aldri til nettleseren. «Koble fra» trekker det tilbake hos pgpilot.
+          Startsteder og luftrom fra pgpilot brukes uansett, uten kobling.</p>
+      </section>
+      <div id="pgres"></div>`;
+    if (!st.connected) return;
+    $('#pgdis').onclick = async () => { if (!confirm('Koble fra pgpilot? Tokenet trekkes tilbake og slettes.')) return; await pgApi('/disconnect', { method: 'POST' }); location.hash = '#/pgpilot'; route(); };
+    $('#pgsync').onclick = async () => {
+      const res = $('#pgres');
+      res.innerHTML = '<section class="card"><p class="muted">Henter turene fra pgpilot …</p></section>';
+      let pgl;
+      try { pgl = (await (await pgApi('/flights')).json()).flights; } catch (e) { res.innerHTML = `<div class="alert">${esc(e.message)}</div>`; return; }
+      // pgpilot lagrer også gåturer, bilturer og ukjent aktivitet. Ta bare med flyturer: merket «fly», eller importert fra flightlog.org.
+      const all = pgl;
+      pgl = all.filter((p) => (p.activity_type === 'fly' || p.source_platform === 'flightlog') && /paraglide|speedfly|hangglide|tandem/.test(p.equipment_kind || ''));
+      const own = (await Store.allFlights()).filter((f) => isMine(f) && !f.demo);
+      const m = matchPg(own, pgl);
+      // Lagre koblingen og tallene fra pgpilot på turene som har endret seg
+      const changed = m.pairs.filter(({ f, p }) => !f.pgpilot || f.pgpilot.id !== p.id || f.pgpilot.dur !== p.duration_sec || f.pgpilot.xcPts !== p.xc_score);
+      let n = 0;
+      res.innerHTML = `<section class="card"><p class="muted">Kobler ${changed.length} turer …</p></section>`;
+      await Promise.all(Array.from({ length: 6 }, async () => { while (changed.length) { const { f, p } = changed.pop(); f.pgpilot = pgSummary(p); await Store.putFlight(f); n++; } }));
+      const noDate = (p) => !p.start_time || p.start_time < '1971';
+      const sel = new Set(m.onlyPg.filter((p) => p.track_point_count > 0 && !noDate(p) && !p.dupOf).map((p) => p.id));
+      const draw = () => {
+        res.innerHTML = `
+          <div class="kpis">
+            ${kpi('Flyturer hos pgpilot', num(pgl.length), all.length > pgl.length ? `${all.length - pgl.length} andre aktiviteter er utelatt` : '')}
+            ${kpi('Koblet til turer her', num(m.pairs.length), `${n} oppdatert nå`)}
+            ${kpi('Bare hos pgpilot', num(m.onlyPg.length), `${m.onlyPg.filter((p) => p.track_point_count > 0).length} med spor`)}
+            ${kpi('Bare her', num(m.onlyOwn.length), 'egne turer uten treff')}
+          </div>
+          ${m.onlyPg.length ? `<section class="card flush"><div class="card-head"><h2>Bare hos pgpilot</h2><span class="sp"></span><button class="btn primary sm" id="pgimp">Importer ${sel.size} valgte</button></div>
+            <div class="hscroll"><table class="tbl"><thead><tr><th></th><th>Dato</th><th>Startsted</th><th>Vinge</th><th class="r">Tid</th><th class="r">XC</th><th>Kilde</th></tr></thead><tbody>
+            ${m.onlyPg.sort((a, b) => b.start_time.localeCompare(a.start_time)).map((p) => `<tr><td><input type="checkbox" data-pg="${p.id}" ${sel.has(p.id) ? 'checked' : ''} ${p.track_point_count > 0 ? '' : 'disabled title="Ingen spor hos pgpilot"'}></td>
+              <td class="nowrap">${noDate(p) ? '<span class="muted" title="pgpilot har ikke dato for turen">ukjent dato</span>' : `${fmtDate(p.start_time.slice(0, 10))} <span class="muted">${fmtClock(Date.parse(p.start_time))}</span>`}</td><td>${esc(p.takeoff_site_name || '–')}</td><td>${esc(p.glider_type || '–')}</td>
+              <td class="r">${fmtDur(p.duration_sec)}</td><td class="r">${p.xc_distance_m ? num(p.xc_distance_m / 1000, 1) + ' km' : '–'}</td><td>${p.source_platform ? esc(p.source_platform) : 'pgpilot-appen'}${p.track_point_count ? '' : ' · uten spor'}${p.dupOf ? ` · <a href="#/tur/${p.dupOf.id}" title="Samme tidsrom som en tur som alt er koblet">dublett hos pgpilot</a>` : ''}</td></tr>`).join('')}
+            </tbody></table></div><p class="muted small pad2">Valgte turer lastes ned som IGC fra pgpilot og går gjennom vanlig import, der du ser over startsted, vinge og synlighet før lagring.</p></section>` : ''}
+          ${m.onlyOwn.length ? `<details class="card"><summary>${m.onlyOwn.length} turer finnes bare her</summary><p class="muted small">${m.onlyOwn.slice(0, 80).map((f) => `<a href="#/tur/${f.id}">${fmtDate(f.date)} ${esc(siteName(f.siteId))}</a>`).join(' · ')}</p></details>` : ''}`;
+        $$('[data-pg]').forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.pg) : sel.delete(c.dataset.pg); $('#pgimp').textContent = `Importer ${sel.size} valgte`; });
+        const imp = $('#pgimp');
+        if (imp) imp.onclick = async () => {
+          if (!sel.size) return;
+          imp.disabled = true;
+          const ids = [...sel], files = []; let k = 0, done = 0;
+          await Promise.all(Array.from({ length: 4 }, async () => {
+            while (k < ids.length) {
+              const id = ids[k++], p = pgl.find((x) => x.id === id);
+              try {
+                const text = await (await pgApi('/igc/' + id)).text();
+                const name = `${p.start_time.slice(0, 16).replace('T', '_').replace(':', '-')}${p.takeoff_site_name ? ' - ' + p.takeoff_site_name.replace(/[\\/:*?"<>|]/g, '') : ''}.igc`;
+                const file = new File([text], name); file.relPath = 'pgpilot/' + name; files.push(file);
+              } catch (e) { toast(e.message); }
+              imp.textContent = `Henter ${++done} av ${ids.length} …`;
+            }
+          }));
+          pendingImport = files; location.hash = '#/logg';
+        };
+      };
+      draw();
+    };
+    if (q.get('ok')) $('#pgsync').click();
+  }
+  let pendingImport = null;
+
+  // ---------- flightlog.org (bokmerke til de har et API) ----------
+  const FL = 'https://flightlog.org';
+  const flUrl = (id) => `${FL}/fl.html?l=1&a=34&trip_id=${id}`;
+  // «2026-10-30 15:44» er lokal tid
+  const flTime = (s) => { const m = /^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/.exec(s || ''); const t = m ? new Date(`${m[1]}T${m[2].padStart(2, '0')}:${m[3]}:00`).getTime() : NaN; return Number.isFinite(t) ? t : null; };
+  // flightlog.org godtar datoer som «2024-01-00»: slike turer kan ikke lagres før datoen er rettet der
+  const flDate = (s) => { const d = String(s || '').slice(0, 10); return /^(19[89]\d|20\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d) && !Number.isNaN(Date.parse(d)) ? d : null; }; // også «0001-01-01» finnes der
+  // Notatet: beskrivelsen uten statistikken GpsDump legger inn, pluss det private notatet
+  const flNotes = (x) => [String(x.description || '').replace(/<[^>]+>/g, '').replace(/&lt;|&gt;/g, '').replace(/\s*(\d{4}-\d{2}-\d{2}\s*)?(pre\s*)?Flight statistics[\s\S]*$/i, '').trim(),
+    x.privateNote ? 'Privat notat fra flightlog: ' + String(x.privateNote).trim() : ''].filter(Boolean).join('\n\n').slice(0, 4000);
+  const flCat = (x) => (x.tandem ? 'TANDEM' : x.cls === 'SPG' ? 'SPG' : x.cls === 'HG' ? 'HG' : 'PG');
+  const flSiteMap = () => Store.LS.get('prefs', {}).flightlogSites || {};
+
+  // ---------- Klubbpiloter: andre piloters turer fra flightlog.org (bare for meg) ----------
+  // flightlog har noen turer uten dag eller måned (0000-00-00, 2000-00-00)
+  const extDate = (d) => !d ? '' : !/-00/.test(d) ? fmtDate(d) : /^0000/.test(d) ? 'ukjent dato' : d.slice(0, 4);
+  const EXT_CLS = { PG: 'PG', SPG: 'SPG', PPG: 'Paramotor', 'PPG-T': 'Paramotor tandem', HG: 'Hang', SEIL: 'Seilfly', BALLONG: 'Ballong', TANDEM: 'Tandem', ANNET: 'Annet' };
+  async function pageClubIssues() {
+    view.innerHTML = '<section class="card"><p class="muted">Sjekker avvik …</p></section>';
+    const x = await Store.ext.issues();
+    const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › <a class="crumb" href="#/klubbpiloter">Klubbpiloter</a> › Avvik</h1><span class="muted">det vi har, mot det flightlog.org har</span></header>`;
+    const flTable = (l, extra) => `<div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th>${extra ? `<th>${extra[0]}</th>` : ''}<th></th></tr></thead><tbody>
+      ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '–')}</td>
+        ${extra ? `<td>${extra[1](f)}</td>` : ''}<td><a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">flightlog ↗</a></td></tr>`).join('')}</tbody></table></div>
+      ${l.length > 300 ? `<p class="muted small pad">Viser 300 av ${num(l.length)}.</p>` : ''}`;
+    const byPilot = (l) => { const m = new Map(); l.forEach((f) => m.set(f.pilot, (m.get(f.pilot) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${esc(n)} ${num(c)}`).join(' · '); };
+    const sec = (title, n, body, note, btn) => `<section class="card flush"><div class="card-head pad"><h2>${title} <span class="muted">(${num(n)})</span></h2><span class="sp"></span>${btn || ''}</div>
+      <p class="muted small pad">${note}</p>${n ? body : '<p class="pad">Ingen.</p>'}</section>`;
+    const plList = (l) => `<p class="pad">${l.map((p) => `<a href="#/klubbpiloter/${p.id}">${esc(p.name)}</a> <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">↗</a>`).join(' · ')}</p>`;
+    view.innerHTML = head + `
+      <div class="kpis">${kpi('Spor mangler', num(x.missing.length), 'hentes ved neste kjøring')}${kpi('Tomme spor', num(x.empty.length), 'flightlog ga ikke spor')}
+        ${kpi('Uten dato', num(x.nodate.length), `${num(x.fixed.length)} rettet fra sporet`)}${kpi('Ukjent klasse', num(x.unknown.length), '')}</div>
+      ${sec('Spor som mangler', x.missing.length, `<p class="pad small">${byPilot(x.missing)}</p>` + flTable(x.missing),
+        'Flightlog viser at turen har spor, men det er ikke lagret her ennå. Neste kjøring av bokmerket henter disse.')}
+      ${sec('Tomme spor', x.empty.length, flTable(x.empty),
+        'Flightlog viste spor-ikonet, men filen hadde ingen punkter. De hoppes over ved senere kjøringer, med mindre du ber om nytt forsøk.',
+        x.empty.length ? '<button class="btn sm" id="iretry">Prøv igjen ved neste kjøring</button>' : '')}
+      ${sec('Turer uten fullstendig dato', x.nodate.length, `<p class="pad small">${byPilot(x.nodate)}</p>` + flTable(x.nodate, ['Spor', (f) => f.hasTrack ? (f.trackSaved === 1 ? 'lagret' : 'mangler') : '']),
+        'Datoen hos flightlog er 0000-00-00 eller bare året. Som regel samleføringer for et helt år. Har turen spor, hentes datoen fra sporet når det lagres.')}
+      ${sec('Dato hentet fra sporet', x.fixed.length, flTable(x.fixed, ['Hos flightlog', (f) => esc(f.flDate || '')]), 'Turer der datoen manglet hos flightlog og er hentet fra sporet.')}
+      ${sec('Ukjent klasse', x.unknown.length, flTable(x.unknown, ['Ikon', (f) => esc(f.icon || '–')]), 'Klasseikonet hos flightlog er ukjent. Turene telles som «Annet».')}
+      ${sec('Piloter uten hele turlista', x.notFull.length, plList(x.notFull), 'Hele turlista til disse er ikke hentet, eller er satt til å hentes på nytt. Neste kjøring av bokmerket henter den.')}
+      ${sec('Piloter uten turer', x.noFlights.length, plList(x.noFlights), 'Står i klubben hos flightlog, men har ingen registrerte turer.')}`;
+    const rb = $('#iretry');
+    if (rb) rb.onclick = async () => { await Store.ext.retryEmpty([]); toast('De tomme sporene prøves på nytt ved neste kjøring av bokmerket'); route(); };
+  }
+
+  async function pageClubPilots(pid) {
+    if (pid === 'avvik') return pageClubIssues();
+    view.innerHTML = '<section class="card"><p class="muted">Henter klubbpilotene …</p></section>';
+    const [{ pilots }, { flights }] = await Promise.all([Store.ext.pilots(), Store.ext.flights({ hidden: '1', limit: 20000 })]);
+    const st = { cls: 'PG', ...(Store.LS.get('prefs', {}).clubStats || {}) };
+    const hiddenIds = new Set(pilots.filter((p) => p.hidden).map((p) => p.id));
+    const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › ${pid ? '<a class="crumb" href="#/klubbpiloter">Klubbpiloter</a>' : 'Klubbpiloter'}</h1><span class="muted">fra flightlog.org · bare synlig for deg</span><span class="sp"></span><a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot flightlog</a></header>`;
+    if (!pilots.length) {
+      view.innerHTML = head + `<section class="card"><p>Ingen klubbpiloter ennå. Velg klubben under <a href="#/flightlog">Innstillinger › flightlog.org</a> og kjør bokmerket.</p></section>`;
+      return;
+    }
+    if (pid) {
+      const p = pilots.find((x) => x.id === pid);
+      const l = flights.filter((f) => f.pilotId === pid);
+      view.innerHTML = head + `<section class="card flush"><div class="card-head pad"><h2>${esc(p ? p.name : pid)}</h2><span class="sp"></span>${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">flightlog.org</a>` : ''}</div>
+        <div class="kpis pad">${kpi('Turer', num(l.length), `${num(l.filter((f) => f.hasTrack).length)} med spor`)}${kpi('Flytid', hours(l.reduce((a, f) => a + (f.durationSec || 0), 0)) + ' t', '')}${kpi('Startsteder', num(new Set(l.map((f) => f.takeoff)).size), '')}${kpi('Vinger', num(new Set(l.map((f) => f.glider)).size), '')}</div>
+        <div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Klasse</th><th>Startsted</th><th>Vinge</th><th class="r">Starter</th><th class="r">Tid</th><th class="r">km</th><th>Spor</th></tr></thead><tbody>
+        ${l.map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos flightlog (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td><td>${esc(EXT_CLS[f.cls] || f.cls)}</td><td>${esc(f.takeoff || '–')}</td><td>${esc(f.glider || '')}</td>
+          <td class="r">${f.starts}</td><td class="r">${fmtDur(f.durationSec)}</td><td class="r">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td>
+          <td>${f.trackSaved ? 'lagret' : f.hasTrack ? '<span class="muted">mangler</span>' : ''} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">↗</a></td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="pad small">${p && p.aliases.length ? `<p>Slått sammen med: ${p.aliases.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} (flightlog ${esc(a.extId)}) ↗</a> <button class="btn sm" data-unmerge="${a.id}">Skill ut</button>`).join(' · ')}</p>` : ''}
+          ${p ? `<p><label>Samme person som <select id="pmerge"><option value="">Velg pilot …</option>${pilots.filter((x) => x.id !== p.id).sort((a, b) => a.name.localeCompare(b.name, 'nb')).map((x) => `<option value="${x.id}">${esc(x.name)} (${num(x.n)} turer)</option>`).join('')}</select></label>
+          <button class="btn sm" id="pmergebtn">Slå sammen</button></p><p class="muted">Turene til piloten du velger, flyttes hit, og senere hentinger fra den kontoen havner også her.</p>` : ''}</div></section>`;
+      if (!p) return;
+      $('#prefetch').onclick = async () => { await Store.ext.refetch(p.id); toast(`Hele turlista til ${p.name} hentes på nytt neste gang du kjører bokmerket`); };
+      $('#pmergebtn').onclick = async () => {
+        const o = pilots.find((x) => x.id === $('#pmerge').value); if (!o) return;
+        if (!confirm(`Slå sammen ${o.name} (${o.n} turer) med ${p.name}?`)) return;
+        await Store.ext.merge(o.id, p.id); toast(`${o.name} er slått sammen med ${p.name}`); route();
+      };
+      $$('[data-unmerge]').forEach((b) => b.onclick = async () => {
+        if (!confirm('Skille ut kontoen igjen? Turene flyttes tilbake neste gang du kjører bokmerket.')) return;
+        await Store.ext.unmerge(b.dataset.unmerge); toast('Skilt ut. Kjør bokmerket for å hente turene på nytt.'); route();
+      });
+      return;
+    }
+    // Statistikk for synlige piloter: startsteder per måned (når på året flys hvert sted)
+    const vis = flights.filter((f) => !hiddenIds.has(f.pilotId) && (st.cls === 'alle' || f.cls === st.cls));
+    const bySite = new Map();
+    vis.forEach((f) => { const k = f.takeoff || 'Ukjent'; if (!bySite.has(k)) bySite.set(k, { n: 0, sec: 0, km: 0, m: new Array(12).fill(0), pilots: new Set(), startId: f.startId }); const x = bySite.get(k); x.n += f.starts || 1; x.sec += f.durationSec || 0; x.km = Math.max(x.km, f.distanceKm || 0); if (+f.date.slice(5, 7) >= 1) x.m[+f.date.slice(5, 7) - 1] += f.starts || 1; x.pilots.add(f.pilotId); });
+    const sites = [...bySite.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 30);
+    const mmax = Math.max(1, ...sites.flatMap(([, x]) => x.m));
+    view.innerHTML = head + `
+      <div class="kpis">${kpi('Piloter', num(pilots.length), `${num(pilots.filter((p) => p.hidden).length)} skjult`)}${kpi('Turer', num(flights.length), `${num(flights.filter((f) => f.hasTrack).length)} med spor, ${num(flights.filter((f) => f.trackSaved).length)} lagret`)}
+        ${kpi('Flytid', hours(flights.reduce((a, f) => a + (f.durationSec || 0), 0)) + ' t', 'alle piloter')}${kpi('Fra', extDate(flights.map((f) => f.date).filter((d) => !/-00/.test(d)).sort()[0]), 'første tur')}</div>
+      <section class="card flush"><div class="card-head pad"><h2>Startsteder gjennom året</h2><span class="sp"></span>
+        <div class="seg" id="ccls">${[['PG', 'PG'], ['SPG', 'SPG'], ['HG', 'Hang'], ['PPG', 'Paramotor'], ['SEIL', 'Seilfly'], ['alle', 'Alle']].map(([k, l]) => `<button data-v="${k}" class="${k === st.cls ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div class="hscroll"><table class="tbl small heat"><thead><tr><th>Startsted</th>${MONTHS.map((m) => `<th class="c">${m}</th>`).join('')}<th class="r">Starter</th><th class="r">Piloter</th><th class="r">Lengst</th></tr></thead><tbody>
+        ${sites.map(([k, x]) => `<tr><td>${esc(k)}</td>${x.m.map((v) => `<td class="c" style="background:rgba(46,125,175,${v ? 0.12 + 0.75 * v / mmax : 0})">${v || ''}</td>`).join('')}<td class="r">${num(x.n)}</td><td class="r">${x.pilots.size}</td><td class="r">${x.km ? num(x.km, 1) + ' km' : ''}</td></tr>`).join('')}
+        </tbody></table></div><p class="muted small pad">Antall starter per måned for de 30 mest brukte startstedene, alle år, uten skjulte piloter.</p></section>
+      <section class="card flush"><h2 class="pad">Piloter</h2><div class="hscroll"><table class="tbl small"><thead><tr><th>Vis</th><th>Pilot</th><th class="r">Turer</th><th class="r">Spor</th><th class="r">Timer</th><th>Første</th><th>Siste</th><th></th></tr></thead><tbody>
+        ${pilots.map((p) => `<tr class="${p.hidden ? 'muted' : ''}"><td><input type="checkbox" data-ph="${p.id}" ${p.hidden ? '' : 'checked'} title="Ta med i statistikk og sammenligning"></td>
+          <td><a href="#/klubbpiloter/${p.id}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere flightlog-kontoer">+${p.aliases.length}</span>` : ''}</td><td class="r">${num(p.n)}</td><td class="r">${num(p.saved)} / ${num(p.tracks)}</td><td class="r">${hours(p.sec)}</td>
+          <td class="nowrap">${extDate(p.first)}</td><td class="nowrap">${extDate(p.last)}</td>
+          <td class="nowrap"><a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">flightlog ↗</a> <button class="btn sm" data-pdel="${p.id}">Slett</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted small pad">Skjulte piloter er ikke med i statistikken eller i «I lufta samtidig». «Slett» fjerner piloten med alle turer og spor for godt, f.eks. hvis piloten ber om det: senere kjøringer av bokmerket hopper over piloten.</p></section>`;
+    $('#ccls').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: { cls: b.dataset.v } }); route(); };
+    $$('[data-ph]').forEach((el) => el.onchange = async () => { await Store.ext.setHidden(el.dataset.ph, !el.checked); route(); });
+    $$('[data-pdel]').forEach((b) => b.onclick = async () => {
+      const p = pilots.find((x) => x.id === b.dataset.pdel);
+      if (!confirm(`Slette ${p.name} med ${p.n} turer og ${p.saved} spor fra flyloggen? Senere hentinger hopper over piloten.`)) return;
+      await Store.ext.remove(p.id); toast(`${p.name} er slettet`); route();
+    });
+  }
+
+  async function pageFlightlog() {
+    const code = 'javascript:' + encodeURIComponent('(' + window.FLIGHTLOG_BOOKMARKLET.toString() + ')(' + JSON.stringify(location.origin) + ')');
+    view.innerHTML = `
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › flightlog.org</h1></header>
+      <section class="card">
+        <h2>Hent turene dine</h2>
+        <ol class="steps">
+          <li>Dra knappen under til bokmerkelinja i nettleseren (én gang).</li>
+          <li>Gå til <a href="${FL}/" target="_blank" rel="noopener">flightlog.org</a> og logg inn.</li>
+          <li>Trykk på bokmerket. Det åpner flyloggen i et nytt vindu og sender turene hit.</li>
+        </ol>
+        <p><a class="btn primary" id="flbm">Hent fra flightlog.org</a></p>
+        <p><label>Flystedsdatabase <select id="fldb">${[['', 'Ikke hent'], ['mine', 'Landene jeg har fløyet i'], ['all', 'Alle land (tar lang tid)']].map(([k, v]) => `<option value="${k}" ${k === (Store.LS.get('prefs', {}).flDb ?? 'mine') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          <span class="muted small" id="fldbn"></span></p>
+        <p><label>Klubbens turer <select id="flclub">${[['', 'Ikke hent'], ['39:160', 'Harstad Hang og Paragliderklubb']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+          <span class="muted small" id="flclubn"></span>
+          <a class="small" href="#/klubbpiloter">Se klubbpilotene →</a></p>
+        <p class="muted small">Klubbens turer er alle de offentlige turene til pilotene i klubben på flightlog.org, med pilot, vinge, startsted og spor.
+          Første gang hentes hele historikken til hver pilot (alle sider, alle år og land). Senere hentes bare nye turer fra klubbens turliste,
+          og hele historikken til nye piloter. Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.</p>
+        <p class="muted small">Bokmerket kjører på flightlog.org i din egen økt, også for private turer, og flyloggen ser aldri innloggingen din.
+          Det laster ned eksporten med alle turene, og henter bare de startstedene og sporene (KML) som mangler her.
+          flightlog.org har ikke noe API ennå, så dette er en midlertidig løsning. Vinge, klasse og startsted fra flightlog.org er fasit.</p>
+      </section>
+      <div id="flres"></div>`;
+    $('#flbm').setAttribute('href', code);
+    const clubInfo = (c) => { if ($('#flclubn')) $('#flclubn').textContent = c ? (c.lastRun ? `Sist hentet ${fmtDate(new Date(c.lastRun).toISOString().slice(0, 10))}, ${c.donePilots.length} piloter med hele historikken.` : 'Ikke hentet ennå.') : ''; };
+    Store.ext.sync().then((c) => { $('#flclub').value = c ? `${c.clubId}:${c.countryId}` : ''; clubInfo(c); }).catch(() => {});
+    $('#flclub').onchange = async (e) => { const [clubId, countryId] = e.target.value.split(':'); clubInfo(await Store.ext.setSync(clubId ? { clubId, countryId } : {})); };
+    $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
+    Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; }).catch(() => {});
+    $('#flbm').onclick = (e) => { e.preventDefault(); toast('Dra knappen til bokmerkelinja, og trykk på den på flightlog.org.'); };
+    if (!window.opener) return;
+
+    const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
+    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false;
+    const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
+    show('Venter på turene fra flightlog.org …');
+    const onMsg = async (e) => {
+      if (e.origin !== FL || e.source !== window.opener || !e.data || typeof e.data.type !== 'string') return;
+      const d = e.data;
+      if (d.type === 'flylogg-hello') { if (!plan) window.opener.postMessage({ type: 'flylogg-ready' }, FL); return; }
+      if (d.type === 'flylogg-list' && Array.isArray(d.flights)) {
+        list = d.flights.filter((x) => x && /^\d+$/.test(String(x.tripId)));
+        plan = await planFl(list);
+        const dbMode = Store.LS.get('prefs', {}).flDb ?? 'mine';
+        const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
+        let skipCountries = [];
+        try { skipCountries = (await Store.flSites.stats()).countries.filter((c) => c.n > 0).map((c) => String(c.country_id)); } catch { /* henter alt */ }
+        let club = null;
+        try {
+          let c = await Store.ext.sync();
+          if (c && /^\d+$/.test(String(d.user || '')) && c.selfId !== String(d.user)) c = await Store.ext.setSync({ clubId: c.clubId, countryId: c.countryId, selfId: String(d.user) });
+          if (c) club = { clubId: c.clubId, countryId: c.countryId, donePilots: c.donePilots };
+        } catch { /* ingen klubb */ }
+        clubOn = !!club;
+        window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
+        show(`${list.length} turer på flightlog.org. ${plan.matched} finnes her. Henter ${plan.sitesNeeded.length} startsteder og ${plan.tracks.length} spor …`);
+      } else if (d.type === 'flylogg-start') { total = (+d.sites || 0) + (+d.tracks || 0); }
+      else if (d.type === 'flylogg-site' && d.site && /^\d+$/.test(String(d.site.startId))) siteInfo.set(String(d.site.startId), d.site);
+      else if (d.type === 'flylogg-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
+        kml.set(String(d.tripId), d.kml);
+        show(`Henter fra flightlog.org … ${siteInfo.size + kml.size + fails.length} av ${total}`);
+      } else if (d.type === 'flylogg-sitedb' && Array.isArray(d.sites)) {
+        let saved = 0;
+        for (let i = 0; i < d.sites.length; i += 500) saved += (await Store.flSites.save(d.sites.slice(i, i + 500))).saved || 0;
+        dbSaved += saved;
+        show(`Flystedsdatabasen: land ${+d.index || 0} av ${+d.of || 0}, ${num(dbSaved)} startsteder lagret …`);
+      } else if (d.type === 'flylogg-club-page' && /^\w{1,20}$/.test(String(d.id)) && typeof d.html === 'string' && d.html.length < 6e6) {
+        // Bokmerket henter siden, serveren tolker den. Svaret styrer neste side.
+        let r = {};
+        try { r = await Store.ext.page({ kind: d.kind, uid: d.uid, html: d.html }); } catch (e) { fails.push(`klubbside: ${esc(e.message)}`); }
+        clubN += r.saved || 0;
+        window.opener.postMessage({ type: 'flylogg-club-ok', id: d.id, ...r }, FL);
+        show(`Klubbens turer: ${num(clubN)} lagret …`);
+      } else if (d.type === 'flylogg-club-listed') {
+        await clubQ;
+        const miss = (await Store.ext.missingTracks()).trips;
+        clubTracks = miss.length;
+        window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss }, FL);
+        show(`Klubbens turer: ${num(clubN)} lagret. Henter ${num(miss.length)} spor …`);
+      } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
+        // Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som ikke lagres, hentes ved neste kjøring.
+        const put = () => Store.ext.putTrack(String(d.tripId), d.kml);
+        clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then(() => { clubSaved++; }).catch(() => { clubFail++; }));
+        if (clubSaved % 10 === 0) show(`Klubbens spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
+      } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
+      else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
+      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone().catch(() => {}); await review(); if (clubOn) toast(`Klubbens turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+    };
+    window.addEventListener('message', onMsg);
+    cleanup.push(() => window.removeEventListener('message', onMsg));
+    window.opener.postMessage({ type: 'flylogg-ready' }, FL);
+
+    // Kobler turlisten til turene her: lagret kobling, starttid innen 15 min, eller samme dag og lik flytid.
+    // Vinge og klasse fra flightlog.org er fasit for turene som finnes her.
+    async function planFl(items) {
+      const own = (await Store.allFlights()).filter((f) => isMine(f) && !f.demo);
+      const byTrip = new Map(own.filter((f) => f.flightlog?.tripId).map((f) => [String(f.flightlog.tripId), f]));
+      const used = new Set(), keys = new Set(), smap = flSiteMap();
+      const p = { tracks: [], fill: new Map(), manual: [], newTrack: [], twice: [], badDate: [], matched: 0, linked: 0, sitesNeeded: [] };
+      const needSite = new Map();
+      for (const x of items) {
+        const date = flDate(x.date), t = flTime(x.date), dur = +x.durationSec || 0;
+        const key = `${x.date}|${dur}|${x.starts}`;
+        if (/\d:\d{2}$/.test(x.date || '') && keys.has(key)) { p.twice.push(x); continue; } // ført to ganger der
+        keys.add(key);
+        if (x.startId && !(x.startId in smap) && x.countryId) needSite.set(String(x.startId), { startId: String(x.startId), countryId: String(x.countryId) });
+        let f = byTrip.get(String(x.tripId)) || null;
+        if (!f && date) f = own.find((o) => !used.has(o.id) && ((o.start && t && Math.abs(o.start - t) < 15 * 60000) || (o.date === date && o.duration != null && dur && Math.abs(o.duration - dur) <= 90)));
+        if (f) {
+          used.add(f.id); p.matched++;
+          const w = ensureWing(x.glider, flCat(x), date || f.date), cat = flCat(x);
+          if (String(f.flightlog?.tripId) !== String(x.tripId) || (w && f.wingId !== w.id) || f.category !== cat) {
+            f.flightlog = { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null };
+            if (w) { f.wingId = w.id; f.wingFrom = 'flightlog'; }
+            f.category = cat;
+            await Store.putFlight(f); p.linked++;
+          }
+          if (!f.track && x.hasTrack) { p.tracks.push(String(x.tripId)); p.fill.set(String(x.tripId), f.id); }
+        } else if (x.hasTrack) { p.tracks.push(String(x.tripId)); p.newTrack.push(x); }
+        else if (date) p.manual.push(x);
+        else p.badDate.push(x);
+      }
+      p.sitesNeeded = [...needSite.values()];
+      return p;
+    }
+
+    // Startsteder fra flightlog.org gir bare et utgangspunkt: koordinater, beskrivelse og lenke.
+    // Flysteder her (HPGT, gjennomgått) går foran, så pgpilot. Høyden hentes fra koordinatene, ikke fra flightlog.org.
+    async function saveFlSites() {
+      const prefs = Store.LS.get('prefs', {}), smap = { ...(prefs.flightlogSites || {}) }, own = Store.LS.get('sites', []);
+      const names = new Map(list.filter((x) => x.startId).map((x) => [String(x.startId), x.takeoff]));
+      // Startsteder uten koordinater på flightlog.org spørres ikke etter igjen
+      for (const s of siteInfo.values()) if ((s.lat == null || s.lon == null) && !smap[s.startId]) smap[s.startId] = '';
+      const todo = [...siteInfo.values()].filter((s) => s.lat != null && s.lon != null);
+      let created = 0, linkedSites = 0, fromPg = 0;
+      const rest = [];
+      for (const s of todo) { const near = nearest(LAUNCHES, s, 400); if (near) { smap[s.startId] = near.site; linkedSites++; } else rest.push(s); }
+      let pg = [];
+      try { pg = await SiteLookup.pgpilot(rest.map((s) => ({ lat: +s.lat, lon: +s.lon })), 400); } catch { pg = []; }
+      let eles = [];
+      try { eles = await SiteLookup.elevation(rest.map((s) => ({ lat: +s.lat, lon: +s.lon }))); } catch { eles = []; }
+      rest.forEach((s, i) => {
+        const p = pg[i];
+        const site = {
+          site: 'egen-' + Store.uid(), siteName: p?.name || names.get(s.startId) || `flightlog-startsted ${s.startId}`, kind: 'launch', name: 'Start', main: true,
+          lat: +(+(p?.lat ?? s.lat)).toFixed(5), lon: +(+(p?.lon ?? s.lon)).toFixed(5), ele: eles[i] ?? p?.ele ?? null, wind: p?.wind || null, pgpilotId: p?.pgpilotId || null,
+          description: s.description || '', url: `${FL}/fl.html?l=1&a=22&start_id=${s.startId}`, custom: true,
+          source: p ? 'pgpilot' : 'flightlog.org', flightlogStartId: s.startId, createdAt: Date.now(),
+        };
+        if (p) fromPg++;
+        own.push(site); LAUNCHES.push(site); smap[s.startId] = site.site; created++;
+      });
+      Store.LS.set('sites', own); Store.LS.set('prefs', { ...prefs, flightlogSites: smap });
+      loadSites();
+      // Turer uten startsted får det når startstedet blir kjent, også fra en tur med spor fra samme startsted på flightlog.org
+      let filled = 0;
+      const flights = await Store.allFlights();
+      const votes = new Map();
+      flights.filter((f) => isMine(f) && f.siteId && f.flightlog?.startId).forEach((f) => {
+        const v = votes.get(f.flightlog.startId) || new Map(); v.set(f.siteId, (v.get(f.siteId) || 0) + 1); votes.set(f.flightlog.startId, v);
+      });
+      for (const [sid, v] of votes) if (!smap[sid]) smap[sid] = [...v].sort((a, b) => b[1] - a[1])[0][0];
+      Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightlogSites: smap });
+      for (const f of flights) {
+        const sid = f.flightlog?.startId && smap[f.flightlog.startId];
+        if (isMine(f) && !f.siteId && sid) { f.siteId = sid; f.launchName = siteMain(sid)?.name || f.launchName; await Store.putFlight(f); filled++; }
+      }
+      return { created, linkedSites, fromPg, filled, smap };
+    }
+
+    async function review() {
+      show('Kobler startsteder …');
+      const st = await saveFlSites();
+      const byId = new Map(list.map((x) => [String(x.tripId), x]));
+      const trackRows = plan.tracks.filter((id) => kml.has(id) && /<coordinates>/.test(kml.get(id))).map((id) => ({ x: byId.get(id), fill: plan.fill.get(id) || null }));
+      const fillN = trackRows.filter((r) => r.fill).length;
+      const siteOf = (x) => (x.startId && st.smap[x.startId]) || '';
+      res.innerHTML = `
+        <div class="kpis">
+          ${kpi('Turer på flightlog.org', num(list.length), `${plan.twice.length ? `${plan.twice.length} ført to ganger der` : ''}`)}
+          ${kpi('Finnes her fra før', num(plan.matched), `${plan.linked} oppdatert med vinge, klasse og kobling`)}
+          ${kpi('Med spor', num(trackRows.length), `${trackRows.length - fillN} nye · ${fillN} spor til turer her`)}
+          ${kpi('Uten spor', num(plan.manual.length), 'lagres som manuelle turer')}
+        </div>
+        <section class="card">
+          <p>${trackRows.length ? `<button class="btn primary" id="flimp">Importer ${trackRows.length} med spor</button> ` : ''}${plan.manual.length ? `<button class="btn" id="flman">Lagre ${plan.manual.length} uten spor</button>` : ''}${!trackRows.length && !plan.manual.length ? 'Alle turene finnes her fra før.' : ''}</p>
+          <p class="muted small">Startsteder: ${st.linkedSites} koblet til flysteder her, ${st.created} nye (${st.fromPg} fra pgpilot, ${st.created - st.fromPg} fra flightlog.org).${st.filled ? ` ${st.filled} turer uten startsted fikk det.` : ''}
+            Turer med spor går gjennom importen, der du ser over før lagring. Turer uten spor får dato, flytid, antall starter, klasse, startsted, vinge og notat fra flightlog.org.</p>
+        </section>
+        ${plan.manual.length ? `<details class="card"><summary>${plan.manual.length} turer uten spor</summary><div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Startsted</th><th>Vinge</th><th>Klasse</th><th class="r">Tid</th><th class="r">Starter</th></tr></thead><tbody>
+          ${plan.manual.map((x) => `<tr><td class="nowrap">${esc(x.date || '')}</td><td>${esc(x.takeoff || '–')}</td><td>${esc(x.glider || '–')}</td><td>${esc(flCat(x))}</td><td class="r">${fmtDur(x.durationSec)}</td><td class="r">${x.starts}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+        ${plan.badDate.length ? `<details class="card"><summary>${plan.badDate.length} turer har ugyldig dato på flightlog.org</summary><p class="muted small">Rett datoen der og hent på nytt: ${plan.badDate.map((x) => `<a href="${flUrl(esc(String(x.tripId)))}" target="_blank" rel="noopener">${esc(String(x.date || 'uten dato'))}</a>`).join(' · ')}</p></details>` : ''}
+        ${fails.length ? `<details class="card"><summary>${fails.length} kunne ikke hentes</summary><p class="muted small">${fails.join('<br>')}</p></details>` : ''}`;
+      if ($('#flimp')) $('#flimp').onclick = () => {
+        pendingImport = trackRows.map(({ x, fill }) => {
+          const site = String(x.takeoff || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+          const name = `${(x.date || '').replace(' ', '_').replace(':', '-')} - ${site}${x.glider ? ` (${String(x.glider).replace(/[\\/:*?"<>|()]/g, '')})` : ''}.kml`;
+          const file = new File([kml.get(String(x.tripId))], name); file.relPath = 'flightlog/' + x.tripId + '/' + name;
+          EXT.set(file.relPath, { fill, notes: flNotes(x), glider: x.glider || null, cat: flCat(x), siteId: siteOf(x) || null, flightlog: { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null } });
+          return file;
+        });
+        location.hash = '#/logg';
+      };
+      if ($('#flman')) $('#flman').onclick = async () => {
+        const btn = $('#flman'); btn.disabled = true;
+        let k = 0; const todo = [...plan.manual];
+        await Promise.all(Array.from({ length: 6 }, async () => {
+          while (todo.length) {
+            const x = todo.pop(), date = flDate(x.date), cat = flCat(x), wing = ensureWing(x.glider, cat, date);
+            const sid = siteOf(x) || (flSite(x.takeoff) || {}).site || '';
+            await Store.putFlight({
+              id: Store.uid(), date, start: flTime(x.date), category: cat, wingId: wing ? wing.id : '', gliderInFile: x.glider || null,
+              siteId: sid, launchName: sid ? siteMain(sid).name : (x.takeoff || 'Ukjent startsted'), landingName: 'Ukjent',
+              duration: +x.durationSec || 0, starts: x.starts || 1, track: null, stats: null, notes: flNotes(x), wind: '', rating: 0, visibility: defaultVis(),
+              flightlog: { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null }, createdAt: Date.now(),
+            });
+            btn.textContent = `Lagrer ${++k} av ${plan.manual.length} …`;
+          }
+        }));
+        await Store.flush();
+        toast(`${k} turer uten spor er lagret`); btn.textContent = 'Lagret';
+      };
+    }
+  }
+  // Startsted ut fra navnet, når flightlog.org ikke ga koordinater
+  function flSite(name) {
+    const n = String(name || '').toLowerCase();
+    return LAUNCHES.filter((s) => s.main && s.siteName && n.includes(s.siteName.toLowerCase())).sort((a, b) => b.siteName.length - a.siteName.length)[0] || null;
+  }
+
+  // ---------- Eksport ----------
+  const csvCell = (v) => { const t = v == null ? '' : String(v); return /[",;\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  function flightsCsv(list) {
+    const cols = [['dato', (f) => f.date], ['start', (f) => (f.start ? new Date(f.start).toISOString() : '')], ['gren', (f) => f.category],
+      ['vinge', (f) => (wingById(f.wingId) || {}).name || f.gliderInFile || ''], ['startsted', (f) => (f.siteId ? siteName(f.siteId) : f.launchName)],
+      ['landing', (f) => f.landingName], ['flytid_s', (f) => f.duration], ['starter', (f) => f.starts || 1], ['maks_hoyde_m', (f) => f.stats?.maxAlt],
+      ['strekning_km', (f) => (f.stats?.trackLength != null ? (f.stats.trackLength / 1000).toFixed(2) : '')], ['xc_km', (f) => f.stats?.score?.km?.toFixed?.(2) ?? ''],
+      ['glidetall_luft', (f) => f.stats?.glide?.air ?? ''], ['synlighet', (f) => f.visibility], ['spor', (f) => (f.track ? 'ja' : 'nei')],
+      ['flightlog_id', (f) => f.flightlog?.tripId || ''], ['pgpilot_id', (f) => f.pgpilot?.id || ''], ['notater', (f) => f.notes || '']];
+    return '\uFEFF' + [cols.map(([h]) => h).join(';'), ...list.map((f) => cols.map(([, g]) => csvCell(g(f))).join(';'))].join('\r\n');
+  }
+  function download(name, data, type) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  async function exportProfile(full) {
+    const st = $('#exst'), list = sortFlights((await myFlights()).filter((f) => !f.demo));
+    const day = new Date().toISOString().slice(0, 10);
+    if (!full) { download(`flylogg-turer-${day}.csv`, flightsCsv(list), 'text/csv'); return; }
+    const files = {}, enc = new TextEncoder(), used = new Set();
+    let k = 0;
+    for (const f of list.filter((x) => x.track)) {
+      st.textContent = `Henter spor ${++k} …`;
+      const tr = await Store.getTrack(f.id).catch(() => null); if (!tr) continue;
+      let name = `spor/${f.date}_${String(tr.name || f.id).replace(/[\\/:*?"<>|]/g, '_')}`; while (used.has(name)) name = name.replace(/(\.\w+)?$/, '_' + f.id + '$1'); used.add(name);
+      files[name] = enc.encode(tr.text); f._file = name;
+    }
+    const strip = (f) => { const { _file, ...x } = f; return { ...x, trackFile: _file || null }; };
+    const pr = Store.LS.get('prefs', {});
+    files['flylogg.json'] = enc.encode(JSON.stringify({ format: 'flylogg-eksport', version: 1, exported: new Date().toISOString(), user: { name: Store.me?.fullName || Store.me?.name || null },
+      flights: list.map(strip), wings: wings(), sites: Store.LS.get('sites', []), prefs: { visibility: pr.visibility, glide: pr.glide, flightlogSites: pr.flightlogSites } }, null, 2));
+    files['turer.csv'] = enc.encode(flightsCsv(list));
+    files['LESMEG.txt'] = enc.encode('Eksport fra flyloggen ' + day + '.\r\nflylogg.json: alle turer, vinger, egne startsteder og innstillinger.\r\nturer.csv: turene som tabell (semikolon, UTF-8).\r\nspor/: sporfilene slik de ble lastet opp.\r\n');
+    list.forEach((f) => { delete f._file; });
+    st.textContent = 'Pakker …';
+    download(`flylogg-${day}.zip`, fflate.zipSync(files, { level: 6 }), 'application/zip');
+    st.textContent = `${list.length} turer og ${k} spor eksportert`;
+  }
+
+  // ---------- Innstillinger ----------
+  // Pilotprofil: sertifikater, radio-ID og litt om piloten. Lagres per bruker på serveren.
+  const RATINGS = { PG: ['', 'PP2', 'PP3', 'PP4', 'PP5'], SPG: ['', 'SPG2', 'SPG3', 'SPG4', 'SPG5'], HG: ['', 'SP2', 'SP3', 'SP4', 'SP5'] };
+  function profileCard() {
+    const pr = Store.LS.get('profile', {});
+    const sel = (k) => `<select name="r_${k}">${RATINGS[k].map((v) => `<option value="${v}" ${v === (pr.ratings?.[k] || '') ? 'selected' : ''}>${v ? 'IPPI ' + v : 'Ingen'}</option>`).join('')}</select>`;
+    return `<section class="card"><h2>Pilotprofil</h2>
+      <form id="pf" class="fgrid">
+        <label>Paraglider ${sel('PG')}</label><label>Speedflying ${sel('SPG')}</label><label>Hang ${sel('HG')}</label>
+        <label>FANET/FLARM/OGN-ID<input name="radio" value="${esc(pr.radio || '')}" pattern="[0-9A-Fa-f]{6}" maxlength="6" placeholder="6 tegn, f.eks. 1A2B3C"></label>
+        <label>Hjemmeflysted<input name="home" value="${esc(pr.home || '')}" placeholder="F.eks. Sollifjellet"></label>
+        <label>Klubb<input name="club" value="${esc(pr.club || '')}"></label>
+        <label class="wide">Om meg<textarea name="bio" maxlength="300" rows="2">${esc(pr.bio || '')}</textarea></label>
+        <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''}> Vis profilen for klubben (sertifikater, radio-ID og «om meg»)</label>
+        <div class="wide row-actions"><button class="btn primary">Lagre profil</button></div>
+      </form>
+      <p class="muted small">Radio-ID-en hjelper andre å finne deg i FANET, FLARM og OGN ved en redning. Lisensnummer og fødselsdato lagres ikke her.</p></section>`;
+  }
+
+  async function pageSettings() {
+    let pg = { connected: false };
+    try { pg = await (await pgApi('/status')).json(); } catch { /* vises som ikke koblet */ }
+    const me = Store.me || {};
+    const n = (await Store.allFlights()).filter((f) => isMine(f) && f.flightlog?.tripId).length;
+    view.innerHTML = `
+      <header class="page-head"><h1>Innstillinger</h1></header>
+      <section class="card"><h2>Konto</h2>
+        <p>${esc(me.fullName || me.name || 'Pilot')}</p>
+        <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
+      </section>
+      ${profileCard()}
+      <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>
+        <table class="tbl"><tbody>
+          <tr><td><b>pgpilot.app</b><div class="muted small">Turer, sammenligning, startsteder og luftrom</div></td>
+            <td>${pg.connected ? `<span class="badge vis-klubb">Koblet til</span> <span class="muted small">${esc(pg.name || '')}</span>` : '<span class="muted">Ikke koblet</span>'}</td>
+            <td class="r"><a class="btn sm" href="#/pgpilot">Åpne</a></td></tr>
+          <tr><td><b>flightlog.org</b><div class="muted small">Bokmerke som henter turer, spor og startsteder</div></td>
+            <td>${n ? `<span class="badge vis-klubb">${num(n)} turer koblet</span>` : '<span class="muted">Ikke hentet ennå</span>'}</td>
+            <td class="r"><a class="btn sm" href="#/flightlog">Åpne</a></td></tr>
+        </tbody></table>
+      </section>
+      <section class="card"><h2>API og MCP</h2>
+        <p class="muted small">Med et personlig token kan andre apper og AI-assistenter lese turene dine. Tokenet kan bare lese, aldri endre eller slette, og
+          ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenet vises bare én gang. Behandle det som et passord.</p>
+        <p><input id="tkname" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option><option value="0">Uten utløp</option></select>
+          <button class="btn primary" id="tknew">Lag token</button></p>
+        <div id="tkshow"></div>
+        <table class="tbl small"><tbody id="tklist"><tr><td class="muted">Henter …</td></tr></tbody></table>
+        <details><summary>Slik bruker du det</summary>
+          <p class="small">REST (JSON), med <code>Authorization: Bearer fll_…</code>:</p>
+          <ul class="small">
+            <li><code>GET ${esc(location.origin)}/api/v1/me</code></li>
+            <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
+            <li><code>GET /api/v1/flights/{id}</code> og <code>/api/v1/flights/{id}/track</code> (sporfila)</li>
+            <li><code>GET /api/v1/wings</code>, <code>/api/v1/takeoffs</code>, <code>/api/v1/stats?year=2026</code></li>
+          </ul>
+          <p class="small">MCP (for AI-assistenter): legg til <code>${esc(location.origin)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
+            Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>get_track</code>.</p>
+        </details>
+      </section>
+      <section class="card"><h2>Eksporter dataene dine</h2>
+        <p class="muted small">Alt flyloggen har om deg: turer med alle felter, sporfilene slik de ble lastet opp, vinger, egne startsteder og innstillinger.
+          Koblinger til pgpilot og flightlog.org tas med som ID-er, aldri tokener.</p>
+        <p><button class="btn primary" id="exzip">Last ned alt (ZIP)</button> <button class="btn" id="excsv">Bare turene (CSV)</button> <span class="muted small" id="exst"></span></p>
+      </section>`;
+    const fmtTs = (t) => (t ? new Date(t).toLocaleDateString('nb-NO') : '–');
+    const loadTokens = async () => {
+      const { tokens } = await Store.tokens.list();
+      $('#tklist').innerHTML = tokens.length ? tokens.map((t) => `<tr><td><b>${esc(t.name || '')}</b> <code>${esc(t.hint || '')}</code></td><td>bare lesing</td><td>laget ${fmtTs(t.created_at)}</td>
+        <td>${t.expires_at ? (t.expires_at < Date.now() ? '<span class="bad">utløpt</span>' : 'utløper ' + fmtTs(t.expires_at)) : 'uten utløp'}</td><td>sist brukt ${fmtTs(t.last_used)}</td>
+        <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') : '<tr><td class="muted">Ingen tokener.</td></tr>';
+      $$('[data-revoke]').forEach((b) => b.onclick = async () => { await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
+    };
+    loadTokens();
+    $('#tknew').onclick = async () => {
+      const r = await Store.tokens.create($('#tkname').value, +$('#tkdays').value);
+      $('#tkshow').innerHTML = `<div class="alert ok"><p>Kopier tokenet nå. Det vises ikke igjen.</p><p><input id="tkval" readonly style="width:100%;font-family:monospace"></p><button class="btn sm" id="tkcopy">Kopier</button></div>`;
+      $('#tkval').value = r.token; $('#tkname').value = '';
+      $('#tkcopy').onclick = async () => { await navigator.clipboard.writeText(r.token); toast('Kopiert'); };
+      loadTokens();
+    };
+    $('#exzip').onclick = () => exportProfile(true);
+    $('#excsv').onclick = () => exportProfile(false);
+    $('#pf').onsubmit = (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target));
+      Store.LS.set('profile', { ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, radio: (d.radio || '').toUpperCase(), home: d.home.trim(), club: d.club.trim(), bio: d.bio.trim(), pub: !!d.pub });
+      toast('Profilen er lagret');
+    };
+    $('#setvis').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), visibility: e.target.value }); toast('Lagret'); };
+  }
+
+  // ---------- Pålogging ----------
+  // På flights.hofstad.net logger Cloudflare Access inn før siden lastes. Testbrukerne finnes bare lokalt.
+  async function start() {
+    const me = Store.me;
+    if (!me) {
+      $('#login').hidden = false; $('#app').hidden = true;
+      $('#login-dev').hidden = !Store.local; $('#login-prod').hidden = Store.local;
+      $$('#login [data-user]').forEach((b) => b.onclick = async () => {
+        b.disabled = true;
+        try { await Store.login(b.dataset.user, b.dataset.provider || 'Test'); } catch (e) { b.disabled = false; toast(e.message); }
+      });
+      return;
+    }
+    $('#app').hidden = false;
+    $('#me-name').textContent = me.name;
+    $('#me-sso').textContent = (me.club ? 'Klubben · ' : 'Ikke i klubben · ') + 'via ' + me.provider;
+    $('#logout').onclick = () => Store.logout();
+    $('#devtools').hidden = !Store.local;
+    $('#nodemo').onclick = async () => {
+      const all = (await Store.allFlights()).filter(isOwner); const demo = all.filter((f) => f.demo);
+      if (!demo.length) { toast('Ingen demodata igjen'); return; }
+      if (!confirm(`Slette ${demo.length} demoturer og demovinger? Dine egne importerte turer beholdes.`)) return;
+      for (const f of demo) await Store.deleteFlight(f.id);
+      Store.saveWings(wings().filter((w) => !w.demo));
+      toast(`${demo.length} demoturer slettet`); route();
+    };
+    $('#reset').onclick = async () => {
+      if (confirm('Slette alle turene dine, vingene og egne flysteder på serveren, og starte på nytt med eksempeldata?')) { await Store.reset(); location.hash = ''; location.reload(); }
+    };
+    if (me.seed) { // eksempeldata bare for hovedbrukeren, ellers får hver testbruker sin egen kopi
+      await seed();
+      await seedCompanions();
+      await seedMyDemo();
+      await seedClub();
+    }
+    $$('.theme [data-theme-set]').forEach((b) => b.onclick = () => Theme.set(b.dataset.themeSet));
+    Theme.apply();
+    window.addEventListener('themechange', () => route()); // grafer og 3D leser fargene når de tegnes
+    window.addEventListener('hashchange', route);
+    route();
+  }
+
+  window.App = { fmtClock, num };
+  start();
+});

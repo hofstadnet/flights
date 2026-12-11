@@ -1,0 +1,50 @@
+name: Build
+
+# Sjekker hver pull request og main: signaturene på npm-pakkene, enhetstester, bygget og CSP-sjekken.
+# Trenger ingen hemmeligheter.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Installerer nøyaktig det låsefilen sier, uten å kjøre installasjonsskript fra pakkene.
+      - run: npm ci --ignore-scripts
+
+      - name: Signaturer på npm-pakkene
+        run: |
+          for i in 1 2 3; do npm audit signatures && exit 0; sleep 15; done; exit 1
+
+      - name: Enhetstester
+        run: npm run test:unit
+
+      - name: Bygg
+        run: npm run build
+
+      - name: Ingen innebygd kode og streng CSP
+        run: npm run check
+
+      # Pakker Workeren uten å publisere, så syntaksfeil og manglende moduler stopper PR-en.
+      - name: Workeren kan pakkes
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/dist"

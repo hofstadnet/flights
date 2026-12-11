@@ -1,0 +1,212 @@
+// Bokmerke for flightlog.org (til de har et API). Kjører på flightlog.org i pilotens egen, innloggede økt.
+// 1. Laster ned eksporten «Export all flights to excel» (alle turene i én xlsx) og leser den.
+// 2. Sender turlisten til flyloggen, som svarer med hvilke spor og startsteder den mangler.
+// 3. Henter bare de startstedsidene og KML-sporene, og sender dem med postMessage.
+// Flyloggen lagrer aldri innloggingen til flightlog.org. Koden må være selvstendig: den blir lagt i en javascript:-lenke.
+window.FLIGHTLOG_BOOKMARKLET = function (dest) {
+  if (!/(^|\.)flightlog\.org$/.test(location.hostname)) { alert('Åpne flightlog.org, logg inn, og trykk på bokmerket der.'); return; }
+  var own = document.querySelector('a[href*="a=30"][href*="user_id="]');
+  var m = own && own.getAttribute('href').match(/user_id=(\d+)/);
+  if (!m) { alert('Fant ikke brukeren din. Logg inn på flightlog.org først.'); return; }
+  var uid = m[1], origin = new URL(dest).origin;
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;z-index:99999;right:16px;bottom:16px;max-width:340px;padding:12px 14px;background:#0f2a2e;color:#fff;font:13px/1.4 Arial,sans-serif;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.3)';
+  document.body.appendChild(box);
+  var say = function (t) { box.textContent = 'Flylogg: ' + t; };
+  // Unik adresse: et flyloggvindu som står åpent fra før, lastes på nytt i stedet for å bare bytte side
+  var w = window.open(dest + '/?fl=' + Date.now() + '#/flightlog', 'flylogg');
+  if (!w) { say('Nettleseren stoppet vinduet. Tillat sprettoppvinduer for flightlog.org og prøv igjen.'); return; }
+  say('Venter på flyloggen … Er du ikke logget inn der, logg inn i vinduet som åpnet seg.');
+  var hello = setInterval(function () { if (started) clearInterval(hello); else try { w.postMessage({ type: 'flylogg-hello' }, origin); } catch (e) { /* vinduet laster */ } }, 2000);
+  // Prøver på nytt ved serverfeil (5xx) og nettverksfeil: etter 3, 10 og 30 sekunder
+  var get = async function (u, bin) {
+    for (var k = 0; ; k++) {
+      var r = null;
+      try { r = await fetch(u, { credentials: 'include' }); } catch (e) { if (k >= 3) throw e; }
+      if (r && r.ok) return bin ? r.arrayBuffer() : r.text();
+      if (r && r.status < 500) throw new Error('flightlog svarte ' + r.status);
+      if (k >= 3) throw new Error('flightlog svarte ' + (r ? r.status : 'ikke'));
+      if (typeof say === 'function') say('flightlog.org svarte ' + (r ? r.status : 'ikke') + ', prøver igjen om ' + [3, 10, 30][k] + ' s …');
+      await new Promise(function (res) { setTimeout(res, [3000, 10000, 30000][k]); });
+    }
+  };
+  var doc = function (t) { return new DOMParser().parseFromString(t, 'text/html'); };
+  var send = function (msg) { w.postMessage(msg, origin); };
+  var started = false, want = null, clubWant = null;
+  window.addEventListener('message', function (e) {
+    if (e.origin !== origin || e.source !== w || !e.data) return;
+    if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
+    if (e.data.type === 'flylogg-club-want' && Array.isArray(e.data.tracks)) { clubWant = e.data; return; }
+    if (e.data.type !== 'flylogg-ready' || started) return;
+    started = true; run().catch(function (err) { say('Feil: ' + err.message); send({ type: 'flylogg-error', message: String(err.message) }); });
+  });
+  // Leser første regneark i en xlsx (zip med deflate)
+  async function readXlsx(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf), i = 0, xml = null;
+    while (i < u8.length - 30 && dv.getUint32(i, true) === 0x04034b50) {
+      var method = dv.getUint16(i + 8, true), size = dv.getUint32(i + 18, true), nl = dv.getUint16(i + 26, true), xl = dv.getUint16(i + 28, true);
+      var name = new TextDecoder().decode(u8.slice(i + 30, i + 30 + nl)), data = u8.slice(i + 30 + nl + xl, i + 30 + nl + xl + size);
+      if (/sheet1\.xml$/.test(name)) xml = method === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      i += 30 + nl + xl + size;
+    }
+    if (!xml) throw new Error('Fant ikke turene i eksporten');
+    var d = new DOMParser().parseFromString(xml, 'application/xml'), rows = [];
+    [].forEach.call(d.getElementsByTagNameNS('*', 'row'), function (r) {
+      var o = {};
+      [].forEach.call(r.getElementsByTagNameNS('*', 'c'), function (c) { o[c.getAttribute('r').replace(/\d+$/, '')] = c.textContent; });
+      rows.push(o);
+    });
+    var head = rows.shift() || {};
+    return rows.map(function (r) { var o = {}; Object.keys(head).forEach(function (k) { o[head[k]] = r[k] || ''; }); return o; });
+  }
+  async function run() {
+    say('Laster ned turene dine (eksporten) …');
+    var recs = await readXlsx(await get('/fl.html?l=1&user_id=' + uid + '&a=214', true));
+    var list = recs.filter(function (r) { return /^\d+$/.test(r.id); }).map(function (r) {
+      var time = r.triptime && r.triptime !== '00:00:00' ? ' ' + r.triptime.slice(0, 5) : '';
+      return {
+        // Ugyldige datoer («2024-01-00») blir 0001-01-01 i eksporten; år, måned og dag står hver for seg
+        tripId: r.id, date: (/^0001/.test(r.tripdate) && r.trip_year ? r.trip_year + '-' + ('0' + r.trip_month).slice(-2) + '-' + ('0' + r.trip_day).slice(-2) : r.tripdate) + time, durationSec: Math.round(parseFloat(r.duration_minutes || '0') * 60), starts: +r.cnt || 1,
+        glider: r.userbrandmodel_name || r.brandmodel || null, cls: r.class || 'PG', tandem: r.multiplace === 'y',
+        startId: r.start_id || null, countryId: r.country_id || null, takeoff: r.start_name || r.start || null,
+        description: r.description || '', privateNote: r.private || '', url: r.url || null, maxAlt: +r.maxaltitude || null,
+        distanceKm: parseFloat(r.distance_km) || 0, hasTrack: !!r.track_stats,
+      };
+    });
+    send({ type: 'flylogg-list', flights: list, user: uid });
+    say('Flyloggen sammenligner ' + list.length + ' turer …');
+    for (var k = 0; k < 1200 && !want; k++) await new Promise(function (r) { setTimeout(r, 100); });
+    if (!want) throw new Error('Flyloggen svarte ikke');
+    // Startsteder flyloggen ikke kjenner: koordinater, høyde, høydeforskjell, region og beskrivelse
+    var sites = (want.sites || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)); });
+    var tracks = (want.tracks || []).map(String).filter(function (x) { return /^\d+$/.test(x); });
+    send({ type: 'flylogg-start', sites: sites.length, tracks: tracks.length });
+    var n = 0;
+    async function site(s) {
+      var d = doc(await get('/fl.html?l=1&a=22&country_id=' + s.countryId + '&start_id=' + s.startId)), f = {};
+      d.querySelectorAll('tr').forEach(function (tr) {
+        if (tr.cells.length !== 2) return;
+        var key = tr.cells[0].textContent.trim();
+        if (key && key.length < 40 && !(key in f)) f[key] = tr.cells[1].textContent.replace(/\s+/g, ' ').trim();
+      });
+      var g = d.querySelector('a[href*="earth.google.com/web/search/"]'), ll = g && g.getAttribute('href').match(/search\/(-?[\d.]+),(-?[\d.]+)/);
+      var alt = (f['Altitude'] || '').match(/(\d+)\s*meters asl/), drop = (f['Altitude'] || '').match(/Top to bottom\s*(\d+)/);
+      return { startId: s.startId, lat: ll ? +ll[1] : null, lon: ll ? +ll[2] : null, ele: alt ? +alt[1] : null, drop: drop ? +drop[1] : null,
+        region: f['region'] || null, description: (f['Description'] || '').slice(0, 2000), record: f['Siterecord'] || null };
+    }
+    async function pool(items, fn, label) {
+      var i = 0;
+      await Promise.all([0, 1, 2, 3].map(async function () {
+        while (i < items.length) {
+          var it = items[i++];
+          try { send(await fn(it)); } catch (err) { send({ type: 'flylogg-fail', what: label, id: String(it.startId || it), message: String(err.message) }); }
+          n++; say('Henter ' + label + ' … ' + n + ' av ' + (sites.length + tracks.length));
+        }
+      }));
+    }
+    await pool(sites, async function (s) { return { type: 'flylogg-site', site: await site(s) }; }, 'startsteder og spor');
+    await pool(tracks, async function (id) { return { type: 'flylogg-track', tripId: id, kml: await get('/fl.html?rqtid=19&trip_id=' + id) }; }, 'startsteder og spor');
+    // Flystedsdatabase: alle startsteder i de valgte landene, fra KML-eksporten (én forespørsel per land, én om gangen)
+    var countries = (want.countries || []).map(String).filter(function (x) { return x === 'all' || /^\d+$/.test(x); });
+    if (countries.indexOf('all') >= 0) {
+      var cd = doc(await get('/fl.html?l=1&a=2')), seen = {};
+      countries = [];
+      cd.querySelectorAll('a[href*="a=21"][href*="country_id="]').forEach(function (a) { var m = a.getAttribute('href').match(/country_id=(\d+)/); if (m && !seen[m[1]]) { seen[m[1]] = 1; countries.push(m[1]); } });
+    }
+    // Land som allerede er i flystedsdatabasen, hoppes over
+    var skip = {}; (want.skipCountries || []).forEach(function (x) { skip[String(x)] = 1; });
+    countries = countries.filter(function (x) { return !skip[x]; });
+    var fix = function (t) { try { return decodeURIComponent(escape(t)); } catch (e) { return t; } };
+    // Reserve når KML-eksporten er tom (den tar ikke med alle land): søk på vokaler i landet gir alle startstedene,
+    // og hver startstedsside gir koordinater, høyde og beskrivelse. To om gangen.
+    async function bySearch(cid, label) {
+      var found = {}, names = {};
+      var letters = ['a', 'e', 'i', 'o', 'u', 'y'];
+      for (var li = 0; li < letters.length; li++) {
+        var r = await fetch('/fl.html?l=1&a=21&country_id=' + cid, { method: 'POST', credentials: 'include', body: new URLSearchParams({ form: 'find_start', start: letters[li] }) });
+        if (!r.ok) throw new Error('flightlog svarte ' + r.status);
+        doc(await r.text()).querySelectorAll('a[href*="start_id="]').forEach(function (a) {
+          var m = a.getAttribute('href').match(/country_id=(\d+).*start_id=(\d+)/);
+          if (m && m[1] === cid && !found[m[2]]) { found[m[2]] = 1; names[m[2]] = a.textContent.trim(); }
+        });
+      }
+      var ids = Object.keys(found), out = [], i = 0, done = 0;
+      await Promise.all([0, 1].map(async function () {
+        while (i < ids.length) {
+          var id = ids[i++];
+          try {
+            var st = await site({ startId: id, countryId: cid });
+            if (st.lat != null && st.lon != null) out.push({ startId: id, countryId: cid, name: names[id], lat: st.lat, lon: st.lon, ele: st.ele, descr: (st.description || '').slice(0, 3000) });
+          } catch (e) { /* hopp over ett startsted */ }
+          done++; say(label + ': ' + done + ' av ' + ids.length + ' startsteder');
+        }
+      }));
+      return out;
+    }
+    for (var c = 0; c < countries.length; c++) {
+      say('Henter flystedsdatabasen … land ' + (c + 1) + ' av ' + countries.length + ' (kan ta et minutt per land)');
+      try {
+        var x = new DOMParser().parseFromString(await get('/fl.html?l=1&a=21&country_id=' + countries[c] + '&gm=2'), 'application/xml'), out = [];
+        x.querySelectorAll('Placemark').forEach(function (pm) {
+          var co = (pm.querySelector('Point coordinates') || {}).textContent, raw = (pm.querySelector('description') || {}).textContent || '';
+          if (!co) return;
+          var p = co.trim().split(','), ids = raw.match(/start_id=(\d+)/g), id = ids ? ids[ids.length - 1].match(/(\d+)/) : null; // siste lenke er stedets egen
+          var txt = fix(raw.replace(/<a [^>]*>[\s\S]*?<\/a>/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/&amp;#(\d+);|&#(\d+);/g, function (m0, a1, a2) { return String.fromCharCode(+(a1 || a2)); }).replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+          out.push({ startId: id ? id[1] : null, countryId: countries[c], name: fix((pm.querySelector('name') || {}).textContent || '').trim(), lon: +p[0], lat: +p[1], ele: p[2] ? Math.round(+p[2]) : null, descr: txt.slice(0, 3000) });
+        });
+        if (!out.length) out = await bySearch(countries[c], 'Land ' + (c + 1) + ' av ' + countries.length);
+        send({ type: 'flylogg-sitedb', countryId: countries[c], sites: out, index: c + 1, of: countries.length });
+      } catch (err) { send({ type: 'flylogg-fail', what: 'land', id: countries[c], message: String(err.message) }); }
+    }
+    // Klubbens piloter (offentlige sider). Flyloggen tolker og lagrer sidene på serveren og svarer med antall rader.
+    // Første gang: hver pilots egen turliste, alle sider (all historikk). Senere: klubbens turliste i år og i fjor.
+    if (want.club && /^\d+$/.test(String(want.club.clubId)) && /^\d+$/.test(String(want.club.countryId))) {
+      var ask = function (msg) {
+        return new Promise(function (res) {
+          var id = Math.random().toString(36).slice(2);
+          var on = function (e) {
+            if (e.origin !== origin || e.source !== w || !e.data || e.data.type !== 'flylogg-club-ok' || e.data.id !== id) return;
+            window.removeEventListener('message', on); res(e.data);
+          };
+          window.addEventListener('message', on);
+          send(Object.assign({ type: 'flylogg-club-page', id: id }, msg));
+        });
+      };
+      var cq = '/fl.html?l=1', total = 0;
+      say('Henter klubbens piloter …');
+      var cl = await ask({ kind: 'club', html: await get(cq + '&a=26&club_id=' + want.club.clubId + '&country_id=' + want.club.countryId) });
+      var done = want.club.donePilots || [], need = (cl.pilots || []).filter(function (u) { return done.indexOf(u) < 0; });
+      for (var pi = 0; pi < need.length; pi++) {
+        for (var off = 0; off < 100000; off += 1000) {
+          say('Henter alle turene til pilot ' + (pi + 1) + ' av ' + need.length + (off ? ' (side ' + (off / 1000 + 1) + ')' : '') + ' … ' + total + ' turer så langt');
+          var pr = await ask({ kind: 'pilot', uid: need[pi], html: await get(cq + '&a=28&user_id=' + need[pi] + (off ? '&offset=' + off : '')) });
+          total += pr.saved || 0;
+          if (!(pr.rows >= 1000)) break; // en side har høyst 1000 turer
+        }
+      }
+      var yy = new Date().getFullYear();
+      for (var y = yy; y >= yy - 1; y--) {
+        for (var off2 = 0; off2 < 100000; off2 += 1000) {
+          say('Henter nye turer fra klubbens turliste ' + y + ' … ' + total + ' turer så langt');
+          var lr = await ask({ kind: 'list', html: await get(cq + '&country_id=' + want.club.countryId + '&club_id=' + want.club.clubId + '&a=43&year=' + y + (off2 ? '&offset=' + off2 : '')) });
+          total += lr.saved || 0;
+          if (!(lr.rows >= 1000)) break;
+        }
+      }
+      send({ type: 'flylogg-club-listed', total: total });
+      for (var k2 = 0; k2 < 3000 && !clubWant; k2++) await new Promise(function (r) { setTimeout(r, 100); });
+      var ct = clubWant ? clubWant.tracks.map(String).filter(function (x) { return /^\d+$/.test(x); }) : [], ci = 0, cdone = 0;
+      await Promise.all([0, 1].map(async function () {
+        while (ci < ct.length) {
+          var tid = ct[ci++];
+          try { send({ type: 'flylogg-club-track', tripId: tid, kml: await get('/fl.html?rqtid=19&trip_id=' + tid) }); }
+          catch (err) { send({ type: 'flylogg-fail', what: 'klubbspor', id: tid, message: String(err.message) }); }
+          cdone++; say('Henter spor fra klubben … ' + cdone + ' av ' + ct.length);
+        }
+      }));
+    }
+    send({ type: 'flylogg-done' });
+    say('Ferdig. Se over resultatet i flyloggen. Du kan lukke denne meldingen.');
+    box.onclick = function () { box.remove(); };
+  }
+};

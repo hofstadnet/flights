@@ -1,0 +1,9 @@
+# Hvem som eier hva. GitHub ber disse om review på PR-er som endrer filene.
+# Teamet hofstadnet/maintainers har admin på repoet. Workflowene og sikkerhetsoppsettet er de mest følsomme filene.
+*                 @hofstadnet/maintainers
+/.github/         @hofstadnet/maintainers
+/infra/           @hofstadnet/maintainers
+/public/_headers  @hofstadnet/maintainers
+/public/js/security.js @hofstadnet/maintainers
+/src/access.js    @hofstadnet/maintainers
+/SECURITY.md      @hofstadnet/maintainers

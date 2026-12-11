@@ -1,0 +1,95 @@
+// Lagring på serveren (src/worker.js): turer i D1, sporfiler i R2, vinger og egne flysteder per bruker.
+// Turene hentes én gang og holdes i minnet. Endringer sendes til serveren, som sjekker eier og synlighet.
+(function () {
+  'use strict';
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub'];
+
+  let me = null, kv = {}, flights = null, sharedSites = [];
+  const pending = new Set();
+
+  async function call(method, path, body) {
+    const r = await fetch('/api' + path, {
+      method, credentials: 'same-origin', redirect: 'manual',
+      headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Flylogg': '1' } : { 'X-Flylogg': '1' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    // Cloudflare Access sender en videresending til innloggingen når økten er utløpt. Da lastes siden på nytt,
+    // så Access kan logge inn igjen.
+    if (r.type === 'opaqueredirect' && me) { me = null; location.reload(); }
+    if (r.status === 401 && me) { me = null; location.reload(); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Serveren svarte ' + r.status), { status: r.status });
+    return j;
+  }
+  // Lagring i bakgrunnen (innstillinger): feil vises, men stopper ikke siden
+  function bg(p) {
+    pending.add(p);
+    p.catch((e) => { const t = document.getElementById('toast'); if (t) { t.textContent = 'Kunne ikke lagre: ' + e.message; t.hidden = false; } })
+      .finally(() => pending.delete(p));
+    return p;
+  }
+
+  const LS = {
+    get(k, d) {
+      if (k === 'session') return me ? { name: me.name, fullName: me.fullName, provider: me.provider } : d;
+      if (SERVER_KEYS.includes(k)) return kv[k] ?? d;
+      try { return JSON.parse(localStorage.getItem('flylogg.' + k)) ?? d; } catch { return d; }
+    },
+    set(k, v) {
+      if (SERVER_KEYS.includes(k)) { kv[k] = v; bg(call('PUT', '/kv/' + k, v)); return; }
+      localStorage.setItem('flylogg.' + k, JSON.stringify(v));
+    },
+  };
+
+  async function load() {
+    const j = await call('GET', '/flights');
+    flights = new Map(j.flights.map((f) => [f.id, f]));
+    sharedSites = j.sites || [];
+  }
+
+  // Kjøres før app.js: hvem er logget inn, og innstillingene deres
+  const ready = (async () => {
+    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status !== 401) console.error(e); }
+  })();
+
+  window.Store = {
+    uid, LS, ready,
+    get me() { return me; },
+    get sharedSites() { return sharedSites; },
+    async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
+    local: ['localhost', '127.0.0.1'].includes(location.hostname),
+    async logout() {
+      if (!this.local) { location.href = '/cdn-cgi/access/logout'; return; }
+      await call('POST', '/logout'); location.reload();
+    },
+    async allFlights() { if (!flights) await load(); return [...flights.values()]; },
+    async getFlight(id) { if (!flights) await load(); return flights.get(id); },
+    async putFlight(f) {
+      if (f.own === false) throw new Error('Turen tilhører en annen bruker');
+      const { own, sharedBy, ...data } = f;
+      await call('PUT', '/flights/' + encodeURIComponent(f.id), data);
+      f.own = true; flights && flights.set(f.id, f);
+    },
+    // Personlige API-tokener (bare lesing)
+    // Andre piloters turer fra flightlog.org, bare for den som hentet dem
+    ext: {
+      pilots: () => call('GET', '/ext/pilots'), setHidden: (id, hidden) => call('PUT', '/ext/pilots/' + id, { hidden }), remove: (id) => call('DELETE', '/ext/pilots/' + id), merge: (id, into) => call('POST', '/ext/pilots/' + id + '/merge', { into }), unmerge: (id) => call('POST', '/ext/pilots/' + id + '/unmerge', {}), refetch: (id) => call('POST', '/ext/pilots/' + id + '/refetch', {}), issues: () => call('GET', '/ext/issues'), times: (from, starts) => call('GET', '/ext/times?from=' + encodeURIComponent(from || '') + '&starts=' + (starts || []).join(',')), retryEmpty: (trips) => call('POST', '/ext/issues/retry-empty', { trips }),
+      import: (pilots, flights) => call('POST', '/ext/import', { pilots, flights }), missingTracks: () => call('GET', '/ext/missing-tracks'),
+      flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }),
+      sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
+      page: (b) => call('POST', '/ext/sync/page', b), syncDone: () => call('POST', '/ext/sync/done', {}),
+      async track(tripId) { const r = await fetch('/api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
+    },
+    flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
+      byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), stats: () => call('GET', '/flsites/stats') },
+    tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
+    async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); },
+    async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },
+    putTrack: (t) => call('PUT', '/tracks/' + encodeURIComponent(t.id), t),
+    wings: () => kv.wings || [],
+    saveWings: (w) => LS.set('wings', w),
+    async flush() { await Promise.allSettled([...pending]); },
+    async reset() { await this.flush(); await call('POST', '/reset'); kv = {}; flights = null; },
+  };
+})();
