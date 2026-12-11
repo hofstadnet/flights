@@ -44,6 +44,7 @@ jobs:
       # Validering leser ikke state, men krypteringsblokken og variablene trenger verdier
       TF_VAR_state_passphrase: bare-for-validering-ingen-hemmelighet
       TF_VAR_owner_email: validering@example.com
+      TF_VAR_allowed_users: annen@example.com=Ola Nordmann
       TF_VAR_google_client_id: validering
       TF_VAR_google_client_secret: validering
     steps:
@@ -88,6 +89,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
       TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+      TF_VAR_allowed_users: ${{ secrets.ALLOWED_USERS }}
       TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
       TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
     steps:
@@ -150,6 +152,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       TF_VAR_state_passphrase: ${{ secrets.TOFU_STATE_PASSPHRASE }}
       TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+      TF_VAR_allowed_users: ${{ secrets.ALLOWED_USERS }}
       TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
       TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
     steps:

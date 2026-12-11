@@ -2,7 +2,7 @@
 
 Flyloggen på [flights.hofstad.net](https://flights.hofstad.net): loggbok for paraglider, speedflying og SPG med
 import av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram, statistikk, utstyr og klubbens turer fra
-flightlog.org. Siden heter «Flylogg» og er bare for eieren.
+flightlog.org. Siden heter «Flylogg» og er bare for eieren og pilotene på tilgangslisten.
 
 ## Oppsett
 
@@ -45,5 +45,7 @@ DEV_LOGIN=1
   ([0002](docs/decisions/0002-cloudflare-access.md)).
 - Streng CSP med Trusted Types, og alle biblioteker fra egen opprinnelse
   ([0003](docs/decisions/0003-streng-csp-og-egne-biblioteker.md)).
-- Data om klubbpiloter bare for eieren ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
+- Data om klubbpiloter bare for brukeren som har hentet dem ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
+- Ingen åpen registrering: bare eieren og adressene i secreten `ALLOWED_USERS` slipper inn
+  ([0005](docs/decisions/0005-flere-brukere-med-tilgangsliste.md)).
 - Logger uten IP, nettleserinfo og innhold fra forespørselen. Se [SECURITY.md](SECURITY.md).

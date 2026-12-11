@@ -36,6 +36,8 @@ function schema(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS flights_owner ON flights (owner)'),
     db.prepare('CREATE INDEX IF NOT EXISTS flights_vis ON flights (visibility)'),
     db.prepare('CREATE TABLE IF NOT EXISTS kv (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (user_id, key))'),
+    // Kobler en innlogging til en bruker uten å lagre e-postadressen: email_hash er SHA-256 av adressen (src/access.js).
+    db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
   ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }

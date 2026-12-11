@@ -28,15 +28,27 @@ resource "cloudflare_zero_trust_access_identity_provider" "google" {
   }
 }
 
-# Bare eieren slipper inn.
+# Adressene i allowed_users, med samme tolkning som allowedUsers() i src/access.js: skilt med ; eller linjeskift, og
+# navnet etter = brukes bare av Workeren. Eierens adresse tas ikke med to ganger.
+locals {
+  allowed_emails = distinct([
+    for part in split(";", replace(var.allowed_users, "\n", ";")) :
+    lower(trimspace(split("=", part)[0]))
+    if can(regex("^[^@\\s=;]+@[^@\\s=;]+\\.[^@\\s=;]+$", lower(trimspace(split("=", part)[0])))) && lower(trimspace(split("=", part)[0])) != lower(var.owner_email)
+  ])
+}
+
+# Bare eieren og adressene på tilgangslisten slipper inn (beslutning 0005).
+
 resource "cloudflare_zero_trust_access_policy" "owner" {
   account_id       = var.account_id
-  name             = "flights: eieren"
+  name             = "flights: brukerne"
   decision         = "allow"
   session_duration = var.session_duration
-  include = [{
-    email = { email = var.owner_email }
-  }]
+  include = concat(
+    [{ email = { email = var.owner_email } }],
+    [for e in local.allowed_emails : { email = { email = e } }],
+  )
 }
 
 # Det åpne API-et og MCP har egne tokens (fll_) og må nås av programmer uten innlogging i nettleseren.

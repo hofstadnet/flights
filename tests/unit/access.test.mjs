@@ -1,8 +1,9 @@
-// Innloggingen via Cloudflare Access (src/access.js): bare en gyldig JWT for eierens e-postadresse slipper inn,
-// og testinnloggingen finnes bare lokalt.
+// Innloggingen via Cloudflare Access (src/access.js): bare en gyldig JWT for eieren eller en adresse på
+// tilgangslisten (ALLOWED_USERS) slipper inn, og testinnloggingen finnes bare lokalt.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessEmail, accessUser, isDev } from '../../src/access.js';
+import { DatabaseSync } from 'node:sqlite';
+import { accessEmail, accessUser, allowedUsers, isDev } from '../../src/access.js';
 
 const TEAM = 'team.cloudflareaccess.com';
 const AUD = 'aud-123';
@@ -74,4 +75,63 @@ test('testinnloggingen finnes bare lokalt med DEV_LOGIN=1', () => {
   assert.equal(isDev({ DEV_LOGIN: '1' }, new URL('http://127.0.0.1:4341/')), true);
   assert.equal(isDev({ DEV_LOGIN: '1' }, new URL('https://flights.hofstad.net/')), false);
   assert.equal(isDev({}, new URL('http://localhost:4341/')), false);
+});
+
+// En liten D1-lignende database i minnet, så SQL-en i accessUser faktisk kjøres.
+function memoryDb() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER)');
+  db.exec('CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)');
+  const prepare = (sql) => ({ bind: (...a) => ({
+    first: async () => db.prepare(sql).get(...a) ?? null,
+    run: async () => db.prepare(sql).run(...a),
+  }) });
+  return { prepare, raw: db };
+}
+const listEnv = (db, list) => ({ ...env({ ALLOWED_USERS: list }), DB: db });
+
+test('tilgangslisten leses med navn, små bokstaver og uten ugyldige adresser', () => {
+  const m = allowedUsers({ ALLOWED_USERS: ' Ola@Example.com = Ola Nordmann ;kari@example.com\nikke-en-adresse;=Navn uten adresse; ' });
+  assert.deepEqual([...m], [['ola@example.com', 'Ola Nordmann'], ['kari@example.com', null]]);
+  assert.equal(allowedUsers({}).size, 0);
+  assert.equal(allowedUsers({ ALLOWED_USERS: '-' }).size, 0);
+});
+
+test('adresse på tilgangslisten får egen bruker, og samme bruker neste gang', async () => {
+  const db = memoryDb();
+  const e = listEnv(db, 'ola@example.com=Ola Nordmann');
+  const u1 = await accessUser(req(await sign(good({ email: 'OLA@example.com' }))), e);
+  assert.ok(u1 && u1.id !== 'eier' && /^u[0-9a-z]{10,12}$/.test(u1.id));
+  assert.equal(u1.full_name, 'Ola Nordmann');
+  const u2 = await accessUser(req(await sign(good({ email: 'ola@example.com' }))), e);
+  assert.equal(u2.id, u1.id);
+  // Adressen lagres ikke, bare SHA-256 av den.
+  const rows = db.raw.prepare('SELECT * FROM user_emails').all();
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].email_hash, /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(db.raw.prepare('SELECT * FROM users').all()).includes('@'));
+});
+
+test('uten navn brukes delen før @, og nytt navn i listen oppdaterer brukeren', async () => {
+  const db = memoryDb();
+  const u1 = await accessUser(req(await sign(good({ email: 'kari@example.com' }))), listEnv(db, 'kari@example.com'));
+  assert.equal(u1.full_name, 'kari');
+  const u2 = await accessUser(req(await sign(good({ email: 'kari@example.com' }))), listEnv(db, 'kari@example.com=Kari Nordmann'));
+  assert.equal(u2.id, u1.id);
+  assert.equal(u2.full_name, 'Kari Nordmann');
+});
+
+test('adresser som ikke står på listen, eller er fjernet fra den, slipper ikke inn', async () => {
+  const db = memoryDb();
+  assert.equal(await accessUser(req(await sign(good({ email: 'annen@example.com' }))), listEnv(db, 'ola@example.com')), null);
+  assert.ok(await accessUser(req(await sign(good({ email: 'ola@example.com' }))), listEnv(db, 'ola@example.com')));
+  assert.equal(await accessUser(req(await sign(good({ email: 'ola@example.com' }))), listEnv(db, '-')), null);
+  assert.equal(await accessUser(req(await sign(good({ email: 'ola@example.com' }))), { ...env(), DB: db }), null);
+});
+
+test('eieren beholder OWNER_ID selv om adressen også står på listen', async () => {
+  const db = memoryDb();
+  const u = await accessUser(req(await sign(good())), listEnv(db, 'eier@example.com=Noen andre'));
+  assert.equal(u.id, 'eier');
+  assert.equal(db.raw.prepare('SELECT count(*) n FROM user_emails').get().n, 0);
 });

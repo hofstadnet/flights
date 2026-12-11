@@ -5,8 +5,11 @@
 // hodet Cf-Access-Jwt-Assertion. Signaturen sjekkes mot de offentlige nøklene til teamet, og utsteder (iss),
 // mottaker (aud, Access-appen) og utløp (exp) sjekkes.
 //
-// E-postadressen i JWT-en kobles til en bruker med hemmelighetene OWNER_EMAIL og OWNER_ID (wrangler secret).
-// Ingen e-postadresser står i koden eller i repoet.
+// E-postadressen i JWT-en kobles til en bruker (beslutning 0005):
+// - Eieren: OWNER_EMAIL gir brukeren OWNER_ID.
+// - Andre: bare adressene i ALLOWED_USERS slipper inn. De får en tilfeldig bruker-id første gang, og koblingen lagres
+//   som SHA-256 av adressen i user_emails, ikke selve adressen.
+// Alle verdiene er hemmeligheter (wrangler secret). Ingen e-postadresser står i koden eller i repoet.
 
 const CERT_TTL_MS = 60 * 60 * 1000;
 let certCache = { at: 0, team: '', keys: new Map() };
@@ -53,19 +56,63 @@ export async function accessEmail(req, env) {
   return typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
 }
 
-/** Brukeren som hører til innloggingen, eller null. Oppretter brukerraden første gang. */
-export async function accessUser(req, env) {
-  const email = await accessEmail(req, env);
-  if (!email || !env.OWNER_EMAIL || !env.OWNER_ID) return null;
-  if (email !== String(env.OWNER_EMAIL).toLowerCase()) return null;
-  const id = env.OWNER_ID;
+const EMAIL = /^[^@\s=;]+@[^@\s=;]+\.[^@\s=;]+$/;
+
+/**
+ * Tilgangslisten fra ALLOWED_USERS: adresser skilt med semikolon eller linjeskift, hver med navn etter «=» om ønsket,
+ * f.eks. «ola@example.com=Ola Nordmann; kari@example.com». Gir et Map fra adresse (små bokstaver) til navn eller null.
+ */
+export function allowedUsers(env) {
+  const map = new Map();
+  for (const part of String(env.ALLOWED_USERS || '').split(/[;\n]/)) {
+    const i = part.indexOf('=');
+    const email = (i < 0 ? part : part.slice(0, i)).trim().toLowerCase();
+    if (!EMAIL.test(email)) continue;
+    const name = i < 0 ? '' : part.slice(i + 1).trim().slice(0, 80);
+    map.set(email, name || null);
+  }
+  return map;
+}
+
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))]
+  .map((b) => b.toString(16).padStart(2, '0')).join('');
+const newId = () => 'u' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
+
+async function ensureUser(env, id, name) {
   let row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
   if (!row) {
-    await env.DB.prepare('INSERT INTO users (id, name, full_name, club, provider, created_at) VALUES (?1, ?2, ?2, NULL, ?3, ?4)')
-      .bind(id, env.OWNER_NAME || id, 'Google', Date.now()).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO users (id, name, full_name, club, provider, created_at) VALUES (?1, ?2, ?2, NULL, ?3, ?4)')
+      .bind(id, name, 'Google', Date.now()).run();
     row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
   }
-  return { ...row, provider: 'Google' };
+  return row;
+}
+
+/** Brukeren som hører til innloggingen, eller null. Oppretter brukeren første gang. */
+export async function accessUser(req, env) {
+  const email = await accessEmail(req, env);
+  if (!email) return null;
+
+  if (env.OWNER_EMAIL && env.OWNER_ID && email === String(env.OWNER_EMAIL).toLowerCase()) {
+    const row = await ensureUser(env, env.OWNER_ID, env.OWNER_NAME || env.OWNER_ID);
+    return row && { ...row, provider: 'Google' };
+  }
+
+  const allowed = allowedUsers(env);
+  if (!allowed.has(email)) return null;
+  const name = allowed.get(email);
+  const hash = await sha256(email);
+  // INSERT OR IGNORE: kommer to forespørsler samtidig første gang, vinner den første, og begge bruker den id-en.
+  await env.DB.prepare('INSERT OR IGNORE INTO user_emails (email_hash, user_id, created_at) VALUES (?1, ?2, ?3)')
+    .bind(hash, newId(), Date.now()).run();
+  const link = await env.DB.prepare('SELECT user_id FROM user_emails WHERE email_hash = ?').bind(hash).first();
+  if (!link) return null;
+  let row = await ensureUser(env, link.user_id, name || email.split('@')[0]);
+  if (row && name && row.full_name !== name) {
+    await env.DB.prepare('UPDATE users SET name = ?2, full_name = ?2 WHERE id = ?1').bind(row.id, name).run();
+    row = { ...row, name, full_name: name };
+  }
+  return row && { ...row, provider: 'Google' };
 }
 
 /** Lokal utvikling: testbrukerne og den falske innloggingen finnes bare på localhost med DEV_LOGIN=1. */

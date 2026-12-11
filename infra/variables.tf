@@ -29,6 +29,13 @@ variable "owner_email" {
   sensitive   = true
 }
 
+variable "allowed_users" {
+  description = "Andre som slipper inn: adresser skilt med ; eller linjeskift, med navn etter = om ønsket. Fra GitHub-miljøet (TF_VAR_allowed_users), aldri i repoet."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "google_client_id" {
   description = "OAuth-klienten i Google Cloud for innloggingen. Fra GitHub-miljøet."
   type        = string

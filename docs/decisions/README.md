@@ -8,3 +8,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0002](0002-cloudflare-access.md) | Cloudflare Access foran hele siden | Vedtatt |
 | [0003](0003-streng-csp-og-egne-biblioteker.md) | Streng CSP, Trusted Types og biblioteker fra egen opprinnelse | Vedtatt |
 | [0004](0004-data-om-klubbpiloter.md) | Data om klubbpiloter uten egne brukere | Vedtatt |
+| [0005](0005-flere-brukere-med-tilgangsliste.md) | Flere brukere med tilgangsliste | Vedtatt |
