@@ -41,15 +41,17 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
 1. **Google-klienten:** Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID, type
    *Web application*. Authorized redirect URI: `https://yellow-sun-72e5.cloudflareaccess.com/cdn-cgi/access/callback`.
    Id og hemmelighet legges i begge miljøene som `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET`.
-2. **Cloudflare-tokens for OpenTofu** (Manage Account → Account API Tokens), med samme utløpsdato:
-   - `flights-tofu` (skriv): Account: *Access: Apps and Policies* (Edit), *Access: Organizations, Identity Providers,
-     and Groups* (Edit), *D1* (Edit), *Workers R2 Storage* (Edit).
-   - `flights-tofu-read` (les): de samme, men Read.
-3. **Cloudflare-token for publisering:** `flights-deploy`: Account: *Workers Scripts* (Edit), *D1* (Edit);
-   Zone `hofstad.net`: *Workers Routes* (Edit), *DNS* (Edit).
-4. **R2-tokenene** for state: de samme som hofstad.net bruker (`hofstadnet-tofu-state` og
-   `hofstadnet-tofu-state-read`), som bare har tilgang til bøtta `hofstadnet-tofu`.
-5. **GitHub-miljøene**, begge med bare `main` som tillatt gren:
+2. **Cloudflare-tokens for OpenTofu** (Manage Account → Account API Tokens → Create Token), *Entire Account*,
+   utløp 1 år, ingen IP-filter (GitHub Actions har skiftende adresser):
+   - `flights-tofu`: *Access* (apps og policyer), *Access: Identity Providers*, *D1* og *Workers R2 Storage*, alle
+     Edit.
+   - `flights-tofu-read`: de samme fire, men Read.
+3. **Cloudflare-token for publisering:** `flights-deploy`: *Entire Account*: *Workers* (Editor) og *D1* (Edit).
+   *Specific domains → hofstad.net*: *Workers Routes* og *DNS* (Edit).
+4. **R2-nøkler for state** (R2 → Manage API tokens → Create Account API token), begge bare for bøtta
+   `hofstadnet-tofu`: `flights-tofu-state` (Object Read & Write) og `flights-tofu-state-read` (Object Read only).
+   Bruk *Access Key ID* (32 tegn) og *Secret Access Key* (64 tegn), ikke *Token value*.
+5. **GitHub-miljøene**, alle med bare `main` som tillatt gren:
 
    | Miljø | Secrets |
    |---|---|
