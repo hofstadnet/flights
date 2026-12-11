@@ -19,6 +19,9 @@ infra/
   `hofstadnet-tofu` (nøkkelen `flights/terraform.tfstate`). Se `infra/README.md` i hofstadnet-web for bakgrunnen.
 - **Ingen hemmeligheter eller e-postadresser i repoet.** E-postadressen som slipper inn, Google-klienten og
   passfrasen kommer fra GitHub-miljøene som `TF_VAR_...`.
+- **Rate limiting ligger i hofstadnet-web.** Gratisplanen gir én regel for hele sonen hofstad.net, og den eies av
+  `infra/` i hofstadnet-web. Den dekker `/api/mcp` og alt under `/api/v1/` her: 20 kall per 10 sekunder per IP, deretter
+  429 i 10 sekunder. Nye stier i det åpne API-et må legges til der.
 - **Lesing og skriving er skilt.** `plan` kjører i miljøet `tofu-plan` med tokens som bare kan lese. `apply` kjører
   i miljøet `cloudflare` etter godkjenning.
 
