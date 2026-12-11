@@ -25,11 +25,11 @@
   "vars": {
     "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
     // Fra «tofu output access_aud» i infra/. Tom verdi betyr at ingen slipper inn.
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734"
   },
   "d1_databases": [
     // database_id fra «tofu output d1_database_id» i infra/
-    { "binding": "DB", "database_name": "flights", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "flights", "database_id": "4c82c0bb-f331-4ddd-84c6-f89c76f800ef" }
   ],
   "r2_buckets": [{ "binding": "TRACKS", "bucket_name": "flights-tracks" }],
   // Logger uten IP, nettleserinfo og adresser (samme regel som hofstad.net, beslutning 0006 der).
