@@ -58,9 +58,21 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
 
    | Miljø | Secrets |
    |---|---|
-   | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-   | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY` |
+   | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `ALLOWED_USERS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `ALLOWED_USERS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY`, `ALLOWED_USERS` |
 
    `TOKEN_KEY` er nøkkelen som krypterer pgpilot-tokenet i D1: 32 tilfeldige byte i base64url, f.eks. fra `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 6. **Repovariabelen** `TOFU_ENABLED=true` når nøklene er på plass.
+
+## Nye brukere
+
+Tilgangslisten er secreten `ALLOWED_USERS`, med samme verdi i `tofu-plan`, `cloudflare` og `production`
+([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)). Adressene skilles med semikolon, og
+navnet står etter `=`: `ola@example.com=Ola Nordmann; kari@example.com=Kari Nordmann`.
+
+1. Legg adressen inn som testbruker i Google Cloud (Google Auth Platform → Audience → Test users).
+2. Oppdater `ALLOWED_USERS` i alle tre miljøene.
+3. Kjør Infrastructure (Run workflow) og godkjenn apply, og kjør Deploy (Run workflow).
+
+En adresse fjernes på samme måte. Dataene til brukeren ligger igjen i D1 og R2 til de slettes for hånd.

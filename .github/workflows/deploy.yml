@@ -2,7 +2,7 @@ name: Deploy
 
 # Publiserer Workeren og de statiske filene til flights.hofstad.net etter merge til main, i miljøet «production».
 # Miljøet tillater bare main, så ingen branch eller pull request får tokenet eller hemmelighetene.
-# Hemmelighetene til Workeren (OWNER_EMAIL, OWNER_ID, OWNER_NAME, TOKEN_KEY) legges inn fra miljøet hver gang, så
+# Hemmelighetene til Workeren (OWNER_EMAIL, OWNER_ID, OWNER_NAME, TOKEN_KEY, ALLOWED_USERS) legges inn fra miljøet hver gang, så
 # en endret verdi i GitHub tas i bruk ved neste publisering. De skrives aldri til disk eller logg.
 # Publiseringen hoppes over til D1-databasen finnes (database_id i wrangler.jsonc er fylt ut etter første apply).
 
@@ -70,6 +70,8 @@ jobs:
           OWNER_ID: ${{ secrets.OWNER_ID }}
           OWNER_NAME: ${{ secrets.OWNER_NAME }}
           TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          ALLOWED_USERS: ${{ secrets.ALLOWED_USERS }}
+        # ALLOWED_USERS blir «-» når secreten mangler, så en fjernet liste også fjerner tilgangen i Workeren.
         run: |
-          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY}))' \
+          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY,ALLOWED_USERS:e.ALLOWED_USERS||"-"}))' \
             | npx wrangler secret bulk

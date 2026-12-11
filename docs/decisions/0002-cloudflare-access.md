@@ -1,6 +1,6 @@
 # 0002: Cloudflare Access foran hele siden
 
-- **Status:** Vedtatt
+- **Status:** Vedtatt. Utvidet av [0005](0005-flere-brukere-med-tilgangsliste.md): flere brukere fra en tilgangsliste.
 
 ## Bakgrunn
 Flyloggen har turene til eieren og turer, spor og navn på rundt hundre andre piloter fra klubbens sider på
@@ -21,7 +21,8 @@ vanskelig å angripe for roboter.
 
 ## Konsekvenser
 - Uten innlogging i Google når ingen siden, statiske filer heller ikke.
-- Nye brukere krever en endring i Access-policyen og i koblingen e-post → bruker.
+- Nye brukere krever en endring i Access-policyen og i koblingen e-post → bruker. Det er løst med tilgangslisten i
+  [0005](0005-flere-brukere-med-tilgangsliste.md).
 - Google-klienten for innloggingen lages i Google Cloud Console, og id og hemmelighet legges i GitHub-miljøet.
 - Utløper økten i Access, laster siden seg på nytt, og Access logger inn igjen.
 
