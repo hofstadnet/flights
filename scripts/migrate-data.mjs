@@ -10,7 +10,7 @@
 //
 // Det starter wrangler dev med scripts/migrate/worker.js på port 4342, der kildene er lokale og målene er de ekte
 // ressursene (remote bindings), og kaller den til alt er kopiert. Til slutt sammenlignes antall rader.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,11 +61,17 @@ if (dryRun) {
   process.exit(0);
 }
 
-const wr = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx',
-  ['wrangler', 'dev', '-c', cfgPath, '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', resolve(stateDir)],
-  { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], shell: process.platform === 'win32' });
-wr.stdout.on('data', () => {});
-const stop = () => { try { wr.kill(); } catch { /* ferdig */ } };
+// wrangler startes direkte med node (uten skall), så argumentene ikke tolkes av et skall.
+const wr = spawn(process.execPath,
+  [join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js'), 'dev', '-c', cfgPath, '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', resolve(stateDir)],
+  { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+// På Windows stopper ikke kill() barna til wrangler (workerd), så hele treet stoppes med taskkill.
+const stop = () => {
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(wr.pid), '/t', '/f'], { stdio: 'ignore' });
+    else wr.kill();
+  } catch { /* ferdig */ }
+};
 process.on('exit', stop);
 
 const base = `http://127.0.0.1:${PORT}`;
