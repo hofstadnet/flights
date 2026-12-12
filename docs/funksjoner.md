@@ -34,6 +34,7 @@ I en ekte løsning byttes den falske innloggingen ut med OAuth/OIDC (Google, Mic
 ## pgpilot.app
 
 Siden «pgpilot» kobler flyloggen til pgpilot.app (https://pgpilot.app/docs/api.md). API-et der kan bare lese.
+Henting av turene krever abonnementet Support pgpilot. Uten det svarer pgpilot 403, og flyloggen viser forklaringen derfra.
 
 - Uten kobling: startsteder i nærheten (navn, høyde, vindretninger) brukes først når ukjente startsteder slås opp, og
   luftrom for områder utenfor klubbens region (flysteder.hpgt.com brukes innenfor 60 km fra klubbens flysteder).
