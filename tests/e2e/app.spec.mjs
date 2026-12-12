@@ -1,0 +1,154 @@
+// Nettlesertester for kanttilfellene vi har truffet i drift: mange piloter i lufta, samme tur logget to ganger,
+// annet startsted, lange turer, ufullstendige datoer og sider som forlates mens 3D-kartet bygges.
+// Alle data er oppdiktede (fixtures.mjs). Kart- og høydefliser fra internett erstattes av ensfargede bilder.
+import { test, expect } from '@playwright/test';
+import { deflateSync, crc32 } from 'node:zlib';
+import { DATE, scenario, igc } from './fixtures.mjs';
+
+// Ensfarget 256×256 PNG. Høydeflisene (terrarium) leser høyden fra fargen: rgb(131, 0, 0) gir 768 moh.
+function png(r, g, b) {
+  const row = Buffer.alloc(1 + 256 * 3);
+  for (let x = 0; x < 256; x++) row.set([r, g, b], 1 + x * 3);
+  const raw = Buffer.concat(Array(256).fill(row));
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(256, 0); ihdr.writeUInt32BE(256, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const ELEV = png(131, 0, 0), IMG = png(90, 120, 80);
+
+const S = scenario();
+let page, problems = [];
+
+// Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404.
+// Da er testene uavhengige av nett, og siden må tåle at stedsnavn, luftrom o.l. mangler.
+async function offline(p) {
+  await p.route((url) => url.hostname !== 'localhost', (route) => {
+    const u = route.request().url();
+    if (route.request().resourceType() === 'image' || /\.png|tile\//.test(u)) return route.fulfill({ status: 200, contentType: 'image/png', body: /terrarium/.test(u) ? ELEV : IMG });
+    return route.fulfill({ status: 404, body: '' });
+  });
+}
+
+// Feil i konsollen og ukjente unntak samles, og hver test sjekker at det ikke kom noen.
+function watch(p) {
+  p.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
+}
+async function noProblems() {
+  const txt = await page.evaluate(() => document.getElementById('view').innerText);
+  const odd = txt.match(/.{0,30}\b(NaN|undefined|Infinity)\b(?! [A-Z0-9]).{0,10}/);
+  expect(odd ? odd[0] : null, 'rar tekst på siden').toBeNull();
+  expect(problems, 'feil i konsollen').toEqual([]);
+}
+async function go(hash) {
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  await page.waitForFunction(() => document.querySelector('#view') && !document.querySelector('#view').textContent.includes('Laster'), null, { timeout: 15_000 }).catch(() => {});
+  await page.waitForTimeout(600);
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  // Lett 3D: CI har ikke skjermkort, og fullt flyfoto tegnet i programvare låser siden i minutter
+  await page.addInitScript(() => localStorage.setItem('lite3d', '1'));
+  watch(page);
+  await offline(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  // Testinnlogging (bare lokalt). login() laster siden på nytt.
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store);
+  // De andre pilotene og sporene deres, slik bokmerket lagrer dem
+  await page.evaluate(async ({ pilots, flights, tracks }) => {
+    await Store.ext.import(pilots, flights);
+    for (const [id, k] of Object.entries(tracks)) await Store.ext.putTrack(id, k);
+  }, { pilots: S.pilots, flights: S.flights, tracks: S.tracks });
+  // En tur importert fra flightlog.org uten dag i datoen
+  await page.evaluate(() => Store.putFlight({ id: 'e2e-uten-dag', date: '2012-08-00', visibility: 'privat', category: 'PG', durationSec: 1800, source: 'flightlog' }));
+  // Siden husker klubbdataene en stund, så last den på nytt etter at dataene er lagt inn
+  await page.reload();
+  await page.waitForFunction(() => window.Store);
+});
+
+test.beforeEach(() => { problems = []; });
+
+test('importerer en lang tur fra en IGC-fil', async () => {
+  await go('#/logg');
+  await page.setInputFiles('#files', { name: '2025-07-15-test.igc', mimeType: 'application/octet-stream', buffer: Buffer.from(igc(S.mine)) });
+  await page.locator('#saveAll').click();
+  await page.waitForFunction(() => location.hash.startsWith('#/tur/'));
+  await expect(page.locator('#view h1')).toBeVisible();
+  await noProblems();
+});
+
+test('tursiden: 3D, mange piloter, dubletter og annet startsted', async () => {
+  // Turen vises før de andre pilotene er analysert, og både 3D-kartet og pilotlista blir ferdige
+  await page.waitForFunction(() => document.querySelector('#v3d canvas') && !document.getElementById('compwait'), null, { timeout: 180_000, polling: 1000 });
+  const r = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.comp')].filter((c) => !c.hidden);
+    const names = rows.map((c) => c.querySelector('b').textContent);
+    return { names, checked: rows.filter((c) => c.querySelector('input').checked).length, note: document.getElementById('view').textContent.includes('de 8 som var nærmest deg') };
+  });
+  // Samme tur logget to ganger vises én gang
+  expect(r.names.filter((n) => n.startsWith('Testpilot 27')).length).toBe(1);
+  // Piloten som tok av et annet sted, er skjult av «Bare samme startsted»
+  expect(r.names.some((n) => n.startsWith('Testpilot 26'))).toBe(false);
+  expect(r.names.length).toBe(26); // pilot 1–25 og 27
+  // Høyst 8 slås på automatisk, og det står hvorfor
+  expect(r.checked).toBe(8);
+  expect(r.note).toBe(true);
+  await noProblems();
+});
+
+test('å forlate en tur mens 3D-kartet bygges, gir ingen feil', async () => {
+  const id = await page.evaluate(() => location.hash.split('/')[2]);
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate((h) => { location.hash = h; }, '#/statistikk');
+    await page.waitForTimeout(200);
+    await page.evaluate((h) => { location.hash = h; }, '#/tur/' + id);
+    await page.waitForTimeout(300);
+  }
+  await page.waitForFunction(() => document.querySelector('#v3d canvas'), null, { timeout: 180_000, polling: 1000 });
+  await page.waitForTimeout(3000);
+  await noProblems();
+});
+
+test('3D tåler at alle pilotene slås på', async () => {
+  await page.evaluate(() => { const a = document.getElementById('allc'); a.checked = true; a.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => document.querySelector('#v3d canvas') && !document.getElementById('v3d').textContent.includes('Henter terreng'), null, { timeout: 180_000, polling: 1000 });
+  await page.evaluate(() => { const a = document.getElementById('allc'); a.checked = false; a.dispatchEvent(new Event('change')); });
+  await page.waitForTimeout(2000);
+  await noProblems();
+});
+
+test('kartfanen viser de andre pilotene', async () => {
+  await page.evaluate(() => document.querySelector('.viz-tabs [data-v="map"]').click());
+  await page.waitForFunction(() => document.querySelector('#map.leaflet-container') && document.querySelectorAll('#map path').length > 1, null, { timeout: 120_000, polling: 1000 });
+  await page.waitForTimeout(1500);
+  await noProblems();
+});
+
+for (const [name, hash] of [
+  ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['statistikk', '#/statistikk'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
+  ['dagsvisning', '#/dag/' + DATE], ['piloter', '#/piloter'], ['klubb', '#/klubb'], ['flysteder', '#/flysteder'], ['innstillinger', '#/innstillinger'],
+]) {
+  test(`siden ${name} åpner uten feil`, async () => {
+    await go(hash);
+    await expect(page.locator('#view h1').first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await noProblems();
+  });
+}
+
+test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
+  await go('#/dag/' + DATE);
+  await page.waitForFunction(() => document.querySelector('#v3d canvas'), null, { timeout: 180_000, polling: 1000 });
+  await page.waitForTimeout(3000);
+  await noProblems();
+});

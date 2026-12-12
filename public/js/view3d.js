@@ -189,7 +189,9 @@
     }
     // Høyst 400 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
     // nærmest sporene, ett nivå om gangen.
-    const BUDGET = 400, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
+    // lite: grovt kart og lav oppløsning, for maskiner uten skjermkort (nettlesertestene i CI)
+    const lite = !!opts.lite;
+    const BUDGET = lite ? 0 : 400, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
     let used = 0;
     chunks.forEach((c) => { c.dz = 0; used++; });
     for (;;) {
@@ -243,7 +245,7 @@
     });
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    renderer.setPixelRatio(lite ? 0.5 : Math.min(2, window.devicePixelRatio));
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const sky = (window.Theme && Theme.css('--sky')) || '#bcd3e0';
@@ -685,7 +687,10 @@
       places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, 16); });
       declutter();
       renderer.render(scene, camera);
-      requestAnimationFrame(loop);
+      // Tar et bilde lang tid (svak maskin, ingen skjermkort), venter neste like lenge, så siden ellers ikke låser seg
+      const cost = performance.now() - t * 1000;
+      if (cost > 20) setTimeout(() => requestAnimationFrame(loop), Math.min(cost, 500));
+      else requestAnimationFrame(loop);
     })();
 
     status.textContent = img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '';

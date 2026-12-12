@@ -9,6 +9,7 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 | `npm ci` | Etter kloning og etter endringer i `package-lock.json` |
 | `npm run test:unit` | Etter endringer i `src/` eller `scripts/` |
 | `npm run build && npm run check` | Etter endringer i `public/`, før hver pull request |
+| `npm run build && npm run test:e2e` | Nettlesertestene. Etter endringer i `public/` eller `src/`. Første gang: `npx playwright install chromium` |
 | `npm run dev` | For å teste lokalt på http://localhost:4341/ |
 
 ## Regler
@@ -30,3 +31,5 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
   miljøene.
 - Valg som binder siden for lengre tid, får et beslutningsnotat i [docs/decisions/](docs/decisions/README.md).
 - Oppdater dokumentasjonen i samme pull request som endringen.
+- Feil som oppdages i drift, får en nettlesertest i `tests/e2e/` med oppdiktede data, så de ikke kommer tilbake. Aldri
+  ekte piloter, steder eller spor i testdataene.

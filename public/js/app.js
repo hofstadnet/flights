@@ -1043,7 +1043,7 @@ Store.ready.then(function () {
         if (!c.length || $('#play')?.textContent !== '▶') { $('#compwait')?.remove(); return; }
         const y = window.scrollY, vy = view.scrollTop;
         route().then(() => { window.scrollTo(0, y); view.scrollTop = vy; });
-      }).catch(() => $('#compwait')?.remove());
+      }).catch((e) => { console.error(e); $('#compwait')?.remove(); });
     }
     // Bare piloter fra samme startsted vises, med mindre du slår av filteret
     const otherStart = comps.some((c) => !c.sameStart);
@@ -1216,7 +1216,7 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       // Siden er forlatt eller tegnet på nytt mens 3D ble bygget
       if (gone || !v) { v?.dispose(); return; }
       v3d = v;
@@ -1418,6 +1418,8 @@ Store.ready.then(function () {
     return out;
   }
   const AUTO_MAX = 8;
+  // Lett 3D (grovt kart, lav oppløsning) for maskiner uten skjermkort. Slås på med localStorage «lite3d» = 1, brukes av nettlesertestene.
+  const LITE3D = (() => { try { return localStorage.getItem('lite3d') === '1'; } catch { return false; } })();
   function atTime(points, t) {
     if (t == null || t < points[0].t || t > points[points.length - 1].t) return null;
     let lo = 0, hi = points.length - 1;
@@ -1787,7 +1789,7 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, lite: LITE3D, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       if (dayAc.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
@@ -2013,6 +2015,7 @@ Store.ready.then(function () {
     const all = everything.filter(shared);
     const minePrivate = everything.filter((f) => isMine(f) && !shared(f)).length;
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
+    if (!years.length) years.push(String(new Date().getFullYear())); // ingen delte turer ennå
     const year = years.includes(yearArg) ? yearArg : years[0];
     const season = all.filter((f) => f.date.startsWith(year));
     const pilotsN = new Set(season.map(pilotKey)).size;

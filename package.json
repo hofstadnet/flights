@@ -6,9 +6,11 @@
     "build": "node scripts/vendor.mjs",
     "dev": "npm run build && wrangler dev --persist-to .state",
     "test:unit": "node --test tests/unit/",
-    "check": "node scripts/check-csp.mjs"
+    "check": "node scripts/check-csp.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "wrangler": "4.171.0"
   },
   "dependencies": {
