@@ -1686,7 +1686,6 @@ Store.ready.then(function () {
   }
 
   // ---------- Klubb: statistikk for alle piloter ----------
-  const CLUB = { name: 'Harstad Hang- og Paragliderklubb', place: 'Harstad' };
   // Åtte demopiloter med manuelle turer (uten spor) gjennom to sesonger. Bare for å fylle klubbsiden.
   async function seedClub() {
     if (Store.LS.get('seededClub')) return;
@@ -1727,7 +1726,43 @@ Store.ready.then(function () {
   const PERIODS = { '7': 'Siste 7 dager', '30': 'Siste 30 dager', season: 'Sesongen', all: 'Alt' };
   let clubState = { period: 'season', cat: '', site: '', pilot: '', sort: 'date', dir: -1, shown: 40 };
 
+  // Medlemmer som viser profilen for klubben, og (for den som driver siden) navn, kortnavn og logo
+  function clubMembersCard(cl) {
+    if (!cl.club) return '';
+    const rat = (r) => ['PG', 'SPG', 'HG'].map((k) => r?.[k]).filter(Boolean).join(', ');
+    const rows = cl.members.filter((m) => m.pub || m.me);
+    return `<section class="card flush"><div class="card-head pad"><h2>Medlemmer</h2><span class="sp"></span>
+        ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button>' : ''}</div>
+      ${cl.canEdit ? `<form id="cform" class="fgrid pad" hidden>
+        <label>Navn<input name="name" maxlength="80" required value="${esc(cl.club.name)}"></label>
+        <label>Kortnavn<input name="short" maxlength="12" required value="${esc(cl.club.short)}"></label>
+        <div class="wide row-actions"><label class="btn sm">Velg logo<input type="file" id="clogo" accept="image/jpeg,image/png,image/webp" hidden></label>
+          ${cl.club.logo ? '<button type="button" class="btn sm ghost" id="clogodel">Fjern logoen</button>' : ''}<span class="sp"></span>
+          <button class="btn primary sm">Lagre</button></div></form>` : ''}
+      <table class="tbl small"><thead><tr><th></th><th>Pilot</th><th>Sertifikater</th><th>Om</th></tr></thead><tbody>
+        ${rows.map((m) => `<tr class="${m.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(m.id, m.avatar, m.name, 'sm')}</td><td>${esc(m.name)}${m.me && !m.pub ? ' <span class="muted">(bare synlig for deg)</span>' : ''}</td>
+          <td>${esc(rat(m.ratings)) || '<span class="muted">–</span>'}</td><td class="muted">${esc(m.bio)}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="muted small pad">${cl.members.length} medlemmer. Bare de som viser profilen for klubben, står her (Innstillinger › Pilotprofil).</p></section>`;
+  }
+  function bindClubEdit(cl) {
+    if (!cl.canEdit || !$('#cform')) return;
+    $('#cedit').onclick = () => { $('#cform').hidden = !$('#cform').hidden; };
+    $('#cform').onsubmit = async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target));
+      try { await Store.club.save({ name: d.name, short: d.short }); Store.me.clubShort = d.short.trim(); $('#me-sso').textContent = Store.me.clubShort + ' · via ' + Store.me.provider; toast('Klubben er lagret'); route(); } catch (x) { toast(x.message); }
+    };
+    $('#clogo').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { await Store.club.logo(await shrinkImage(f, 200, false)); toast('Logoen er lagret'); route(); } catch (x) { toast(x.message); }
+    };
+    if ($('#clogodel')) $('#clogodel').onclick = async () => { try { await Store.club.removeLogo(); route(); } catch (x) { toast(x.message); } };
+  }
+
   async function pageClub(yearArg) {
+    let cl = { club: null, members: [] };
+    try { cl = await Store.club.get(); } catch { /* vises uten klubbinfo */ }
     const everything = await Store.allFlights();
     const all = everything.filter(shared);
     const minePrivate = everything.filter((f) => isMine(f) && !shared(f)).length;
@@ -1762,7 +1797,8 @@ Store.ready.then(function () {
     })();
 
     view.innerHTML = `
-      <header class="page-head"><div><div class="crumbs">Klubb · ${esc(CLUB.place)}</div><h1>${esc(CLUB.name)}</h1></div>
+      <header class="page-head"><div class="club-id">${cl.club?.logo ? `<img class="club-logo" src="/api/img/club/${cl.club.id}?v=${cl.club.logo}" alt="">` : ''}
+        <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1></div></div>
         <div class="actions"><a class="btn sm" href="#/klubbpiloter">Klubbpiloter fra flightlog.org</a><span class="muted">${members} piloter med delte turer</span>
         <select id="cyear">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div></header>
       <section class="kpis">
@@ -1781,6 +1817,7 @@ Store.ready.then(function () {
         <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div id="cmap" class="cmap"></div>
           <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${esc(siteName(s))}</td><td class="r muted">${siteMain(s).ele != null ? siteMain(s).ele + ' m' : ''}</td><td class="r">${n} flyturer</td></tr>`).join('')}</table></section>
       </div>
+      ${clubMembersCard(cl)}
       <section class="card"><h2>Sesongens toppliste <span class="muted small">${year}</span></h2>
         <div class="tops">
           ${top('Topp XC', 'xc', (v) => num(v, 1) + ' p', '<p class="muted small">Sum av de 6 beste turene, XContest-poeng.</p>')}
@@ -1801,6 +1838,7 @@ Store.ready.then(function () {
         </div><div id="clist"></div></section>`;
 
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
+    bindClubEdit(cl);
     const map = L.map('cmap', { scrollWheelZoom: false });
     L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
     const pts = topSites.map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${m.siteName}: ${n} flyturer`).addTo(map); return [m.lat, m.lon]; });
@@ -3006,27 +3044,47 @@ Store.ready.then(function () {
   }
 
   // ---------- Innstillinger ----------
-  // Pilotprofil: sertifikater, radio-ID og litt om piloten. Lagres per bruker på serveren.
+  // Pilotprofil: profilbilde, sertifikater og litt om piloten. Lagres på serveren, og vises for klubben om piloten vil.
   const RATINGS = { PG: ['', 'PP2', 'PP3', 'PP4', 'PP5'], SPG: ['', 'SPG2', 'SPG3', 'SPG4', 'SPG5'], HG: ['', 'SP2', 'SP3', 'SP4', 'SP5'] };
-  function profileCard() {
-    const pr = Store.LS.get('profile', {});
+  const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const avatarHtml = (id, stamp, name, cls = '') => stamp
+    ? `<img class="avatar ${cls}" src="/api/img/u/${encodeURIComponent(id)}?v=${stamp}" alt="">`
+    : `<span class="avatar ${cls}">${esc(initials(name))}</span>`;
+
+  // Bilde fra fil: beskjæres til kvadrat (profilbilde) eller beholder formen (logo), og skaleres ned i nettleseren
+  async function shrinkImage(file, size, square) {
+    const bmp = await createImageBitmap(file);
+    let sw = bmp.width, sh = bmp.height, sx = 0, sy = 0;
+    if (square) { const m = Math.min(sw, sh); sx = (sw - m) / 2; sy = (sh - m) / 2; sw = sh = m; }
+    const k = Math.min(1, size / Math.max(sw, sh));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return new Promise((res) => c.toBlob(res, square ? 'image/jpeg' : 'image/png', 0.85));
+  }
+
+  function profileCard(pr) {
+    const me = Store.me || {};
     const sel = (k) => `<select name="r_${k}">${RATINGS[k].map((v) => `<option value="${v}" ${v === (pr.ratings?.[k] || '') ? 'selected' : ''}>${v ? 'IPPI ' + v : 'Ingen'}</option>`).join('')}</select>`;
     return `<section class="card"><h2>Pilotprofil</h2>
+      <div class="avrow">${avatarHtml(me.id, pr.avatar, me.fullName || me.name, 'lg')}
+        <div><label class="btn sm">Velg profilbilde<input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" hidden></label>
+        ${pr.avatar ? '<button class="btn sm ghost" id="avdel">Fjern bildet</button>' : ''}
+        <p class="muted small">Bildet beskjæres til et kvadrat og skaleres ned til 256 × 256 før det lastes opp.</p></div></div>
       <form id="pf" class="fgrid">
         <label>Paraglider ${sel('PG')}</label><label>Speedflying ${sel('SPG')}</label><label>Hang ${sel('HG')}</label>
-        <label>FANET/FLARM/OGN-ID<input name="radio" value="${esc(pr.radio || '')}" pattern="[0-9A-Fa-f]{6}" maxlength="6" placeholder="6 tegn, f.eks. 1A2B3C"></label>
-        <label>Hjemmeflysted<input name="home" value="${esc(pr.home || '')}" placeholder="F.eks. Sollifjellet"></label>
-        <label>Klubb<input name="club" value="${esc(pr.club || '')}"></label>
         <label class="wide">Om meg<textarea name="bio" maxlength="300" rows="2">${esc(pr.bio || '')}</textarea></label>
-        <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''}> Vis profilen for klubben (sertifikater, radio-ID og «om meg»)</label>
+        <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''} ${me.club ? '' : 'disabled'}> Vis profilen for klubben (bilde, sertifikater og «om meg»)</label>
         <div class="wide row-actions"><button class="btn primary">Lagre profil</button></div>
       </form>
-      <p class="muted small">Radio-ID-en hjelper andre å finne deg i FANET, FLARM og OGN ved en redning. Lisensnummer og fødselsdato lagres ikke her.</p></section>`;
+      <p class="muted small">${me.club ? `Du er medlem av ${esc(me.clubShort || 'klubben')}.` : 'Du er ikke medlem av en klubb.'} Klubbmedlemskapet settes av den som driver siden.
+        Lisensnummer og fødselsdato lagres ikke her.</p></section>`;
   }
 
   async function pageSettings() {
-    let pg = { connected: false };
+    let pg = { connected: false }, pr = {};
     try { pg = await (await pgApi('/status')).json(); } catch { /* vises som ikke koblet */ }
+    try { pr = await Store.profile.get(); } catch { /* tom profil */ }
     const me = Store.me || {};
     const n = (await Store.allFlights()).filter((f) => isMine(f) && f.flightlog?.tripId).length;
     view.innerHTML = `
@@ -3035,7 +3093,7 @@ Store.ready.then(function () {
         <p>${esc(me.fullName || me.name || 'Pilot')}</p>
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
       </section>
-      ${profileCard()}
+      ${profileCard(pr)}
       <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>
         <table class="tbl"><tbody>
           <tr><td><b>pgpilot.app</b><div class="muted small">Turer, sammenligning, startsteder og luftrom</div></td>
@@ -3091,10 +3149,23 @@ Store.ready.then(function () {
     $('#pf').onsubmit = (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target));
-      Store.LS.set('profile', { ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, radio: (d.radio || '').toUpperCase(), home: d.home.trim(), club: d.club.trim(), bio: d.bio.trim(), pub: !!d.pub });
-      toast('Profilen er lagret');
+      Store.profile.save({ ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, bio: d.bio.trim(), pub: !!d.pub })
+        .then(() => toast('Profilen er lagret'), (x) => toast(x.message));
     };
+    $('#avfile').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const j = await Store.profile.avatar(await shrinkImage(f, 256, true)); setSidebarAvatar(j.avatar); toast('Profilbildet er lagret'); route(); } catch (x) { toast(x.message); }
+    };
+    if ($('#avdel')) $('#avdel').onclick = async () => { try { await Store.profile.removeAvatar(); setSidebarAvatar(null); route(); } catch (x) { toast(x.message); } };
     $('#setvis').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), visibility: e.target.value }); toast('Lagret'); };
+  }
+
+  function setSidebarAvatar(stamp) {
+    const me = Store.me || {}, el = $('#avatar');
+    if (!el) return;
+    el.replaceChildren();
+    if (stamp) { const img = document.createElement('img'); img.src = `/api/img/u/${encodeURIComponent(me.id)}?v=${stamp}`; img.alt = ''; el.append(img); }
+    else el.textContent = initials(me.fullName || me.name);
   }
 
   // ---------- Pålogging ----------
@@ -3112,7 +3183,9 @@ Store.ready.then(function () {
     }
     $('#app').hidden = false;
     $('#me-name').textContent = me.name;
-    $('#me-sso').textContent = (me.club ? 'Klubben · ' : 'Ikke i klubben · ') + 'via ' + me.provider;
+    $('#me-sso').textContent = (me.club ? (me.clubShort || 'Klubben') + ' · ' : 'Ikke i klubben · ') + 'via ' + me.provider;
+    setSidebarAvatar(null);
+    Store.profile.get().then((p) => setSidebarAvatar(p.avatar), () => {});
     $('#logout').onclick = () => Store.logout();
     $('#devtools').hidden = !Store.local;
     $('#nodemo').onclick = async () => {

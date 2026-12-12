@@ -15,10 +15,11 @@ import { flSchema, flRoutes } from './flsites.js';
 import { extSchema, extRoutes } from './ext.js';
 import { syncSchema, syncRoutes } from './extsync.js';
 import { accessUser, isDev } from './access.js';
+import { clubSchema, clubRoutes, ensureClub } from './club.js';
 
 const USERS = {
-  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'klubb', seed: true },
-  klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'klubb', seed: false },
+  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', seed: true },
+  klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'hpgt', seed: false },
   gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, seed: false },
 };
 const VIS = ['privat', 'klubb', 'offentlig'];
@@ -38,7 +39,7 @@ function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS kv (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (user_id, key))'),
     // Kobler en innlogging til en bruker uten å lagre e-postadressen: email_hash er SHA-256 av adressen (src/access.js).
     db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
-  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).catch((e) => { schemaReady = null; throw e; });
+  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -69,11 +70,11 @@ async function currentUser(req, env, url) {
   if (!isDev(env, url)) return accessUser(req, env);
   const t = cookie(req, COOKIE);
   if (!t || t.length > 100) return null;
-  const row = await env.DB.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+  const row = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN clubs c ON c.id = u.club WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256(t), Date.now()).first();
   return row || null;
 }
-const publicUser = (u, dev) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, provider: u.provider, seed: dev && !!(USERS[u.id] || {}).seed });
+const publicUser = (u, dev) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, provider: u.provider, seed: dev && !!(USERS[u.id] || {}).seed });
 
 // Kan brukeren se turen? Samme regel som i SQL-spørringen under.
 const canSee = (me, row, ownerClub) => row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && !!me.club && ownerClub === me.club);
@@ -160,7 +161,8 @@ async function api(req, env, url) {
     const t = token();
     await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), b.user, Date.now() + SESSION_DAYS * 864e5).run();
     await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
-    const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(b.user).first();
+    if (def.club) await ensureClub(env.DB, def.club);
+    const u = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?').bind(b.user).first();
     return json({ user: publicUser(u, dev) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
   }
 
@@ -182,6 +184,11 @@ async function api(req, env, url) {
   const pgr = await pgpilotRoutes(path, m, req, env, url, me, { json, err });
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
+
+  // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo
+  const isAdmin = !!me.club && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed));
+  const clr = await clubRoutes(path, m, req, env, me, isAdmin, { json, err, readBody });
+  if (clr) return clr;
 
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value FROM kv WHERE user_id = ?').bind(me.id).all();

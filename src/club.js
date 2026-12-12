@@ -1,0 +1,133 @@
+// Klubb og pilotprofil: klubbens navn, kortnavn og logo, og profilbilde per bruker.
+//
+// Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det settes ikke av brukeren selv. Det kommer
+// fra tilgangslisten (ALLOWED_USERS, «adresse=Navn|klubb») og for eieren fra OWNER_CLUB (src/access.js).
+// Profilen (sertifikater, «om meg», om den vises for klubben) ligger i kv under nøkkelen «profile».
+// Bildene ligger i R2 under img/, høyst 256 KB, og bare JPEG, PNG og WebP godtas (sjekkes på innholdet, ikke på hodet).
+
+const MAX_IMG = 256 * 1024;
+export const CLUB_ID = /^[a-z0-9-]{2,20}$/;
+
+export function clubSchema(db) {
+  return db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT, logo INTEGER DEFAULT 0, updated_at INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS avatars (user_id TEXT PRIMARY KEY, updated_at INTEGER)'),
+  ]);
+}
+
+// Klubben finnes så snart noen er medlem. Navnet kan endres av eieren av siden.
+export async function ensureClub(db, id) {
+  if (!id || !CLUB_ID.test(id)) return;
+  await db.prepare('INSERT OR IGNORE INTO clubs (id, name, short, updated_at) VALUES (?1, ?2, ?2, ?3)').bind(id, id.toUpperCase(), Date.now()).run();
+}
+
+function imageType(buf) {
+  const b = new Uint8Array(buf.slice(0, 12));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+async function readImage(req) {
+  if (+(req.headers.get('Content-Length') || 0) > MAX_IMG) throw Object.assign(new Error('Bildet er for stort (høyst 256 KB)'), { status: 413 });
+  const buf = await req.arrayBuffer();
+  if (buf.byteLength > MAX_IMG) throw Object.assign(new Error('Bildet er for stort (høyst 256 KB)'), { status: 413 });
+  const type = imageType(buf);
+  if (!type) throw Object.assign(new Error('Bare JPEG, PNG og WebP'), { status: 415 });
+  return { buf, type };
+}
+
+const imgResponse = (obj) => new Response(obj.body, { headers: {
+  'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+  'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline',
+} });
+
+const profileOf = (raw) => { try { const p = JSON.parse(raw || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } };
+const RATING = /^(|PP[2-5]|SPG[2-5]|SP[2-5])$/;
+
+export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
+  const { json, err, readBody } = h;
+
+  // Egen profil
+  if (path === '/profile' && m === 'GET') {
+    const row = await env.DB.prepare("SELECT value FROM kv WHERE user_id = ? AND key = 'profile'").bind(me.id).first();
+    const av = await env.DB.prepare('SELECT updated_at FROM avatars WHERE user_id = ?').bind(me.id).first();
+    const p = profileOf(row?.value);
+    return json({ ratings: p.ratings || {}, bio: p.bio || '', pub: !!p.pub, avatar: av ? av.updated_at : null });
+  }
+  if (path === '/profile' && m === 'PUT') {
+    const b = await readBody(req, 4096);
+    const ratings = {};
+    for (const k of ['PG', 'SPG', 'HG']) { const v = String(b.ratings?.[k] || ''); if (!RATING.test(v)) return err(400, 'Ugyldig sertifikat'); ratings[k] = v; }
+    const p = { ratings, bio: String(b.bio || '').trim().slice(0, 300), pub: !!b.pub };
+    await env.DB.prepare("INSERT INTO kv (user_id, key, value) VALUES (?1, 'profile', ?2) ON CONFLICT(user_id, key) DO UPDATE SET value = ?2")
+      .bind(me.id, JSON.stringify(p)).run();
+    return json({ ok: true });
+  }
+  if (path === '/profile/avatar' && m === 'PUT') {
+    const { buf, type } = await readImage(req);
+    await env.TRACKS.put('img/u/' + me.id, buf, { httpMetadata: { contentType: type } });
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO avatars (user_id, updated_at) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET updated_at = ?2').bind(me.id, now).run();
+    return json({ avatar: now });
+  }
+  if (path === '/profile/avatar' && m === 'DELETE') {
+    await env.TRACKS.delete('img/u/' + me.id);
+    await env.DB.prepare('DELETE FROM avatars WHERE user_id = ?').bind(me.id).run();
+    return json({ ok: true });
+  }
+
+  // Profilbilde: ditt eget, eller et klubbmedlem som viser profilen for klubben
+  let r = path.match(/^\/img\/u\/([A-Za-z0-9_-]{1,40})$/);
+  if (r && m === 'GET') {
+    if (r[1] !== me.id) {
+      const u = await env.DB.prepare("SELECT u.club, k.value FROM users u LEFT JOIN kv k ON k.user_id = u.id AND k.key = 'profile' WHERE u.id = ?").bind(r[1]).first();
+      if (!u || !me.club || u.club !== me.club || !profileOf(u.value).pub) return err(404, 'Finnes ikke');
+    }
+    const obj = await env.TRACKS.get('img/u/' + r[1]);
+    return obj ? imgResponse(obj) : err(404, 'Finnes ikke');
+  }
+
+  // Klubben: navn, kortnavn, logo og medlemmene som viser profilen
+  if (path === '/club' && m === 'GET') {
+    if (!me.club) return json({ club: null });
+    await ensureClub(env.DB, me.club);
+    const c = await env.DB.prepare('SELECT * FROM clubs WHERE id = ?').bind(me.club).first();
+    const { results } = await env.DB.prepare(
+      `SELECT u.id, u.name, u.full_name, k.value, a.updated_at AS avatar FROM users u
+        LEFT JOIN kv k ON k.user_id = u.id AND k.key = 'profile' LEFT JOIN avatars a ON a.user_id = u.id
+        WHERE u.club = ? ORDER BY u.full_name`).bind(me.club).all();
+    const members = results.map((u) => {
+      const p = profileOf(u.value), show = u.id === me.id || !!p.pub;
+      return { id: u.id, name: u.full_name || u.name, me: u.id === me.id, pub: !!p.pub,
+        ratings: show ? p.ratings || {} : {}, bio: show ? p.bio || '' : '', avatar: show ? u.avatar || null : null };
+    });
+    return json({ club: { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null }, members, canEdit: isAdmin });
+  }
+  if (path === '/club' && m === 'PUT') {
+    if (!me.club || !isAdmin) return err(403, 'Bare eieren av siden kan endre klubben');
+    const b = await readBody(req, 2048);
+    const name = String(b.name || '').trim().slice(0, 80), short = String(b.short || '').trim().slice(0, 12);
+    if (!name || !short) return err(400, 'Navn og kortnavn må fylles ut');
+    await ensureClub(env.DB, me.club);
+    await env.DB.prepare('UPDATE clubs SET name = ?2, short = ?3, updated_at = ?4 WHERE id = ?1').bind(me.club, name, short, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (path === '/club/logo' && (m === 'PUT' || m === 'DELETE')) {
+    if (!me.club || !isAdmin) return err(403, 'Bare eieren av siden kan endre klubben');
+    await ensureClub(env.DB, me.club);
+    if (m === 'PUT') { const { buf, type } = await readImage(req); await env.TRACKS.put('img/club/' + me.club, buf, { httpMetadata: { contentType: type } }); }
+    else await env.TRACKS.delete('img/club/' + me.club);
+    await env.DB.prepare('UPDATE clubs SET logo = ?2, updated_at = ?3 WHERE id = ?1').bind(me.club, m === 'PUT' ? 1 : 0, Date.now()).run();
+    return json({ ok: true });
+  }
+  r = path.match(/^\/img\/club\/([a-z0-9-]{2,20})$/);
+  if (r && m === 'GET') {
+    if (r[1] !== me.club) return err(404, 'Finnes ikke');
+    const obj = await env.TRACKS.get('img/club/' + r[1]);
+    return obj ? imgResponse(obj) : err(404, 'Finnes ikke');
+  }
+  return null;
+}

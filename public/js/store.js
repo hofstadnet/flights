@@ -22,6 +22,13 @@
     if (!r.ok) throw Object.assign(new Error(j.error || 'Serveren svarte ' + r.status), { status: r.status });
     return j;
   }
+  // Bilder (profilbilde, klubblogo) sendes som de er, ikke som JSON
+  async function upload(path, blob) {
+    const r = await fetch('/api' + path, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Flylogg': '1' }, body: blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Serveren svarte ' + r.status);
+    return j;
+  }
   // Lagring i bakgrunnen (innstillinger): feil vises, men stopper ikke siden
   function bg(p) {
     pending.add(p);
@@ -83,6 +90,8 @@
     },
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), stats: () => call('GET', '/flsites/stats') },
+    profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
+    club: { get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo') },
     tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
     async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },

@@ -25,6 +25,7 @@
   "vars": {
     "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
     // Fra «tofu output access_aud» i infra/. Tom verdi betyr at ingen slipper inn.
+    "OWNER_CLUB": "hpgt",
     "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734"
   },
   "d1_databases": [
