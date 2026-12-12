@@ -143,9 +143,9 @@
       minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
     }
     const lat0 = (minLat + maxLat) / 2;
-    // Terreng rundt sporene: minst 4 km, og 35 % av utstrekningen for lange turer, så kartet ikke føles klippet
+    // Terreng rundt sporene: minst 8 km, og 60 % av utstrekningen for lange turer, så det er god plass å se seg rundt
     const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
-    const padM = Math.max(4000, extM * 0.35);
+    const padM = Math.max(8000, extM * 0.6);
     const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
@@ -153,7 +153,7 @@
     for (; z >= 6; z--) {
       [x0, y0] = tileOf(maxLat, minLon, z);
       [x1, y1] = tileOf(minLat, maxLon, z);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 30) break;
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 48) break;
     }
     // Flyfotoet velges for seg: så skarpt som skjermkortet tåler (inntil 8192 px og 512 fliser), uavhengig av terrenget
     const maxTex = Math.min(8192, maxTextureSize());
