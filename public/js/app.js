@@ -2647,7 +2647,7 @@ Store.ready.then(function () {
         const q = $('#pq').value.trim(); if (!q) return;
         // Først i flystedsdatabasen fra flightlog.org: et treff gir navn og posisjon på startstedet
         let hits = [];
-        // Prøver også med ett tegn mindre på slutten, så «Høsbjørg» finner «Høsbjør»
+        // Prøver også med ett tegn mindre på slutten, så «Testheiag» finner «Testheia»
         for (const t of [q, q.length > 4 ? q.slice(0, -1) : null].filter(Boolean)) {
           try { hits = (await Store.flSites.search(t)).sites.filter((x) => x.lat != null); } catch { /* ingen database */ }
           if (hits.length) break;
