@@ -278,12 +278,12 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 Siden «Utvikling» oppsummerer egne turer med spor over en periode (siste 12 måneder, i år, i fjor eller alle år) og gir
 råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde.
 
-- Grunnlaget er tallene som lagres per tur: termikker, stig, svingretning, termikker forlatt mens det fortsatt steg,
+- Grunnlaget er tallene som lagres per tur: termikk, stig, svingretning, hvor ofte du gikk ut av termikken mens det fortsatt steg,
   beste minutt, høyeste punkt over start, andel sirkling, glidetall gjennom lufta og distanse.
-- Reglene: termikker forlatt for tidlig, ensidig svingretning eller svakere side, svak sentrering (snittet i termikkene
+- Reglene: ut av termikken for tidlig, ensidig svingretning eller svakere side, svak sentrering (snittet i termikkene
   mot beste minutt), lav høyde over start, glidet (se under), mye sirkling og lite distanse,
-  mest glid ned, lang pause i sesongen og lenge siden sist. Hver regel krever et minste antall turer eller termikker.
-  Tall i mellomsjiktet gir mildere råd, og det som går bra (begge svingretninger, høye termikker, XC) vises også.
+  mest glid ned, lang pause i sesongen og lenge siden sist. Hver regel krever et minste antall turer eller sirklinger i termikk.
+  Tall i mellomsjiktet gir mildere råd, og det som går bra (begge svingretninger, høy termikk, XC) vises også.
 - Glidet sammenlignes med dine egne beste glid på samme vinge: medianen mot de 20 % beste, når vingen har minst 8 turer
   med spor i perioden. Har den færre, brukes produsentens glidetall, eller et typisk tall for klassen (EN-A 7,5, EN-B 8,5,
   EN-C 9,5, EN-D 10,5, CCC 11), merket som anslag. Produsentene oppgir sjelden glidetall lenger.

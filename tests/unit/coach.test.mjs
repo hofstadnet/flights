@@ -13,21 +13,21 @@ const flight = (i, s = {}, extra = {}) => ({
 });
 const titles = (r) => r.findings.map((x) => x.title);
 
-test('termikker som forlates tidlig, gir et råd med eksempler', () => {
+test('å gå ut av termikken tidlig gir et råd med eksempler', () => {
   const list = Array.from({ length: 10 }, (_, i) => flight(i, { earlyExits: 2 }));
   const r = Coach.report(list, { now: Date.parse('2026-10-01') });
-  const f = r.findings.find((x) => x.title.startsWith('Du forlater termikker'));
+  const f = r.findings.find((x) => x.title.startsWith('Du går ut av termikken'));
   assert.ok(f);
   assert.equal(f.tone, 'warn');
-  assert.match(f.text, /20 av 40 termikker/);
+  assert.match(f.text, /20 av 40 ganger/);
   assert.equal(f.refs.length, 3);
 });
 
 test('ensidig svingretning og svakere side oppdages', () => {
   const one = Array.from({ length: 10 }, (_, i) => flight(i, { left: { n: 4, avg: 1.4 }, right: { n: 0, avg: null } }));
-  assert.ok(titles(Coach.report(one, { now: Date.parse('2026-10-01') })).includes('Du svinger nesten bare venstre'));
+  assert.ok(titles(Coach.report(one, { now: Date.parse('2026-10-01') })).includes('Du svinger nesten bare mot venstre'));
   const weak = Array.from({ length: 10 }, (_, i) => flight(i, { left: { n: 2, avg: 1.0 }, right: { n: 2, avg: 1.6 } }));
-  assert.ok(titles(Coach.report(weak, { now: Date.parse('2026-10-01') })).includes('Du stiger dårligere når du svinger venstre'));
+  assert.ok(titles(Coach.report(weak, { now: Date.parse('2026-10-01') })).includes('Du stiger dårligere når du svinger mot venstre'));
 });
 
 test('svak sentrering, lav høyde og dårlig glid gir råd, og vingens glidetall brukes', () => {
@@ -59,7 +59,7 @@ test('tall i mellomsjiktet gir milde råd, og det som går bra vises', () => {
     left: { n: 3, avg: 1.1 }, right: { n: 3, avg: 1.1 }, maxAboveTakeoff: 700 }));
   const r = Coach.report(list, { now: Date.parse('2026-10-01') });
   const t = titles(r);
-  assert.ok(t.includes('Noen termikker forlates mens det fortsatt stiger'));
+  assert.ok(t.includes('Du går av og til ut av termikken mens det fortsatt stiger'));
   assert.ok(t.includes('Sentreringen kan bli bedre'));
   assert.ok(t.includes('Du sirkler like godt begge veier'));
   assert.ok(t.includes('12 turer over 10 km'));
