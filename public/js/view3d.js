@@ -312,14 +312,32 @@
     const hide = !!opts.hideMain;
     if (hide) mainLine.visible = curtain.visible = marker.visible = ring.visible = stick.visible = false;
 
-    // Andre piloter: spor, markør, loddlinje og navnelapp
+    // Andre piloter: spor, markør, loddlinje og navnelapp.
+    // Lappen er en liten, mørk pille med fargeprikk og kort navn («Finn Roar K.»), tegnet i dobbel oppløsning. Den har
+    // fast høyde på skjermen (se fitLabel), står over og til høyre for glideren, og skjules når den ville dekke en
+    // lapp nærmere kameraet (se declutter).
+    const shortName = (n) => {
+      const t = String(n || '').split(',')[0].trim();
+      if (/^Meg\b/.test(t)) return t;
+      const w = t.split(/\s+/);
+      const s2 = w.length > 1 ? `${w.slice(0, -1).join(' ')} ${w[w.length - 1][0]}.` : t;
+      return s2.length > 18 ? s2.slice(0, 17) + '…' : s2;
+    };
+    const LABEL_H = 40;
     const label = (text, color) => {
-      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-      const c = cv.getContext('2d');
-      c.fillStyle = color; c.beginPath(); c.roundRect(0, 8, 256, 48, 10); c.fill();
-      c.fillStyle = '#fff'; c.font = '600 28px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText(text.slice(0, 16), 14, 33);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
-      sp.center.set(-0.08, -0.4);
+      const cv = document.createElement('canvas'), c = cv.getContext('2d');
+      const font = '600 22px system-ui, sans-serif';
+      c.font = font;
+      const w = Math.ceil(c.measureText(text).width) + 44;
+      cv.width = w; cv.height = LABEL_H;
+      c.font = font;
+      c.fillStyle = 'rgba(15, 35, 48, 0.78)'; c.beginPath(); c.roundRect(0, 4, w, LABEL_H - 8, 16); c.fill();
+      c.fillStyle = color; c.beginPath(); c.arc(18, LABEL_H / 2, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(text, 32, LABEL_H / 2 + 1);
+      const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.center.set(-0.15, -0.6); sp.renderOrder = 10;
+      sp.userData.aspect = w / LABEL_H;
       return sp;
     };
     const otherObjs = others.map((o) => {
@@ -329,7 +347,7 @@
       let line;
       if (THREE.Line2) {
         const g = new THREE.LineGeometry(); g.setPositions(arr);
-        const m = new THREE.LineMaterial({ color: o.color, linewidth: 2, transparent: true, opacity: 0.85 });
+        const m = new THREE.LineMaterial({ color: o.color, linewidth: 1.6, transparent: true, opacity: 0.6 });
         line = new THREE.Line2(g, m); line.computeLineDistances(); otherMats.push(m);
       } else {
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
@@ -337,10 +355,10 @@
       }
       const mk = gliderModel(0.8, o.color);
       const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-      const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color }));
-      const lb = label(o.name, o.color);
+      const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.45 }));
+      const lb = label(shortName(o.name), o.color);
       world.add(line, mk, st2, lb);
-      return { o, mk, st: st2, lb };
+      return { o, mk, st: st2, lb, line };
     });
     // Luftrom: vegger og tak fra nedre til øvre grense, klippet til kartutsnittet. Toppen kuttes 1500 m over høyeste spor.
     const asGroup = new THREE.Group(); asGroup.visible = !!opts.airspaceOn; world.add(asGroup);
@@ -428,7 +446,17 @@
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.enableDamping = true;
 
-    let follow = false, curJ = 0, alive = true, exag = 1;
+    let follow = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false;
+    // Sporet til piloten som følges, blir tydelig; de andre tones ned
+    function highlight() {
+      const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
+      for (const ob of otherObjs) {
+        const m = ob.line.material; if (!m) continue;
+        const on = f === ob.o.id;
+        m.opacity = !f ? 0.6 : on ? 1 : 0.3;
+        if ('linewidth' in m) m.linewidth = on ? 3 : 1.6;
+      }
+    }
     function placeMarker(i) {
       // i er indeks i an.points
       const rel = Math.max(0, Math.min(pts.length - 1, i - an.takeoffIdx));
@@ -462,13 +490,33 @@
     const tmpV = new THREE.Vector3();
     // Fast størrelse på skjermen: skalen følger avstanden til kameraet, men aldri mindre enn en ekte vinge (~12 m)
     const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(12, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
-    const fitLabel = (sp) => { sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV); sp.scale.set(d * 0.1, d * 0.025 / world.scale.y, 1); };
+    // Navnelappen er 18 px høy på skjermen uansett avstand
+    const fitLabel = (sp) => {
+      sp.getWorldPosition(tmpV);
+      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (18 / Math.max(1, container.clientHeight));
+      sp.scale.set(h * sp.userData.aspect, h / world.scale.y, 1);
+    };
+    // Lapper som overlapper på skjermen: den nærmeste (eller den som følges) vises, de andre skjules
+    const scr = new THREE.Vector3();
+    function declutter() {
+      const W = container.clientWidth, H = container.clientHeight, boxes = [];
+      const list = otherObjs.filter((ob) => ob.mk.visible).map((ob) => { ob.lb.getWorldPosition(tmpV); return { ob, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
+        .sort((a, b) => (b.ob.o.id === follow) - (a.ob.o.id === follow) || a.d - b.d);
+      for (const { ob, p } of list) {
+        scr.copy(p).project(camera);
+        const x = (scr.x + 1) / 2 * W + 0.15 * 18 * ob.lb.userData.aspect, y = (1 - scr.y) / 2 * H - 0.6 * 18 - 18, w = 18 * ob.lb.userData.aspect, h = 18;
+        const free = labelsOn && scr.z < 1 && !boxes.some((q) => x < q.x + q.w && q.x < x + w && y < q.y + q.h && q.y < y + h);
+        ob.lb.visible = free;
+        if (free) boxes.push({ x, y, w, h });
+      }
+    }
     (function loop() {
       if (!alive) return;
       controls.update();
       const t = performance.now() / 1000;
       fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
       otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
+      declutter();
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
     })();
@@ -479,7 +527,8 @@
     return {
       setIndex: placeMarker,
       groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
-      setFollow(v) { follow = v === true ? 'main' : v || false; placeMarker(an.takeoffIdx + curJ); },
+      setFollow(v) { follow = v === true ? 'main' : v || false; highlight(); placeMarker(an.takeoffIdx + curJ); },
+      setLabels(v) { labelsOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
       setCurtain(v) { curtain.visible = v && !hide; },
       setThermals(v) { thermGroup.visible = !!v && !hide; },

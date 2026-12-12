@@ -1071,6 +1071,7 @@ Store.ready.then(function () {
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option><option value="main">Følg ${esc(isMine(f) ? 'meg' : f.pilot?.name || 'piloten')}</option>${comps.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
           <label class="chk"><input type="checkbox" id="curt" checked> Gardin</label>
           <label class="chk"><input type="checkbox" id="therm3" checked> Termikk</label>
+          ${comps.length ? '<label class="chk" title="Navnelapper på de andre pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>' : ''}
           <select id="col3" title="Farge på sporet"><option value="vario">Farge: stig/synk</option><option value="alt">Farge: høyde</option></select>
           <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
           <select id="exag" title="Overdriv høyden"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
@@ -1202,7 +1203,7 @@ Store.ready.then(function () {
     async function build3d() {
       if (v3d) v3d.dispose();
       v3d = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
-      v3d.setFollow($('#follow').value);
+      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
       setIdx(cur);
       const step = Math.max(1, Math.floor((an.landingIdx - A) / 600));
@@ -1220,6 +1221,7 @@ Store.ready.then(function () {
     $('#col3').onchange = (e) => v3d && v3d.setColorMode(e.target.value);
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
+    if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
     $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
     $('#tex').onchange = build3d;
@@ -1566,6 +1568,7 @@ Store.ready.then(function () {
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
           <span class="sp"></span>
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option>${tracks.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <label class="chk" title="Navnelapper på pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>
           <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
           <select id="exag"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
           <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
@@ -1616,7 +1619,7 @@ Store.ready.then(function () {
     async function build3d() {
       if (v3d) v3d.dispose();
       v3d = await View3D.create($('#v3d'), clock, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
-      v3d.setFollow($('#follow').value);
+      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked);
       v3d.setExaggeration(+$('#exag').value);
       setIdx(cur);
     }
@@ -1653,6 +1656,7 @@ Store.ready.then(function () {
     $('#reset').onclick = () => v3d && v3d.resetView();
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
+    if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
     $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
     $$('.viz-tabs [data-v]').forEach((b) => b.onclick = () => {
