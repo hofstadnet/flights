@@ -73,7 +73,17 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         distanceKm: parseFloat(r.distance_km) || 0, hasTrack: !!r.track_stats,
       };
     });
-    send({ type: 'flylogg-list', flights: list, user: uid });
+    // Vingene du eier, med periode, fra «Edit my wings». Vinger på turene som ikke står her, er lånt eller demo.
+    var owned = null;
+    try {
+      owned = [];
+      var cell = function (td) { var i = td && td.querySelector('input'); return (i ? i.value : td ? td.textContent : '').trim(); };
+      doc(await get('/fl.html?l=1&user_id=' + uid + '&a=95')).querySelectorAll('tr').forEach(function (tr) {
+        var c = tr.children, name = cell(c[0]), from = cell(c[1]), to = cell(c[2]);
+        if (c.length >= 3 && name && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
+      });
+    } catch (err) { owned = null; }
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
     for (var k = 0; k < 1200 && !want; k++) await new Promise(function (r) { setTimeout(r, 100); });
     if (!want) throw new Error('Flyloggen svarte ikke');

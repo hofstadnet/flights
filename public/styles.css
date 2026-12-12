@@ -689,3 +689,13 @@ img.avatar { object-fit: cover; padding: 0; }
 .avcell { width: 36px; }
 .club-id { display: flex; gap: 14px; align-items: center; }
 .club-logo { max-height: 56px; max-width: 120px; object-fit: contain; }
+
+/* Utstyr som tabeller */
+.gear-tbl td { vertical-align: middle; }
+.gear-tbl tr.retired td { color: var(--soft); }
+.gear-tbl tr.retired b { font-weight: 600; }
+.gear-other > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; }
+.gear-other > summary::-webkit-details-marker { display: none; }
+.gear-other > summary h2 { margin: 0; }
+.gear-other > summary::before { content: '\25B8'; color: var(--soft); }
+.gear-other[open] > summary::before { content: '\25BE'; }

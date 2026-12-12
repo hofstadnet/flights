@@ -64,7 +64,7 @@ flightlog.org ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hov
   flyloggen, som kobler dem til turene her (lagret kobling, starttid innen 15 min, eller samme dag og lik flytid) og
   svarer med de sporene og startstedene den mangler. Bare de hentes.
 - Vinge og klasse fra flightlog.org er fasit, også for turer som finnes her fra før. En vinge som mangler under
-  Utstyr, opprettes som inaktiv, med første tur som «i bruk fra».
+  Utstyr, opprettes som inaktiv, med første tur som «i bruk fra», og som lånt hvis den ikke står i vingelista din der.
 - Turer med spor hentes som KML og går gjennom vanlig import. Har en tur her ikke spor, men flightlog.org har det, legges sporet til turen.
 - Turer uten spor kan lagres som manuelle turer med dato, flytid, antall starter, klasse, startsted, vinge og notat.
   Turer med ugyldig dato på flightlog.org (f.eks. «2024-01-00») listes for retting der.
@@ -244,7 +244,12 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 
 ## Utstyr og profil
 
-- Vinger har «i bruk fra–til». Til-datoen settes når vingen pensjoneres, og kan endres.
+- Utstyrssiden er tabeller: egne vinger (i bruk først, så pensjonerte) med periode, turer, timer, XC, glidetall og neste
+  sjekk, og under dem lånte og demovinger, som er lukket som standard. Hver vinge endres i en dialog («Endre»).
+- Vinger er egne, lånte eller demo. Bare egne vinger har «i bruk fra–til», sjekk og varsel. Lånte og demovinger kan
+  velges på turer, og viser bare turene de er brukt på.
+- Bokmerket leser vingelista din på flightlog.org («Edit my wings») med periodene. Vingene der blir egne, med perioden
+  derfra. Vinger som bare finnes på turene, blir lånt. Eierskap du har satt selv, endres ikke.
 - Glidetallet fra produsenten kan legges inn. Det sammenlignes med medianen av dine glid gjennom lufta.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
   andre år, eller etter intervallet du velger.
