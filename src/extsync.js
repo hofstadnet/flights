@@ -1,5 +1,5 @@
 // Klubbpiloter fra flightlog.org: tolking og lagring av sidene som bokmerket henter i brukerens nettleser.
-// flightlog.org sender automatiske klienter til forsiden (302) og merker sidene noindex, så serveren henter ingenting selv.
+// Serveren henter ingenting selv.
 // Første gang: klubbsiden (pilotene) → hver pilots egen turliste med alle sider (all historikk, alle land) → spor.
 // Senere: klubbsiden → klubbens turliste for i år og i fjor (nye turer) → nye spor. Nye piloter får full historikk.
 import { importExt } from './ext.js';
@@ -13,6 +13,11 @@ export async function syncSchema(db) {
   try { await db.prepare('ALTER TABLE ext_pilots ADD COLUMN full_at INTEGER').run(); } catch { /* finnes */ }
   // merged_into: piloten er slått sammen med en annen (samme person med flere flightlog-kontoer)
   try { await db.prepare('ALTER TABLE ext_pilots ADD COLUMN merged_into TEXT').run(); } catch { /* finnes */ }
+  // scope: NULL = klubbpilot, 'start' = pilot utenfor klubben, funnet på et startsted der eieren fløy samme dag
+  try { await db.prepare('ALTER TABLE ext_pilots ADD COLUMN scope TEXT').run(); } catch { /* finnes */ }
+  // Startsteder og datoer som er sjekket for andre piloter (startstedssiden hos flightlog, a=42)
+  await db.prepare(`CREATE TABLE IF NOT EXISTS ext_start_scans (owner TEXT NOT NULL, start_id TEXT NOT NULL, date TEXT NOT NULL, scanned_at INTEGER,
+    PRIMARY KEY (owner, start_id, date))`).run();
   // Klasser som er lært etter at turene ble lagret: rettes ut fra ikonet som er tatt vare på
   for (const [icon, cls] of Object.entries(CLS)) {
     await db.prepare(`UPDATE ext_flights SET data = json_set(data, '$.cls', ?1) WHERE json_extract(data, '$.cls') = 'ANNET' AND json_extract(data, '$.icon') = ?2`).bind(cls, icon).run();
@@ -62,7 +67,8 @@ export function parsePilotPage(html, uid) {
   return { rows: n, flights: out };
 }
 
-// Klubbens turliste (a=43): datorader, startstedrader, så turer: tid | ikon | pilot<br>vinge | tid | km | kommentar (lagres ikke)
+// Klubbens turliste (a=43): datorader, startstedrader, så turer: tid | ikon | pilot<br>vinge | tid | km | kommentar (lagres ikke).
+// Startstedssiden (a=42) har samme rader, men uten startstedrader, og pilotcella har også pilotens klubb (a=43-lenke).
 export function parseClubList(html) {
   const out = [], pilots = new Map();
   let date = null, start = null, n = 0;
@@ -74,14 +80,25 @@ export function parseClubList(html) {
     if (!trip) { if (/start_id=\d+/.test(r)) start = startOf(r); continue; }
     if (c.length < 5 || !date) continue;
     n++;
-    const pm = [...c[2].matchAll(PILOT)][0];
-    if (pm) pilots.set(pm[1], text(pm[2]));
+    const pm = [...c[2].matchAll(PILOT)][0], cm = c[2].match(/a=43&[^>]*club_id=\d+[^>]*>([^<]+)</);
+    if (pm) pilots.set(pm[1], { name: text(pm[2]), club: cm ? text(cm[1]) : null });
     const ic = icons(c[1]), du = dur(text(c[3])), parts = c[2].split(/<br\s*\/?>/i);
     out.push({ tripId: trip[2], pilotExtId: trip[1], date, time: (text(c[0]).match(/\d{1,2}:\d{2}/) || [''])[0], durationSec: du.sec, starts: du.starts,
       distanceKm: km(text(c[4])), ...gliderOf(text(parts[1] || '')), cls: CLS[ic[ic.length - 1]] || 'ANNET', icon: ic[ic.length - 1] || null,
       hasTrack: ic.includes('k9r') || ic.includes('p3t'), ...(start || {}) });
   }
-  return { rows: n, flights: out, pilots: [...pilots].map(([extId, name]) => ({ extId, name })) };
+  return { rows: n, flights: out, pilots: [...pilots].map(([extId, p]) => ({ extId, ...p })) };
+}
+
+// Startstedssiden (a=42) for ett år: bare turene på de gitte datoene. Startstedet kommer fra forespørselen, navnet fra tittelen
+// («… - Takeoffs - <land> - <startsted> - Flights»).
+export function parseStartList(html, startId, countryId, dates) {
+  const r = parseClubList(html), want = new Set(dates);
+  const t = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '', parts = text(t).split(' - ');
+  const takeoff = /Takeoffs/.test(t) && parts.length >= 4 ? parts.slice(3, -1).join(' - ') || null : null;
+  const flights = r.flights.filter((f) => want.has(f.date)).map((f) => ({ ...f, startId, countryId, takeoff: takeoff || f.takeoff || null }));
+  const ids = new Set(flights.map((f) => f.pilotExtId));
+  return { rows: r.rows, flights, pilots: r.pilots.filter((p) => ids.has(p.extId)) };
 }
 
 // ---------- API (bare innlogget eier) ----------
@@ -133,7 +150,23 @@ export async function syncRoutes(path, m, req, env, me, h) {
       const saved = await importExt(db, me.id, r.pilots.filter(self).map((p) => ({ ...p, club: cfg.clubName })), r.flights.filter(self));
       return h.json({ rows: r.rows, saved });
     }
+    // Andre piloter på et startsted der eieren fløy med spor: nye piloter får scope 'start' og vises ikke som klubbpiloter
+    if (b.kind === 'start' && /^\d{1,9}$/.test(String(b.startId)) && /^\d{1,5}$/.test(String(b.countryId))) {
+      const dates = (Array.isArray(b.dates) ? b.dates : []).map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 400);
+      const r = parseStartList(b.html, String(b.startId), String(b.countryId), dates);
+      const saved = await importExt(db, me.id, r.pilots.filter(self), r.flights.filter(self), 'start');
+      const now = Date.now();
+      const st = dates.map((d) => db.prepare(`INSERT INTO ext_start_scans (owner, start_id, date, scanned_at) VALUES (?1, ?2, ?3, ?4)
+        ON CONFLICT(owner, start_id, date) DO UPDATE SET scanned_at = ?4`).bind(me.id, String(b.startId), d, now));
+      for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
+      return h.json({ rows: r.rows, saved });
+    }
     return h.err(400, 'Ukjent side');
+  }
+  // Startsteder og datoer som er sjekket for andre piloter, slik at bokmerket bare henter det som er nytt
+  if (path === '/ext/sync/starts' && m === 'GET') {
+    const { results } = await db.prepare('SELECT start_id, date, scanned_at FROM ext_start_scans WHERE owner = ?').bind(me.id).all();
+    return h.json({ scans: results.map((x) => ({ key: `${x.start_id}:${x.date}`, at: x.scanned_at })) });
   }
   if (path === '/ext/sync/done' && m === 'POST') {
     await db.prepare('UPDATE ext_sync SET last_run = ? WHERE owner = ?').bind(Date.now(), me.id).run();

@@ -58,14 +58,13 @@ flightlog.org ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hov
 - Bokmerket kjører på flightlog.org i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
   innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
   fra `https://flightlog.org` og fra vinduet som åpnet den.
-- Bokmerket laster ned eksporten «Export all flights to excel» (`a=214`). Den har alle turene tilbake til første tur
+- Bokmerket laster ned eksporten med alle turene. Den har alle turene tilbake til første tur
   på ett kall, med vinge, klasse (PG/SPG), tandem, startsted-ID, notater og om turen har spor. Turene sendes til
   flyloggen, som kobler dem til turene her (lagret kobling, starttid innen 15 min, eller samme dag og lik flytid) og
   svarer med de sporene og startstedene den mangler. Bare de hentes.
 - Vinge og klasse fra flightlog.org er fasit, også for turer som finnes her fra før. En vinge som mangler under
   Utstyr, opprettes som inaktiv, med første tur som «i bruk fra».
-- Turer med spor hentes som KML fra GpsDump. Den har ekte tidsstempler (`SecondsFromTimeOfFirstPoint`) og trykkhøyde,
-  og går gjennom vanlig import. Har en tur her ikke spor, men flightlog.org har det, legges sporet til turen.
+- Turer med spor hentes som KML og går gjennom vanlig import. Har en tur her ikke spor, men flightlog.org har det, legges sporet til turen.
 - Turer uten spor kan lagres som manuelle turer med dato, flytid, antall starter, klasse, startsted, vinge og notat.
   Turer med ugyldig dato på flightlog.org (f.eks. «2024-01-00») listes for retting der.
 - Startsteder: fra flightlog.org brukes bare koordinater, beskrivelse og lenke. Et flysted her (flysteder.hpgt.com)
@@ -142,8 +141,8 @@ innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Eller bare `tu
 
 Bokmerket for flightlog.org kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
 Velg under Innstillinger › flightlog.org. For hvert land hentes KML-eksporten bak «view all starts in google earth»
-(`a=21&country_id=…&gm=2`): navn, koordinater, høyde og beskrivelse. Det er én forespørsel per land, og én om gangen.
-Norge har 3 882 startsteder (4,7 MB), og eksporten tar rundt et minutt.
+(én forespørsel per land): navn, koordinater, høyde og beskrivelse.
+Ett land om gangen.
 
 - Startstedets ID hos flightlog.org står i den siste lenken i beskrivelsen. Beskrivelsen kan også lenke til andre
   startsteder.
@@ -165,21 +164,16 @@ Bokmerket kan også hente alle de offentlige turene til pilotene i en klubb på 
 konto i flyloggen. Velg klubben under Innstillinger › flightlog.org. Formålet er statistikk (hvor og når på året det
 flys), og navn på pilotene når du sammenligner turer du selv var med på.
 
-- Første gang: klubbsiden (`a=26`) gir pilotene. For hver pilot hentes pilotens egen turliste (`a=28&user_id=…`), som
-  har hele historikken i alle land og alle klasser. En side har høyst 1000 turer, så bokmerket blar med
-  `offset=1000, 2000 …` til en side har færre. Eksempler: én pilot har 1 206 turer på to sider tilbake til 2000, en
-  annen har turer tilbake til 1990 (HG).
+- Første gang: klubbens piloter, og hele turlista til hver pilot.
 - Senere: bare piloter som ikke er hentet før (`full_at`), får hele historikken. Nye turer for de andre kommer fra
-  klubbens turliste (`a=43&year=…`) for i år og i fjor.
+  klubbens turliste for i år og i fjor.
 - Bokmerket henter sidene i nettleseren og sender dem til flyloggen. Serveren tolker dem (`src/extsync.js`, uten
   DOMParser) og lagrer turene. HTML-en lagres ikke. Svaret (antall rader) avgjør om neste side skal hentes.
 - Per tur lagres: pilot (navn og flightlog-ID), dato, klokkeslett, startsted (navn og ID), land, vinge, klasse,
-  ikonet for klassen hos flightlog (`e3u` PG, `f1c` SPG, `tgf` HG, `v9n` paramotor, `k7m` paramotor tandem, `j4p` paramotor-trike som telles som paramotor, `q8s` seilfly, `b5y` varmluftsballong; andre blir
-  «Annet»), starter, varighet, distanse, åpen distanse og om turen har spor (`k9r`/`p3t`). Kommentarene lagres ikke.
+  ikonet for klassen (ukjente blir «Annet»), starter, varighet, distanse, åpen distanse og om turen har spor. Kommentarene lagres ikke.
   Dine egne turer hoppes over (flightlog-ID-en din kommer fra bokmerket). Noen gamle turer har dato `0000-00-00` eller
   `2000-00-00` og vises som «ukjent dato» eller bare året.
-- Sporene hentes som KML (`rqtid=19&trip_id=…`, GpsDump-format med ekte tid i `FsInfo`) for turer som har spor og ikke
-  er lagret fra før, to om gangen. Har flightlog likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke
+- Sporene hentes som KML for turer som har spor og ikke er lagret fra før. Har flightlog likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke
   igjen.
 - Alt er knyttet til en pilot: `ext_pilots` (id `fl-<user_id>`, navn, klubb, skjult, `full_at`, `linked_user`) →
   `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Innstillingen
@@ -213,10 +207,12 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   viser bare turene der noen andre var i lufta, og søket finner også navnene på dem.
 - På dine egne turer vises klubbpiloter med lagret spor samme dag i «I lufta samtidig», i 3D, på kartet og i grafen,
   med navn.
+- Piloter utenfor klubben: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
+  uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
+  klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
+  klubbpiloter, `all=1` gir alle.
 - Sletter du kontoen, slettes også klubbpilotene, turene, sporene og innstillingen.
-- Ingen bakgrunnsjobb på serveren: flightlog.org sender forespørsler som ikke kommer fra en nettleser, til forsiden
-  (302), og merker sidene `noindex, nofollow`. Vi later ikke som vi er en nettleser. Automatisk henting krever et API
-  eller tillatelse fra flightlog.org.
+- Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra flightlog.org.
 
 ## 3D
 
@@ -228,7 +224,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   flyretningen, legger seg i sving, tipper nesa ned i synk og opp i stig, og piloten svinger litt i selen. Den er liten
   og har samme størrelse på skjermen uansett zoom, men aldri mindre enn en ekte vinge (12 m). Andre piloter i
   sammenligningen får sin farge.
-- Navnelappene er små, mørke piller med fargeprikk og kort navn («Finn Roar K.»), alltid 18 px høye på skjermen.
+- Navnelappene er små, mørke piller med fargeprikk og kort navn («Ola N.»), alltid 18 px høye på skjermen.
   Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
 - Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 4 km utenfor sporene, og 35 % av

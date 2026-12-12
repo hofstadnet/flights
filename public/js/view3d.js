@@ -313,7 +313,7 @@
     if (hide) mainLine.visible = curtain.visible = marker.visible = ring.visible = stick.visible = false;
 
     // Andre piloter: spor, markør, loddlinje og navnelapp.
-    // Lappen er en liten, mørk pille med fargeprikk og kort navn («Finn Roar K.»), tegnet i dobbel oppløsning. Den har
+    // Lappen er en liten, mørk pille med fargeprikk og kort navn («Ola N.»), tegnet i dobbel oppløsning. Den har
     // fast høyde på skjermen (se fitLabel), står over og til høyre for glideren, og skjules når den ville dekke en
     // lapp nærmere kameraet (se declutter).
     const shortName = (n) => {

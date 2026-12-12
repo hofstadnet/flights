@@ -996,7 +996,7 @@ Store.ready.then(function () {
 
   // En klubbpilots tur fra flightlog.org (#/tur/x-<trip_id>), gjort om til samme form som en tur i loggen. Bare for eieren.
   async function extFlight(tripId) {
-    const x = ((await Store.ext.flights({ trip: tripId, hidden: '1' })).flights || [])[0];
+    const x = ((await Store.ext.flights({ trip: tripId, hidden: '1', all: '1' })).flights || [])[0];
     if (!x) return {};
     const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
       date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || 'Ukjent startsted', landingName: '',
@@ -1063,7 +1063,7 @@ Store.ready.then(function () {
         <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}"><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
           <span><b>${esc(c.name)}</b>${c.f.demo ? ' <span class="badge demo">demo</span>' : ''}<br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
-        <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og klubbpiloter fra flightlog.org (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
+        <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
           <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : ''}
       <section class="card flush viz">
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
@@ -1295,7 +1295,7 @@ Store.ready.then(function () {
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
       let ext = [];
-      try { ext = (await Store.ext.flights({ date: f.date })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
+      try { ext = (await Store.ext.flights({ date: f.date, all: '1' })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
       for (const x of ext) {
         if (x.id === f.extId || same.some((o) => String(o.flightlog?.tripId) === x.tripId)) continue;
         const kml = await Store.ext.track(x.tripId); if (!kml) continue;
@@ -2770,7 +2770,7 @@ Store.ready.then(function () {
         try {
           let c = await Store.ext.sync();
           if (c && /^\d+$/.test(String(d.user || '')) && c.selfId !== String(d.user)) c = await Store.ext.setSync({ clubId: c.clubId, countryId: c.countryId, selfId: String(d.user) });
-          if (c) club = { clubId: c.clubId, countryId: c.countryId, donePilots: c.donePilots };
+          if (c) club = { clubId: c.clubId, countryId: c.countryId, donePilots: c.donePilots, starts: await startsToScan(list) };
         } catch { /* ingen klubb */ }
         clubOn = !!club;
         window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
@@ -2788,7 +2788,7 @@ Store.ready.then(function () {
       } else if (d.type === 'flylogg-club-page' && /^\w{1,20}$/.test(String(d.id)) && typeof d.html === 'string' && d.html.length < 6e6) {
         // Bokmerket henter siden, serveren tolker den. Svaret styrer neste side.
         let r = {};
-        try { r = await Store.ext.page({ kind: d.kind, uid: d.uid, html: d.html }); } catch (e) { fails.push(`klubbside: ${esc(e.message)}`); }
+        try { r = await Store.ext.page({ kind: d.kind, uid: d.uid, html: d.html, startId: d.startId, countryId: d.countryId, dates: d.dates }); } catch (e) { fails.push(`klubbside: ${esc(e.message)}`); }
         clubN += r.saved || 0;
         window.opener.postMessage({ type: 'flylogg-club-ok', id: d.id, ...r }, FL);
         show(`Klubbens turer: ${num(clubN)} lagret …`);
@@ -2810,6 +2810,24 @@ Store.ready.then(function () {
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));
     window.opener.postMessage({ type: 'flylogg-ready' }, FL);
+
+    // Startsteder der du fløy med spor: bokmerket henter startstedssiden for året og lagrer de andre pilotene som fløy
+    // der samme dag (også utenfor klubben). En dato sjekkes på nytt til 14 dager etter turen, fordi andre logger senere.
+    async function startsToScan(items) {
+      let scans = [];
+      try { scans = (await Store.ext.startScans()).scans || []; } catch { /* sjekker alt */ }
+      const at = new Map(scans.map((x) => [x.key, x.at])), by = new Map();
+      for (const x of items) {
+        const date = String(x.date || '').slice(0, 10), sid = String(x.startId || ''), cid = String(x.countryId || '');
+        if (!x.hasTrack || !/^\d+$/.test(sid) || !/^\d+$/.test(cid) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '1990') continue;
+        const done = at.get(`${sid}:${date}`);
+        if (done && done > Date.parse(date) + 14 * 864e5) continue;
+        const k = `${sid}:${date.slice(0, 4)}`;
+        if (!by.has(k)) by.set(k, { startId: sid, countryId: cid, year: date.slice(0, 4), dates: [] });
+        if (!by.get(k).dates.includes(date)) by.get(k).dates.push(date);
+      }
+      return [...by.values()];
+    }
 
     // Kobler turlisten til turene her: lagret kobling, starttid innen 15 min, eller samme dag og lik flytid.
     // Vinge og klasse fra flightlog.org er fasit for turene som finnes her.

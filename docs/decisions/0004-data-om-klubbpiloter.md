@@ -15,6 +15,9 @@ fra klubbsidene på flightlog.org.
 - Kommentarer, lisensnummer og fødselsdato lagres ikke.
 - En pilot kan slettes. Da blokkeres piloten, så senere hentinger hopper over den.
 - En pilot kan kobles til en bruker senere (`linked_user`), hvis piloten får egen bruker.
+- Tillegg desember 2026: piloter utenfor klubben hentes bare fra startstedet og datoen til en av eierens egne turer med
+  spor, altså piloter eieren var i lufta sammen med. De får `scope = 'start'`, lagres og vises på samme måte (bare for
+  eieren), og er ikke med i klubbsidene eller klubbstatistikken. Hele turlista deres hentes aldri.
 
 ## Konsekvenser
 - Klubbpiloter vises uten å ha bruker, men bare for eieren.
