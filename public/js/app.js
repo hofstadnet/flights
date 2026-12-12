@@ -1225,11 +1225,11 @@ Store.ready.then(function () {
       const fw = $('#follow').value;
       if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], p.t); if (q) keepInView(map, [q.lat, q.lon]); }
       const on = comps.filter((c) => c.on);
-      $('#liveo').innerHTML = on.map((c) => {
+      $('#liveo').innerHTML = liveOthersHtml(on.map((c) => {
         const q = atTime(c.points, p.t);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
-        return `<div class="lo${fw === c.f.id ? ' following' : ''}" data-follow="${c.f.id}" title="Klikk for å følge" style="--c:${c.color}"><span class="sw"></span><b>${esc(c.name)}</b>${q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>'}</div>`;
-      }).join('');
+        return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
+      }), fw, p.t);
       const ph = an.phases.find((x) => A + x.s <= i && i <= A + x.e);
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(p.t) : '–'}</b><span>${ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
         <div><b>${num(p.alt)} m</b><span>høyde</span></div>
@@ -1261,7 +1261,11 @@ Store.ready.then(function () {
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
-    $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
+    $('#liveo').addEventListener('click', (e) => {
+      const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
+      if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); const t = +d.dataset.jump; if (t < an.points[A].t || t > an.points[an.landingIdx].t) toast('Turen er utenfor tiden på denne turen'); else setIdx(firstIdxAt(an.points, t)); return; }
+      s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s });
+    });
     $('#tex').onchange = build3d;
     $('#reset').onclick = () => v3d && v3d.resetView();
     $('#alts').onchange = async (e) => {
@@ -1313,6 +1317,24 @@ Store.ready.then(function () {
     const allc = $('#allc'); if (allc) allc.onchange = () => { comps.forEach((c, i) => { c.on = allc.checked; $(`[data-c="${i}"]`).checked = allc.checked; }); refreshComps(); };
   }
 
+  // Lista til høyre i 3D: én rad per person. Har personen flere turer samme dag, står turene under navnet, og et klikk
+  // på en tur følger den og hopper til avgangen. Et klikk på navnet følger turen som er i lufta (eller den første).
+  function liveOthersHtml(items, fw, t) {
+    const groups = new Map();
+    for (const it of items) { const k = it.c.person || it.c.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+    return [...groups.entries()].map(([name, l]) => {
+      l.sort((a, b) => a.c.points[0].t - b.c.points[0].t);
+      const act = l.find((x) => x.q) || l.find((x) => x.c.f.id === fw) || l[0], c = act.c;
+      const head = `<div class="lo${l.some((x) => x.c.f.id === fw) ? ' following' : ''}" data-follow="${c.f.id}" title="Klikk for å følge" style="--c:${c.color}"><span class="sw"></span><b>${esc(name)}</b>${act.info}</div>`;
+      if (l.length < 2) return head;
+      return `<div class="lo-grp">${head}${l.map((x, i) => {
+        const a = x.c.points[0].t, b = x.c.points[x.c.points.length - 1].t;
+        return `<div class="lo-trip${x.c.f.id === fw ? ' on' : ''}${x.q ? ' air' : ''}" data-follow="${x.c.f.id}" data-jump="${a}" title="Følg turen og hopp til avgangen" style="--c:${x.c.color}">Tur ${i + 1} · ${fmtClock(a)}–${fmtClock(b)}${x.q ? ' · i lufta' : ''}</div>`;
+      }).join('')}</div>`;
+    }).join('');
+  }
+  const firstIdxAt = (points, t) => { let lo = 0, hi = points.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (points[m].t < t) lo = m + 1; else hi = m; } return lo; };
+
   // Andre turer samme dag (andre piloter, eller dine egne andre turer), med punkter klare for avspilling.
   const COMP_COLORS = ['#E4572E', '#7B2CBF', '#00A6A6', '#D4A017', '#2E86AB', '#C2185B'];
   async function companions(f, an) {
@@ -1329,7 +1351,7 @@ Store.ready.then(function () {
       const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
       let minDist = Infinity;
       for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
-      out.push({ f: o, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+      out.push({ f: o, person: isMine(o) ? 'Meg' : null, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
     }
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
@@ -1668,8 +1690,8 @@ Store.ready.then(function () {
       $('#live').innerHTML = `<div><b>${fmtClockS(t)}</b><span>klokke</span></div><div><b>${air.length} av ${rows.length}</b><span>i lufta</span></div>`;
       const fw = $('#follow').value;
       if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
-      $('#liveo').innerHTML = [...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => `<div class="lo${fw === c.f.id ? ' following' : ''}" data-follow="${c.f.id}" title="Klikk for å følge" style="--c:${c.color}"><span class="sw"></span><b>${esc(c.name)}</b>
-        ${q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>`}</div>`).join('');
+      $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
+        info: q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
     }
     async function build3d() {
       if (v3d) v3d.dispose();
@@ -1713,7 +1735,11 @@ Store.ready.then(function () {
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
-    $('#liveo').addEventListener('click', (e) => { const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow'); s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s }); });
+    $('#liveo').addEventListener('click', (e) => {
+      const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
+      if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); setIdx(firstIdxAt(clock.points, +d.dataset.jump)); return; }
+      s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s });
+    });
     $$('.viz-tabs [data-v]').forEach((b) => b.onclick = () => {
       $$('.viz-tabs [data-v]').forEach((x) => x.classList.toggle('active', x === b));
       $('#v3d').hidden = b.dataset.v !== '3d'; $('#map').hidden = b.dataset.v !== 'map';
