@@ -90,6 +90,19 @@ blandes med vanlige vinger. Tall utenfor 1–20 regnes som feil og holdes utenfo
 over tid farget etter vinge, og en tabell over startsteder der minst to vinger har minst to turer. Vekt, trim,
 speedbar og luftmasse påvirker også tallene, så små forskjeller sier lite.
 
+## Ukjente startsteder ved import
+
+Starter en tur mer enn 1,5 km fra startstedene på flysteder.hpgt.com og fra brukerens egne startsteder, lages et nytt
+eget startsted. Starter innen 1,2 km fra hverandre blir ett sted. Navn, høyde og lenke hentes fra den første kilden som
+har et startsted i nærheten:
+
+1. Flystedsdatabasen fra flightlog.org, innen 500 m. Den er felles for alle brukere, så nye brukere får navnene derfra
+   uten å hente noe selv. Startstedet får lenke til flightlog.org og `flightlogStartId`.
+2. pgpilot, innen 800 m. Vindretningene fra pgpilot tas med også når navnet kommer fra flightlog.org.
+3. OpenStreetMap, så filnavnet, så stedsnavn fra Kartverket eller Nominatim, og til slutt koordinatene.
+
+Navnet kan rettes i gjennomgangen før lagring.
+
 ## Bygg opp startsteder
 
 Flysteder › «Bygg opp startsteder» finner startsteder du bruker som mangler på flysteder.hpgt.com. Analysen lagrer
@@ -251,7 +264,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 | `js/analysis.js` | Start/landing, høyder (filtrerer GPS-hopp og ødelagt baro), stig, fart, termikk, glid og XC-poeng. |
 | `js/view3d.js` | three.js: terreng, flyfoto eller topokart, spor med gardin, andre piloter, luftrom som volumer, følg pilot. |
 | `js/charts.js` | Barogram med bakkeprofil, termikkbånd og stigstripe. Søylediagram. |
-| `js/sitelookup.js` | Ukjente startsteder: pgpilot, OpenStreetMap (Overpass), stedsnavn fra Kartverket eller Nominatim. Terrenghøyde fra Open-Meteo. |
+| `js/sitelookup.js` | Ukjente startsteder (etter flystedsdatabasen): pgpilot, OpenStreetMap (Overpass), stedsnavn fra Kartverket eller Nominatim. Terrenghøyde fra Open-Meteo. |
 | `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |
 | `sites.js` | Startsteder og landinger fra flysteder.hpgt.com/flysteder.geojson (CC BY 4.0). |
 | `/api/airspace` | Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet av Workeren fordi fila mangler CORS. Dekker området rundt klubbens flysteder. Bare veiledende. |

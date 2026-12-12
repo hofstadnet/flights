@@ -816,16 +816,20 @@ Store.ready.then(function () {
         k.lat = k.members.reduce((x, m) => x + m.an.takeoff.lat, 0) / k.members.length;
         k.lon = k.members.reduce((x, m) => x + m.an.takeoff.lon, 0) / k.members.length;
       }
-      progress('Slår opp startsteder hos pgpilot', 0, clusters.length, `${clusters.length} startsteder er ikke på flysteder.hpgt.com`);
+      // Flystedsdatabasen fra flightlog.org (felles for alle brukere) først, så pgpilot og OpenStreetMap
+      progress('Slår opp startsteder i flystedsdatabasen', 0, clusters.length, `${clusters.length} startsteder er ikke på flysteder.hpgt.com`);
+      const fls = await Promise.all(clusters.map((k) => Store.flSites.near(k.lat, k.lon, 0.6)
+        .then((r) => r.sites.map((x) => ({ ...x, d: Analysis.dist(k, x) })).filter((x) => x.d <= 500).sort((a, b) => a.d - b.d)[0] || null).catch(() => null)));
+      progress('Slår opp startsteder hos pgpilot', 0, clusters.length, `${fls.filter(Boolean).length} funnet i flystedsdatabasen`);
       const pgp = await SiteLookup.pgpilot(clusters);
       progress('Slår opp startsteder i OpenStreetMap', 0, clusters.length, `${pgp.filter(Boolean).length} funnet hos pgpilot`);
       let osm = [];
-      const rest = clusters.filter((_, i) => !pgp[i]);
+      const rest = clusters.filter((_, i) => !pgp[i] && !fls[i]);
       try { const o = rest.length ? await SiteLookup.osm(rest) : []; osm = clusters.map((k, i) => pgp[i] || o[rest.indexOf(k)] || null); } catch (e) { osm = pgp; warnings.push(e.message + '. Navnene på startstedene er tatt fra filnavn og stedsnavn i stedet. Prøv igjen senere, eller rett navnene under.'); }
       for (const [i, k] of clusters.entries()) {
-        const o = osm[i];
+        const o = osm[i], fl = fls[i];
         const hint = Object.entries(k.hints).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-        let name = o?.name, source = o ? (o.source === 'pgpilot' ? 'pgpilot' : 'OpenStreetMap') : null, url = o?.url || null, extra = null;
+        let name = fl?.name || o?.name, source = fl ? 'flightlog.org' : o ? (o.source === 'pgpilot' ? 'pgpilot' : 'OpenStreetMap') : null, url = fl?.url || o?.url || null, extra = null;
         if (!name && hint) { name = hint; source = 'filnavn'; }
         if (!name) {
           progress('Finner stedsnavn', i, clusters.length, `${num(k.lat, 4)}, ${num(k.lon, 4)}`);
@@ -836,9 +840,10 @@ Store.ready.then(function () {
         const alts = k.alts.filter(Number.isFinite).sort((a, b) => a - b);
         const site = {
           site: 'egen-' + Store.uid(), siteName: name, kind: 'launch', name: 'Start', main: true,
-          lat: +k.lat.toFixed(5), lon: +k.lon.toFixed(5), ele: o?.ele ?? (alts.length ? Math.round(alts[alts.length >> 1]) : null),
+          lat: +k.lat.toFixed(5), lon: +k.lon.toFixed(5), ele: fl?.ele ?? o?.ele ?? (alts.length ? Math.round(alts[alts.length >> 1]) : null),
           cat: [...new Set(k.members.map((m) => m.f.category))], url: url || `https://www.openstreetmap.org/?mlat=${k.lat.toFixed(5)}&mlon=${k.lon.toFixed(5)}#map=14/${k.lat.toFixed(5)}/${k.lon.toFixed(5)}`,
-          custom: true, source, sourceKind: extra, hint, osmName: o?.source === 'pgpilot' ? null : o?.name || null, wind: o?.wind || null, pgpilotId: o?.pgpilotId || null, createdAt: Date.now(),
+          custom: true, source, sourceKind: extra, hint, osmName: o?.source === 'pgpilot' ? null : o?.name || null, wind: o?.wind || null, pgpilotId: o?.pgpilotId || null,
+          flightlogStartId: fl?.startId || null, description: fl?.descr || '', createdAt: Date.now(),
         };
         newSites.push(site);
         k.members.forEach((m) => { m.f.siteId = site.site; m.f.launchName = name; });
