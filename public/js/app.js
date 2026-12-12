@@ -1816,19 +1816,28 @@ Store.ready.then(function () {
 
   // Innmelding: vises på klubbsiden for den som ikke er medlem
   async function joinCard() {
-    let c = { clubs: [], request: null };
+    let c = { clubs: [], nlf: [], request: null };
     try { c = await Store.members.clubs(); } catch { return ''; }
-    if (!c.clubs.length) return '';
+    if (!c.clubs.length && !(c.nlf || []).length) return '';
     const rq = c.request && c.clubs.find((x) => x.id === c.request.club);
+    const nlf = c.nlf || [];
     return `<section class="card"><h2>Bli med i en klubb</h2>
       ${rq ? `<p>Du har bedt om å bli med i <b>${esc(rq.name)}</b>. Eieren av siden må godkjenne det.</p><button class="btn sm" id="jcancel">Trekk forespørselen</button>`
         : `<p class="muted">Klubbmedlemmer ser turene som er delt med klubben. Eieren av siden godkjenner forespørselen.</p>
-          <table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="/api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}</span></td>
-            <td class="r muted">${x.members} medlemmer</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>`}</section>`;
+          ${c.clubs.length ? `<table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="/api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}${x.nlf ? ' · ' + esc(x.nlf.city) : ''}</span></td>
+            <td class="r muted">${x.members} medlemmer</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>` : ''}
+          ${nlf.length ? `<h3>Andre klubber i NLF</h3>
+            <p class="muted small">Hang-, para- og speedgliderklubbene i Norges Luftsportforbund. Klubben legges til her når du ber om å bli med.</p>
+            <div class="row-actions"><select id="nlfpick"><option value="">Velg klubb …</option>${nlf.map((x) => `<option value="${x.id}">${esc(x.name)} (${esc(x.city)})</option>`).join('')}</select>
+            <button class="btn sm" id="nlfjoin" disabled>Be om å bli med</button></div>` : ''}`}</section>`;
   }
   function bindJoin() {
     $$('[data-join]').forEach((b) => b.onclick = async () => { try { await Store.members.request(b.dataset.join); toast('Forespørselen er sendt'); route(); } catch (e) { toast(e.message); } });
     if ($('#jcancel')) $('#jcancel').onclick = async () => { try { await Store.members.cancel(); route(); } catch (e) { toast(e.message); } };
+    if ($('#nlfpick')) {
+      $('#nlfpick').onchange = (e) => { $('#nlfjoin').disabled = !e.target.value; };
+      $('#nlfjoin').onclick = async () => { try { await Store.members.requestNlf(+$('#nlfpick').value); toast('Forespørselen er sendt'); route(); } catch (e) { toast(e.message); } };
+    }
     if ($('#cleave')) $('#cleave').onclick = async () => {
       if (!confirm('Gå ut av klubben? Du ser ikke lenger turene som er delt med klubben, og må be om å bli med igjen.')) return;
       try { await Store.members.leave(); location.reload(); } catch (e) { toast(e.message); }
@@ -1976,7 +1985,8 @@ Store.ready.then(function () {
 
     view.innerHTML = `
       <header class="page-head"><div class="club-id">${cl.club?.logo ? `<img class="club-logo" src="/api/img/club/${cl.club.id}?v=${cl.club.logo}" alt="">` : ''}
-        <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1></div></div>
+        <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1>
+          ${cl.club?.nlf ? `<div class="muted small">${esc(cl.club.nlf.city)}${cl.club.nlf.training ? ' · har opplæring' : ''}${cl.club.nlf.web ? ` · <a href="${esc(cl.club.nlf.web)}" target="_blank" rel="noopener">Nettsiden</a>` : ''} · <a href="https://klubber.nlf.no/klubber/HPS" target="_blank" rel="noopener">NLF</a></div>` : ''}</div></div>
         <div class="actions"><a class="btn sm" href="#/klubbpiloter">Klubbpiloter fra flightlog.org</a><span class="muted">${members} piloter med delte turer</span>
         <select id="cyear">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div></header>
       <section class="kpis">

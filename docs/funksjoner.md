@@ -326,6 +326,12 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i
   tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen. Eierens klubb står i
   `OWNER_CLUB` i `wrangler.jsonc`.
+- Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om
+  klubben har opplæring), fra den offentlige klubboversikten på klubber.nlf.no. Kontaktpersoner og e-post er ikke med.
+  Ved innmelding kan brukeren velge en av dem. Klubben opprettes i flyloggen første gang noen ber om å bli med, med id
+  og kortnavn laget av navnet (Bergen Hang- og Paraglidingklubb → BHPK), og eieren godkjenner som før. En klubb som
+  allerede finnes med samme navn, kobles til NLF-oppføringen. Klubbsiden viser sted, opplæring og lenke til nettsiden.
+  Lista oppdateres for hånd: kopier den nye oversikten inn i fila og endre `NLF_UPDATED`. Siden henter ingenting fra NLF.
 - Piloter: hver pilot velger hvem som ser statistikken (turer, timer, XC, lengste tur, år og startsteder): bare meg
   (standard), klubben, eller alle som har tilgang til siden. Siden «Piloter» viser pilotene som viser statistikken for
   deg, uavhengig av klubb. Statistikken teller alle turene, også private, men selve turene følger synligheten på hver
@@ -342,6 +348,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 | `src/flsites.js` | Flystedsdatabase fra flightlog.org: lagring og oppslag på posisjon eller ID. |
 | `src/ext.js` | Klubbpiloter fra flightlog.org: piloter, turer og spor, bare for eieren. |
 | `src/members.js` | Klubbmedlemskap med forespørsel og godkjenning, brukeroversikt for eieren og pilotstatistikk. |
+| `src/nlf-clubs.js` | HPS-klubbene i NLF (offentlige opplysninger), brukt ved innmelding. |
 | `src/extsync.js` | Klubbpiloter: tolking av sidene fra flightlog.org og innstillingen for klubben. |
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/pgpilot.js` | Kobling til pgpilot.app: OAuth, krypterte tokener, turer, IGC, startsteder og luftrom. |
