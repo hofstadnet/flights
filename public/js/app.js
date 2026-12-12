@@ -510,6 +510,19 @@ Store.ready.then(function () {
   // Regnes ut fra starttid og flytid, uten å laste sporene. Bare piloter som startet innen 25 km teller (eller fra samme
   // startsted hos flightlog når posisjonen er ukjent). Turer uten klokkeslett telles ikke.
   const NEAR_M = 25000;
+
+  // En tur teller som flytur bare når sporet viser en avgang: minst ett minutt fra avgang til landing, og enten 30 m
+  // høydeforskjell eller 300 m fra startpunktet. Spor som er startet på bakken lenge før avgang, kuttes ved avgangen
+  // (Analysis finner den på farten). Tidsvinduet fra sporet huskes per klubbtur, så tellingen i turlista bruker det.
+  const realFlight = (points) => {
+    if (points.length < 10 || (points[points.length - 1].t - points[0].t) < 60000) return false;
+    let lo = Infinity, hi = -Infinity, far = 0;
+    for (const p of points) { lo = Math.min(lo, p.alt); hi = Math.max(hi, p.alt); far = Math.max(far, Analysis.dist(points[0], p)); }
+    return hi - lo >= 30 || far >= 300;
+  };
+  const airWindows = () => Store.LS.get('extAir', {});
+  const rememberAir = (tripId, w) => { const m = airWindows(); m[tripId] = w; Store.LS.set('extAir', m); };
+
   async function airTogether(list) {
     const res = new Map();
     if (!list.length) return res;
@@ -520,8 +533,10 @@ Store.ready.then(function () {
     const posOf = (f) => { const m = f.siteId && siteMain(f.siteId); if (m && m.lat != null) return { lat: m.lat, lon: m.lon }; const s = sites[String(f.flightlog?.startId || '')]; return s ? { lat: s[0], lon: s[1] } : null; };
     const byDate = new Map();
     const add = (d, o) => { if (!byDate.has(d)) byDate.set(d, []); byDate.get(d).push(o); };
-    times.forEach(([trip, date, time, sec, name, takeoff, startId, lat, lon]) => { if (!time) return; const t0 = new Date(`${date}T${time}:00`).getTime();
-      add(date, { key: 'x-' + trip, t0, t1: t0 + Math.max(sec, 60) * 1000, name, where: takeoff, startId: startId ? String(startId) : null, pos: lat != null ? { lat, lon } : null }); });
+    const air = airWindows();
+    times.forEach(([trip, date, time, sec, name, takeoff, startId, lat, lon]) => { if (!time) return; const w = air[trip]; if (w === 0) return;
+      const t0 = w ? w[0] : new Date(`${date}T${time}:00`).getTime();
+      add(date, { key: 'x-' + trip, t0, t1: w ? w[1] : t0 + Math.max(sec, 60) * 1000, name, where: takeoff, startId: startId ? String(startId) : null, pos: lat != null ? { lat, lon } : null }); });
     (await Store.allFlights()).filter((o) => !isMine(o) && o.start).forEach((o) => add(o.date, { key: o.id, t0: o.start, t1: o.start + (o.duration || 60) * 1000, name: o.pilot?.name || o.sharedBy || 'Ukjent pilot', where: flightTitle(o), startId: o.flightlog?.startId ? String(o.flightlog.startId) : null, pos: posOf(o) }));
     for (const f of list) {
       if (!f.start || !byDate.has(f.date)) continue;
@@ -1310,6 +1325,7 @@ Store.ready.then(function () {
       try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true }); } catch { continue; }
       if (!a2.hasTime) continue;
       const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+      if (!realFlight(points)) continue;
       const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
       let minDist = Infinity;
       for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
@@ -1326,6 +1342,9 @@ Store.ready.then(function () {
         try { a2 = Analysis.analyze(Parsers.parse(x.tripId + '.kml', kml), { light: true }); } catch { continue; }
         if (!a2.hasTime) continue;
         const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+        const real = realFlight(points);
+        rememberAir(x.tripId, real ? [points[0].t, points[points.length - 1].t] : 0);
+        if (!real) continue;
         const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
         let minDist = Infinity;
         for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }

@@ -215,6 +215,14 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Sletter du kontoen, slettes også klubbpilotene, turene, sporene og innstillingen.
 - Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra flightlog.org.
 
+## I lufta samtidig
+
+- En annen tur teller bare når sporet viser en avgang: minst ett minutt i lufta, og enten 30 m høydeforskjell eller
+  300 m fra startpunktet. Spor uten avgang (f.eks. en app som er startet på bakken) vises ikke.
+- Spor som er startet lenge før avgang, kuttes ved avgangen, som finnes på farten (over 3,5 m/s i 30 sekunder).
+- Tellingen i turlista bygger på klokkeslett og flytid fra flightlog.org. Når et klubbspor er åpnet én gang, husker
+  nettleseren tidsvinduet fra sporet (`extAir` i localStorage), og tellingen bruker det i stedet.
+
 ## 3D
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
