@@ -120,6 +120,9 @@ det egne startstedet eller pgpilot.
 
 - «Plasser på kart» for turer uten startsted har kartlag (topokart, flyfoto, terreng med relieff, OpenStreetMap),
   fullskjerm, og et felt for koordinater i desimalgrader eller grader, minutter og sekunder.
+- Søket der leter først i flystedsdatabasen fra flightlog.org (`/api/flsites?q=`), og et treff gir navn og posisjon.
+  Finnes startstedet fra før (samme oppføring, eller et startsted innen 300 m), får turene det i stedet for et nytt. Slik
+  slås en dobbeltoppføring på flightlog.org sammen med det riktige startstedet.
 
 ## Eksport
 

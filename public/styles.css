@@ -748,3 +748,5 @@ img.avatar { object-fit: cover; padding: 0; }
 dialog.wide-dlg.full { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
 dialog.wide-dlg.full form { height: 100%; display: flex; flex-direction: column; }
 dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
+.pname { display: flex; gap: 8px; align-items: center; flex: 1; } .pname input { flex: 1; }
+.phits .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
