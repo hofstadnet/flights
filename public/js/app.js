@@ -1327,32 +1327,46 @@ Store.ready.then(function () {
       return { overlap, minDist, sameStart, sameWay, share, auto, isXC };
     };
   }
+  // Punktene i lufta for et spor, analysert én gang per side-økt. Sporene hentes parallelt (mapPool).
+  const airCache = new Map();
+  function airPoints(key, load, opts) {
+    if (!airCache.has(key)) {
+      airCache.set(key, load().then((t) => {
+        if (!t) return null;
+        const a2 = Analysis.analyze(Parsers.parse(t.name, t.text), { ...opts, light: true });
+        return a2.hasTime ? a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1) : null;
+      }).catch(() => { airCache.delete(key); return null; }));
+      if (airCache.size > 300) airCache.delete(airCache.keys().next().value);
+    }
+    return airCache.get(key);
+  }
+  async function mapPool(list, n, fn) {
+    const res = new Array(list.length); let i = 0;
+    await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; res[k] = await fn(list[k], k); } }));
+    return res;
+  }
+
   async function companions(f, an) {
     const score = compScorer(an);
     const same = (await Store.allFlights()).filter((x) => x.id !== f.id && x.track && x.date === f.date)
       .sort((a, b) => (a.start || 0) - (b.start || 0));
     const out = [];
-    for (const o of same) {
-      const t2 = await Store.getTrack(o.id); if (!t2) continue;
-      let a2;
-      try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true }); } catch { continue; }
-      if (!a2.hasTime) continue;
-      const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
-      if (!realFlight(points)) continue;
+    const extP = (isMine(f) || f.ext) ? Store.ext.flights({ date: f.date, all: '1' }).then((r) => r.flights.filter((x) => x.trackSaved)).catch(() => []) : Promise.resolve([]);
+    const ownPts = await mapPool(same, 8, (o) => airPoints('o:' + o.id + ':' + (o.updatedAt || '') + ':' + (o.baroOffset || 0) + (o.altSource || ''),
+      () => Store.getTrack(o.id), { altSource: o.altSource, baroOffset: o.baroOffset }));
+    for (const [k, o] of same.entries()) {
+      const points = ownPts[k];
+      if (!points || !realFlight(points)) continue;
       const sc = score(points);
       out.push({ f: o, person: isMine(o) ? 'Meg' : null, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
     }
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
-      let ext = [];
-      try { ext = (await Store.ext.flights({ date: f.date, all: '1' })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
-      for (const x of ext) {
-        if (x.id === f.extId || same.some((o) => String(o.flightlog?.tripId) === x.tripId)) continue;
-        const kml = await Store.ext.track(x.tripId); if (!kml) continue;
-        let a2;
-        try { a2 = Analysis.analyze(Parsers.parse(x.tripId + '.kml', kml), { light: true }); } catch { continue; }
-        if (!a2.hasTime) continue;
-        const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+      const ext = (await extP).filter((x) => !(x.id === f.extId || same.some((o) => String(o.flightlog?.tripId) === x.tripId)));
+      const extPts = await mapPool(ext, 8, (x) => airPoints('x:' + x.tripId, () => Store.ext.track(x.tripId).then((kml) => (kml ? { name: x.tripId + '.kml', text: kml } : null)), {}));
+      for (const [k, x] of ext.entries()) {
+        const points = extPts[k];
+        if (!points) continue;
         const real = realFlight(points);
         rememberAir(x.tripId, real ? [points[0].t, points[points.length - 1].t] : 0);
         if (!real) continue;
