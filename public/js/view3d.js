@@ -2,6 +2,9 @@
 // sporet som en farget linje med et «gardin»-bånd ned til bakken, og en markør for avspilling.
 (function () {
   'use strict';
+  // Største og minste verdi uten spredning (...): Math.max(...liste) sprenger stakken på lange lister.
+  const maxOf = (a, f = (x) => x) => { let m = -Infinity; for (const x of a) { const v = f(x); if (v > m) m = v; } return m; };
+  const minOf = (a, f = (x) => x) => { let m = Infinity; for (const x of a) { const v = f(x); if (v < m) m = v; } return m; };
   const ELEV = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
   const IMG = {
     sat: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
@@ -316,7 +319,7 @@
       .map((t) => ({ lat: t.lat, lon: t.lon, lo: ps[t.s].alt, hi: ps[t.e].alt, avg: t.avg, gain: t.gain, radius: t.radius }));
     const thermGroup = new THREE.Group(); world.add(thermGroup);
     drawThermals(thermGroup, thermList(an.thermals, pts));
-    const altLo = Math.min(...pts.map((p) => p.alt)), altHi = Math.max(...pts.map((p) => p.alt));
+    const altLo = minOf(pts, (p) => p.alt), altHi = maxOf(pts, (p) => p.alt);
     function setColors(mode) {
       const cols = new Float32Array(sel.length * 3), cc2 = new Float32Array(sel.length * 6);
       sel.forEach((i, j) => {
@@ -405,8 +408,8 @@
     const asGroup = new THREE.Group(); asGroup.visible = !!opts.airspaceOn; world.add(asGroup);
     const asList = [];
     if (opts.airspace && opts.airspace.length) {
-      const allAlt = [...pts, ...others.flatMap((o) => o.points)].map((p) => p.alt).filter(Number.isFinite);
-      const cap = Math.max(...allAlt, 1000) + 1500;
+      const fin = (p) => (Number.isFinite(p.alt) ? p.alt : -Infinity);
+      const cap = Math.max(maxOf(pts, fin), ...others.map((o) => maxOf(o.points, fin)), 1000) + 1500;
       const clip = (poly) => {
         const X0 = -Wm / 2, X1 = Wm / 2, Z0 = -Hm / 2, Z1 = Hm / 2;
         const edges = [[(q) => q[0] >= X0, (a, b) => [X0, a[1] + (b[1] - a[1]) * (X0 - a[0]) / (b[0] - a[0])]],
@@ -552,7 +555,7 @@
       for (let j = 0; j < sl.length - 1; j++) { const a = j * 2; idx2.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx2);
       const cur = new THREE.Mesh(g, curtain.material);
-      const lo = Math.min(...sl.map((p) => p.alt)), hi = Math.max(...sl.map((p) => p.alt));
+      const lo = minOf(sl, (p) => p.alt), hi = maxOf(sl, (p) => p.alt);
       const d = { cur, sl, lo, hi, th: new THREE.Group() };
       paintCurtain(d, colorMode);
       try {

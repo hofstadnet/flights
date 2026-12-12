@@ -1070,6 +1070,7 @@ Store.ready.then(function () {
         <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}" ${onlySame && !c.sameStart ? 'hidden' : ''}><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
           <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}${c.overlap && c.isXC && c.sameWay ? ' · samme vei' : ''}${c.overlap && c.isXC && c.share >= 0.25 ? ` · nær deg ${num(c.share * 100)} % av tiden` : ''}${c.sameStart ? '' : ' · annet startsted'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
+        ${comps.some((c) => c.capped) ? `<p class="muted small">Mange i lufta: de ${AUTO_MAX} som var nærmest deg, er slått på. Kryss av for flere.</p>` : ''}
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
           <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : compsPending ? '<section class="card" id="compwait"><p class="muted small">Ser etter piloter i lufta samtidig …</p></section>' : ''}
       <section class="card flush viz">
@@ -1403,8 +1404,13 @@ Store.ready.then(function () {
         out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
     }
+    // Høyst AUTO_MAX velges automatisk (de som var nærmest deg lengst, deretter nærmest), så 3D og kartet holder seg
+    // raske på dager med mange piloter. De andre står i lista og kan slås på.
+    const auto = out.filter((c) => c.on).sort((a, b) => (b.sameStart ? 1 : 0) - (a.sameStart ? 1 : 0) || (b.share || 0) - (a.share || 0) || a.minDist - b.minDist);
+    auto.slice(AUTO_MAX).forEach((c) => { c.on = false; c.capped = true; });
     return out;
   }
+  const AUTO_MAX = 8;
   function atTime(points, t) {
     if (t == null || t < points[0].t || t > points[points.length - 1].t) return null;
     let lo = 0, hi = points.length - 1;
