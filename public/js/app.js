@@ -1404,6 +1404,12 @@ Store.ready.then(function () {
         out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
     }
+    // Samme tur logget to ganger (samme pilot, avgang og landing innen ett minutt) vises bare én gang
+    for (let i = out.length - 1; i >= 0; i--) {
+      const c = out[i], t0 = c.points[0].t, t1 = c.points[c.points.length - 1].t;
+      if (out.some((d, j) => j < i && d.name === c.name && Math.abs(d.points[0].t - t0) < 60000 && Math.abs(d.points[d.points.length - 1].t - t1) < 60000)) out.splice(i, 1);
+    }
+    out.forEach((c, i) => { c.color = COMP_COLORS[i % COMP_COLORS.length]; });
     // Høyst AUTO_MAX velges automatisk (de som var nærmest deg lengst, deretter nærmest), så 3D og kartet holder seg
     // raske på dager med mange piloter. De andre står i lista og kan slås på.
     const auto = out.filter((c) => c.on).sort((a, b) => (b.sameStart ? 1 : 0) - (a.sameStart ? 1 : 0) || (b.share || 0) - (a.share || 0) || a.minDist - b.minDist);

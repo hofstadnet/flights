@@ -214,6 +214,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   viser bare turene der noen andre var i lufta, og søket finner også navnene på dem.
 - På dine egne turer vises klubbpiloter med lagret spor samme dag i «I lufta samtidig», i 3D, på kartet og i grafen,
   med navn.
+- Samme tur logget to ganger av samme pilot (avgang og landing innen ett minutt) vises én gang.
 - Høyst 8 piloter slås på automatisk (fra samme startsted, de som var nær deg lengst først). Resten står i lista og
   kan slås på, så 3D og kartet holder seg raske på dager med mange piloter.
 - Turen vises før de andre sporene er analysert («Ser etter piloter i lufta samtidig …»). Når de er klare, tegnes
@@ -257,7 +258,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Navnelappene er små, mørke piller med fargeprikk og kort navn («Ola N.»), alltid 18 px høye på skjermen.
   Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
-- Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor sporene, og 60 % av
+- Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor flyturene (fra avgang til landing), og 30 % av
   utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet har én tekstur per høydeflis: skarpest
   under og nær sporene (opptil zoomnivå 17), grovere utover, høyst 400 bildefliser til sammen. Først vises ett grovt bilde per høydeflis, så kommer de
   skarpe bildene inn etter hvert, nærmest sporet først.
