@@ -23,7 +23,7 @@ const USERS = {
   gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, seed: false },
 };
 const VIS = ['privat', 'klubb', 'offentlig'];
-const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub'];
+const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub', 'siteRegions'];
 const COOKIE = 'flylogg_sid';
 const SESSION_DAYS = 30;
 const MAX_FLIGHT = 256 * 1024, MAX_TRACK = 15 * 1024 * 1024, MAX_KV = 1024 * 1024;

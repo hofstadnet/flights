@@ -699,3 +699,8 @@ img.avatar { object-fit: cover; padding: 0; }
 .gear-other > summary h2 { margin: 0; }
 .gear-other > summary::before { content: '\25B8'; color: var(--soft); }
 .gear-other[open] > summary::before { content: '\25BE'; }
+
+/* Flysteder gruppert etter land og fylke */
+.sites-tbl .grp-country th { background: var(--ice); color: var(--marine); font-size: 13px; text-transform: none; letter-spacing: 0; padding-top: 10px; }
+.sites-tbl .grp-county th { font-weight: 600; font-size: 12px; color: var(--soft); text-transform: none; letter-spacing: 0; }
+.card-head .grow { flex: 1; min-width: 140px; }
