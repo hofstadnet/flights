@@ -326,7 +326,7 @@ Store.ready.then(function () {
       left: an.left, right: an.right, wind: an.wind,
       bestThermal: an.bestThermal ? { avg: an.bestThermal.avg, gain: an.bestThermal.gain } : null,
       th: an.thermals.filter((t) => t.gain >= 30).map((t) => [+t.lat.toFixed(5), +t.lon.toFixed(5), +t.avg.toFixed(2), Math.round(t.gain), Math.round(t.endAlt)]),
-      earlyExits: (an.insights.find((x) => x.title.startsWith('Forlot')) || { refs: [] }).refs.length,
+      earlyExits: (an.insights.find((x) => x.key === 'early') || { refs: [] }).refs.length,
     };
   }
   const STATS_VERSION = 10; // 10: gåturen før start (hike & fly) // 9: start- og landingspunkt med startretning // 8: 8: glidetall over bakken, gjennom lufta og start til landing // 7: termikkene lagres for termikkartet // 3: filter mot høydehopp i GPS, 4–5: ødelagt baro
@@ -1031,9 +1031,9 @@ Store.ready.then(function () {
         ${kpi('Flytid', fmtDur(an.duration), an.hasTime ? `${fmtClock(an.takeoff.t)}–${fmtClock(an.landing.t)}` : 'ingen tid i fila')}
         ${kpi(xc.best.type, num(xc.best.km, 1) + ' km', `XContest ${num(xc.best.points, 2)} p · Leonardo ${num(leo.best.points, 2)} p`)}
         ${kpi('Maks høyde', num(an.maxAlt) + ' moh', `+${num(an.maxAboveTakeoff)} m over start`)}
-        ${kpi('Arbeidsstigning', an.avgThermalClimb != null ? num(an.avgThermalClimb, 1) + ' m/s' : '–', `${an.thermals.length} termikker · ${num(an.thermalShare * 100)} % av tiden`)}
+        ${kpi('Arbeidsstigning', an.avgThermalClimb != null ? num(an.avgThermalClimb, 1) + ' m/s' : '–', `${an.thermals.length} ${an.thermals.length === 1 ? 'gang' : 'ganger'} i termikk · ${num(an.thermalShare * 100)} % av tiden`)}
         ${kpi('Glidetall', an.avgGlideRatio ? num(an.avgGlideRatio, 1) + ' : 1' : '–', `median · ${num(an.glideKm, 0)} km glid`)}
-        ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed * 3.6)} km/t` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), fra ${an.wind.n} termikker` : 'trenger sirkling')}
+        ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed * 3.6)} km/t` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), beregnet fra ${an.wind.n} sirklinger` : 'trenger sirkling')}
       </section>
       ${comps.length ? `<section class="card companions"><div class="card-head flushhead"><h2>I lufta samtidig</h2><span class="sp"></span>
           <label class="chk"><input type="checkbox" id="allc" ${comps.every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
@@ -1079,7 +1079,7 @@ Store.ready.then(function () {
           ${an.insights.length ? an.insights.map((x) => `<div class="insight ${x.tone}" data-t="${A + x.refs[0]}">
             <div class="ins-title">${esc(x.title)}</div><div class="ins-text">${esc(x.text)}</div>
             <div class="ins-stat">${esc(x.stat)}</div><button class="link small">Vis ${x.refs.length > 1 ? 'første av ' + x.refs.length : ''} i grafen</button></div>`).join('') : '<p class="muted">For lite sirkling til å si noe.</p>'}
-          <p class="muted small">Termikk: minst én hel sving på 30 s, minst 40 s, og høydegevinst. Soaring: rett fram uten å tape høyde. Glid: rett fram og taper høyde.</p>
+          <p class="muted small">Termikk: sirkling i minst 40 sekunder, med minst én hel sving på 30 sekunder, og høyere ut enn inn. Soaring: rett fram uten å tape høyde. Glid: rett fram med høydetap.</p>
         </section>
         <section class="card"><h2>Distanse og poeng</h2>
           <dl class="facts">
@@ -1097,7 +1097,7 @@ Store.ready.then(function () {
       </div>
 
       <div class="grid2">
-        <section class="card flush"><div class="card-head"><h2>Tidslinje</h2><span class="sp"></span><span class="muted small">${an.thermals.length} termikker · ${an.glides.length} glid · ${phaseSum('soaring').length} soaring</span></div>
+        <section class="card flush"><div class="card-head"><h2>Tidslinje</h2><span class="sp"></span><span class="muted small">termikk ${an.thermals.length} · glid ${an.glides.length} · soaring ${phaseSum('soaring').length}</span></div>
           <div class="phasebar">${phaseBar}</div>
           <div class="scroll tall"><ol class="timeline">${an.phases.map((p) => phaseRow(p, A)).join('')}</ol></div>
         </section>
@@ -1422,7 +1422,7 @@ Store.ready.then(function () {
     L.marker([an.takeoff.lat, an.takeoff.lon], { title: 'Start' }).addTo(map);
     const asLayer = L.layerGroup();
     airspaceFor(bboxOf(an.points)).then((fs) => airspaceLayer(fs).addTo(asLayer));
-    L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Termikker: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
+    L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Termikk: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
     const mapOthers = {};
     const og = L.layerGroup().addTo(map);
     others.forEach((c) => {
@@ -2071,7 +2071,7 @@ Store.ready.then(function () {
     view.innerHTML = `
       <header class="page-head"><div><h1>Utvikling</h1><div class="muted">Hva sporene dine viser, og hva du kan prøve neste gang</div></div>
         <select id="devp">${Object.entries(DEV_PERIODS).map(([k, v]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${v}</option>`).join('')}</select></header>
-      <p class="muted">Basert på ${s.flights} turer${s.tracked !== s.flights ? `, ${s.tracked} av dem med spor` : ''}, ${s.thermals} termikker og ${hours(s.sec)} timer${range[0] ? ` fra ${fmtDate(range[0])} til ${fmtDate(range[1] > today ? today : range[1])}` : ''}.</p>
+      <p class="muted">Basert på ${s.flights} turer${s.tracked !== s.flights ? `, ${s.tracked} av dem med spor` : ''}, ${s.thermals} sirklinger i termikk og ${hours(s.sec)} timer${range[0] ? ` fra ${fmtDate(range[0])} til ${fmtDate(range[1] > today ? today : range[1])}` : ''}.</p>
       <section class="kpis">
         ${tile('Flytid', hours(s.sec) + ' t', delta(s.sec / 3600, prev?.sec / 3600, 1, ' t'))}
         ${tile('Snittstig i termikk', s.climb != null ? F(s.climb) + ' m/s' : '–', delta(s.climb, prev?.climb, 2, ' m/s'))}
@@ -2083,7 +2083,7 @@ Store.ready.then(function () {
           : `<p class="muted">${s.tracked < 5 ? 'For få turer med spor i perioden til å si noe sikkert. Velg en lengre periode, eller importer flere spor.' : 'Ingen tydelige mønstre i perioden. Fortsett sånn.'}</p>`}
         <p class="muted small">Rådene er tommelfingerregler regnet ut fra sporene, ikke en vurdering fra en instruktør. Speedflying regnes ikke med i termikkrådene, og glidetallet sammenlignes bare for vinger der produsentens glidetall er lagt inn under Utstyr.</p></section>
       <section class="card"><h2>Tallene bak</h2><dl class="facts">
-        <dt>Termikker</dt><dd>${s.thermals} på ${s.thermalFlights} turer · forlatt mens det steg: ${s.thermals ? Math.round((s.earlyExits / s.thermals) * 100) + ' %' : '–'}</dd>
+        <dt>Termikk</dt><dd>${s.thermals} sirklinger på ${s.thermalFlights} turer · gikk ut mens det steg: ${s.thermals ? Math.round((s.earlyExits / s.thermals) * 100) + ' %' : '–'}</dd>
         <dt>Svingretning</dt><dd>Venstre ${s.left.n} (${s.left.avg != null ? F(s.left.avg) + ' m/s' : '–'}) · høyre ${s.right.n} (${s.right.avg != null ? F(s.right.avg) + ' m/s' : '–'})</dd>
         <dt>Beste minutt</dt><dd>${s.peak60 != null ? F(s.peak60) + ' m/s (median per tur)' : '–'}</dd>
         <dt>Høyest over start</dt><dd>${s.aboveTakeoff != null ? F(s.aboveTakeoff, 0) + ' m (median per tur med termikk)' : '–'}</dd>
@@ -2188,9 +2188,9 @@ Store.ready.then(function () {
             <div><span class="kpi-l">Tid i termikk</span><b>${hours(A.tSec)} t</b></div>
           </div>
           <dl class="facts">
-            <dt>Termikker</dt><dd>${num(thermN)} på ${tracked.length} turer</dd>
-            <dt>Venstre / høyre</dt><dd>${L.n} / ${Rt.n} termikker · ${num(L.avg, 1)} / ${num(Rt.avg, 1)} m/s</dd>
-            <dt>Forlot mens det steg godt</dt><dd>${early} av ${thermN} termikker</dd>
+            <dt>Termikk</dt><dd>${num(thermN)} sirklinger på ${tracked.length} turer</dd>
+            <dt>Venstre / høyre</dt><dd>${L.n} / ${Rt.n} ganger · ${num(L.avg, 1)} / ${num(Rt.avg, 1)} m/s</dd>
+            <dt>Gikk ut mens det steg godt</dt><dd>${early} av ${thermN} ganger</dd>
             <dt>Samlet høydegevinst i termikk</dt><dd>${num(tracked.reduce((x, f) => x + (f.stats.thermalGain || 0), 0) / 1000, 1)} km</dd>
             <dt>Beste stig, snitt per tur</dt><dd>${num(tracked.reduce((x, f) => x + (f.stats.maxClimb60 || 0), 0) / Math.max(1, tracked.filter((f) => f.stats.maxClimb60).length), 1)} m/s over 60 s</dd>
             <dt>Glid totalt</dt><dd>${num(tracked.reduce((s, f) => s + (f.stats.glideKm || 0), 0), 0)} km</dd>
@@ -2788,7 +2788,7 @@ Store.ready.then(function () {
     const layer = L.layerGroup().addTo(map);
     let alive = true;
     cleanup.push(() => { alive = false; map.remove(); });
-    // Termikkart: alle termikker fra turene du kan se (dine og delte), farget etter snittstig
+    // Termikkart: all termikk fra turene du kan se (dine og delte), farget etter snittstig
     const thermalsLayer = L.layerGroup({ pane: 'markerPane' });
     const thList = (await Store.allFlights()).flatMap((f) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f })));
     const canvas = L.canvas({ padding: 0.3 });
@@ -2796,9 +2796,9 @@ Store.ready.then(function () {
       const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}${isMine(t.f) ? '' : ' · ' + esc(t.f.pilot?.name || '')}`); m.options.renderer = canvas;
       m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
     });
-    const tlegend = climbLegend(`Termikker fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
+    const tlegend = climbLegend(`Termikk fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
     const asLayer = L.layerGroup(); loadAirspace().then((fs) => airspaceLayer(fs).addTo(asLayer));
-    L.control.layers(null, { [`Termikker (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
+    L.control.layers(null, { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
     map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
     map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
     $('.sites .card').append(fullscreenButton($('.sites .card'), () => setTimeout(() => map.invalidateSize())));
