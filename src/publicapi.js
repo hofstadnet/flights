@@ -138,7 +138,7 @@ async function rest(path, url, me, env, h) {
     if (!t) return h.err(404, 'Fant ikke sporet');
     return new Response(t.text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${t.name.replace(/[^\w.\- ]/g, '_')}"`, 'Cache-Control': 'no-store', ...cors } });
   }
-  if (path === '/v1/wings') return h.json({ wings: ((await kvOf(env, me.id, 'wings')) || []).filter((w) => !w.demo).map(({ id, name, category, cls, type, since, active }) => ({ id, name, category, class: cls || null, type: type || null, since, active })) });
+  if (path === '/v1/wings') return h.json({ wings: ((await kvOf(env, me.id, 'wings')) || []).map(({ id, name, category, cls, type, since, active }) => ({ id, name, category, class: cls || null, type: type || null, since, active })) });
   if (path === '/v1/takeoffs') return h.json({ takeoffs: ((await kvOf(env, me.id, 'sites')) || []).filter((s) => s.kind !== 'landing').map(({ site, siteName, lat, lon, ele, source, url: u }) => ({ id: site, name: siteName, lat, lon, eleM: ele ?? null, source: source || null, url: u || null })), note: 'Egne startsteder. Flystedene fra flysteder.hpgt.com finnes i flysteder.hpgt.com/flysteder.geojson.' });
   if (path === '/v1/stats') { const y = q.get('year'); return h.json(await stats(me, env, /^\d{4}$/.test(y || '') ? y : null)); }
   return h.err(404, 'Ukjent adresse');

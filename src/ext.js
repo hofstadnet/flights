@@ -193,19 +193,20 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   if (path === '/ext/times' && m === 'GET') {
     const from = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : '0000-00-00';
     // Posisjonen til startstedet fra flystedsdatabasen, slik at bare piloter i nærheten telles
+    // Bare turene fra datoen (indeksen owner, date). Posisjonene slås opp etterpå med indeksen på start_id.
     const { results } = await db.prepare(`SELECT f.id, f.date, f.time, CAST(json_extract(f.data, '$.durationSec') AS INTEGER) AS sec, json_extract(f.data, '$.takeoff') AS takeoff, p.name,
-      json_extract(f.data, '$.startId') AS start_id, s.lat, s.lon
+      json_extract(f.data, '$.startId') AS start_id
       FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
-      LEFT JOIN (SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM fl_sites WHERE start_id IS NOT NULL GROUP BY start_id) s ON s.start_id = json_extract(f.data, '$.startId')
-      WHERE f.owner = ? AND p.hidden = 0 AND f.date >= ? AND f.date NOT LIKE '%-00%'`).bind(me.id, from).all();
-    const sids = [...new Set((url.searchParams.get('starts') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)))].slice(0, 2000);
+      WHERE f.owner = ? AND f.date >= ? AND p.hidden = 0 AND f.date NOT LIKE '%-00%'`).bind(me.id, from).all();
+    const asked = (url.searchParams.get('starts') || '').split(',');
+    const sids = [...new Set([...asked, ...results.map((x) => String(x.start_id || ''))].filter((x) => /^\d{1,9}$/.test(x)))].slice(0, 5000);
     const sites = {};
     for (let i = 0; i < sids.length; i += 90) {
       const part = sids.slice(i, i + 90);
       (await db.prepare(`SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM fl_sites WHERE start_id IN (${part.map(() => '?').join(',')}) GROUP BY start_id`).bind(...part).all())
         .results.forEach((r) => { sites[r.start_id] = [r.lat, r.lon]; });
     }
-    return h.json({ times: results.map((x) => [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id || null, x.lat, x.lon]), sites });
+    return h.json({ times: results.map((x) => { const p = sites[x.start_id] || []; return [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id || null, p[0] ?? null, p[1] ?? null]; }), sites });
   }
   // Dager med lagrede klubbspor (synlige piloter), til kalenderen i dagsvisningen
   if (path === '/ext/days' && m === 'GET') {

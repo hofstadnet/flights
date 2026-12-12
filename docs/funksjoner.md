@@ -28,7 +28,7 @@ Serveren:
   krever hodet `X-Flylogg: 1` og samme opphav på alle endringer (CSRF)
 - logger ingenting fra forespørselen
 
-Testbrukere på innloggingssiden: Kristoffer (klubben, med eksempeldata), klubbmedlem og gjest utenfor klubben.
+Testbrukere på innloggingssiden: eieren (klubben), klubbmedlem og gjest utenfor klubben. Det finnes ingen eksempeldata: importer egne spor for å teste.
 I en ekte løsning byttes den falske innloggingen ut med OAuth/OIDC (Google, Microsoft, Apple) eller passnøkler.
 
 ## pgpilot.app
@@ -338,6 +338,5 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 | `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |
 | `sites.js` | Startsteder og landinger fra flysteder.hpgt.com/flysteder.geojson (CC BY 4.0). |
 | `/api/airspace` | Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet av Workeren fordi fila mangler CORS. Dekker området rundt klubbens flysteder. Bare veiledende. |
-| `data/tracklog/` | Kopi av egne sporfiler for testimport. |
 
 XC-poengene er omtrentlige. En ekte løsning bør bruke `igc-xc-score` med regelsett for XContest, Leonardo og FFVL.
