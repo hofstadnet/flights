@@ -305,7 +305,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Glidetallet fra produsenten kan legges inn, men trengs ikke: Utvikling sammenligner med dine egne beste glid.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
   andre år, eller etter intervallet du velger.
-- Innstillinger › Pilotprofil: profilbilde, IPPI-nivå for paraglider, speedflying og hang, og «om meg». Profilen lagres
+- Innstillinger › Pilotprofil: profilbilde, sertifikatene som på flightlog.org (IPPI-nivå for paraglider, speedflying og hang, og ja/nei for stiv hang, paramotor, motorhang, seilfly og ballong), og «om meg». Profilen lagres
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til
   256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
