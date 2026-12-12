@@ -1,6 +1,9 @@
 // Analyse av et spor: start/landing, nøkkeltall, faser (termikk, soaring, glid), vind, debrief og XC-poeng.
 (function () {
   'use strict';
+  // Største og minste verdi uten spredning (...): Math.max(...liste) sprenger stakken på lange lister.
+  const maxOf = (a, f = (x) => x) => { let m = -Infinity; for (const x of a) { const v = f(x); if (v > m) m = v; } return m; };
+  const minOf = (a, f = (x) => x) => { let m = Infinity; for (const x of a) { const v = f(x); if (v < m) m = v; } return m; };
   const R = 6371008.8;
   const rad = (d) => (d * Math.PI) / 180;
   const deg = (r) => (r * 180) / Math.PI;
@@ -102,9 +105,9 @@
     }
     // Høyde etter kilde, for å forklare hvorfor tjenestene viser ulik makshøyde
     const altSources = {
-      gps: Math.max(...f.map((p) => p.gps ?? -1e9)),
-      baroISA: hasBaro ? Math.max(...f.map((p) => p.baro ?? -1e9)) : null,
-      baroCal: hasBaro && opts.baroOffset != null ? Math.max(...f.map((p) => (p.baro ?? -1e9) + (opts.baroOffset || 0))) : null,
+      gps: maxOf(f, (p) => p.gps ?? -1e9),
+      baroISA: hasBaro ? maxOf(f, (p) => p.baro ?? -1e9) : null,
+      baroCal: hasBaro && opts.baroOffset != null ? maxOf(f, (p) => (p.baro ?? -1e9) + (opts.baroOffset || 0)) : null,
     };
 
     const circ = hasTime && !opts.light ? findCircling(f) : { thermals: [], attempts: [] };
