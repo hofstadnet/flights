@@ -74,6 +74,13 @@
     for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1) applyStyles(n);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
+  // Sporfiler (KML, GPX) leses med DOMParser som XML. parseFromString er også et Trusted Types-sluk, så uten egen
+  // policy ville «default» rense XML-en som HTML med DOMPurify og fjerne alle punktene. Policyen «xml» er lukket her
+  // inne og brukes bare til application/xml: et XML-dokument fra DOMParser settes aldri inn på siden og kjører ingen
+  // skript.
+  const xmlPolicy = window.trustedTypes && window.trustedTypes.createPolicy ? window.trustedTypes.createPolicy('xml', { createHTML: (s) => s }) : null;
+  const parseXML = (text) => new DOMParser().parseFromString(xmlPolicy ? xmlPolicy.createHTML(String(text)) : String(text), 'application/xml');
+
   // For kode som bygger HTML-tekst selv (f.eks. til Leaflet): samme rensing som policyen.
-  window.Safe = { html: (s) => purify.sanitize(toData(String(s)), CONFIG), applyStyles };
+  window.Safe = { html: (s) => purify.sanitize(toData(String(s)), CONFIG), applyStyles, parseXML };
 })();
