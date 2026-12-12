@@ -242,6 +242,17 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
 
+## Flysteder og dagsvisning
+
+- Flysteder er gruppert etter land og fylke, med søk og valg av land. Land, fylke og kommune slås opp fra koordinatene
+  én gang per sted (Kartverkets kommuneinfo i Norge, ellers OpenStreetMap, høyst én forespørsel i sekundet) og lagres
+  under nøkkelen `siteRegions`.
+- Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
+  og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
+- Dagsvisningen åpner den siste dagen med spor og har en kalender for å hoppe til en dato. Den viser også klubbpiloter
+  fra flightlog.org med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
+- Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
+
 ## Utstyr og profil
 
 - Utstyrssiden er tabeller: egne vinger (i bruk først, så pensjonerte) med periode, turer, timer, XC, glidetall og neste

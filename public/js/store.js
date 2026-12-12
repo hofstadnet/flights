@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub'];
+  const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub', 'siteRegions'];
 
   let me = null, kv = {}, flights = null, sharedSites = [];
   const pending = new Set();

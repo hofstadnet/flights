@@ -431,9 +431,9 @@ Store.ready.then(function () {
     cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     cleanup = [];
     const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
-    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (page === 'startsteder' && a.dataset.nav === 'flysteder')));
+    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (/^(startsteder|flysted)$/.test(page) && a.dataset.nav === 'flysteder')));
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utstyr: pageGear, flysteder: pageSites, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
     await (pages[page] || pageOverview)(arg, arg2);
   }
@@ -548,7 +548,7 @@ Store.ready.then(function () {
       ${list.map((f) => `<tr data-href="#/tur/${f.id}">
         <td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
         <td>${catBadge(f.category)}${hikeBadge(f)}</td>
-        <td>${flightTitle(f)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
+        <td>${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
         <td>${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
         <td class="r">${fmtDur(f.duration)}</td><td class="r">${f.starts || 1}</td>
         <td class="r">${f.stats && f.stats.score ? num(f.stats.score.km, 1) + ' km' : '–'}</td>
@@ -1050,7 +1050,7 @@ Store.ready.then(function () {
     const head = `
       <header class="page-head flight-head">
         <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Klubbpiloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : '<a href="#/turer">Turer</a> /'}</div>
-          <h1>${catBadge(f.category)}${hikeBadge(f)} ${flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
+          <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
           <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
             ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}${f.demo ? ' · <span class="badge demo">demo</span>' : ''}</div>
           <div class="chips" id="subchips"></div></div>
@@ -1540,6 +1540,20 @@ Store.ready.then(function () {
       out.push({ f: o, me, name: me ? 'Meg' : (o.pilot?.name || 'Ukjent pilot'), color: me ? ME_COLOR : COMP_COLORS[k++ % COMP_COLORS.length],
         points: a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1), an: a2, on: true });
     }
+    // Klubbpiloter fra flightlog.org samme dag, med lagret spor (bare synlig for den som hentet dem)
+    let ext = [];
+    try { ext = (await Store.ext.flights({ date })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
+    for (const x of ext) {
+      if (list.some((o) => String(o.flightlog?.tripId) === x.tripId)) continue;
+      const kml = await Store.ext.track(x.tripId); if (!kml) continue;
+      let a2;
+      try { a2 = Analysis.analyze(Parsers.parse(x.tripId + '.kml', kml), { light: true }); } catch { continue; }
+      if (!a2.hasTime) continue;
+      const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
+      const site = points.length ? nearest(LAUNCHES, points[0], 1500) : null;
+      out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
+        me: false, name: x.pilot, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
+    }
     return out;
   }
 
@@ -1547,10 +1561,8 @@ Store.ready.then(function () {
     const all = (await Store.allFlights()).filter((x) => x.track);
     const days = [...new Set(all.map((x) => x.date))].sort();
     if (!date) {
-      // Dagen med flest turer, ellers den siste
-      const cnt = (d) => all.filter((x) => x.date === d).length;
-      date = [...days].sort((a, b) => cnt(b) - cnt(a) || b.localeCompare(a))[0];
-      if (!date) { view.innerHTML = '<header class="page-head"><h1>Dagsvisning</h1></header><p>Ingen turer med spor ennå.</p>'; return; }
+      // Den siste dagen med spor, ellers i dag (klubbpilotene kan ha fløyet)
+      date = days[days.length - 1] || new Date().toISOString().slice(0, 10);
       location.replace(`#/dag/${date}`); return;
     }
     let tracks = await dayTracks(date);
@@ -1560,6 +1572,7 @@ Store.ready.then(function () {
     const prev = days[di - 1], next = days[di + 1];
     const nav = `<div class="actions">
         ${prev ? `<a class="btn" href="#/dag/${prev}">← ${fmtDate(prev)}</a>` : ''}
+        <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato">
         <select id="dsite"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${s}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
         ${next ? `<a class="btn" href="#/dag/${next}">${fmtDate(next)} →</a>` : ''}</div>`;
     const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>`;
@@ -1706,6 +1719,7 @@ Store.ready.then(function () {
   }
   function bindDayNav(date) {
     const s = $('#dsite'); if (s) s.onchange = () => { location.hash = `#/dag/${date}${s.value ? '/' + s.value : ''}`; };
+    const d = $('#ddate'); if (d) d.onchange = () => { if (/^\d{4}-\d\d-\d\d$/.test(d.value)) location.hash = `#/dag/${d.value}`; };
   }
 
   // ---------- Klubb: statistikk for alle piloter ----------
@@ -2494,6 +2508,40 @@ Store.ready.then(function () {
   }
 
   // ---------- Flysteder ----------
+  // Land, fylke og kommune per startsted, slått opp fra koordinatene én gang og lagret (kv «siteRegions»).
+  // Norge: Kartverkets kommuneinfo. Utenfor Norge: OpenStreetMap (Nominatim), høyst én forespørsel i sekundet.
+  const regionOf = (id) => (Store.LS.get('siteRegions', {}) || {})[id] || null;
+  let regionJob = null;
+  function lookupRegions(ids, onProgress) {
+    if (regionJob) return regionJob;
+    regionJob = (async () => {
+      const cache = { ...(Store.LS.get('siteRegions', {}) || {}) };
+      const todo = ids.filter((id) => !cache[id] && siteMain(id));
+      let n = 0, osmAt = 0;
+      for (const id of todo) {
+        const m = siteMain(id);
+        let r = null;
+        try {
+          const k = await fetch(`https://ws.geonorge.no/kommuneinfo/v1/punkt?nord=${m.lat.toFixed(5)}&ost=${m.lon.toFixed(5)}&koordsys=4258`);
+          if (k.ok) { const j = await k.json(); if (j.fylkesnavn) r = { country: 'Norge', county: j.fylkesnavn, muni: j.kommunenavn || '' }; }
+          if (!r) {
+            const wait = osmAt + 1100 - Date.now(); if (wait > 0) await new Promise((x) => setTimeout(x, wait));
+            osmAt = Date.now();
+            const o = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=nb,en&lat=${m.lat.toFixed(5)}&lon=${m.lon.toFixed(5)}`);
+            if (o.ok) { const a = (await o.json()).address || {}; if (a.country) r = { country: a.country, county: a.state || a.county || a.region || '', muni: a.municipality || a.city || a.town || a.village || a.county || '' }; }
+          }
+        } catch { /* prøves igjen neste gang */ }
+        if (r) { cache[id] = r; if (++n % 10 === 0) Store.LS.set('siteRegions', cache); }
+        onProgress && onProgress(todo.indexOf(id) + 1, todo.length);
+      }
+      if (n) Store.LS.set('siteRegions', cache);
+      regionJob = null;
+      return n;
+    })();
+    return regionJob;
+  }
+  const siteLink = (id, label) => id ? `<a href="#/flysted/${encodeURIComponent(id)}">${label ?? esc(siteName(id))}</a>` : esc(label || '');
+
   async function pageSites() {
     loadSites();
     const all = await myFlights();
@@ -2501,24 +2549,30 @@ Store.ready.then(function () {
     const rows = SITE_IDS.map((id) => {
       const l = all.filter((f) => f.siteId === id); const m = siteMain(id);
       return { id, m, n: l.length, sec: l.reduce((s, f) => s + (f.duration || 0), 0), last: l.map((f) => f.date).sort().pop() };
-    }).filter((r) => !r.m.custom || r.n).sort((a, b) => b.n - a.n || a.m.siteName.localeCompare(b.m.siteName, 'nb'));
+    }).filter((r) => !r.m.custom || r.n);
     const srcBadge = (m) => (m.custom ? `<span class="badge src-${m.source === 'OpenStreetMap' ? 'osm' : m.source === 'pgpilot' ? 'pgp' : m.source === 'filnavn' ? 'file' : 'name'}">${esc(m.source || 'eget')}</span>${windText(m.wind)}` : '<span class="badge src-hpgt">HPGT</span>');
     const ownN = rows.filter((r) => r.m.custom).length;
+    const state = { mode: 'alle', country: '', q: '' };
     view.innerHTML = `
       <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra flysteder.hpgt.com · ${ownN} egne</div></div>
         <a class="btn" href="#/startsteder">Bygg opp startsteder</a>
         <div class="seg" id="sf"><button class="on" data-sf="alle">Alle</button><button data-sf="mine">Der jeg har fløyet</button><button data-sf="egne">Egne steder</button></div></header>
       <div class="grid2 sites">
         <section class="card flush"><div id="smap" class="smap"></div></section>
-        <section class="card flush"><div class="scroll tall"><table class="tbl"><thead><tr><th>Flysted</th><th class="r">Høyde</th><th class="r">Turer</th><th class="r">Timer</th><th>Sist</th></tr></thead><tbody id="srows"></tbody></table></div></section></div>
+        <section class="card flush"><div class="card-head pad"><input type="search" id="sq" placeholder="Søk etter flysted" class="grow">
+          <select id="sc"><option value="">Alle land</option></select></div>
+          <div class="muted small pad" id="sprog" hidden></div>
+          <div class="scroll tall" id="srows"></div></section></div>
       <p class="muted small">Flystedene hentes fra den åpne GeoJSON-fila til flysteder.hpgt.com (CC BY 4.0). Startsteder som ikke finnes der, slås opp i OpenStreetMap
-        (© OpenStreetMap-bidragsytere, ODbL), ellers brukes navnet i filnavnet eller nærmeste stedsnavn fra Kartverket. De lagres som dine egne steder.</p>`;
+        (© OpenStreetMap-bidragsytere, ODbL), ellers brukes navnet i filnavnet eller nærmeste stedsnavn fra Kartverket. De lagres som dine egne steder.
+        Land, fylke og kommune slås opp hos Kartverket og OpenStreetMap.</p>`;
     const map = L.map('smap');
     // OpenStreetMap under, så steder utenfor Norge også får kart. Kartverket over i Norge.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
     L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
     const layer = L.layerGroup().addTo(map);
-    cleanup.push(() => map.remove());
+    let alive = true;
+    cleanup.push(() => { alive = false; map.remove(); });
     // Termikkart: alle termikker fra turene du kan se (dine og delte), farget etter snittstig
     const thermalsLayer = L.layerGroup({ pane: 'markerPane' });
     const thList = (await Store.allFlights()).flatMap((f) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f })));
@@ -2533,15 +2587,46 @@ Store.ready.then(function () {
     map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
     map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
     $('.sites .card').append(fullscreenButton($('.sites .card'), () => setTimeout(() => map.invalidateSize())));
-    function render(mode) {
-      const list = rows.filter((r) => (mode === 'mine' ? r.n : mode === 'egne' ? r.m.custom : true));
-      $('#srows').innerHTML = list.map((r) => `<tr><td><a href="${esc(r.m.url)}" target="_blank" rel="noopener">${esc(r.m.siteName)}</a>
-          <div class="site-meta">${srcBadge(r.m)}${r.m.custom && r.m.osmName && r.m.osmName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.osmName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
-        <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r">${r.n || ''}</td><td class="r">${r.n ? hours(r.sec) : ''}</td><td class="nowrap">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
+
+    const countries = () => {
+      const c = new Map();
+      rows.forEach((r) => { const k = regionOf(r.id)?.country || 'Ukjent land'; c.set(k, (c.get(k) || 0) + 1); });
+      return [...c.entries()].sort((a, b) => (a[0] === 'Norge' ? -1 : b[0] === 'Norge' ? 1 : a[0] === 'Ukjent land' ? 1 : b[0] === 'Ukjent land' ? -1 : a[0].localeCompare(b[0], 'nb')));
+    };
+    const fillCountries = () => {
+      $('#sc').replaceChildren(new Option('Alle land', ''), ...countries().map(([k, n]) => new Option(`${k} (${n})`, k)));
+      $('#sc').value = state.country;
+    };
+    let fitted = false;
+    function render() {
+      const q = state.q.trim().toLowerCase();
+      const list = rows.filter((r) => (state.mode === 'mine' ? r.n : state.mode === 'egne' ? r.m.custom : true))
+        .filter((r) => !state.country || (regionOf(r.id)?.country || 'Ukjent land') === state.country)
+        .filter((r) => !q || [r.m.siteName, regionOf(r.id)?.muni, regionOf(r.id)?.county].some((x) => x && x.toLowerCase().includes(q)));
+      // Land › fylke, så flystedene etter antall turer og navn
+      const groups = new Map();
+      for (const r of list) {
+        const g = regionOf(r.id), k = `${g?.country || 'Ukjent land'}\u0000${g?.county || ''}`;
+        if (!groups.has(k)) groups.set(k, { country: g?.country || 'Ukjent land', county: g?.county || '', l: [] });
+        groups.get(k).l.push(r);
+      }
+      const order = new Map(countries().map(([k], i) => [k, i]));
+      const gs = [...groups.values()].sort((a, b) => (order.get(a.country) - order.get(b.country)) || (!a.county) - (!b.county) || a.county.localeCompare(b.county, 'nb'));
+      let lastCountry = null;
+      // Hele tabellen tegnes på en gang: rader alene (<tr>) tåler ikke rensingen av HTML
+      $('#srows').innerHTML = `<table class="tbl sites-tbl"><thead><tr><th>Flysted</th><th class="r">Høyde</th><th class="r">Turer</th><th class="r">Timer</th><th>Sist</th></tr></thead><tbody>` + gs.map((g) => {
+        g.l.sort((a, b) => b.n - a.n || a.m.siteName.localeCompare(b.m.siteName, 'nb'));
+        const head = (g.country !== lastCountry && !state.country ? `<tr class="grp-country"><th colspan="5">${esc(g.country)}</th></tr>` : '') +
+          `<tr class="grp-county"><th colspan="5">${esc(g.county || (g.country === 'Ukjent land' ? 'Ikke slått opp ennå' : 'Uten fylke'))} <span class="muted">${g.l.length}</span></th></tr>`;
+        lastCountry = g.country;
+        return head + g.l.map((r) => `<tr><td>${siteLink(r.id, esc(r.m.siteName))}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
+          <div class="site-meta">${regionOf(r.id)?.muni ? `<span class="muted small">${esc(regionOf(r.id).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.osmName && r.m.osmName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.osmName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
+          <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r">${r.n || ''}</td><td class="r">${r.n ? hours(r.sec) : ''}</td><td class="nowrap">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
+      }).join('') + (gs.length ? '' : '<tr><td colspan="5" class="muted">Ingen flysteder.</td></tr>') + '</tbody></table>';
       layer.clearLayers();
       list.forEach((r) => L.circleMarker([r.m.lat, r.m.lon], { radius: 5 + Math.min(10, Math.sqrt(r.n) * 2), color: r.m.custom ? '#F28B3D' : '#12354A', weight: r.m.custom ? 2.5 : 1.5, fillColor: r.n ? '#C8F238' : '#fff', fillOpacity: 0.9 })
-        .bindTooltip(`${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : ''}: ${r.n} turer`).addTo(layer));
-      if (list.length) map.fitBounds(L.latLngBounds(list.map((r) => [r.m.lat, r.m.lon])), { padding: [20, 20], maxZoom: 11 });
+        .bindTooltip(`${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : ''}: ${r.n} turer`).on('click', () => { location.hash = '#/flysted/' + encodeURIComponent(r.id); }).addTo(layer));
+      if (list.length && (!fitted || state.country || state.mode !== 'alle')) { map.fitBounds(L.latLngBounds(list.map((r) => [r.m.lat, r.m.lon])), { padding: [20, 20], maxZoom: 11 }); fitted = true; }
       $$('#srows [data-ren]').forEach((b) => b.onclick = async () => {
         const ss = Store.LS.get('sites', []); const x = ss.find((y) => y.site === b.dataset.ren); if (!x) return;
         const name = prompt('Nytt navn på startstedet', x.siteName); if (!name || !name.trim()) return;
@@ -2550,8 +2635,66 @@ Store.ready.then(function () {
         pageSites();
       });
     }
-    $$('#sf [data-sf]').forEach((b) => b.onclick = () => { $$('#sf button').forEach((x) => x.classList.toggle('on', x === b)); render(b.dataset.sf); });
-    render('alle');
+    $$('#sf [data-sf]').forEach((b) => b.onclick = () => { $$('#sf button').forEach((x) => x.classList.toggle('on', x === b)); state.mode = b.dataset.sf; render(); });
+    $('#sc').onchange = (e) => { state.country = e.target.value; render(); };
+    $('#sq').oninput = (e) => { state.q = e.target.value; render(); };
+    fillCountries();
+    render();
+    // Steder uten land og fylke slås opp i bakgrunnen, og lista tegnes på nytt når de er klare
+    const missing = rows.filter((r) => !regionOf(r.id)).map((r) => r.id);
+    if (missing.length) {
+      const p = $('#sprog'); p.hidden = false; p.textContent = `Slår opp land og fylke for ${missing.length} flysteder …`;
+      lookupRegions(missing, (i, n) => { if (alive) p.textContent = `Slår opp land og fylke … ${i} av ${n}`; })
+        .then(() => { if (!alive) return; p.hidden = true; fillCountries(); render(); });
+    }
+  }
+
+  // Ett flysted: alle turer derfra (dine og de du kan se), med kart og tall
+  async function pageSite(id) {
+    loadSites();
+    id = decodeURIComponent(id || '');
+    const m = siteMain(id);
+    if (!m) { view.innerHTML = '<header class="page-head"><h1>Flysted</h1></header><p>Fant ikke flystedet.</p>'; return; }
+    const everything = await Store.allFlights();
+    const l = sortFlights(everything.filter((f) => f.siteId === id));
+    const mine = l.filter(isMine);
+    const g = regionOf(id);
+    const pilots = new Set(l.map(pilotKey)).size;
+    const longest = l.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
+    const longestT = l.reduce((b, f) => ((f.duration || 0) > (b?.duration || 0) ? f : b), null);
+    const years = [...new Set(l.map((f) => f.date.slice(0, 4)))].sort();
+    view.innerHTML = `
+      <header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
+        <h1>${esc(m.siteName)}</h1><div class="muted">${m.ele != null ? num(m.ele) + ' moh · ' : ''}${m.custom ? esc(m.source || 'eget sted') : 'flysteder.hpgt.com'}${windText(m.wind)}</div></div>
+        <div class="actions">${m.url ? `<a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">Se beskrivelsen ↗</a>` : ''}</div></header>
+      <section class="kpis">
+        ${kpi('Turer', num(l.length), `${num(mine.length)} av dem dine`)}
+        ${kpi('Flytid', hours(l.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
+        ${kpi('Lengste XC', longest && flightKm(longest) ? num(flightKm(longest), 1) + ' km' : '–', longest && flightKm(longest) ? esc(pilotName(longest)) + ', ' + fmtDate(longest.date) : '')}
+        ${kpi('Lengste tur', longestT ? fmtDur(longestT.duration) : '–', years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : '')}
+      </section>
+      <div class="grid2">
+        <section class="card flush"><div id="stmap" class="cmap"></div></section>
+        <section class="card"><h2>Turer per måned</h2>${Charts.bars(MONTHS.map((x, i) => ({ label: x, value: l.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0 })}</section>
+      </div>
+      <section class="card flush"><div class="card-head pad"><h2>Alle turer herfra</h2><span class="sp"></span>
+          <div class="seg" id="stf"><button class="on" data-f="">Alle</button><button data-f="mine">Mine</button></div></div>
+        <div class="hscroll" id="strows"></div>
+        <p class="muted small pad">Dine turer og turene andre har delt med deg. Klubbpiloter fra flightlog.org står under Klubb.</p></section>`;
+    const rowsHtml = (list) => '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th></tr></thead><tbody>' + list.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${fmtDate(f.date)}${f.start ? ' ' + fmtClock(f.start) : ''}</td>
+        <td>${esc(pilotName(f))}</td><td>${catBadge(f.category)}${hikeBadge(f)} ${esc(f.stats?.score?.type || '')}</td><td class="r">${fmtDur(f.duration)}</td>
+        <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="6" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>';
+    $('#strows').innerHTML = rowsHtml(l);
+    $$('#stf [data-f]').forEach((b) => b.onclick = () => { $$('#stf button').forEach((x) => x.classList.toggle('on', x === b)); $('#strows').innerHTML = rowsHtml(b.dataset.f ? mine : l); });
+    const map = L.map('stmap');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+    cleanup.push(() => map.remove());
+    const pts = [];
+    LAUNCHES.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 8, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.95 }).bindTooltip(esc(x.name || x.siteName) + ' (start)').addTo(map); });
+    LANDINGS.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 }).bindTooltip(esc(x.name) + ' (landing)').addTo(map); });
+    if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 13 }); else map.setView(pts[0] || [m.lat, m.lon], 12);
+    if (!g) lookupRegions([id]).then((n) => { if (n && location.hash.startsWith('#/flysted/')) pageSite(encodeURIComponent(id)); });
   }
 
   // ---------- pgpilot ----------
@@ -3166,7 +3309,7 @@ Store.ready.then(function () {
         <p><input id="tkname" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option><option value="0">Uten utløp</option></select>
           <button class="btn primary" id="tknew">Lag token</button></p>
         <div id="tkshow"></div>
-        <table class="tbl small"><tbody id="tklist"><tr><td class="muted">Henter …</td></tr></tbody></table>
+        <div id="tklist"><p class="muted">Henter …</p></div>
         <details><summary>Slik bruker du det</summary>
           <p class="small">REST (JSON), med <code>Authorization: Bearer fll_…</code>:</p>
           <ul class="small">
@@ -3187,9 +3330,9 @@ Store.ready.then(function () {
     const fmtTs = (t) => (t ? new Date(t).toLocaleDateString('nb-NO') : '–');
     const loadTokens = async () => {
       const { tokens } = await Store.tokens.list();
-      $('#tklist').innerHTML = tokens.length ? tokens.map((t) => `<tr><td><b>${esc(t.name || '')}</b> <code>${esc(t.hint || '')}</code></td><td>bare lesing</td><td>laget ${fmtTs(t.created_at)}</td>
+      $('#tklist').innerHTML = tokens.length ? '<table class="tbl small"><tbody>' + tokens.map((t) => `<tr><td><b>${esc(t.name || '')}</b> <code>${esc(t.hint || '')}</code></td><td>bare lesing</td><td>laget ${fmtTs(t.created_at)}</td>
         <td>${t.expires_at ? (t.expires_at < Date.now() ? '<span class="bad">utløpt</span>' : 'utløper ' + fmtTs(t.expires_at)) : 'uten utløp'}</td><td>sist brukt ${fmtTs(t.last_used)}</td>
-        <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') : '<tr><td class="muted">Ingen tokener.</td></tr>';
+        <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">Ingen tokener.</p>';
       $$('[data-revoke]').forEach((b) => b.onclick = async () => { await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
     };
     loadTokens();
