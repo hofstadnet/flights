@@ -73,7 +73,7 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         distanceKm: parseFloat(r.distance_km) || 0, hasTrack: !!r.track_stats,
       };
     });
-    // Vingene du eier, med periode, fra «Edit my wings». Vinger på turene som ikke står her, er lånt eller demo.
+    // Vingene du eier, med periode, fra «Edit my wings». Vinger på turene som ikke står her, er andres (lånt, demo o.l.).
     var owned = null;
     try {
       owned = [];

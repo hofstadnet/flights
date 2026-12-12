@@ -62,24 +62,37 @@ Store.ready.then(function () {
   }
 
   // Vingelista fra flightlog.org («Edit my wings»): vingene der er egne, med periode. Vinger som bare finnes på turene,
-  // er lånt eller demo. Eierskap brukeren har satt selv, røres ikke.
-  let flOwned = null;
+  // er andres (lånt, demo o.l.). Eierskap brukeren har satt selv, røres ikke.
+  const normWing = (n) => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // Lista huskes i innstillingene, så nye vinger fra senere importer også blir riktig merket
+  let flOwned = (Store.LS.get('prefs', {}).flOwnedWings || null);
   const wingDate = (v, end) => !v ? '' : v.length === 4 ? v + (end ? '-12-31' : '-01-01') : v.length === 7 ? v + (end ? '-28' : '-01') : v;
   function applyOwnedWings(rows) {
     const clean = rows.filter((r) => r && typeof r.name === 'string' && r.name.trim()).slice(0, 200);
-    flOwned = clean.map((r) => r.name.replace(/\s+/g, ' ').trim().toLowerCase());
+    if (!clean.length) return; // tom liste: ikke merk alle vingene som lånt
+    flOwned = clean.map((r) => normWing(r.name));
+    const pr = Store.LS.get('prefs', {}); pr.flOwnedWings = flOwned; Store.LS.set('prefs', pr);
+    const ownedIds = new Set();
     for (const r of clean) {
       const from = wingDate(String(r.from || ''), false), to = wingDate(String(r.to || ''), true);
-      const w0 = ensureWing(r.name, null, from || null);
+      const n = normWing(r.name);
+      // Samme navn først, ellers en vinge der navnet fra flightlog inneholder et kjent navn (Nova Mentor 2 XS → Nova Mentor 2)
+      let w0 = wings().find((w) => [w.name, ...(w.aliases || [])].some((a) => normWing(a) === n)) || ensureWing(r.name, null, from || null);
       if (!w0) continue;
       const ws = wings(), w = ws.find((x) => x.id === w0.id);
+      ownedIds.add(w.id);
+      if (!(w.aliases || []).some((a) => normWing(a) === n)) w.aliases = [...(w.aliases || []), r.name.replace(/\s+/g, ' ').trim()];
       if (!w.ownershipSet) w.ownership = 'egen';
-      if (w.from === 'flightlog' || !w.since) { w.since = from || w.since; w.until = to; w.active = !to; if (!w.lastCheck) w.lastCheck = from || null; }
+      if (from) { w.since = from; w.until = to || null; w.active = !to; if (!w.lastCheck) w.lastCheck = from; }
       Store.saveWings(ws);
     }
     const ws = wings();
     let changed = false;
-    for (const w of ws) if (w.from === 'flightlog' && !w.ownershipSet && !flOwned.some((n) => [w.name, ...(w.aliases || [])].some((a) => a && a.toLowerCase() === n))) { w.ownership = 'laant'; w.active = false; changed = true; }
+    for (const w of ws) {
+      if (ownedIds.has(w.id) || w.ownershipSet) continue;
+      const o = 'annen';
+      if (w.ownership !== o || w.active) { w.ownership = o; w.active = false; changed = true; }
+    }
     if (changed) Store.saveWings(ws);
   }
 
@@ -96,7 +109,7 @@ Store.ready.then(function () {
       return w;
     }
     w = { id: 'w-' + Store.uid(), name, category: cat === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: date || null, lastCheck: date || null, checkMonths: 24, active: false, from: 'flightlog' };
-    if (flOwned && !flOwned.includes(name.toLowerCase())) w.ownership = 'laant';
+    if (flOwned && !flOwned.includes(normWing(name))) w.ownership = 'annen';
     ws.push(w); Store.saveWings(ws);
     return w;
   }
@@ -576,7 +589,16 @@ Store.ready.then(function () {
   // ---------- Logg tur ----------
   async function pageLog() {
     const siteOpts = (sel) => `<option value="">Annet / ukjent</option>` + SITE_IDS.map((id) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(siteName(id))}</option>`).join('');
-    const wingOpts = (sel, cat) => `<option value="">Velg vinge</option>` + wings().filter((w) => w.active || w.id === sel || ownOf(w) !== 'egen').map((w) => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)} (${w.category})</option>`).join('');
+    const wingOpt = (w, sel) => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)} (${w.category})</option>`;
+    const wingOpts = (sel, cat, add) => {
+      const mine = wings().filter((w) => ownOf(w) === 'egen' && (w.active || w.id === sel));
+      const other = wings().filter((w) => ownOf(w) !== 'egen');
+      return `<option value="">Velg vinge</option>`
+        + (mine.length ? `<optgroup label="Mine vinger">${mine.map((w) => wingOpt(w, sel)).join('')}</optgroup>` : '')
+        + (other.length ? `<optgroup label="Andre vinger">${other.map((w) => wingOpt(w, sel)).join('')}</optgroup>` : '')
+        + (add ? '<option value="__ny">＋ Annen vinge (lånt, demo o.l.) …</option>' : '');
+    };
+    const myWing = (wings().find((w) => ownOf(w) === 'egen' && w.active) || {}).id || '';
     const catOpts = (sel) => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
     view.innerHTML = `
       <header class="page-head"><h1>Logg tur</h1></header>
@@ -598,9 +620,10 @@ Store.ready.then(function () {
           <p class="muted">For SPG og andre turer uten sporlogg. Én rad kan være en hel økt med flere starter.</p>
           <div class="fgrid">
             <label>Dato<input type="date" name="date" required value="${new Date().toISOString().slice(0, 10)}"></label>
-            <label>Gren<select name="category">${catOpts('SPG')}</select></label>
-            <label>Flysted<select name="siteId">${siteOpts('sollifjellet')}</select></label>
-            <label>Vinge<select name="wingId">${wingOpts('w-spg')}</select></label>
+            <label>Gren<select name="category">${catOpts('PG')}</select></label>
+            <label>Flysted<select name="siteId">${siteOpts('')}</select></label>
+            <label>Vinge<select name="wingId" id="mwing">${wingOpts(myWing, null, true)}</select></label>
+            <label class="wide" id="mnew" hidden>Annen vinge<input name="newWing" placeholder="Produsent og modell, f.eks. Ozone Rush 6 MS"></label>
             <label>Antall starter<input type="number" name="starts" min="1" value="1"></label>
             <label>Samlet flytid (min)<input type="number" name="minutes" min="0" value="10"></label>
             <label>Landing<input name="landingName" placeholder="Hovedlanding"></label>
@@ -615,9 +638,21 @@ Store.ready.then(function () {
       $$('.tab').forEach((x) => x.classList.toggle('active', x === b));
       $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
     });
+    $('#mwing').onchange = (e) => { $('#mnew').hidden = e.target.value !== '__ny'; if (!$('#mnew').hidden) $('#mnew input').focus(); };
     $('#manual').onsubmit = async (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target));
+      if (d.wingId === '__ny') {
+        const name = String(d.newWing || '').replace(/\s+/g, ' ').trim();
+        if (!name) { toast('Skriv navnet på vingen'); return; }
+        const known = matchWing(name);
+        if (known) d.wingId = known.id;
+        else {
+          const w = { id: 'w-' + Store.uid(), name, category: d.category === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: null, lastCheck: null,
+            checkMonths: 24, active: false, ownership: 'annen', ownershipSet: true };
+          Store.saveWings([...wings(), w]); d.wingId = w.id;
+        }
+      }
       await Store.putFlight({
         id: Store.uid(), date: d.date, start: null, category: d.category, wingId: d.wingId, siteId: d.siteId,
         launchName: d.siteId ? siteMain(d.siteId).name : 'Annet', landingName: d.landingName || 'Hovedlanding',
@@ -2595,9 +2630,10 @@ Store.ready.then(function () {
   }
 
   // Utstyr: egne vinger i én tabell (i bruk først, så pensjonerte), lånte og demovinger for seg, og annet utstyr.
-  // Lånte og demovinger har ikke sjekk eller «i bruk»-periode, bare turene de er brukt på.
-  const OWNERSHIP = { egen: 'Egen', laant: 'Lånt', demo: 'Demo' };
-  const ownOf = (w) => OWNERSHIP[w.ownership] ? w.ownership : 'egen';
+  // Andre vinger (lånt, demo o.l.) har ikke sjekk eller «i bruk»-periode, bare turene de er brukt på.
+  // Eldre verdier (laant, demo) regnes som andre.
+  const OWNERSHIP = { egen: 'Min vinge', annen: 'Annen vinge (lånt, demo o.l.)' };
+  const ownOf = (w) => (!w.ownership || w.ownership === 'egen' ? 'egen' : 'annen');
   async function pageGear() {
     const all = await myFlights();
     const ws = wings();
@@ -2620,7 +2656,7 @@ Store.ready.then(function () {
         <td class="nowrap ${late ? 'bad' : ''}">${w.active && i.due ? `${fmtDate(i.due)}${late ? ' – forfalt' : ''}<div class="muted small">${hours(i.since.sec)} t siden sist</div>` : '<span class="muted">–</span>'}</td>
         <td class="nowrap r">${w.active ? `<button class="btn sm" data-check="${w.id}" title="Registrer sjekk i dag">Sjekket</button> ` : ''}<button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`;
     }).join('');
-    const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td><td>${OWNERSHIP[ownOf(w)]}</td>
+    const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td>
         <td class="nowrap">${i.first ? fmtDate(i.first) + (i.last !== i.first ? ' – ' + fmtDate(i.last) : '') : '–'}</td>
         <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
         <td class="nowrap r"><button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`).join('');
@@ -2630,9 +2666,9 @@ Store.ready.then(function () {
         ${own.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>I bruk</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th>
           <th class="r" title="Produsentens glidetall / ditt median-glidetall fra sporene">Glidetall</th><th>Neste sjekk</th><th></th></tr></thead><tbody>${ownRows}</tbody></table></div>`
           : '<p class="muted pad">Ingen egne vinger ennå.</p>'}</section>
-      ${other.length ? `<section class="card flush"><details class="gear-other"><summary class="pad"><h2>Lånte og demovinger</h2><span class="muted small">${other.length} vinger, ${other.reduce((s, x) => s + x.i.t.n, 0)} turer</span></summary>
-        <div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Type</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>
-        <p class="muted small pad">Vinger du har fløyet, men ikke eid. De har ikke sjekk eller «i bruk»-periode.</p></details></section>` : ''}
+      <section class="card flush"><div class="card-head pad"><h2>Andre vinger</h2><span class="sp"></span><span class="muted small">${other.length} vinger · ${other.reduce((s, x) => s + x.i.t.n, 0)} turer</span></div>
+        ${other.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>` : ''}
+        <p class="muted small pad">Vinger du har fløyet, men ikke eid (lånt, demo o.l.). De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
       ${gearCard(today)}
       <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
         <h2 class="wide" id="wft">Ny vinge</h2>
