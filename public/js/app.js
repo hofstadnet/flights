@@ -53,6 +53,28 @@ Store.ready.then(function () {
     return wings().find((w) => [w.name, ...(w.aliases || [])].some((a) => a && n.includes(a.toLowerCase()))) || null;
   }
 
+  // Vingelista fra flightlog.org («Edit my wings»): vingene der er egne, med periode. Vinger som bare finnes på turene,
+  // er lånt eller demo. Eierskap brukeren har satt selv, røres ikke.
+  let flOwned = null;
+  const wingDate = (v, end) => !v ? '' : v.length === 4 ? v + (end ? '-12-31' : '-01-01') : v.length === 7 ? v + (end ? '-28' : '-01') : v;
+  function applyOwnedWings(rows) {
+    const clean = rows.filter((r) => r && typeof r.name === 'string' && r.name.trim()).slice(0, 200);
+    flOwned = clean.map((r) => r.name.replace(/\s+/g, ' ').trim().toLowerCase());
+    for (const r of clean) {
+      const from = wingDate(String(r.from || ''), false), to = wingDate(String(r.to || ''), true);
+      const w0 = ensureWing(r.name, null, from || null);
+      if (!w0) continue;
+      const ws = wings(), w = ws.find((x) => x.id === w0.id);
+      if (!w.ownershipSet) w.ownership = 'egen';
+      if (w.from === 'flightlog' || !w.since) { w.since = from || w.since; w.until = to; w.active = !to; if (!w.lastCheck) w.lastCheck = from || null; }
+      Store.saveWings(ws);
+    }
+    const ws = wings();
+    let changed = false;
+    for (const w of ws) if (w.from === 'flightlog' && !w.ownershipSet && !flOwned.some((n) => [w.name, ...(w.aliases || [])].some((a) => a && a.toLowerCase() === n))) { w.ownership = 'laant'; w.active = false; changed = true; }
+    if (changed) Store.saveWings(ws);
+  }
+
   // Vingenavn fra flightlog.org er fasit. Finnes vingen ikke under Utstyr, opprettes den (tidligste dato blir «i bruk fra»).
   const SPG_RE = /mirage|speed|blade|nano|session|hook|kestrel|fazer|mitril|r-?zero|\bflash\b/i;
   function ensureWing(name, cat, date) {
@@ -66,6 +88,7 @@ Store.ready.then(function () {
       return w;
     }
     w = { id: 'w-' + Store.uid(), name, category: cat === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: date || null, lastCheck: date || null, checkMonths: 24, active: false, from: 'flightlog' };
+    if (flOwned && !flOwned.includes(name.toLowerCase())) w.ownership = 'laant';
     ws.push(w); Store.saveWings(ws);
     return w;
   }
@@ -454,7 +477,7 @@ Store.ready.then(function () {
     const daysSince = last ? Math.floor((Date.now() - Date.parse(last.date)) / 864e5) : null;
     const last90 = all.filter((f) => Date.now() - Date.parse(f.date) < 90 * 864e5);
     const months = MONTHS.map((m, i) => ({ label: m, value: thisYear.filter((f) => +f.date.slice(5, 7) === i + 1).reduce((s, f) => s + (f.duration || 0), 0) / 3600 }));
-    const warn = wings().filter((w) => w.active).map((w) => ({ w, due: addMonths(w.lastCheck, w.checkMonths) })).filter((x) => x.due < new Date().toISOString().slice(0, 10));
+    const warn = wings().filter((w) => w.active && ownOf(w) === 'egen').map((w) => ({ w, due: addMonths(w.lastCheck, w.checkMonths) })).filter((x) => x.due < new Date().toISOString().slice(0, 10));
     view.innerHTML = `
       <header class="page-head"><h1>Hei, ${esc(Store.LS.get('session', {}).name || 'pilot')}</h1>
         <a class="btn primary" href="#/logg">＋ Logg tur</a></header>
@@ -622,7 +645,7 @@ Store.ready.then(function () {
   // ---------- Logg tur ----------
   async function pageLog() {
     const siteOpts = (sel) => `<option value="">Annet / ukjent</option>` + SITE_IDS.map((id) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(siteName(id))}</option>`).join('');
-    const wingOpts = (sel, cat) => `<option value="">Velg vinge</option>` + wings().filter((w) => w.active || w.id === sel).map((w) => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)} (${w.category})</option>`).join('');
+    const wingOpts = (sel, cat) => `<option value="">Velg vinge</option>` + wings().filter((w) => w.active || w.id === sel || ownOf(w) !== 'egen').map((w) => `<option value="${w.id}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)} (${w.category})</option>`).join('');
     const catOpts = (sel) => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
     view.innerHTML = `
       <header class="page-head"><h1>Logg tur</h1></header>
@@ -1439,7 +1462,7 @@ Store.ready.then(function () {
     const manual = !f.track;
     const opt = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const sites = [['', 'Annet / ukjent'], ...SITE_IDS.map((id) => [id, siteName(id)])];
-    const wl = [['', '–'], ...wings().filter((w) => w.active || w.id === f.wingId).map((w) => [w.id, `${w.name} (${w.category})`])];
+    const wl = [['', '–'], ...wings().filter((w) => w.active || w.id === f.wingId || ownOf(w) !== 'egen').map((w) => [w.id, `${w.name} (${w.category})`])];
     return `<section class="card"><div class="card-head"><h2>Loggbok</h2><span class="sp"></span>
         <span class="muted small">${f.updatedAt ? 'Sist endret ' + fmtDate(new Date(f.updatedAt).toISOString().slice(0, 10)) + ' ' + timeText(f.updatedAt) : ''}</span></div>
       <form class="fgrid" id="lb">
@@ -2363,7 +2386,7 @@ Store.ready.then(function () {
       </tbody></table></div>` : '<p class="muted pad">Legg inn reserve, sele og instrumenter. Reserven får varsel når den skal pakkes om (standard hvert halvår).</p>'}
       <dialog id="gdlg"><form method="dialog" class="fgrid" id="gf"><h2 class="wide">Nytt utstyr</h2>
         <label>Type<select name="type">${Object.entries(GEAR_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-        <label>Navn<input name="name" required placeholder="F.eks. Companion SQR 100"></label>
+        <label>Navn<input name="gname" required placeholder="F.eks. Companion SQR 100"></label>
         <label>I bruk siden<input type="date" name="since"></label>
         <label>Sist pakket / sjekket<input type="date" name="packed"></label>
         <label>Intervall (måneder)<input type="number" name="months" min="1" max="60" placeholder="6 for reserve, ellers 24"></label>
@@ -2378,63 +2401,95 @@ Store.ready.then(function () {
     $('#gf').onsubmit = (e) => {
       if (e.submitter && e.submitter.value === 'cancel') return;
       const d = Object.fromEntries(new FormData(e.target));
-      save([...Store.LS.get('gear', []), { id: 'g-' + Store.uid(), type: d.type, name: d.name.trim(), since: d.since || '', packed: d.packed || '', months: d.months ? +d.months : null, note: d.note.trim() }]);
+      save([...Store.LS.get('gear', []), { id: 'g-' + Store.uid(), type: d.type, name: d.gname.trim(), since: d.since || '', packed: d.packed || '', months: d.months ? +d.months : null, note: d.note.trim() }]);
     };
     $$('[data-gpack]').forEach((b) => b.onclick = () => { const g = Store.LS.get('gear', []); g.find((x) => x.id === b.dataset.gpack).packed = today; save(g); });
     $$('[data-gdel]').forEach((b) => b.onclick = () => { if (confirm('Fjerne utstyret fra listen?')) save(Store.LS.get('gear', []).filter((x) => x.id !== b.dataset.gdel)); });
   }
 
+  // Utstyr: egne vinger i én tabell (i bruk først, så pensjonerte), lånte og demovinger for seg, og annet utstyr.
+  // Lånte og demovinger har ikke sjekk eller «i bruk»-periode, bare turene de er brukt på.
+  const OWNERSHIP = { egen: 'Egen', laant: 'Lånt', demo: 'Demo' };
+  const ownOf = (w) => OWNERSHIP[w.ownership] ? w.ownership : 'egen';
   async function pageGear() {
     const all = await myFlights();
     const ws = wings();
     const today = new Date().toISOString().slice(0, 10);
+    const info = (w) => {
+      const l = all.filter((f) => f.wingId === w.id), t = totals(l), d = l.map((f) => f.date).sort();
+      const airs = l.map((f) => f.stats?.glide?.air).filter((v) => v > 1 && v < 20).sort((a, b) => a - b);
+      return { t, first: d[0], last: d[d.length - 1], myLd: airs.length >= 3 ? airs[airs.length >> 1] : null,
+        since: totals(l.filter((f) => f.date >= (w.lastCheck || '0'))), due: w.lastCheck ? addMonths(w.lastCheck, w.checkMonths || 24) : '' };
+    };
+    const own = ws.filter((w) => ownOf(w) === 'egen').sort((a, b) => (b.active - a.active) || String(b.since || '').localeCompare(String(a.since || '')));
+    const other = ws.filter((w) => ownOf(w) !== 'egen').map((w) => ({ w, i: info(w) })).sort((a, b) => String(b.i.last || '').localeCompare(String(a.i.last || '')));
+    const nameCell = (w) => `<b>${esc(w.name)}</b> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}`;
+    const ownRows = own.map((w) => {
+      const i = info(w), late = w.active && i.due && i.due < today;
+      return `<tr class="${w.active ? '' : 'retired'}"><td>${nameCell(w)}${w.active ? '' : ' <span class="badge">pensjonert</span>'}</td>
+        <td class="nowrap">${w.since ? fmtDate(w.since) : '–'} – ${w.until ? fmtDate(w.until) : w.active ? 'nå' : i.last ? fmtDate(i.last) : '–'}</td>
+        <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
+        <td class="r nowrap">${w.ld ? num(w.ld, 1) : '–'} / ${i.myLd ? num(i.myLd, 1) : '–'}</td>
+        <td class="nowrap ${late ? 'bad' : ''}">${w.active && i.due ? `${fmtDate(i.due)}${late ? ' – forfalt' : ''}<div class="muted small">${hours(i.since.sec)} t siden sist</div>` : '<span class="muted">–</span>'}</td>
+        <td class="nowrap r">${w.active ? `<button class="btn sm" data-check="${w.id}" title="Registrer sjekk i dag">Sjekket</button> ` : ''}<button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`;
+    }).join('');
+    const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td><td>${OWNERSHIP[ownOf(w)]}</td>
+        <td class="nowrap">${i.first ? fmtDate(i.first) + (i.last !== i.first ? ' – ' + fmtDate(i.last) : '') : '–'}</td>
+        <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
+        <td class="nowrap r"><button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`).join('');
     view.innerHTML = `
-      <header class="page-head"><h1>Utstyr</h1><a class="btn" href="#/glid">Sammenlign glidetall</a><button class="btn primary" id="add">＋ Ny vinge</button></header>
-      <div class="gear">${ws.map((w) => {
-        const l = all.filter((f) => f.wingId === w.id); const t = totals(l);
-        const sinceCheck = totals(l.filter((f) => f.date >= (w.lastCheck || '0')));
-        const due = addMonths(w.lastCheck, w.checkMonths);
-        const lastUse = l.map((f) => f.date).sort().pop();
-        const airs = l.map((f) => f.stats?.glide?.air).filter((v) => v > 1 && v < 20).sort((a, b) => a - b);
-        const myLd = airs.length >= 3 ? airs[airs.length >> 1] : null;
-        return `<section class="card gear-card ${w.active ? '' : 'inactive'}">
-          <div class="gear-top"><h2>${esc(w.name)}</h2>${catBadge(w.category)}${w.type ? `<span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.active ? '' : '<span class="badge">pensjonert</span>'}${w.demo ? '<span class="badge demo">demo</span>' : ''}</div>
-          <div class="gear-stats"><div><b>${hours(t.sec)}</b><span>timer</span></div><div><b>${t.n}</b><span>turer</span></div><div><b>${t.starts}</b><span>starter</span></div><div><b>${num(t.km, 0)}</b><span>XC km</span></div></div>
-          <dl class="facts">
-            <dt>I bruk</dt><dd>${w.since ? fmtDate(w.since) : '–'} – <input type="date" class="sm inl" data-until="${w.id}" value="${esc(w.until || '')}" title="I bruk til. Tomt = fortsatt i bruk">${!w.until && !w.active && lastUse ? ` <span class="muted small">siste tur ${fmtDate(lastUse)}</span>` : ''}</dd>
-            <dt>Glidetall</dt><dd>Produsent <input type="number" step="0.1" min="3" max="15" class="sm inl num" data-ld="${w.id}" value="${w.ld ?? ''}" placeholder="–">${myLd ? ` · dine glid ${num(myLd, 1)} (${airs.length} turer)${w.ld ? ` = ${num((myLd / w.ld) * 100)} %` : ''}` : ''}</dd>
-            <dt>Siste sjekk</dt><dd>${w.lastCheck ? fmtDate(w.lastCheck) : '–'} · ${hours(sinceCheck.sec)} t siden</dd>
-            <dt>Neste sjekk</dt><dd class="${due < today && w.active ? 'bad' : ''}">${fmtDate(due)}${due < today && w.active ? ' – forfalt' : ''}</dd>
-            <dt>Navn i sporfiler</dt><dd>${(w.aliases || []).map((a) => `<code>${esc(a)}</code>`).join(' ') || '<span class="muted">ingen</span>'}</dd>
-          </dl>
-          <div class="row-actions"><select class="sm" data-wtype="${w.id}" title="Vingetype">${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}" ${k === (w.type || '') ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn sm" data-check="${w.id}">Registrer sjekk i dag</button><button class="btn sm" data-toggle="${w.id}">${w.active ? 'Pensjoner' : 'Aktiver'}</button></div>
-        </section>`;
-      }).join('')}</div>
+      <header class="page-head"><h1>Utstyr</h1><div class="actions"><a class="btn" href="#/glid">Sammenlign glidetall</a><button class="btn primary" id="add">＋ Ny vinge</button></div></header>
+      <section class="card flush"><div class="card-head pad"><h2>Mine vinger</h2><span class="sp"></span><span class="muted small">${own.filter((w) => w.active).length} i bruk · ${own.filter((w) => !w.active).length} pensjonert</span></div>
+        ${own.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>I bruk</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th>
+          <th class="r" title="Produsentens glidetall / ditt median-glidetall fra sporene">Glidetall</th><th>Neste sjekk</th><th></th></tr></thead><tbody>${ownRows}</tbody></table></div>`
+          : '<p class="muted pad">Ingen egne vinger ennå.</p>'}</section>
+      ${other.length ? `<section class="card flush"><details class="gear-other"><summary class="pad"><h2>Lånte og demovinger</h2><span class="muted small">${other.length} vinger, ${other.reduce((s, x) => s + x.i.t.n, 0)} turer</span></summary>
+        <div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Type</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>
+        <p class="muted small pad">Vinger du har fløyet, men ikke eid. De har ikke sjekk eller «i bruk»-periode.</p></details></section>` : ''}
       ${gearCard(today)}
       <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
-        <h2 class="wide">Ny vinge</h2>
-        <label class="wide">Navn<input name="name" required placeholder="Produsent og modell"></label>
+        <h2 class="wide" id="wft">Ny vinge</h2>
+        <label class="wide">Navn<input name="wname" required placeholder="Produsent og modell"></label>
+        <label>Eierskap<select name="ownership">${Object.entries(OWNERSHIP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>Gren<select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>Klasse<input name="cls" placeholder="EN-B, EN-C …"></label>
         <label>Type<select name="type">${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-        <label>I bruk siden<input type="date" name="since"></label>
-        <label>Siste sjekk<input type="date" name="lastCheck"></label>
+        <label data-own>I bruk fra<input type="date" name="since"></label>
+        <label data-own>I bruk til<input type="date" name="until" title="Tomt = fortsatt i bruk"></label>
+        <label data-own>Siste sjekk<input type="date" name="lastCheck"></label>
+        <label data-own>Sjekk hver (måneder)<input type="number" name="checkMonths" min="1" max="60"></label>
+        <label>Produsentens glidetall<input type="number" step="0.1" min="3" max="15" name="ld"></label>
         <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
-        <div class="wide"><button class="btn primary" value="ok">Lagre</button> <button class="btn" value="cancel" formnovalidate>Avbryt</button></div>
+        <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Avbryt</button><span class="sp"></span><button class="btn primary" value="ok">Lagre</button></div>
       </form></dialog>`;
-    $('#add').onclick = () => $('#dlg').showModal();
-    $('#wf').onsubmit = (e) => {
+    let editing = null;
+    const form = $('#wf');
+    const syncOwn = () => $$('#wf [data-own]').forEach((el) => { el.hidden = form.elements.ownership.value !== 'egen'; });
+    form.elements.ownership.onchange = syncOwn;
+    const openWing = (w) => {
+      editing = w ? w.id : null;
+      $('#wft').textContent = w ? 'Endre vinge' : 'Ny vinge';
+      const v = w || { ownership: 'egen', category: 'PG', since: today, lastCheck: today, checkMonths: 24, aliases: [] };
+      form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'ld']) form.elements[k].value = v[k] ?? '';
+      form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
+      syncOwn(); $('#dlg').showModal();
+    };
+    $('#add').onclick = () => openWing(null);
+    $$('[data-edit]').forEach((b) => b.onclick = () => openWing(ws.find((w) => w.id === b.dataset.edit)));
+    form.onsubmit = (e) => {
       if (e.submitter && e.submitter.value === 'cancel') return;
-      const d = Object.fromEntries(new FormData(e.target));
+      const d = Object.fromEntries(new FormData(form));
       const list = wings();
-      list.push({ id: 'w-' + Store.uid(), name: d.name, category: d.category, cls: d.cls, type: d.type || '', since: d.since || today, lastCheck: d.lastCheck || d.since || today, checkMonths: 24, aliases: d.aliases.split(',').map((s) => s.trim()).filter(Boolean), active: true });
+      let w = editing && list.find((x) => x.id === editing);
+      if (!w) { w = { id: 'w-' + Store.uid() }; list.push(w); }
+      const egen = d.ownership === 'egen';
+      Object.assign(w, { name: d.wname.trim(), ownership: d.ownership, ownershipSet: true, category: d.category, cls: d.cls.trim(), type: d.type || '', ld: d.ld ? +d.ld : null,
+        aliases: d.aliases.split(',').map((x) => x.trim()).filter(Boolean),
+        since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
+        checkMonths: +d.checkMonths || 24, active: egen && !d.until });
       Store.saveWings(list); route();
     };
-    $$('[data-wtype]').forEach((el) => el.onchange = () => { const l = wings(); l.find((w) => w.id === el.dataset.wtype).type = el.value; Store.saveWings(l); route(); });
-    $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); route(); });
-    $$('[data-toggle]').forEach((b) => b.onclick = () => { const l = wings(); const w = l.find((x) => x.id === b.dataset.toggle); w.active = !w.active; if (!w.active && !w.until) w.until = all.filter((f) => f.wingId === w.id).map((f) => f.date).sort().pop() || today; if (w.active) w.until = ''; Store.saveWings(l); route(); });
-    $$('[data-until]').forEach((el) => el.onchange = () => { const l = wings(); const w = l.find((x) => x.id === el.dataset.until); w.until = el.value; if (el.value) w.active = false; Store.saveWings(l); route(); });
-    $$('[data-ld]').forEach((el) => el.onchange = () => { const l = wings(); l.find((x) => x.id === el.dataset.ld).ld = el.value ? +el.value : null; Store.saveWings(l); route(); });
+    $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); toast('Sjekk registrert i dag'); route(); });
     bindGear();
   }
 
@@ -2799,6 +2854,7 @@ Store.ready.then(function () {
       if (d.type === 'flylogg-hello') { if (!plan) window.opener.postMessage({ type: 'flylogg-ready' }, FL); return; }
       if (d.type === 'flylogg-list' && Array.isArray(d.flights)) {
         list = d.flights.filter((x) => x && /^\d+$/.test(String(x.tripId)));
+        if (Array.isArray(d.wings)) applyOwnedWings(d.wings);
         plan = await planFl(list);
         const dbMode = Store.LS.get('prefs', {}).flDb ?? 'mine';
         const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
