@@ -18,7 +18,8 @@ project, so replies may take a few days.
   a single address. The Worker verifies the Access JWT (signature, issuer, audience, expiry) on every API request.
   `/api/v1/` and `/api/mcp` bypass Access and require a personal bearer token instead.
 - A strict Content-Security-Policy: scripts, styles and fonts from the site's own origin only, no inline code or
-  style attributes, and Trusted Types with a default policy that sanitizes all HTML with DOMPurify.
+  style attributes, and Trusted Types with a default policy that sanitizes all HTML with DOMPurify. A separate `xml` policy, closed
+  inside `security.js`, is used only to parse track files (KML, GPX) as XML documents that are never inserted.
 - Third-party libraries are pinned npm packages served from the site itself, never from a CDN.
 - Worker logs contain no IP addresses, user agents, query strings or request content.
 - All changes to `main` go through a pull request with required checks. Actions are pinned to commit SHAs, npm
