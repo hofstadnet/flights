@@ -207,6 +207,12 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     }
     return h.json({ times: results.map((x) => [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id || null, x.lat, x.lon]), sites });
   }
+  // Dager med lagrede klubbspor (synlige piloter), til kalenderen i dagsvisningen
+  if (path === '/ext/days' && m === 'GET') {
+    const { results } = await db.prepare(`SELECT f.date, COUNT(*) AS n FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE f.owner = ? AND p.hidden = 0 AND f.track_saved = 1 AND f.date NOT LIKE '%-00%' GROUP BY f.date`).bind(me.id).all();
+    return h.json({ days: results.map((x) => [x.date, x.n]) });
+  }
   if (path === '/ext/flights' && m === 'GET') {
     const q = url.searchParams, args = [me.id];
     let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;

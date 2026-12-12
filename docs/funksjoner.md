@@ -260,7 +260,9 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   under nøkkelen `siteRegions`.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
-- Dagsvisningen åpner den siste dagen med spor og har en kalender for å hoppe til en dato. Den viser også klubbpiloter
+- Dagsvisningen åpner den siste dagen med spor. «Kalender» viser en måned der dagene med turer er uthevet (egne
+  turer sterkt, bare klubbturer svakere), og « » hopper til forrige eller neste måned med turer. ← → går mellom dager
+  med turer, også dager med bare klubbspor. Den viser også klubbpiloter
   fra flightlog.org med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 

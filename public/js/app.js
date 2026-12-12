@@ -1598,9 +1598,55 @@ Store.ready.then(function () {
     return out;
   }
 
+  // Dager med spor: egne og delte turer, og klubbspor fra flightlog.org. Brukes til kalenderen og ← →.
+  async function activityDays() {
+    const mine = new Map(), club = new Map();
+    for (const x of await Store.allFlights()) if (x.track) mine.set(x.date, (mine.get(x.date) || 0) + 1);
+    try { (await Store.ext.days()).days.forEach(([d, n]) => club.set(d, n)); } catch { /* ingen klubbdata */ }
+    return { mine, club, days: [...new Set([...mine.keys(), ...club.keys()])].sort() };
+  }
+
+  // Månedskalender der dager med turer er uthevet: egne turer sterkt, bare klubbturer svakere
+  function calendarHtml(month, sel, act) {
+    const [y, m] = month.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1)), n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7, today = new Date().toISOString().slice(0, 10);
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<span></span>');
+    for (let d = 1; d <= n; d++) {
+      const iso = `${month}-${String(d).padStart(2, '0')}`, a = act.mine.get(iso) || 0, c = act.club.get(iso) || 0;
+      const cls = [a ? 'mine' : c ? 'club' : '', iso === sel ? 'sel' : '', iso === today ? 'today' : ''].filter(Boolean).join(' ');
+      const tip = [a ? `${a} egne` : '', c ? `${c} klubbturer` : ''].filter(Boolean).join(', ');
+      cells.push(a || c ? `<a class="${cls}" href="#/dag/${iso}" title="${tip}">${d}</a>` : `<span class="${cls}">${d}</span>`);
+    }
+    const name = first.toLocaleDateString('nb-NO', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const inMonth = act.days.filter((d) => d.startsWith(month)).length;
+    return `<div class="cal-head"><button class="btn sm ghost" data-cal="-1" title="Forrige måned">‹</button><b>${name}</b><button class="btn sm ghost" data-cal="1" title="Neste måned">›</button></div>
+      <div class="cal-grid">${['ma', 'ti', 'on', 'to', 'fr', 'lø', 'sø'].map((x) => `<i>${x}</i>`).join('')}${cells.join('')}</div>
+      <div class="cal-foot muted small"><span class="dot mine"></span>egne turer <span class="dot club"></span>klubbturer · ${inMonth} dager med turer
+        <button class="btn sm ghost" data-calj="-1" title="Forrige måned med turer">«</button><button class="btn sm ghost" data-calj="1" title="Neste måned med turer">»</button></div>`;
+  }
+  function bindCalendar(date, act) {
+    const btn = $('#dcal'), pop = $('#dcalpop'); if (!btn || !pop) return;
+    let month = date.slice(0, 7);
+    const shift = (mo, k) => { const [y, m] = mo.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
+    const draw = () => {
+      pop.innerHTML = calendarHtml(month, date, act);
+      pop.querySelectorAll('[data-cal]').forEach((b) => b.onclick = () => { month = shift(month, +b.dataset.cal); draw(); });
+      pop.querySelectorAll('[data-calj]').forEach((b) => b.onclick = () => {
+        const months = [...new Set(act.days.map((d) => d.slice(0, 7)))];
+        const t = +b.dataset.calj > 0 ? months.find((x) => x > month) : months.filter((x) => x < month).pop();
+        if (t) { month = t; draw(); } else toast('Ingen flere måneder med turer');
+      });
+    };
+    btn.onclick = () => { pop.hidden = !pop.hidden; if (!pop.hidden) draw(); };
+    const close = (e) => { if (!pop.isConnected) return document.removeEventListener('click', close, true); if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true; };
+    document.addEventListener('click', close, true);
+  }
+
   async function pageDay(date, site) {
-    const all = (await Store.allFlights()).filter((x) => x.track);
-    const days = [...new Set(all.map((x) => x.date))].sort();
+    const act = await activityDays();
+    const days = act.days;
     if (!date) {
       // Den siste dagen med spor, ellers i dag (klubbpilotene kan ha fløyet)
       date = days[days.length - 1] || new Date().toISOString().slice(0, 10);
@@ -1613,11 +1659,12 @@ Store.ready.then(function () {
     const prev = days[di - 1], next = days[di + 1];
     const nav = `<div class="actions">
         ${prev ? `<a class="btn" href="#/dag/${prev}">← ${fmtDate(prev)}</a>` : ''}
+        <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
         <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato">
         <select id="dsite"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${s}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
         ${next ? `<a class="btn" href="#/dag/${next}">${fmtDate(next)} →</a>` : ''}</div>`;
     const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>`;
-    if (!tracks.length) { view.innerHTML = title + '<p>Ingen turer med spor denne dagen.</p>'; bindDayNav(date); return; }
+    if (!tracks.length) { view.innerHTML = title + '<p>Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.</p>'; bindDayNav(date, act); return; }
 
     const best = (fn) => tracks.reduce((b, c) => (fn(c) > fn(b) ? c : b), tracks[0]);
     const xcOf = (c) => c.f.stats?.score?.km || 0;
@@ -1659,7 +1706,7 @@ Store.ready.then(function () {
         </div>
         <p class="muted small pad2">Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.</p>
       </section>`;
-    bindDayNav(date);
+    bindDayNav(date, act);
 
     // Felles klokke: et «spor» med ett punkt hvert 2. sekund
     const T0 = Math.min(...tracks.map((c) => c.points[0].t)), T1 = Math.max(...tracks.map((c) => c.points[c.points.length - 1].t));
@@ -1762,7 +1809,8 @@ Store.ready.then(function () {
       if (playing) raf = requestAnimationFrame(tick);
     };
   }
-  function bindDayNav(date) {
+  function bindDayNav(date, act) {
+    if (act) bindCalendar(date, act);
     const s = $('#dsite'); if (s) s.onchange = () => { location.hash = `#/dag/${date}${s.value ? '/' + s.value : ''}`; };
     const d = $('#ddate'); if (d) d.onchange = () => { if (/^\d{4}-\d\d-\d\d$/.test(d.value)) location.hash = `#/dag/${d.value}`; };
   }
