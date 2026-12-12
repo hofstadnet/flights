@@ -608,7 +608,7 @@ Store.ready.then(function () {
       <section data-pane="up">
         <label class="drop" id="drop">
           <input type="file" id="files" multiple accept=".igc,.kml,.gpx,.zip" hidden>
-          <input type="file" id="dir" webkitdirectory multiple hidden>
+          <input type="file" id="dirpick" webkitdirectory multiple hidden>
           <div class="drop-ico">⇪</div>
           <div><b>Slipp filer her</b> eller klikk for å velge</div>
           <div class="muted">.igc (anbefalt), .gpx fra klokke, .kml – eller en .zip eller en hel mappe. Hundrevis av filer går fint.</div>
@@ -670,8 +670,8 @@ Store.ready.then(function () {
     ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
     drop.addEventListener('drop', async (e) => { e.preventDefault(); handle(await droppedFiles(e.dataTransfer)); });
     $('#files').onchange = (e) => handle([...e.target.files]);
-    $('#dir').onchange = (e) => handle([...e.target.files].map((f) => withPath(f, f.webkitRelativePath.split('/').slice(1).join('/'))));
-    $('#pickdir').onclick = () => $('#dir').click();
+    $('#dirpick').onchange = (e) => handle([...e.target.files].map((f) => withPath(f, f.webkitRelativePath.split('/').slice(1).join('/'))));
+    $('#pickdir').onclick = () => $('#dirpick').click();
     if (pendingImport) { const fs = pendingImport; pendingImport = null; setTimeout(() => handle(fs)); }
 
     // Gi siden luft omtrent ti ganger i sekundet, ikke etter hver fil (skjulte faner bremser hver pause til 1 s)
@@ -894,7 +894,7 @@ Store.ready.then(function () {
           ${errors.length ? `<details class="pad2"><summary class="muted">${errors.length} filer kunne ikke leses</summary><div class="muted small">${errors.map(esc).join('<br>')}</div></details>` : ''}
           ${skipped.length ? `<details class="pad2"><summary class="muted">${skipped.length} filer er kopier av en tur i et bedre format</summary><div class="muted small">${skipped.slice(0, 300).map((x) => `${esc(x.path)}: ${esc(x.why)}`).join('<br>')}</div></details>` : ''}
           <div class="row-actions pad"><button class="btn primary" id="saveAll" ${sel.length ? '' : 'disabled'}>Lagre ${sel.length} turer</button>
-            <button class="btn" id="clear">Tøm</button></div></section>`;
+            <button class="btn" id="clearrev">Tøm</button></div></section>`;
 
       $$('#review [data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; shown = 60; renderReview(); });
       const more = $('#more'); if (more) more.onclick = () => { shown += 100; renderReview(); };
@@ -934,7 +934,7 @@ Store.ready.then(function () {
           if (w && !matchWing(c.glider)) { w.aliases = [...(w.aliases || []), c.glider]; Store.saveWings(ws); toast(`«${c.glider}» kobles til ${w.name} heretter`); }
         }
       });
-      $('#clear').onclick = () => { cands = []; errors = []; skipped = []; newSites = []; loadSites(); renderReview(); };
+      $('#clearrev').onclick = () => { cands = []; errors = []; skipped = []; newSites = []; loadSites(); renderReview(); };
       $('#saveAll').onclick = async () => {
         const toSave = cands.filter((c) => c.sel);
         // Egne flysteder som faktisk brukes, lagres sammen med turene
@@ -1049,11 +1049,12 @@ Store.ready.then(function () {
           <label class="chk"><input type="checkbox" id="curt" checked> Gardin</label>
           <label class="chk"><input type="checkbox" id="therm3" checked> Termikk</label>
           ${comps.length ? '<label class="chk" title="Navnelapper på de andre pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>' : ''}
+          <label class="chk" title="Stedsnavn fra Kartverket i 3D (bare Norge)"><input type="checkbox" id="places3" checked> Steder</label>
           <select id="col3" title="Farge på sporet"><option value="vario">Farge: stig/synk</option><option value="alt">Farge: høyde</option></select>
           <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
           <select id="exag" title="Overdriv høyden"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
           <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
-          <button class="btn sm" id="reset">Nullstill</button></div>
+          <button class="btn sm" id="reset3d">Nullstill</button></div>
         <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
           <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
         <div class="player">
@@ -1184,7 +1185,7 @@ Store.ready.then(function () {
     async function build3d() {
       if (v3d) v3d.dispose();
       v3d = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
-      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked);
+      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
       setIdx(cur);
       const step = Math.max(1, Math.floor((an.landingIdx - A) / 600));
@@ -1203,6 +1204,7 @@ Store.ready.then(function () {
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
+    $('#places3').onchange = (e) => v3d && v3d.setPlaces(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
     $('#liveo').addEventListener('click', (e) => {
       const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
@@ -1210,7 +1212,7 @@ Store.ready.then(function () {
       s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s });
     });
     $('#tex').onchange = build3d;
-    $('#reset').onclick = () => v3d && v3d.resetView();
+    $('#reset3d').onclick = () => v3d && v3d.resetView();
     $('#alts').onchange = async (e) => {
       if (f.ext) { toast('Høydekilden kan bare endres på dine egne turer'); e.target.value = an.altSource; return; }
       f.altSource = e.target.value; f.stats = summarize(Analysis.analyze(track, { altSource: f.altSource, baroOffset: f.baroOffset }));
@@ -1636,10 +1638,11 @@ Store.ready.then(function () {
           <span class="sp"></span>
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option>${tracks.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
           <label class="chk" title="Navnelapper på pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>
+          <label class="chk" title="Stedsnavn fra Kartverket i 3D (bare Norge)"><input type="checkbox" id="places3" checked> Steder</label>
           <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
           <select id="exag"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
           <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
-          <button class="btn sm" id="reset">Nullstill</button></div>
+          <button class="btn sm" id="reset3d">Nullstill</button></div>
         <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
           <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
         <div class="player">
@@ -1686,7 +1689,7 @@ Store.ready.then(function () {
     async function build3d() {
       if (v3d) v3d.dispose();
       v3d = await View3D.create($('#v3d'), clock, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
-      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked);
+      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value);
       setIdx(cur);
     }
@@ -1720,10 +1723,11 @@ Store.ready.then(function () {
     $('#dall').onchange = (e) => { tracks.forEach((c, i) => { c.on = e.target.checked; $(`[data-d="${i}"]`).checked = c.on; }); refresh(); };
     $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
     $('#tex').onchange = build3d;
-    $('#reset').onclick = () => v3d && v3d.resetView();
+    $('#reset3d').onclick = () => v3d && v3d.resetView();
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
+    $('#places3').onchange = (e) => v3d && v3d.setPlaces(e.target.checked);
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
     $('#liveo').addEventListener('click', (e) => {
       const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');

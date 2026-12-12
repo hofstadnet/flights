@@ -458,7 +458,58 @@
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.enableDamping = true;
 
-    let follow = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false;
+    let follow = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
+
+    // Stedsnavn fra Kartverket (bare Norge): byer, fjell, vann og fjorder, så det er lettere å se hvor man er.
+    // Lappene ligger på bakken og skjules når de overlapper (se declutter).
+    const placeGroup = new THREE.Group(); world.add(placeGroup);
+    const places = [];
+    const placeLabel = (text, pri) => {
+      const cv = document.createElement('canvas'), c = cv.getContext('2d');
+      const font = `${pri <= 1 ? 700 : 600} ${pri <= 1 ? 24 : 21}px system-ui, sans-serif`;
+      c.font = font;
+      const w = Math.ceil(c.measureText(text).width) + 12, h = 40;
+      cv.width = w; cv.height = h;
+      c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = 5; c.strokeStyle = 'rgba(15, 35, 48, 0.85)'; c.strokeText(text, w / 2, 14);
+      c.fillStyle = pri <= 2 ? '#fff' : '#d6ecff'; c.fillText(text, w / 2, 14);
+      c.fillStyle = '#fff'; c.strokeStyle = 'rgba(15, 35, 48, 0.85)'; c.lineWidth = 2;
+      c.beginPath(); c.arc(w / 2, 33, 4, 0, Math.PI * 2); c.fill(); c.stroke();
+      const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.center.set(0.5, 0.1); sp.renderOrder = 9; sp.visible = false;
+      sp.userData.aspect = w / h;
+      return sp;
+    };
+    const PLACE_PRI = { By: 1, Tettsted: 1, Fjell: 2, Topp: 2, Fjellområde: 2, Fjord: 3, Innsjø: 3, Vann: 3, Bre: 3, Bygd: 4, Grend: 4, Bydel: 4, Dal: 4, Øy: 4, 'Halvøy i sjø': 4, Turisthytte: 4, Ås: 5 };
+    (async () => {
+      const midLat = (minLat + maxLat) / 2, hM = (maxLat - minLat) * 111320, wM = (maxLon - minLon) * 111320 * Math.cos((midLat * Math.PI) / 180);
+      let step = 9000;
+      while (Math.ceil(hM / step) * Math.ceil(wM / step) > 20) step *= 1.25;
+      const ny = Math.ceil(hM / step), nx = Math.ceil(wM / step), urls = [];
+      for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+        const la = minLat + ((i + 0.5) / ny) * (maxLat - minLat), lo = minLon + ((j + 0.5) / nx) * (maxLon - minLon);
+        urls.push(`https://ws.geonorge.no/stedsnavn/v1/punkt?nord=${la.toFixed(5)}&ost=${lo.toFixed(5)}&koordsys=4258&radius=5000&utkoordsys=4258&treffPerSide=500&side=1`
+          + '&filtrer=navn.navneobjekttype,navn.representasjonspunkt,navn.stedsnavn.skrivem%C3%A5te');
+      }
+      const seen = new Set(), found = [];
+      await Promise.all(urls.map((u) => fetch(u).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        for (const n of (j && j.navn) || []) {
+          const pri = PLACE_PRI[n.navneobjekttype], name = n.stedsnavn?.[0]?.['skrivemåte'], pt = n.representasjonspunkt;
+          if (!pri || !name || !pt) continue;
+          const lat = pt.nord, lon = pt['øst'];
+          if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+          const key = name + Math.round(lat * 50) + Math.round(lon * 25);
+          if (!seen.has(key)) { seen.add(key); found.push({ name, lat, lon, pri }); }
+        }
+      }).catch(() => {})));
+      if (!alive) return;
+      found.sort((a, b) => a.pri - b.pri).slice(0, 150).forEach((f) => {
+        const [x, zz] = toLocal(f.lat, f.lon), sp = placeLabel(f.name, f.pri);
+        sp.position.set(x, Math.max(0, groundAt(x, zz)) + 15, zz);
+        placeGroup.add(sp); places.push({ sp, pri: f.pri });
+      });
+    })();
     // Sporet til piloten som følges, blir tydelig; de andre tones ned
     function highlight() {
       const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
@@ -503,15 +554,16 @@
     // Fast størrelse på skjermen: skalen følger avstanden til kameraet, men aldri mindre enn en ekte vinge (~12 m)
     const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(12, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
     // Navnelappen er 18 px høy på skjermen uansett avstand
-    const fitLabel = (sp) => {
+    const fitLabel = (sp, px = 18) => {
       sp.getWorldPosition(tmpV);
-      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (18 / Math.max(1, container.clientHeight));
+      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (px / Math.max(1, container.clientHeight));
       sp.scale.set(h * sp.userData.aspect, h / world.scale.y, 1);
     };
     // Lapper som overlapper på skjermen: den nærmeste (eller den som følges) vises, de andre skjules
     const scr = new THREE.Vector3();
     function declutter() {
       const W = container.clientWidth, H = container.clientHeight, boxes = [];
+      const PH = 16, inView = (x, y, w, h) => x + w > 0 && x < W && y + h > 0 && y < H;
       const list = otherObjs.filter((ob) => ob.mk.visible).map((ob) => { ob.lb.getWorldPosition(tmpV); return { ob, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
         .sort((a, b) => (b.ob.o.id === follow) - (a.ob.o.id === follow) || a.d - b.d);
       for (const { ob, p } of list) {
@@ -521,6 +573,17 @@
         ob.lb.visible = free;
         if (free) boxes.push({ x, y, w, h });
       }
+      // Stedsnavn etter pilotene: viktigste og nærmeste først, høyst 30 samtidig
+      const pl = places.map((q) => { q.sp.getWorldPosition(tmpV); return { q, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
+        .sort((a, b) => a.q.pri - b.q.pri || a.d - b.d);
+      let shown = 0;
+      for (const { q, p } of pl) {
+        scr.copy(p).project(camera);
+        const w = PH * q.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - PH;
+        const free = placesOn && shown < 30 && scr.z < 1 && inView(x, y, w, PH) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + PH);
+        q.sp.visible = free;
+        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: PH + 4 }); shown++; }
+      }
     }
     (function loop() {
       if (!alive) return;
@@ -528,6 +591,7 @@
       const t = performance.now() / 1000;
       fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
       otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
+      places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, 16); });
       declutter();
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
@@ -541,6 +605,7 @@
       groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
       setFollow(v) { follow = v === true ? 'main' : v || false; highlight(); placeMarker(an.takeoffIdx + curJ); },
       setLabels(v) { labelsOn = !!v; },
+      setPlaces(v) { placesOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
       setCurtain(v) { curtain.visible = v && !hide; },
       setThermals(v) { thermGroup.visible = !!v && !hide; },

@@ -2,6 +2,7 @@
 //  - innebygde skript, <style>, style-attributter og hendelsesattributter (onclick o.l.) i HTML-filene
 //  - skript, stilark eller skrifter fra andre opprinnelser
 //  - CSP i public/_headers uten de påkrevde direktivene, eller med 'unsafe-inline' / 'unsafe-eval'
+//  - id-er som DOMPurify fjerner fordi de kolliderer med egenskaper på document eller skjemaer (DOM clobbering)
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +52,17 @@ for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", ' *;',
 }
 const scriptSrc = (csp.match(/script-src ([^;]+)/) || [])[1] || '';
 if (scriptSrc.trim() !== "'self'") errors.push(`public/_headers: script-src skal bare være 'self', er «${scriptSrc}»`);
+
+// DOMPurify fjerner id="…" når navnet finnes på document eller et skjema (dir, clear, reset o.l.).
+// Da finner ikke koden elementet, og siden stopper. Lista dekker navnene som er naturlige å bruke som id.
+const CLOBBER = new Set(['dir', 'clear', 'reset', 'submit', 'action', 'method', 'target', 'elements', 'length', 'name', 'title', 'forms',
+  'images', 'links', 'cookie', 'domain', 'body', 'head', 'location', 'all', 'embeds', 'plugins', 'scripts', 'anchors', 'fonts', 'children',
+  'attributes', 'encoding', 'images', 'open', 'close', 'write', 'hidden', 'timeline', 'fullscreen', 'designMode', 'referrer', 'lang']);
+for (const file of walk(pub).filter((f) => /\.(html|js)$/.test(f))) {
+  for (const m of readFileSync(file, 'utf8').matchAll(/\bid="([A-Za-z][\w-]*)"/g)) {
+    if (CLOBBER.has(m[1])) errors.push(`${relative(root, file)}: id="${m[1]}" fjernes av DOMPurify (kolliderer med document/form)`);
+  }
+}
 
 if (errors.length) {
   console.error('CSP-sjekken fant feil:\n' + errors.map((e) => ' - ' + e).join('\n'));
