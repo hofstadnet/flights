@@ -1,6 +1,6 @@
 # flights
 
-Flyloggen på [flights.hofstad.net](https://flights.hofstad.net): loggbok for paraglider, speedflying og SPG med
+Flyloggen på [flights.hofstad.net](https://flights.hofstad.net): loggbok for paragliding og speedflying med
 import av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram, statistikk, utstyr og klubbens turer fra
 flightlog.org. Siden heter «Flylogg» og er bare for eieren og pilotene på tilgangslisten.
 

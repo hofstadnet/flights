@@ -1,7 +1,7 @@
 {
   "name": "flights",
   "private": true,
-  "description": "Flylogg for paraglider, speedflying og SPG på flights.hofstad.net.",
+  "description": "Flylogg for paragliding og speedflying på flights.hofstad.net.",
   "scripts": {
     "build": "node scripts/vendor.mjs",
     "dev": "npm run build && wrangler dev --persist-to .state",
