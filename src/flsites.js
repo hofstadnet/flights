@@ -30,6 +30,15 @@ export async function flRoutes(path, m, req, env, url, me, h) {
       const { results } = await env.DB.prepare(`SELECT * FROM fl_sites WHERE start_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
       return h.json({ sites: results.map(row) });
     }
+    // Søk på navn, f.eks. for å finne riktig startsted når en oppføring på flightlog.org er en dublett
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
+    if (q) {
+      const words = q.split(/[\s,]+/).filter((w) => w.length >= 2).slice(0, 4);
+      if (!words.length) return h.json({ sites: [] });
+      const { results } = await env.DB.prepare(`SELECT * FROM fl_sites WHERE ${words.map((_, i) => `name LIKE ?${i + 1}`).join(' AND ')} ORDER BY length(name) LIMIT 12`)
+        .bind(...words.map((w) => `%${w}%`)).all();
+      return h.json({ sites: results.map(row) });
+    }
     const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180), km = num(url.searchParams.get('km') ?? 5, 0.05, 100);
     if (lat == null || lon == null) return h.err(400, 'Mangler lat og lon');
     const dLat = km / 111.32, dLon = km / (111.32 * Math.max(0.05, Math.cos((lat * Math.PI) / 180)));

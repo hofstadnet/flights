@@ -738,3 +738,15 @@ img.avatar { object-fit: cover; padding: 0; }
 .cal-foot .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .cal-foot .dot.mine { background: var(--marine); } .cal-foot .dot.club { background: var(--ice); border: 1px solid var(--marine); }
 .page-head:has(.calwrap) { position: relative; z-index: 30; }
+
+/* Plasser startsted: kartlag, koordinater og fullskjerm */
+.pdlg-head { display: flex; align-items: center; gap: 12px; }
+.pdlg-head h2 { margin: 0; }
+.prow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.prow #pq { flex: 1 1 200px; } .prow #pcoord { flex: 2 1 280px; }
+.pmap { height: 420px; border-radius: 8px; }
+dialog.wide-dlg.full { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
+dialog.wide-dlg.full form { height: 100%; display: flex; flex-direction: column; }
+dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
+.pname { display: flex; gap: 8px; align-items: center; flex: 1; } .pname input { flex: 1; }
+.phits .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

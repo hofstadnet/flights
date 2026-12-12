@@ -2448,6 +2448,34 @@ Store.ready.then(function () {
     draw();
   }
 
+  // Kartlag for å finne et startsted: topo, flyfoto, terreng (relieff med topo over) og OpenStreetMap
+  function pickLayers() {
+    const topo = () => L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' });
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' });
+    const shade = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: '© Esri' });
+    return {
+      'Topokart (Kartverket)': topo(),
+      'Flyfoto (Esri)': sat,
+      'Terreng (relieff og topo)': L.layerGroup([shade, topo().setOpacity(0.55)]),
+      'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }),
+    };
+  }
+  // Koordinater som desimalgrader («68.4312, 17.4521», også med komma som desimaltegn: «68,4312 17,4521») eller
+  // grader, minutter og sekunder («68°25'52"N 17°27'07"E», «N68 25.87 E17 27.12»). Sør og vest gir minus.
+  function parseCoords(txt) {
+    const s = String(txt || '').trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″”]/g, '"');
+    if (!s) return null;
+    const ok = (lat, lon) => (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null);
+    let m = s.match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
+    if (m && !/[°'"NSEØWV]/.test(s)) return ok(+m[1].replace(',', '.'), +m[2].replace(',', '.'));
+    const parts = [...s.matchAll(/([NSEØWV])?\s*(\d{1,3}(?:[.,]\d+)?)\s*°?\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*'?)?\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*"?)?\s*([NSEØWV])?/g)].filter((x) => x[2]);
+    if (parts.length !== 2) return null;
+    const val = (x) => { const d = +x[2].replace(',', '.') + (x[3] ? +x[3].replace(',', '.') / 60 : 0) + (x[4] ? +x[4].replace(',', '.') / 3600 : 0); const h = x[1] || x[5] || ''; return { v: /[SWV]/.test(h) ? -d : d, h }; };
+    const a = val(parts[0]), b = val(parts[1]);
+    if (/[EØWV]/.test(a.h) && /[NS]/.test(b.h)) return ok(b.v, a.v);
+    return ok(a.v, b.v);
+  }
+
   // ---------- Bygg opp startsteder fra sporene ----------
   const DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -2540,9 +2568,13 @@ Store.ready.then(function () {
         ${far.length ? `<details class="card"><summary>${far.length} turer starter over 1,5 km fra flystedet de er koblet til</summary><div class="hscroll"><table class="tbl small"><tbody>
           ${far.slice(0, 60).map((x) => `<tr><td class="nowrap"><a href="#/tur/${esc(x.f.id)}">${esc(x.f.date)}</a></td><td>${esc(siteName(x.f.siteId))}</td><td class="r">${num(x.d / 1000, 1)} km unna</td></tr>`).join('')}</tbody></table></div></details>` : ''}
         <dialog id="pdlg" class="wide-dlg"><form method="dialog">
-          <h2 id="ptitle"></h2><p class="muted small">Klikk der startstedet er. Søket bruker OpenStreetMap (Nominatim).</p>
-          <p><input id="pq" placeholder="Søk etter sted …" style="width:60%"> <button class="btn sm" type="button" id="pgo">Søk</button></p>
-          <div id="pmap" style="height:380px"></div>
+          <div class="pdlg-head"><h2 id="ptitle"></h2><span class="sp"></span><button class="btn sm" type="button" id="pfull" title="Fullskjerm">⛶ Fullskjerm</button></div>
+          <p class="muted small">Klikk der startstedet er, eller skriv inn koordinatene. Bytt til flyfoto eller terreng øverst til høyre i kartet. Søket bruker OpenStreetMap (Nominatim).</p>
+          <p class="prow"><label class="pname">Navn<input id="pname" maxlength="80"></label></p>
+          <p class="prow"><input id="pq" placeholder="Søk etter startsted eller sted …"> <button class="btn sm" type="button" id="pgo">Søk</button>
+            <input id="pcoord" placeholder="Koordinater, f.eks. 68.4312, 17.4521 eller 68°25'52&quot;N 17°27'07&quot;E"> <button class="btn sm" type="button" id="pcgo">Gå til</button></p>
+          <div id="phits" class="phits"></div>
+          <div id="pmap" class="pmap"></div>
           <p><button class="btn primary" value="ok" id="pok" disabled>Lagre startsted</button> <button class="btn" value="cancel">Avbryt</button> <span class="muted small" id="ppos"></span></p>
         </form></dialog>`;
       // Kart over forslagene
@@ -2581,23 +2613,53 @@ Store.ready.then(function () {
         toast(n ? `${n} egne startsteder flyttet til der du starter` : 'Ingen egne startsteder trengte å flyttes');
       };
       // Plasser startsted på kart for turer uten koordinater
-      let pm = null, marker = null, pick = null, group = null;
+      let pm = null, marker = null, pick = null, group = null, chosen = null;
       $$('[data-place]').forEach((b) => b.onclick = () => {
-        group = noSite[+b.dataset.place]; pick = null; $('#pok').disabled = true; $('#ppos').textContent = '';
-        $('#ptitle').textContent = group.name; $('#pq').value = group.name.replace(/\(.*?\)|«|»/g, '').trim();
+        group = noSite[+b.dataset.place]; pick = null; chosen = null; $('#pok').disabled = true; $('#ppos').textContent = ''; $('#phits').innerHTML = '';
+        $('#ptitle').textContent = group.name; $('#pname').value = group.name.trim();
+        // Første ord, uten parenteser, gir som regel treff også når navnet på flightlog.org er langt eller feil
+        $('#pq').value = group.name.replace(/\(.*$|«|»/g, '').replace(/[.]{2,}.*$/, '').trim();
         $('#pdlg').showModal();
         if (!pm) {
           pm = L.map('pmap');
-          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(pm);
+          const layers = pickLayers();
+          layers['Topokart (Kartverket)'].addTo(pm);
+          L.control.layers(layers).addTo(pm);
           cleanup.push(() => pm.remove());
-          pm.on('click', (e) => { pick = { lat: e.latlng.lat, lon: e.latlng.lng }; if (marker) marker.setLatLng(e.latlng); else marker = L.marker(e.latlng).addTo(pm); $('#pok').disabled = false; $('#ppos').textContent = `${pick.lat.toFixed(5)}, ${pick.lon.toFixed(5)}`; });
+          pm.on('click', (e) => setPick(e.latlng.lat, e.latlng.lng));
         }
         if (marker) { marker.remove(); marker = null; }
         pm.setView([62, 10], 4); setTimeout(() => pm.invalidateSize(), 50);
         $('#pgo').click();
       });
+      const setPick = (lat, lon) => {
+        pick = { lat, lon };
+        if (marker) marker.setLatLng([lat, lon]); else marker = L.marker([lat, lon]).addTo(pm);
+        $('#pok').disabled = false; $('#ppos').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; $('#pcoord').value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      };
+      if ($('#pcgo')) {
+        const go = () => { const c = parseCoords($('#pcoord').value); if (!c) return toast('Forstår ikke koordinatene. Skriv f.eks. 68.4312, 17.4521.'); setPick(c.lat, c.lon); pm.setView([c.lat, c.lon], 15); };
+        $('#pcgo').onclick = go; $('#pcoord').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+        $('#pfull').onclick = () => { const d = $('#pdlg'); d.classList.toggle('full'); $('#pfull').textContent = d.classList.contains('full') ? '✕ Lukk fullskjerm' : '⛶ Fullskjerm'; setTimeout(() => pm && pm.invalidateSize(), 60); };
+        $('#pdlg').addEventListener('close', () => { $('#pdlg').classList.remove('full'); $('#pfull').textContent = '⛶ Fullskjerm'; });
+      }
       $('#pgo') && ($('#pgo').onclick = async () => {
         const q = $('#pq').value.trim(); if (!q) return;
+        // Først i flystedsdatabasen fra flightlog.org: et treff gir navn og posisjon på startstedet
+        let hits = [];
+        // Prøver også med ett tegn mindre på slutten, så «Testheiag» finner «Testheia»
+        for (const t of [q, q.length > 4 ? q.slice(0, -1) : null].filter(Boolean)) {
+          try { hits = (await Store.flSites.search(t)).sites.filter((x) => x.lat != null); } catch { /* ingen database */ }
+          if (hits.length) break;
+        }
+        $('#phits').innerHTML = hits.length ? `<p class="muted small">Startsteder i flystedsdatabasen. Velg ett for å bruke navnet og posisjonen:</p><div class="chips">${hits.map((x, i) =>
+          `<button type="button" class="btn sm" data-hit="${i}">${esc(x.name)}${x.ele != null ? ` · ${x.ele} m` : ''}</button>`).join('')}</div>` : '';
+        $$('[data-hit]').forEach((b) => b.onclick = () => {
+          const x = hits[+b.dataset.hit]; chosen = x;
+          $('#pname').value = x.name; setPick(x.lat, x.lon); pm.setView([x.lat, x.lon], 15);
+          $$('[data-hit]').forEach((o) => o.classList.toggle('primary', o === b));
+        });
+        if (hits.length) { pm.fitBounds(L.latLngBounds(hits.map((x) => [x.lat, x.lon])).pad(0.3), { maxZoom: 14 }); return; }
         try {
           const r = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`)).json();
           if (r[0]) pm.setView([+r[0].lat, +r[0].lon], 13); else toast('Fant ikke stedet. Zoom inn og klikk selv.');
@@ -2605,15 +2667,25 @@ Store.ready.then(function () {
       });
       $('#pok') && ($('#pok').onclick = async (e) => {
         if (!pick || !group) { e.preventDefault(); return; }
-        const [ele] = await SiteLookup.elevation([pick]);
-        const own = Store.LS.get('sites', []);
-        const site = { site: 'egen-' + Store.uid(), siteName: group.name.trim(), kind: 'launch', name: 'Start', main: true, lat: +pick.lat.toFixed(5), lon: +pick.lon.toFixed(5), ele,
-          custom: true, source: 'plassert', flightlogStartId: group.startId, createdAt: Date.now() };
-        own.push(site); Store.LS.set('sites', own); loadSites();
-        if (group.startId) { const pr = Store.LS.get('prefs', {}); Store.LS.set('prefs', { ...pr, flightlogSites: { ...(pr.flightlogSites || {}), [group.startId]: site.site } }); }
-        for (const f of group.fl) { f.siteId = site.site; f.launchName = group.name.trim(); await Store.putFlight(f); }
+        const name = $('#pname').value.trim() || group.name.trim();
+        const own = Store.LS.get('sites', []), pr = Store.LS.get('prefs', {}), map = { ...(pr.flightlogSites || {}) };
+        // Et startsted som finnes fra før (samme oppføring i flystedsdatabasen, eller innen 300 m), brukes i stedet for et nytt.
+        // Da slås en dublett på flightlog.org sammen med det riktige startstedet.
+        const known = (chosen && map[chosen.startId] && siteMain(map[chosen.startId]) && map[chosen.startId])
+          || (LAUNCHES.length ? (nearest(LAUNCHES, pick, 300) || {}).site : null);
+        let siteId = known, siteLabel = known ? siteName(known) : name;
+        if (!known) {
+          const [ele] = await SiteLookup.elevation([pick]);
+          const site = { site: 'egen-' + Store.uid(), siteName: name, kind: 'launch', name: 'Start', main: true, lat: +pick.lat.toFixed(5), lon: +pick.lon.toFixed(5), ele: chosen?.ele ?? ele,
+            custom: true, source: chosen ? 'flightlog' : 'plassert', flightlogStartId: chosen ? chosen.startId : group.startId, createdAt: Date.now() };
+          own.push(site); Store.LS.set('sites', own); loadSites(); siteId = site.site;
+        }
+        if (group.startId) map[group.startId] = siteId;
+        if (chosen) map[chosen.startId] = siteId;
+        Store.LS.set('prefs', { ...pr, flightlogSites: map });
+        for (const f of group.fl) { f.siteId = siteId; f.launchName = siteLabel; await Store.putFlight(f); }
         await Store.flush();
-        toast(`${group.fl.length} turer fikk startstedet ${group.name.trim()}`);
+        toast(`${group.fl.length} turer fikk startstedet ${siteLabel}${known ? ' (fantes fra før)' : ''}`);
         route();
       });
     }
