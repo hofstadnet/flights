@@ -292,7 +292,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 
 - Utstyrssiden er tabeller: egne vinger (i bruk først, så pensjonerte) med periode, turer, timer, XC, glidetall og neste
   sjekk, og under dem en egen tabell med andre vinger (lånt, demo o.l.). Hver vinge endres i en dialog («Endre»), der eierskapet
-  kan byttes.
+  kan byttes. Navnet på en vinge åpner Turer filtrert på vingen (`#/turer/vinge/<id>`).
 - Vinger er dine eller andres (lånt, demo o.l.). Bare dine vinger har «i bruk fra–til», sjekk og varsel. Andre vinger kan
   velges på turer, og viser bare turene de er brukt på.
 - Bokmerket leser vingelista din på flightlog.org («Edit my wings») med periodene. Vingene der blir egne, med perioden
