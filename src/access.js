@@ -11,6 +11,8 @@
 //   som SHA-256 av adressen i user_emails, ikke selve adressen.
 // Alle verdiene er hemmeligheter (wrangler secret). Ingen e-postadresser står i koden eller i repoet.
 
+import { CLUB_ID, ensureClub } from './club.js';
+
 const CERT_TTL_MS = 60 * 60 * 1000;
 let certCache = { at: 0, team: '', keys: new Map() };
 
@@ -59,8 +61,10 @@ export async function accessEmail(req, env) {
 const EMAIL = /^[^@\s=;]+@[^@\s=;]+\.[^@\s=;]+$/;
 
 /**
- * Tilgangslisten fra ALLOWED_USERS: adresser skilt med semikolon eller linjeskift, hver med navn etter «=» om ønsket,
- * f.eks. «ola@example.com=Ola Nordmann; kari@example.com». Gir et Map fra adresse (små bokstaver) til navn eller null.
+ * Tilgangslisten fra ALLOWED_USERS: adresser skilt med semikolon eller linjeskift, hver med navn etter «=» og klubb
+ * etter «|» om ønsket, f.eks. «ola@example.com=Ola Nordmann|klubba; kari@example.com». Gir et Map fra adresse (små
+ * bokstaver) til { name, club }. Klubben er en kort id (små bokstaver, tall og bindestrek). Uten klubb er brukeren ikke
+ * medlem, og ser ikke turer med synligheten «Klubben».
  */
 export function allowedUsers(env) {
   const map = new Map();
@@ -68,8 +72,9 @@ export function allowedUsers(env) {
     const i = part.indexOf('=');
     const email = (i < 0 ? part : part.slice(0, i)).trim().toLowerCase();
     if (!EMAIL.test(email)) continue;
-    const name = i < 0 ? '' : part.slice(i + 1).trim().slice(0, 80);
-    map.set(email, name || null);
+    const [rawName, rawClub] = (i < 0 ? '' : part.slice(i + 1)).split('|');
+    const name = (rawName || '').trim().slice(0, 80), club = (rawClub || '').trim().toLowerCase();
+    map.set(email, { name: name || null, club: CLUB_ID.test(club) ? club : null });
   }
   return map;
 }
@@ -78,12 +83,20 @@ const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-2
   .map((b) => b.toString(16).padStart(2, '0')).join('');
 const newId = () => 'u' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
 
-async function ensureUser(env, id, name) {
-  let row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+const USER_SQL = 'SELECT u.*, c.short AS club_short FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?';
+
+// Oppretter brukeren første gang, og holder klubbmedlemskapet i takt med tilgangslisten (undefined: røres ikke).
+async function ensureUser(env, id, name, club) {
+  let row = await env.DB.prepare(USER_SQL).bind(id).first();
   if (!row) {
     await env.DB.prepare('INSERT OR IGNORE INTO users (id, name, full_name, club, provider, created_at) VALUES (?1, ?2, ?2, NULL, ?3, ?4)')
       .bind(id, name, 'Google', Date.now()).run();
-    row = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    row = await env.DB.prepare(USER_SQL).bind(id).first();
+  }
+  if (row && club !== undefined && row.club !== club) {
+    await ensureClub(env.DB, club);
+    await env.DB.prepare('UPDATE users SET club = ?2 WHERE id = ?1').bind(id, club).run();
+    row = await env.DB.prepare(USER_SQL).bind(id).first();
   }
   return row;
 }
@@ -94,20 +107,21 @@ export async function accessUser(req, env) {
   if (!email) return null;
 
   if (env.OWNER_EMAIL && env.OWNER_ID && email === String(env.OWNER_EMAIL).toLowerCase()) {
-    const row = await ensureUser(env, env.OWNER_ID, env.OWNER_NAME || env.OWNER_ID);
+    const club = CLUB_ID.test(String(env.OWNER_CLUB || '')) ? env.OWNER_CLUB : undefined;
+    const row = await ensureUser(env, env.OWNER_ID, env.OWNER_NAME || env.OWNER_ID, club);
     return row && { ...row, provider: 'Google' };
   }
 
   const allowed = allowedUsers(env);
   if (!allowed.has(email)) return null;
-  const name = allowed.get(email);
+  const { name, club } = allowed.get(email);
   const hash = await sha256(email);
   // INSERT OR IGNORE: kommer to forespørsler samtidig første gang, vinner den første, og begge bruker den id-en.
   await env.DB.prepare('INSERT OR IGNORE INTO user_emails (email_hash, user_id, created_at) VALUES (?1, ?2, ?3)')
     .bind(hash, newId(), Date.now()).run();
   const link = await env.DB.prepare('SELECT user_id FROM user_emails WHERE email_hash = ?').bind(hash).first();
   if (!link) return null;
-  let row = await ensureUser(env, link.user_id, name || email.split('@')[0]);
+  let row = await ensureUser(env, link.user_id, name || email.split('@')[0], club);
   if (row && name && row.full_name !== name) {
     await env.DB.prepare('UPDATE users SET name = ?2, full_name = ?2 WHERE id = ?1').bind(row.id, name).run();
     row = { ...row, name, full_name: name };

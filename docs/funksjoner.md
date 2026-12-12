@@ -248,7 +248,12 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Glidetallet fra produsenten kan legges inn. Det sammenlignes med medianen av dine glid gjennom lufta.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
   andre år, eller etter intervallet du velger.
-- Innstillinger › Pilotprofil: IPPI-nivå for paraglider, speedflying og hang, FANET/FLARM/OGN-ID, hjemmeflysted og klubb.
+- Innstillinger › Pilotprofil: profilbilde, IPPI-nivå for paraglider, speedflying og hang, og «om meg». Profilen lagres
+  på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det. Bildet beskjæres og skaleres ned til
+  256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
+- Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Kortnavnet står under navnet
+  i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så brukerne velger det ikke selv:
+  det står i tilgangslisten (`adresse=Navn|klubb`), og for eieren i `OWNER_CLUB` i `wrangler.jsonc`.
   Lisensnummer og fødselsdato lagres ikke.
 - Klubbsiden viser de lengste delte turene siste 7 dager. Er det ingen, vises de siste 30 dager, 90 dager eller året.
 

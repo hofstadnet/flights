@@ -10,7 +10,8 @@ klubb eller offentlig). Det som stoppet andre, var innloggingen: Access-policyen
 ## Beslutning
 - Siden er fortsatt lukket. Bare eieren og adressene på en tilgangsliste slipper inn. Det er ingen åpen registrering.
 - Tilgangslisten er secreten `ALLOWED_USERS` i GitHub-miljøene `tofu-plan`, `cloudflare` og `production`: adresser
-  skilt med semikolon, hver med navn etter `=` om ønsket (`ola@example.com=Ola Nordmann; kari@example.com`).
+  skilt med semikolon, hver med navn etter `=` og klubb etter `|` om ønsket
+  (`ola@example.com=Ola Nordmann|klubba; kari@example.com`). Uten klubb er brukeren ikke klubbmedlem.
   Adressene står aldri i repoet.
 - Den samme listen brukes to steder: Access-policyen (`infra/main.tf`) og Workeren (`src/access.js`), som sjekker
   listen selv i tillegg til JWT-en. Fjernes en adresse, stoppes den begge steder ved neste apply og publisering.
@@ -34,3 +35,10 @@ klubb eller offentlig). Det som stoppet andre, var innloggingen: Access-policyen
 - **Access-grupper i Zero Trust:** listen ville ligget i dashbordet eller i en egen ressurs, mens Workeren likevel
   måtte kjenne adressene. Én secret brukt begge steder er enklere.
 - **E-postadressen som bruker-id:** enkelt, men adressen ville stått i URL-er, i API-svar og i R2-nøkler.
+
+## Tillegg desember 2026: klubb i tilgangslisten
+
+Klubbmedlemskap gir tilgang til andres turer med synligheten «Klubben». Det settes derfor av eieren i tilgangslisten
+(`|klubb` etter navnet), og ikke av brukeren selv. Brukeren følger lista ved hver innlogging: fjernes klubben, mister
+brukeren tilgangen til klubbturene. Eierens klubb står i `OWNER_CLUB`.
+

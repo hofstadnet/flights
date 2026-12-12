@@ -69,7 +69,7 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
 
 Tilgangslisten er secreten `ALLOWED_USERS`, med samme verdi i `tofu-plan`, `cloudflare` og `production`
 ([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)). Adressene skilles med semikolon, og
-navnet står etter `=`: `ola@example.com=Ola Nordmann; kari@example.com=Kari Nordmann`.
+navnet står etter `=` og klubben etter `|`: `ola@example.com=Ola Nordmann|klubba; kari@example.com=Kari Nordmann`.
 
 1. Legg adressen inn som testbruker i Google Cloud (Google Auth Platform → Audience → Test users).
 2. Oppdater `ALLOWED_USERS` i alle tre miljøene.

@@ -81,6 +81,7 @@ test('testinnloggingen finnes bare lokalt med DEV_LOGIN=1', () => {
 function memoryDb() {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER)');
+  db.exec('CREATE TABLE clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT, logo INTEGER DEFAULT 0, updated_at INTEGER)');
   db.exec('CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)');
   const prepare = (sql) => ({ bind: (...a) => ({
     first: async () => db.prepare(sql).get(...a) ?? null,
@@ -91,8 +92,9 @@ function memoryDb() {
 const listEnv = (db, list) => ({ ...env({ ALLOWED_USERS: list }), DB: db });
 
 test('tilgangslisten leses med navn, små bokstaver og uten ugyldige adresser', () => {
-  const m = allowedUsers({ ALLOWED_USERS: ' Ola@Example.com = Ola Nordmann ;kari@example.com\nikke-en-adresse;=Navn uten adresse; ' });
-  assert.deepEqual([...m], [['ola@example.com', 'Ola Nordmann'], ['kari@example.com', null]]);
+  const m = allowedUsers({ ALLOWED_USERS: ' Ola@Example.com = Ola Nordmann | KlubbA ;kari@example.com\nper@example.com=Per|ugyldig klubb;ikke-en-adresse;=Navn uten adresse; ' });
+  assert.deepEqual([...m], [['ola@example.com', { name: 'Ola Nordmann', club: 'klubba' }], ['kari@example.com', { name: null, club: null }],
+    ['per@example.com', { name: 'Per', club: null }]]);
   assert.equal(allowedUsers({}).size, 0);
   assert.equal(allowedUsers({ ALLOWED_USERS: '-' }).size, 0);
 });
@@ -134,4 +136,16 @@ test('eieren beholder OWNER_ID selv om adressen også står på listen', async (
   const u = await accessUser(req(await sign(good())), listEnv(db, 'eier@example.com=Noen andre'));
   assert.equal(u.id, 'eier');
   assert.equal(db.raw.prepare('SELECT count(*) n FROM user_emails').get().n, 0);
+});
+
+test('klubben følger tilgangslisten, og eieren får OWNER_CLUB', async () => {
+  const db = memoryDb();
+  const t = await sign(good({ email: 'ola@example.com' }));
+  const u1 = await accessUser(req(t), listEnv(db, 'ola@example.com=Ola|klubba'));
+  assert.equal(u1.club, 'klubba');
+  assert.equal(u1.club_short, 'KLUBBA');
+  const u2 = await accessUser(req(t), listEnv(db, 'ola@example.com=Ola'));
+  assert.equal(u2.club, null);
+  const o = await accessUser(req(await sign(good())), { ...env({ OWNER_CLUB: 'klubba' }), DB: db });
+  assert.equal(o.club, 'klubba');
 });
