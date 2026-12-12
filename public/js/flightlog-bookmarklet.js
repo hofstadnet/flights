@@ -77,10 +77,17 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
     var owned = null;
     try {
       owned = [];
-      var cell = function (td) { var i = td && td.querySelector('input'); return (i ? i.value : td ? td.textContent : '').trim(); };
+      // Navnet kan stå som valgt verdi i en nedtrekksliste eller i et tekstfelt. Skjulte felt har bare ID-er.
+      var cell = function (td) {
+        if (!td) return '';
+        var sel = td.querySelector('select'), opt = sel && sel.options[sel.selectedIndex];
+        if (opt && opt.value) return opt.textContent.trim();
+        var i = td.querySelector('input:not([type=hidden])');
+        return (i ? i.value : td.textContent).trim();
+      };
       doc(await get('/fl.html?l=1&user_id=' + uid + '&a=95')).querySelectorAll('tr').forEach(function (tr) {
         var c = tr.children, name = cell(c[0]), from = cell(c[1]), to = cell(c[2]);
-        if (c.length >= 3 && name && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
+        if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
     send({ type: 'flylogg-list', flights: list, user: uid, wings: owned });

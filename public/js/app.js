@@ -68,7 +68,7 @@ Store.ready.then(function () {
   let flOwned = (Store.LS.get('prefs', {}).flOwnedWings || null);
   const wingDate = (v, end) => !v ? '' : v.length === 4 ? v + (end ? '-12-31' : '-01-01') : v.length === 7 ? v + (end ? '-28' : '-01') : v;
   function applyOwnedWings(rows) {
-    const clean = rows.filter((r) => r && typeof r.name === 'string' && r.name.trim()).slice(0, 200);
+    const clean = rows.filter((r) => r && typeof r.name === 'string' && r.name.trim() && !/^\d+$/.test(r.name.trim())).slice(0, 200); // bare tall er en ID, ikke et navn
     if (!clean.length) return; // tom liste: ikke merk alle vingene som lånt
     flOwned = clean.map((r) => normWing(r.name));
     const pr = Store.LS.get('prefs', {}); pr.flOwnedWings = flOwned; Store.LS.set('prefs', pr);
@@ -507,7 +507,7 @@ Store.ready.then(function () {
   });
 
   // ---------- Turer ----------
-  async function pageFlights() {
+  async function pageFlights(arg, arg2) {
     const all = sortFlights(await myFlights());
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
     const usedSites = [...new Set(all.map((f) => f.siteId).filter(Boolean))];
@@ -577,6 +577,8 @@ Store.ready.then(function () {
       Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightSort: { key: sort.key, dir: sort.dir } });
       apply();
     });
+    // #/turer/vinge/<id>: turene med én vinge (lenken fra Utstyr)
+    if (arg === 'vinge' && wingById(arg2)) $('#fw').value = arg2;
     apply();
     airTogether(all).then((tg) => { together = tg; apply(); });
   }
@@ -2646,7 +2648,7 @@ Store.ready.then(function () {
     };
     const own = ws.filter((w) => ownOf(w) === 'egen').sort((a, b) => (b.active - a.active) || String(b.since || '').localeCompare(String(a.since || '')));
     const other = ws.filter((w) => ownOf(w) !== 'egen').map((w) => ({ w, i: info(w) })).sort((a, b) => String(b.i.last || '').localeCompare(String(a.i.last || '')));
-    const nameCell = (w) => `<b>${esc(w.name)}</b> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}`;
+    const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}`;
     const ownRows = own.map((w) => {
       const i = info(w), late = w.active && i.due && i.due < today;
       return `<tr class="${w.active ? '' : 'retired'}"><td>${nameCell(w)}${w.active ? '' : ' <span class="badge">pensjonert</span>'}</td>
