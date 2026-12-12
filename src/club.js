@@ -5,7 +5,7 @@
 // Profilen (sertifikater, «om meg», om den vises for klubben) ligger i kv under nøkkelen «profile».
 // Bildene ligger i R2 under img/, høyst 256 KB, og bare JPEG, PNG og WebP godtas (sjekkes på innholdet, ikke på hodet).
 
-import { NLF_HPS } from './nlf-clubs.js';
+import { NLF_HPS, NLF_SHORT } from './nlf-clubs.js';
 
 const MAX_IMG = 256 * 1024;
 export const CLUB_ID = /^[a-z0-9-]{2,20}$/;
@@ -23,7 +23,9 @@ export async function clubSchema(db) {
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '');
 export const nlfById = (id) => NLF_HPS.find((c) => c.id === +id) || null;
 export const nlfByName = (name) => { const n = normName(name); return n ? NLF_HPS.find((c) => normName(c.name) === n) || null : null; };
-export const nlfInfo = (c) => (c ? { id: c.id, city: c.city, web: c.web, training: c.training } : null);
+export const nlfInfo = (c) => (c ? { id: c.id, short: nlfShort(c), city: c.city, web: c.web, training: c.training } : null);
+/** Kortnavnet klubben bruker (NLF_SHORT), ellers laget av navnet. */
+export const nlfShort = (c) => NLF_SHORT[c.id] || shortFor(c.name);
 
 /** Kortnavn fra klubbnavnet: forbokstavene, og K når siste ord ender på «klubb» (Bergen Hang- og Paraglidingklubb → BHPK). */
 export function shortFor(name) {
