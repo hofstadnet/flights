@@ -25,14 +25,30 @@
   };
   const tileMerc = (x, y, z) => { const s = (2 * ORIGIN) / 2 ** z; return [-ORIGIN + x * s, ORIGIN - y * s]; };
 
-  function loadImg(url) {
-    return new Promise((res) => {
-      const im = new Image();
-      im.crossOrigin = 'anonymous';
-      im.onload = () => res(im);
-      im.onerror = () => res(null);
-      im.src = url;
-    });
+  // Bildeflisene som lastes for én 3D-visning. cancel() stopper de som ikke er ferdige, så de ikke tar båndbredde
+  // fra neste side når du går videre.
+  function loader() {
+    const pend = new Map();
+    let dead = false;
+    return {
+      img(url) {
+        if (dead) return Promise.resolve(null);
+        return new Promise((res) => {
+          const im = new Image();
+          const done = (v) => { pend.delete(im); res(v); };
+          im.crossOrigin = 'anonymous';
+          im.onload = () => done(im);
+          im.onerror = () => done(null);
+          pend.set(im, done);
+          im.src = url;
+        });
+      },
+      cancel() {
+        dead = true;
+        for (const [im, done] of pend) { im.onload = im.onerror = null; im.src = ''; done(null); }
+      },
+      get dead() { return dead; },
+    };
   }
 
   let maxTex = 0;
@@ -41,7 +57,7 @@
     return maxTex;
   };
 
-  async function mosaic(urlFn, z, x0, y0, x1, y1) {
+  async function mosaic(L, urlFn, z, x0, y0, x1, y1) {
     const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
@@ -49,7 +65,7 @@
     const jobs = [];
     let ok = 0;
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-      jobs.push(loadImg(urlFn(z, x, y)).then((im) => { if (im) { ctx.drawImage(im, (x - x0) * 256, (y - y0) * 256); ok++; } }));
+      jobs.push(L.img(urlFn(z, x, y)).then((im) => { if (im) { ctx.drawImage(im, (x - x0) * 256, (y - y0) * 256); ok++; } }));
     }
     await Promise.all(jobs);
     return { canvas: cv, ok, total: jobs.length };
@@ -133,6 +149,8 @@
   const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 
   async function create(container, an, opts = {}) {
+    const L = loader();
+    opts.signal?.addEventListener('abort', () => L.cancel());
     const status = document.createElement('div');
     status.className = 'v3d-status';
     status.textContent = 'Henter terreng …';
@@ -187,10 +205,11 @@
 
     const kind = opts.texture || 'sat';
     const [elev, imgs] = await Promise.all([
-      mosaic(ELEV, z, x0, y0, x1, y1),
+      mosaic(L, ELEV, z, x0, y0, x1, y1),
       // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (refine nedenfor).
-      Promise.all(chunks.map((c) => mosaic(IMG[kind], z, c.x, c.y, c.x, c.y))),
+      Promise.all(chunks.map((c) => mosaic(L, IMG[kind], z, c.x, c.y, c.x, c.y))),
     ]);
+    if (L.dead) return null; // siden ble forlatt mens kartet ble hentet
     const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
 
     // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
@@ -678,7 +697,7 @@
       const work = async () => {
         for (let q = queue.shift(); q && alive; q = queue.shift()) {
           const f = 2 ** q.c.dz;
-          const m = await mosaic(IMG[kind], z + q.c.dz, q.c.x * f, q.c.y * f, (q.c.x + 1) * f - 1, (q.c.y + 1) * f - 1);
+          const m = await mosaic(L, IMG[kind], z + q.c.dz, q.c.x * f, q.c.y * f, (q.c.x + 1) * f - 1, (q.c.y + 1) * f - 1);
           if (!alive || !m.ok) continue;
           const old = meshes[q.i].material;
           meshes[q.i].material = matFor(m);
@@ -705,7 +724,7 @@
         controls.target.copy(tgt).multiply(world.scale);
         camera.position.set(tgt.x - span * 0.25, tgt.y * exag + span * 0.42, tgt.z + span * 0.4);
       },
-      dispose() { alive = false; ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove(); },
+      dispose() { alive = false; L.cancel(); ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove(); },
     };
   }
 

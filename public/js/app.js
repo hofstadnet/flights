@@ -1172,6 +1172,7 @@ Store.ready.then(function () {
 
     // Synkronisert avspilling: 3D, kart, grafer og direkteverdier
     let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0, gone = false;
+    const ac = new AbortController(); // stopper nedlasting av kartfliser når siden forlates
     const otherAlt = an.altSource === 'baro' ? (p) => p.gps : (p) => (p.baro != null ? p.baro + (f.baroOffset || 0) : null);
     const baroDefs = () => [
       { label: 'Høyde', height: 1, unit: 'm', phases: true, ground: true, series: [{ get: (p) => p.alt, color: '#12354A', width: 1.6 },
@@ -1215,9 +1216,9 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      const v = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       // Siden er forlatt eller tegnet på nytt mens 3D ble bygget
-      if (gone) { v.dispose(); return; }
+      if (gone || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
@@ -1228,7 +1229,7 @@ Store.ready.then(function () {
       baro.setGround(ground);
     }
     build3d();
-    cleanup.push(() => { gone = true; playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
+    cleanup.push(() => { gone = true; ac.abort(); playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
     setIdx(cur);
 
     $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
@@ -1760,6 +1761,7 @@ Store.ready.then(function () {
       takeoff: { lat: lat0, lon: lon0, alt: 0, t: T0 }, landing: { lat: lat0, lon: lon0, alt: 0, t: T1 } };
 
     let cur = 0, v3d = null, map = null, markers = {}, playing = false, raf = 0;
+    const dayAc = new AbortController();
     const on = () => tracks.filter((c) => c.on);
     const defs = () => [{ label: 'Høyde', height: 1, unit: 'm', series: on().length ? on().map((c) => ({ get: (p) => (atTime(c.points, p.t) || {}).alt, color: c.color, width: c.me ? 1.8 : 1.2 })) : [{ get: () => null }] }];
     const baro = Charts.panels($('#baro'), clock, defs(), { onHover: (i) => setIdx(i) });
@@ -1785,7 +1787,9 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      v3d = await View3D.create($('#v3d'), clock, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      if (dayAc.signal.aborted || !v) { v?.dispose(); return; }
+      v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value);
       setIdx(cur);
@@ -1809,7 +1813,7 @@ Store.ready.then(function () {
     }
     build3d();
     setIdx(0);
-    cleanup.push(() => { playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
+    cleanup.push(() => { dayAc.abort(); playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
 
     const refresh = () => {
       baro.setDefs(defs());
