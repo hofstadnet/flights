@@ -54,7 +54,7 @@
   }
 
   function parseXML(text) {
-    return new DOMParser().parseFromString(text, 'application/xml');
+    return window.Safe ? window.Safe.parseXML(text) : new DOMParser().parseFromString(text, 'application/xml');
   }
 
   function parseGPX(text) {

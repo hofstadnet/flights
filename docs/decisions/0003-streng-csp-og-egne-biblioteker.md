@@ -14,6 +14,9 @@ ikke kunne lese eller sende dataene videre.
   `default-src 'none'`, `frame-ancestors 'none'` og `require-trusted-types-for 'script'`.
 - All HTML fra tekst går gjennom Trusted Types-policyen `default` i `public/js/security.js`, som renser med
   DOMPurify. Det gjelder også HTML fra Leaflet. Det beskytter selv om en `esc()` er glemt i en mal.
+- Sporfiler (KML, GPX) leses som XML med `Safe.parseXML`, gjennom policyen `xml`. Den er lukket inne i `security.js`
+  og brukes bare til `application/xml`, som aldri settes inn på siden. Uten den renset `default` XML-en som HTML,
+  og sporene ble tomme.
 - style-attributter i malene blir `data-style` før rensingen og settes med CSSOM etterpå, med en liste over
   tillatte egenskaper. CSP-en kan da forby style-attributter.
 - `connect-src` og `img-src` lister bare tjenestene siden faktisk bruker: kartfliser, Kartverket, Open-Meteo,

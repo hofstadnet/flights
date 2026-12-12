@@ -44,7 +44,7 @@ for (const file of walk(pub).filter((f) => f.endsWith('.js'))) {
 const headers = readFileSync(join(pub, '_headers'), 'utf8');
 const csp = (headers.match(/^\s*Content-Security-Policy:\s*(.+)$/m) || [])[1] || '';
 const need = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'",
-  "require-trusted-types-for 'script'", 'trusted-types default dompurify'];
+  "require-trusted-types-for 'script'", 'trusted-types default dompurify xml'];
 for (const d of need) if (!csp.includes(d)) errors.push(`public/_headers: CSP mangler «${d}»`);
 for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", ' *;', 'http:']) {
   if (csp.includes(bad)) errors.push(`public/_headers: CSP har ${bad.trim()}`);
