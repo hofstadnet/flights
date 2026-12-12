@@ -253,6 +253,18 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   fra flightlog.org med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
+## Utvikling
+
+Siden «Utvikling» oppsummerer egne turer med spor over en periode (siste 12 måneder, i år, i fjor eller alle år) og gir
+råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde.
+
+- Grunnlaget er tallene som lagres per tur: termikker, stig, svingretning, termikker forlatt mens det fortsatt steg,
+  beste minutt, høyeste punkt over start, andel sirkling, glidetall gjennom lufta og distanse.
+- Reglene: termikker forlatt for tidlig, ensidig svingretning eller svakere side, svak sentrering (snittet i termikkene
+  mot beste minutt), lav høyde over start, glid under 85 % av produsentens glidetall, mye sirkling og lite distanse,
+  mest glid ned, lang pause i sesongen og lenge siden sist. Hver regel krever et minste antall turer eller termikker.
+- Speedflying regnes ikke med i termikkrådene. Rådene er tommelfingerregler, ikke en vurdering fra en instruktør.
+
 ## Utstyr og profil
 
 - Utstyrssiden er tabeller: egne vinger (i bruk først, så pensjonerte) med periode, turer, timer, XC, glidetall og neste
@@ -290,6 +302,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 | `js/view3d.js` | three.js: terreng, flyfoto eller topokart, spor med gardin, andre piloter, luftrom som volumer, følg pilot. |
 | `js/charts.js` | Barogram med bakkeprofil, termikkbånd og stigstripe. Søylediagram. |
 | `js/sitelookup.js` | Ukjente startsteder (etter flystedsdatabasen): pgpilot, OpenStreetMap (Overpass), stedsnavn fra Kartverket eller Nominatim. Terrenghøyde fra Open-Meteo. |
+| `js/coach.js` | Råd fra sporene over en periode (siden «Utvikling»). |
 | `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |
 | `sites.js` | Startsteder og landinger fra flysteder.hpgt.com/flysteder.geojson (CC BY 4.0). |
 | `/api/airspace` | Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet av Workeren fordi fila mangler CORS. Dekker området rundt klubbens flysteder. Bare veiledende. |
