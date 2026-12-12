@@ -147,6 +147,7 @@
     const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
     const padM = Math.max(8000, extM * 0.6);
     const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    const track = { minLat, maxLat, minLon, maxLon };
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
     let z = 13, x0, y0, x1, y1;
@@ -155,21 +156,39 @@
       [x1, y1] = tileOf(minLat, maxLon, z);
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 48) break;
     }
-    // Flyfotoet velges for seg: så skarpt som skjermkortet tåler (inntil 8192 px og 512 fliser), uavhengig av terrenget
+    // Flyfotoet: én tekstur per høydeflis. Flisene under og nær sporene får det skarpeste bildet, og de ytterste er
+    // grovere. Da blir bildet skarpt der man ser, uten at hele området må lastes i høyeste oppløsning.
     const maxTex = Math.min(8192, maxTextureSize());
-    let dz = 0;
-    while (z + dz < 17) {
-      const n = dz + 1, w = (x1 - x0 + 1) * 2 ** n, h = (y1 - y0 + 1) * 2 ** n;
-      if (Math.max(w, h) * 256 > maxTex || w * h > 512) break;
-      dz = n;
+    const [tx0, ty0] = tileOf(track.maxLat, track.minLon, z), [tx1, ty1] = tileOf(track.minLat, track.maxLon, z);
+    const chunks = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      chunks.push({ x, y, d: Math.max(0, tx0 - x, x - tx1, ty0 - y, y - ty1) });
     }
-    const zi = z + dz, f = 2 ** dz;
+    // Høyst 640 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
+    // nærmest sporene, ett nivå om gangen.
+    const BUDGET = 640, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
+    let used = 0;
+    chunks.forEach((c) => { c.dz = 0; used++; });
+    for (;;) {
+      let best = null;
+      for (const c of chunks) {
+        if (c.dz >= maxDz || used + 3 * 4 ** c.dz > BUDGET) continue;
+        const score = c.dz + 1.5 * c.d;
+        if (!best || score < best.score) best = { c, score };
+      }
+      if (!best) break;
+      used += 3 * 4 ** best.c.dz; best.c.dz++;
+    }
 
     const kind = opts.texture || 'sat';
-    const [elev, img] = await Promise.all([
+    const [elev, imgs] = await Promise.all([
       mosaic(ELEV, z, x0, y0, x1, y1),
-      mosaic(IMG[kind], zi, x0 * f, y0 * f, (x1 + 1) * f - 1, (y1 + 1) * f - 1),
+      Promise.all(chunks.map((c) => {
+        const f = 2 ** c.dz;
+        return mosaic(IMG[kind], z + c.dz, c.x * f, c.y * f, (c.x + 1) * f - 1, (c.y + 1) * f - 1);
+      })),
     ]);
+    const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
 
     // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
     const k = Math.cos((lat0 * Math.PI) / 180);
@@ -188,12 +207,18 @@
     };
     const groundAt = (x, zz) => elevPx(((x + Wm / 2) / Wm) * ew, ((zz + Hm / 2) / Hm) * eh);
 
-    const G = 256;
-    const geo = new THREE.PlaneGeometry(Wm, Hm, G - 1, G - 1);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(0, groundAt(pos.getX(i), pos.getZ(i))));
-    geo.computeVertexNormals();
+    // Terrengnettet bygges per høydeflis. Kantene deler punkter (samme høydeoppslag), så det blir ingen sømmer.
+    const S = Math.max(16, Math.min(64, Math.round(256 / Math.max(x1 - x0 + 1, y1 - y0 + 1))));
+    const geos = chunks.map((c) => {
+      const [ax, ay] = tileMerc(c.x, c.y, z), [bx, by] = tileMerc(c.x + 1, c.y + 1, z);
+      const g = new THREE.PlaneGeometry((bx - ax) * k, (ay - by) * k, S, S);
+      g.rotateX(-Math.PI / 2);
+      g.translate(((ax + bx) / 2 - cx) * k, 0, -((ay + by) / 2 - cy) * k);
+      const ps = g.attributes.position;
+      for (let i = 0; i < ps.count; i++) ps.setY(i, Math.max(0, groundAt(ps.getX(i), ps.getZ(i))));
+      g.computeVertexNormals();
+      return g;
+    });
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -205,20 +230,20 @@
     const world = new THREE.Group();
     scene.add(world);
 
-    let mat;
-    if (img.ok > 0) {
-      const tex = new THREE.CanvasTexture(img.canvas);
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      tex.encoding = THREE.sRGBEncoding;
-      mat = new THREE.MeshBasicMaterial({ map: tex });
-      renderer.outputEncoding = THREE.sRGBEncoding;
-    } else {
-      mat = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
-    }
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    const plain = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
+    const aniso = renderer.capabilities.getMaxAnisotropy();
+    const mats = imgs.map((m) => {
+      if (!m.ok) return plain;
+      const tex = new THREE.CanvasTexture(m.canvas);
+      tex.anisotropy = aniso; tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      return new THREE.MeshBasicMaterial({ map: tex });
+    });
     // Lys: gir terrenget uten flyfoto og gliderne skygge. Flyfotoet (MeshBasicMaterial) påvirkes ikke.
     scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 0.85));
     const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
-    world.add(new THREE.Mesh(geo, mat));
+    geos.forEach((g, i) => world.add(new THREE.Mesh(g, mats[i])));
 
     // Sporet
     const step = Math.max(1, Math.ceil(pts.length / 5000));

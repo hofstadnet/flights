@@ -247,7 +247,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
 - Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor sporene, og 60 % av
-  utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet er så skarpt som skjermkortet tåler for området.
+  utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet har én tekstur per høydeflis: skarpest
+  under og nær sporene (opptil zoomnivå 17), grovere utover, høyst 640 bildefliser til sammen.
 - «Steder» viser stedsnavn fra Kartverket i 3D (bare Norge): byer og tettsteder først, så fjell og topper, vann, fjorder
   og bygder. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
   midtpunktene for området som vises, ikke sporet.
