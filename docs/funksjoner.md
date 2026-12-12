@@ -291,11 +291,16 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 ## Utstyr og profil
 
 - Utstyrssiden er tabeller: egne vinger (i bruk først, så pensjonerte) med periode, turer, timer, XC, glidetall og neste
-  sjekk, og under dem lånte og demovinger, som er lukket som standard. Hver vinge endres i en dialog («Endre»).
+  sjekk, og under dem en egen tabell med lånte og demovinger. Hver vinge endres i en dialog («Endre»), der eierskapet
+  kan byttes.
 - Vinger er egne, lånte eller demo. Bare egne vinger har «i bruk fra–til», sjekk og varsel. Lånte og demovinger kan
   velges på turer, og viser bare turene de er brukt på.
 - Bokmerket leser vingelista din på flightlog.org («Edit my wings») med periodene. Vingene der blir egne, med perioden
-  derfra. Vinger som bare finnes på turene, blir lånt. Eierskap du har satt selv, endres ikke.
+  derfra, også når navnet er litt lengre enn det på turene (en størrelse bak, for eksempel). Alle andre vinger blir lånt,
+  eller demo når navnet inneholder «demo». Lista huskes, så vinger fra senere importer merkes likt. Eierskap du har satt
+  selv, endres ikke.
+- I «Logg tur» (uten spor) er vingene delt i egne og lånte/demo, og «Annen vinge (lånt eller demo)» legger inn en ny
+  vinge som ikke havner blant dine egne.
 - Glidetallet fra produsenten kan legges inn, men trengs ikke: Utvikling sammenligner med dine egne beste glid.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
   andre år, eller etter intervallet du velger.
