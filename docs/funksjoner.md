@@ -228,6 +228,12 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Spor som er startet lenge før avgang, kuttes ved avgangen, som finnes på farten (over 3,5 m/s i 30 sekunder).
 - Tellingen i turlista bygger på klokkeslett og flytid fra flightlog.org. Når et klubbspor er åpnet én gang, husker
   nettleseren tidsvinduet fra sporet (`extAir` i localStorage), og tellingen bruker det i stedet.
+- «Bare samme startsted» (på som standard) skjuler piloter som tok av mer enn 1,5 km fra din avgang. Bryteren vises
+  bare når noen tok av fra et annet sted.
+- Hvem som er valgt automatisk: på en lokal tur (under 5 km fra start) alle som var i lufta samtidig. På en distansetur
+  bare de som fløy samme vei (minst 40 % så langt som deg, retning innen ca. 45°), eller som var innen 3 km fra deg
+  minst en firedel av tiden. De andre står i lista og kan slås på. Lista viser «samme vei», «nær deg X % av tiden»
+  og «annet startsted».
 
 ## 3D
 

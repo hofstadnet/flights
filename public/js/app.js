@@ -1021,6 +1021,11 @@ Store.ready.then(function () {
     const A = an.takeoffIdx;
     if (f.ext && an.hasTime) f.start = an.takeoff.t;
     const comps = await companions(f, an);
+    // Bare piloter fra samme startsted vises, med mindre du slår av filteret
+    const otherStart = comps.some((c) => !c.sameStart);
+    let onlySame = otherStart && comps.some((c) => c.sameStart);
+    if (onlySame) comps.forEach((c) => { if (!c.sameStart) c.on = false; });
+    const shownComps = () => comps.filter((c) => !onlySame || c.sameStart);
     const totalSec = an.duration || 1;
     const phaseBar = an.phases.map((p) => `<span class="pb ph-${p.type === 'forsøk' ? 'att' : p.type}" style="width:${(p.duration / totalSec) * 100}%" data-t="${A + p.s}" title="${PHASE_LABEL[p.type]} ${fmtClock(p.startT)}, ${fmtDur(p.duration)}"></span>`).join('');
     const phaseSum = (t) => an.phases.filter((p) => p.type === t);
@@ -1036,9 +1041,10 @@ Store.ready.then(function () {
         ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed * 3.6)} km/t` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), beregnet fra ${an.wind.n} sirklinger` : 'trenger sirkling')}
       </section>
       ${comps.length ? `<section class="card companions"><div class="card-head flushhead"><h2>I lufta samtidig</h2><span class="sp"></span>
-          <label class="chk"><input type="checkbox" id="allc" ${comps.every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
-        <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}"><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
-          <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}</span></span>
+          ${otherStart ? `<label class="chk" title="Skjul piloter som tok av fra et annet startsted"><input type="checkbox" id="samestart" ${onlySame ? 'checked' : ''}> Bare samme startsted</label>` : ''}
+          <label class="chk"><input type="checkbox" id="allc" ${shownComps().every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
+        <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}" ${onlySame && !c.sameStart ? 'hidden' : ''}><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
+          <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}${c.overlap && c.isXC && c.sameWay ? ' · samme vei' : ''}${c.overlap && c.isXC && c.share >= 0.25 ? ` · nær deg ${num(c.share * 100)} % av tiden` : ''}${c.sameStart ? '' : ' · annet startsted'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
           <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : ''}
@@ -1258,8 +1264,17 @@ Store.ready.then(function () {
       if (map) { map.remove(); map = null; mapOthers = {}; if (!$('#map').hidden) { ({ map, mapMarker, mapOthers } = buildMap($('#map'), an, comps.filter((c) => c.on))); } }
       build3d(); setIdx(cur);
     };
-    $$('[data-c]').forEach((el) => el.onchange = () => { comps[+el.dataset.c].on = el.checked; $('#allc').checked = comps.every((c) => c.on); refreshComps(); });
-    const allc = $('#allc'); if (allc) allc.onchange = () => { comps.forEach((c, i) => { c.on = allc.checked; $(`[data-c="${i}"]`).checked = allc.checked; }); refreshComps(); };
+    $$('[data-c]').forEach((el) => el.onchange = () => { comps[+el.dataset.c].on = el.checked; $('#allc').checked = shownComps().every((c) => c.on); refreshComps(); });
+    const allc = $('#allc'); if (allc) allc.onchange = () => { comps.forEach((c, i) => { if (onlySame && !c.sameStart) return; c.on = allc.checked; $(`[data-c="${i}"]`).checked = allc.checked; }); refreshComps(); };
+    const ss = $('#samestart');
+    if (ss) ss.onchange = () => {
+      onlySame = ss.checked;
+      comps.forEach((c, i) => {
+        const el = $(`[data-c="${i}"]`); el.closest('.comp').hidden = onlySame && !c.sameStart;
+        if (onlySame && !c.sameStart && c.on) { c.on = false; el.checked = false; }
+      });
+      $('#allc').checked = shownComps().every((c) => c.on); refreshComps();
+    };
   }
 
   // Lista til høyre i 3D: én rad per person. Har personen flere turer samme dag, står turene under navnet, og et klikk
@@ -1282,7 +1297,38 @@ Store.ready.then(function () {
 
   // Andre turer samme dag (andre piloter, eller dine egne andre turer), med punkter klare for avspilling.
   const COMP_COLORS = ['#E4572E', '#7B2CBF', '#00A6A6', '#D4A017', '#2E86AB', '#C2185B'];
+  // Hvem som skal vises automatisk i «I lufta samtidig»:
+  //  - samme startsted: tok av innen 1,5 km fra din avgang
+  //  - på en lokal tur (under 5 km fra start) vises alle fra samme startsted som var i lufta samtidig
+  //  - på en distansetur vises de som fløy samme vei (minst 40 % så langt, retning innen ca. 45°),
+  //    eller som var innen 3 km fra deg minst en firedel av tiden. Lokale turer og gagglen som dro
+  //    en annen vei, ligger i lista, men er ikke valgt.
+  function compScorer(an) {
+    const t0 = an.takeoff;
+    const far = (pts) => { let best = { d: 0, p: pts[0] }; for (let i = 0; i < pts.length; i += 10) { const d = Analysis.dist(t0, pts[i]); if (d > best.d) best = { d, p: pts[i] }; } return best; };
+    const vec = (p) => [(p.lon - t0.lon) * Math.cos((t0.lat * Math.PI) / 180), p.lat - t0.lat];
+    const mine = far(an.points.slice(an.takeoffIdx, an.landingIdx + 1)), myV = vec(mine.p);
+    const isXC = mine.d >= 5000;
+    return (points) => {
+      const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
+      let minDist = Infinity, near = 0, n = 0;
+      for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) {
+        n++;
+        const q = atTime(points, an.points[i].t); if (!q) continue;
+        const d = Analysis.dist(an.points[i], q);
+        minDist = Math.min(minDist, d); if (d < 3000) near++;
+      }
+      const sameStart = Analysis.dist(t0, points[0]) < 1500;
+      const theirs = far(points), v = vec(theirs.p);
+      const cos = (myV[0] * v[0] + myV[1] * v[1]) / (Math.hypot(...myV) * Math.hypot(...v) || 1);
+      const sameWay = isXC && theirs.d >= 0.4 * mine.d && cos > 0.7;
+      const share = n ? near / n : 0;
+      const auto = overlap && minDist < 30000 && (isXC ? sameWay || share >= 0.25 : true);
+      return { overlap, minDist, sameStart, sameWay, share, auto, isXC };
+    };
+  }
   async function companions(f, an) {
+    const score = compScorer(an);
     const same = (await Store.allFlights()).filter((x) => x.id !== f.id && x.track && x.date === f.date)
       .sort((a, b) => (a.start || 0) - (b.start || 0));
     const out = [];
@@ -1293,10 +1339,8 @@ Store.ready.then(function () {
       if (!a2.hasTime) continue;
       const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
       if (!realFlight(points)) continue;
-      const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
-      let minDist = Infinity;
-      for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
-      out.push({ f: o, person: isMine(o) ? 'Meg' : null, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+      const sc = score(points);
+      out.push({ f: o, person: isMine(o) ? 'Meg' : null, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
     }
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
@@ -1312,10 +1356,8 @@ Store.ready.then(function () {
         const real = realFlight(points);
         rememberAir(x.tripId, real ? [points[0].t, points[points.length - 1].t] : 0);
         if (!real) continue;
-        const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
-        let minDist = Infinity;
-        for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
-        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+        const sc = score(points);
+        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
     }
     return out;
