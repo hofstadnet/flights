@@ -141,14 +141,16 @@
     const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
     let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
     const others = opts.others || [];
-    for (const p of [...an.points, ...others.flatMap((o) => o.points)]) {
+    // Utsnittet følger flyturene (avgang til landing), ikke det som er logget på bakken før og etter
+    for (const p of [...pts, ...others.flatMap((o) => o.points)]) {
       minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
       minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
     }
     const lat0 = (minLat + maxLat) / 2;
-    // Terreng rundt sporene: minst 8 km, og 60 % av utstrekningen for lange turer, så det er god plass å se seg rundt
+    // Terreng rundt sporene: minst 8 km, og 30 % av utstrekningen for lange turer. Mer enn det gjør flyfotoet grovt,
+    // fordi de samme bildeflisene må dekke et mye større område.
     const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
-    const padM = Math.max(8000, extM * 0.6);
+    const padM = Math.max(8000, extM * 0.3);
     const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
     const track = { minLat, maxLat, minLon, maxLon };
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
