@@ -225,6 +225,9 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 
 ## 3D
 
+- Lista til høyre i 3D er klikkbar: et klikk på navnet følger piloten. Har en person flere turer samme dag, står turene
+  under navnet, og et klikk på en tur følger den og hopper til avgangen.
+
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.
 - Termikk med minst 50 m høydegevinst vises som en søyle fra der sirklingen startet til toppen, farget etter

@@ -714,3 +714,11 @@ img.avatar { object-fit: cover; padding: 0; }
 
 /* Klubbinnmelding */
 .club-logo.sm { max-height: 28px; max-width: 60px; }
+/* Lista til høyre i 3D: klikkbar, og flere turer per person under navnet */
+.live-others .lo, .live-others .lo-grp { pointer-events: auto; }
+.live-others .lo-grp { display: grid; gap: 2px; }
+.live-others .lo-trip { margin-left: 14px; padding: 2px 10px; border-radius: 8px; font-size: 11px; cursor: pointer; background: var(--glass); backdrop-filter: blur(8px);
+  box-shadow: inset 3px 0 0 var(--c); color: var(--soft); }
+.live-others .lo-trip.air { color: var(--ink); font-weight: 600; }
+.live-others .lo-trip.on { outline: 2px solid var(--c); outline-offset: 1px; color: var(--ink); }
+.live-others .lo-trip:hover, .live-others .lo:hover { filter: brightness(1.05); }
