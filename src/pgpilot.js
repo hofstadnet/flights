@@ -78,6 +78,12 @@ async function pg(env, me, path, redirectUri) {
     throw Object.assign(new Error('Koblingen til pgpilot er utløpt eller trukket tilbake. Koble til på nytt.'), { status: 409 });
   }
   if (r.status === 429) throw Object.assign(new Error('pgpilot ber oss vente litt. Prøv igjen om et minutt.'), { status: 429 });
+  // 403: pgpilot krever abonnementet Support pgpilot for API-et. Forklaringen fra pgpilot (detail) vises til brukeren.
+  if (r.status === 403) {
+    let detail = '';
+    try { detail = String((await r.json()).detail || '').replace(/\s+/g, ' ').trim().slice(0, 400); } catch { /* ingen forklaring */ }
+    throw Object.assign(new Error(detail || 'pgpilot krever abonnementet Support pgpilot for å hente turene. Det fås i pgpilot-appen (Meny › Support pgpilot).'), { status: 403 });
+  }
   if (!r.ok) throw Object.assign(new Error('pgpilot svarte ' + r.status), { status: 502 });
   return r;
 }
