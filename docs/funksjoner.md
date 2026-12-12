@@ -224,8 +224,15 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.
 - Termikk med minst 50 m høydegevinst vises som en søyle fra der sirklingen startet til toppen, farget etter
   snittstig. De 8 største får en etikett med m/s og meter.
-- Piloten vises som en paraglider (kalott, liner og pilot). Den peker i flyretningen, legger seg i sving og har samme
-  størrelse på skjermen uansett zoom. Andre piloter i sammenligningen får sin farge.
+- Piloten vises som en skyggelagt paraglider (celler med vingeprofil, liner og pilot i sele). Den peker i
+  flyretningen, legger seg i sving, tipper nesa ned i synk og opp i stig, og piloten svinger litt i selen. Den er liten
+  og har samme størrelse på skjermen uansett zoom, men aldri mindre enn en ekte vinge (12 m). Andre piloter i
+  sammenligningen får sin farge.
+- Navnelappene er små, mørke piller med fargeprikk og kort navn («Finn Roar K.»), alltid 18 px høye på skjermen.
+  Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
+  en annen pilot, blir sporet hans tydeligere og de andre tones ned.
+- Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 4 km utenfor sporene, og 35 % av
+  utstrekningen for lange turer, med opptil 30 kartfliser.
 
 ## Statistikk
 
