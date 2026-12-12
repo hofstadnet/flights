@@ -53,3 +53,16 @@ test('speedflying regnes ikke med i termikkene', () => {
   const r = Coach.report(list, { now: Date.parse('2026-10-01') });
   assert.equal(r.s.thermals, 0);
 });
+
+test('tall i mellomsjiktet gir milde råd, og det som går bra vises', () => {
+  const list = Array.from({ length: 12 }, (_, i) => flight(i, { thermals: 6, earlyExits: 1, thermalGain: 1100, thermalSec: 1000, maxClimb60: 1.9,
+    left: { n: 3, avg: 1.1 }, right: { n: 3, avg: 1.1 }, maxAboveTakeoff: 700 }));
+  const r = Coach.report(list, { now: Date.parse('2026-10-01') });
+  const t = titles(r);
+  assert.ok(t.includes('Noen termikker forlates mens det fortsatt stiger'));
+  assert.ok(t.includes('Sentreringen kan bli bedre'));
+  assert.ok(t.includes('Du sirkler like godt begge veier'));
+  assert.ok(t.includes('Legg inn glidetallet til vingen'));
+  assert.ok(t.includes('12 turer over 10 km'));
+  assert.equal(r.findings[0].tone === 'good', false);
+});
