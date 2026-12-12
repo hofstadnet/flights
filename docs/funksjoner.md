@@ -240,6 +240,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Lista til høyre i 3D er klikkbar: et klikk på navnet følger piloten. Turen som vises, står øverst («Meg»), så et klikk
   der følger deg igjen. Har en person flere turer samme dag, står turene
   under navnet, og et klikk på en tur følger den og hopper til avgangen.
+- Gardinen og termikksøylene følger piloten som følges. For andre piloter regnes de ut første gang de følges.
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.

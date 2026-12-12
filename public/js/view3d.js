@@ -290,28 +290,33 @@
     const curtain = new THREE.Mesh(cgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
     world.add(curtain);
 
-    // Termikksøyler: fra der sirklingen startet til toppen, farget etter snittstig, med etikett for de store
-    const thermGroup = new THREE.Group(); thermGroup.visible = opts.thermals !== false; world.add(thermGroup);
-    const thList = (an.thermals || []).filter((t) => t.gain >= 50 && pts[t.s] && pts[t.e]);
-    const topTh = new Set([...thList].sort((a, b) => b.gain - a.gain).slice(0, 8));
-    thList.forEach((t) => {
-      const [x, zz] = toLocal(t.lat, t.lon), lo = pts[t.s].alt, hi = pts[t.e].alt, r = Math.max(40, Math.min(250, t.radius || 70));
-      const col = colorFor(t.avg);
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, Math.max(10, hi - lo), 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-      cyl.position.set(x, (lo + hi) / 2, zz);
-      const capG = new THREE.RingGeometry(r * 0.75, r, 24); capG.rotateX(-Math.PI / 2);
-      const cap = new THREE.Mesh(capG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); cap.position.set(x, hi, zz);
-      thermGroup.add(cyl, cap);
-      if (topTh.has(t)) {
-        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-        const c2 = cv.getContext('2d'); c2.fillStyle = 'rgba(18,53,74,0.85)'; c2.beginPath(); c2.roundRect(0, 6, 256, 52, 10); c2.fill();
-        c2.fillStyle = '#' + col.getHexString(); c2.fillRect(10, 18, 10, 28);
-        c2.fillStyle = '#fff'; c2.font = '600 26px system-ui, sans-serif'; c2.textBaseline = 'middle';
-        c2.fillText(`+${t.avg.toFixed(1)} m/s · ${Math.round(t.gain)} m`, 30, 33);
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-        const sp0 = Math.max(Wm, Hm); sp.scale.set(sp0 / 18, sp0 / 72, 1); sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); thermGroup.add(sp);
-      }
-    });
+    // Termikksøyler: fra der sirklingen startet til toppen, farget etter snittstig, med etikett for de store.
+    // list: [{ lat, lon, lo, hi, avg, gain, radius }]
+    function drawThermals(group, list) {
+      const topTh = new Set([...list].sort((a, b) => b.gain - a.gain).slice(0, 8));
+      list.forEach((t) => {
+        const [x, zz] = toLocal(t.lat, t.lon), lo = t.lo, hi = t.hi, r = Math.max(40, Math.min(250, t.radius || 70));
+        const col = colorFor(t.avg);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, Math.max(10, hi - lo), 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+        cyl.position.set(x, (lo + hi) / 2, zz);
+        const capG = new THREE.RingGeometry(r * 0.75, r, 24); capG.rotateX(-Math.PI / 2);
+        const cap = new THREE.Mesh(capG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); cap.position.set(x, hi, zz);
+        group.add(cyl, cap);
+        if (topTh.has(t)) {
+          const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+          const c2 = cv.getContext('2d'); c2.fillStyle = 'rgba(18,53,74,0.85)'; c2.beginPath(); c2.roundRect(0, 6, 256, 52, 10); c2.fill();
+          c2.fillStyle = '#' + col.getHexString(); c2.fillRect(10, 18, 10, 28);
+          c2.fillStyle = '#fff'; c2.font = '600 26px system-ui, sans-serif'; c2.textBaseline = 'middle';
+          c2.fillText(`+${t.avg.toFixed(1)} m/s · ${Math.round(t.gain)} m`, 30, 33);
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+          const sp0 = Math.max(Wm, Hm); sp.scale.set(sp0 / 18, sp0 / 72, 1); sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); group.add(sp);
+        }
+      });
+    }
+    const thermList = (list, ps) => (list || []).filter((t) => t.gain >= 50 && ps[t.s] && ps[t.e])
+      .map((t) => ({ lat: t.lat, lon: t.lon, lo: ps[t.s].alt, hi: ps[t.e].alt, avg: t.avg, gain: t.gain, radius: t.radius }));
+    const thermGroup = new THREE.Group(); world.add(thermGroup);
+    drawThermals(thermGroup, thermList(an.thermals, pts));
     const altLo = Math.min(...pts.map((p) => p.alt)), altHi = Math.max(...pts.map((p) => p.alt));
     function setColors(mode) {
       const cols = new Float32Array(sel.length * 3), cc2 = new Float32Array(sel.length * 6);
@@ -536,7 +541,45 @@
       });
     })();
     // Sporet til piloten som følges, blir tydelig; de andre tones ned
+    // Gardinen og termikksøylene følger piloten som følges. For andre piloter lages de første gang de følges.
+    let curtainOn = true, thermOn = opts.thermals !== false, colorMode = 'vario';
+    const decor = new Map();
+    function decorFor(ob) {
+      if (decor.has(ob.o.id)) return decor.get(ob.o.id);
+      const ps = ob.o.points, st = Math.max(1, Math.ceil(ps.length / 3000)), sl = [];
+      for (let i = 0; i < ps.length; i += st) sl.push(ps[i]);
+      const pos = new Float32Array(sl.length * 6), idx2 = [];
+      sl.forEach((p, j) => { const [x, zz] = toLocal(p.lat, p.lon); pos.set([x, p.alt, zz, x, Math.min(groundAt(x, zz), p.alt), zz], j * 6); });
+      for (let j = 0; j < sl.length - 1; j++) { const a = j * 2; idx2.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx2);
+      const cur = new THREE.Mesh(g, curtain.material);
+      const lo = Math.min(...sl.map((p) => p.alt)), hi = Math.max(...sl.map((p) => p.alt));
+      const d = { cur, sl, lo, hi, th: new THREE.Group() };
+      paintCurtain(d, colorMode);
+      try {
+        const a2 = Analysis.analyze({ points: ps });
+        drawThermals(d.th, thermList(a2.thermals, a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1)));
+      } catch { /* sporet kan ikke analyseres: bare gardin */ }
+      world.add(cur, d.th);
+      decor.set(ob.o.id, d);
+      return d;
+    }
+    function paintCurtain(d, mode) {
+      const cc3 = new Float32Array(d.sl.length * 6);
+      d.sl.forEach((p, j) => { const col = mode === 'alt' ? colorAlt(p.alt, d.lo, d.hi) : colorFor(p.vario); cc3.set([col.r, col.g, col.b, col.r, col.g, col.b], j * 6); });
+      d.cur.geometry.setAttribute('color', new THREE.BufferAttribute(cc3, 3));
+    }
+    function applyDecor() {
+      const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
+      const ob = f && otherObjs.find((x) => x.o.id === f);
+      if (ob && (curtainOn || thermOn)) decorFor(ob);
+      curtain.visible = curtainOn && !hide && !ob;
+      thermGroup.visible = thermOn && !hide && !ob;
+      for (const [id, d] of decor) { const on = !!ob && id === f; d.cur.visible = on && curtainOn; d.th.visible = on && thermOn; }
+    }
+    applyDecor();
     function highlight() {
+      applyDecor();
       const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
       for (const ob of otherObjs) {
         const m = ob.line.material; if (!m) continue;
@@ -632,9 +675,9 @@
       setLabels(v) { labelsOn = !!v; },
       setPlaces(v) { placesOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
-      setCurtain(v) { curtain.visible = v && !hide; },
-      setThermals(v) { thermGroup.visible = !!v && !hide; },
-      setColorMode(m) { setColors(m); legendFor(m); },
+      setCurtain(v) { curtainOn = !!v; applyDecor(); },
+      setThermals(v) { thermOn = !!v; applyDecor(); },
+      setColorMode(m) { colorMode = m; setColors(m); for (const d of decor.values()) paintCurtain(d, m); legendFor(m); },
       setAirspace(v) { asGroup.visible = !!v; },
       airspaces: asList,
       _debug: { camera, controls, marker, world },
