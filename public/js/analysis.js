@@ -327,17 +327,32 @@
     return out;
   }
 
+  // Alle avstander mellom punktene i ett oppslag. Storsirkelavstand regnet fra korden mellom enhetsvektorer:
+  // samme tall som dist(), men uten trigonometri per par (dette var det tregeste i hele analysen).
+  function distMatrix(s) {
+    const N = s.length, X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
+    s.forEach((p, i) => { const la = rad(p.lat), lo = rad(p.lon), c = Math.cos(la); X[i] = c * Math.cos(lo); Y[i] = c * Math.sin(lo); Z[i] = Math.sin(la); });
+    const D = new Float64Array(N * N);
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const dx = X[i] - X[j], dy = Y[i] - Y[j], dz = Z[i] - Z[j];
+      D[i * N + j] = D[j * N + i] = 2 * R * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2));
+    }
+    return D;
+  }
+
   function scoreXC(f) {
     // Fri flyging: start, inntil 3 vendepunkter, mål (dynamisk programmering over 4 bein)
     const s = sample(f, 700);
     const N = s.length;
+    const SD = distMatrix(s);
     let prev = new Float64Array(N);
     const back = [];
     for (let k = 1; k <= 4; k++) {
       const cur = new Float64Array(N), bk = new Int32Array(N);
       for (let j = 0; j < N; j++) {
         let best = -1, bi = 0;
-        for (let i = 0; i <= j; i++) { const v = prev[i] + dist(s[i], s[j]); if (v > best) { best = v; bi = i; } }
+        const row = j * N;
+        for (let i = 0; i <= j; i++) { const v = prev[i] + SD[row + i]; if (v > best) { best = v; bi = i; } }
         cur[j] = best; bk[j] = bi;
       }
       back.push(bk); prev = cur;
@@ -351,8 +366,7 @@
     // Trekanter: lukket når avstanden mellom et punkt før første og etter siste vendepunkt er <= 20 % av omkretsen
     const t = sample(f, 180);
     const M = t.length;
-    const D = new Float64Array(M * M);
-    for (let i = 0; i < M; i++) for (let j = i + 1; j < M; j++) D[i * M + j] = D[j * M + i] = dist(t[i], t[j]);
+    const D = distMatrix(t);
     const C = new Float64Array(M * M).fill(Infinity);
     for (let a = 0; a < M; a++) for (let c = M - 1; c >= a; c--) {
       let v = D[a * M + c];
