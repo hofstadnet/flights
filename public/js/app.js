@@ -433,7 +433,7 @@ Store.ready.then(function () {
     const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
     $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (/^(startsteder|flysted)$/.test(page) && a.dataset.nav === 'flysteder')));
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
     await (pages[page] || pageOverview)(arg, arg2);
   }
@@ -1950,6 +1950,49 @@ Store.ready.then(function () {
       <path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"></path>
       ${pts.map((x) => `<a href="#/tur/${x.id || x.f.id}"><circle cx="${X(x.f)}" cy="${Y(x.v)}" r="${monthly ? 2.5 : 3.5}" fill="${color}"><title>${monthly ? `${MONTHS[+x.f.date.slice(5, 7) - 1]} ${x.f.date.slice(0, 4)}, snitt av ${x.n} turer` : fmtDate(x.f.date)}: ${num(x.v, d)} ${unit}</title></circle></a>`).join('')}
     </svg><div class="trend-foot"><span>${fmtDate(first.f.date)}: ${num(first.v, d)} ${unit}</span><span>${fmtDate(last.f.date)}: <b>${num(last.v, d)} ${unit}</b></span></div>`;
+  }
+
+  // ---------- Utvikling: råd fra sporene over en periode (js/coach.js) ----------
+  const DEV_PERIODS = { '12m': 'Siste 12 måneder', year: 'I år', last: 'I fjor', all: 'Alle år' };
+  async function pageDevelopment(periodArg) {
+    const period = DEV_PERIODS[periodArg] ? periodArg : '12m';
+    const all = await myFlights();
+    const today = new Date().toISOString().slice(0, 10), y = +today.slice(0, 4);
+    const range = period === '12m' ? [new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10), today]
+      : period === 'year' ? [`${y}-01-01`, `${y}-12-31`] : period === 'last' ? [`${y - 1}-01-01`, `${y - 1}-12-31`] : [null, null];
+    const { s, prev, findings } = Coach.report(all, { from: range[0], to: range[1], ld: (f) => wingById(f.wingId)?.ld || null });
+    const F = Coach.fmt;
+    const delta = (cur, old, d = 1, unit = '') => {
+      if (!prev || cur == null || old == null || !prev.flights) return '';
+      const x = cur - old; if (Math.abs(x) < Math.pow(10, -d) / 2) return '<span class="muted">som før</span>';
+      return `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '+' : '−'}${F(Math.abs(x), d)}${unit}</span> mot forrige periode`;
+    };
+    const tile = (label, value, sub) => kpi(label, value, sub);
+    const flightLinks = (ids) => ids && ids.length ? `<div class="small">Eksempler: ${ids.map((id) => { const f = all.find((x) => x.id === id); return f ? `<a href="#/tur/${f.id}">${fmtDate(f.date)} ${esc(flightTitle(f))}</a>` : ''; }).join(' · ')}</div>` : '';
+    view.innerHTML = `
+      <header class="page-head"><div><h1>Utvikling</h1><div class="muted">Hva sporene dine viser, og hva du kan prøve neste gang</div></div>
+        <select id="devp">${Object.entries(DEV_PERIODS).map(([k, v]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${v}</option>`).join('')}</select></header>
+      <p class="muted">Basert på ${s.flights} turer${s.tracked !== s.flights ? `, ${s.tracked} av dem med spor` : ''}, ${s.thermals} termikker og ${hours(s.sec)} timer${range[0] ? ` fra ${fmtDate(range[0])} til ${fmtDate(range[1] > today ? today : range[1])}` : ''}.</p>
+      <section class="kpis">
+        ${tile('Flytid', hours(s.sec) + ' t', delta(s.sec / 3600, prev?.sec / 3600, 1, ' t'))}
+        ${tile('Snittstig i termikk', s.climb != null ? F(s.climb) + ' m/s' : '–', delta(s.climb, prev?.climb, 2, ' m/s'))}
+        ${tile('Glid gjennom lufta', s.glideAir != null ? F(s.glideAir) : '–', delta(s.glideAir, prev?.glideAir, 1))}
+        ${tile('Lengste XC', s.bestKm ? F(s.bestKm) + ' km' : '–', delta(s.bestKm, prev?.bestKm, 1, ' km'))}
+      </section>
+      <section class="card"><h2>Råd fra sporene</h2>
+        ${findings.length ? findings.map((x) => `<div class="insight coach ${x.tone}"><b>${esc(x.title)}</b><p>${esc(x.text)}</p>${x.tip ? `<p class="tip"><span>Prøv:</span> ${esc(x.tip)}</p>` : ''}${flightLinks(x.refs)}</div>`).join('')
+          : `<p class="muted">${s.tracked < 5 ? 'For få turer med spor i perioden til å si noe sikkert. Velg en lengre periode, eller importer flere spor.' : 'Ingen tydelige mønstre i perioden. Fortsett sånn.'}</p>`}
+        <p class="muted small">Rådene er tommelfingerregler regnet ut fra sporene, ikke en vurdering fra en instruktør. Speedflying regnes ikke med i termikkrådene, og glidetallet sammenlignes bare for vinger der produsentens glidetall er lagt inn under Utstyr.</p></section>
+      <section class="card"><h2>Tallene bak</h2><dl class="facts">
+        <dt>Termikker</dt><dd>${s.thermals} på ${s.thermalFlights} turer · forlatt mens det steg: ${s.thermals ? Math.round((s.earlyExits / s.thermals) * 100) + ' %' : '–'}</dd>
+        <dt>Svingretning</dt><dd>Venstre ${s.left.n} (${s.left.avg != null ? F(s.left.avg) + ' m/s' : '–'}) · høyre ${s.right.n} (${s.right.avg != null ? F(s.right.avg) + ' m/s' : '–'})</dd>
+        <dt>Beste minutt</dt><dd>${s.peak60 != null ? F(s.peak60) + ' m/s (median per tur)' : '–'}</dd>
+        <dt>Høyest over start</dt><dd>${s.aboveTakeoff != null ? F(s.aboveTakeoff, 0) + ' m (median per tur med termikk)' : '–'}</dd>
+        <dt>Andel sirkling</dt><dd>${s.circling != null ? Math.round(s.circling * 100) + ' % av flytiden' : '–'}</dd>
+        <dt>XC</dt><dd>${F(s.xcKm, 0)} km totalt · ${s.xcFlights} turer over 10 km</dd>
+        ${prev && prev.flights ? `<dt>Forrige periode</dt><dd>${prev.flights} turer, ${hours(prev.sec)} timer (${fmtDate(prev.from)}–${fmtDate(prev.to)})</dd>` : ''}
+      </dl></section>`;
+    $('#devp').onchange = (e) => { location.hash = '#/utvikling/' + e.target.value; };
   }
 
   async function pageStats(yearArg) {

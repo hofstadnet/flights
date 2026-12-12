@@ -704,3 +704,10 @@ img.avatar { object-fit: cover; padding: 0; }
 .sites-tbl .grp-country th { background: var(--ice); color: var(--marine); font-size: 13px; text-transform: none; letter-spacing: 0; padding-top: 10px; }
 .sites-tbl .grp-county th { font-weight: 600; font-size: 12px; color: var(--soft); text-transform: none; letter-spacing: 0; }
 .card-head .grow { flex: 1; min-width: 140px; }
+
+/* Utvikling: råd fra sporene */
+.insight.coach { cursor: default; }
+.insight.coach p { margin: 4px 0 0; }
+.insight.coach .tip span { font-weight: 600; }
+.kpi-s .up { color: #4C8A1F; font-weight: 600; }
+.kpi-s .down { color: #C2551B; font-weight: 600; }
