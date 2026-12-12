@@ -118,6 +118,9 @@ det egne startstedet eller pgpilot.
   på flightlog.org får det. Det samme skjer når du velger startsted på én slik tur under Rediger.
 - Siden viser også turer som starter over 1,5 km fra flystedet de er koblet til.
 
+- «Plasser på kart» for turer uten startsted har kartlag (topokart, flyfoto, terreng med relieff, OpenStreetMap),
+  fullskjerm, og et felt for koordinater i desimalgrader eller grader, minutter og sekunder.
+
 ## Eksport
 
 Innstillinger › «Eksporter dataene dine»: ZIP med `flylogg.json` (turer med alle felter, vinger, egne startsteder,
