@@ -121,7 +121,8 @@ export async function accessUser(req, env) {
     .bind(hash, newId(), Date.now()).run();
   const link = await env.DB.prepare('SELECT user_id FROM user_emails WHERE email_hash = ?').bind(hash).first();
   if (!link) return null;
-  let row = await ensureUser(env, link.user_id, name || email.split('@')[0], club);
+  // Klubben i lista gjelder bare når den er oppgitt. Ellers styres medlemskapet i appen (Innstillinger › Brukere).
+  let row = await ensureUser(env, link.user_id, name || email.split('@')[0], club || undefined);
   if (row && name && row.full_name !== name) {
     await env.DB.prepare('UPDATE users SET name = ?2, full_name = ?2 WHERE id = ?1').bind(row.id, name).run();
     row = { ...row, name, full_name: name };

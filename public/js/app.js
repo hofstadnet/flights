@@ -431,9 +431,9 @@ Store.ready.then(function () {
     cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     cleanup = [];
     const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
-    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (/^(startsteder|flysted)$/.test(page) && a.dataset.nav === 'flysteder')));
+    $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (page === 'brukere' && a.dataset.nav === 'innstillinger') || (/^(startsteder|flysted)$/.test(page) && a.dataset.nav === 'flysteder')));
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, piloter: pagePilots, brukere: pageUsers, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
     await (pages[page] || pageOverview)(arg, arg2);
   }
@@ -1763,13 +1763,105 @@ Store.ready.then(function () {
   const PERIODS = { '7': 'Siste 7 dager', '30': 'Siste 30 dager', season: 'Sesongen', all: 'Alt' };
   let clubState = { period: 'season', cat: '', site: '', pilot: '', sort: 'date', dir: -1, shown: 40 };
 
+  // ---------- Medlemskap og piloter ----------
+  const STATS_VIS = { privat: 'Bare meg', klubb: 'Klubben', alle: 'Alle som har tilgang til siden' };
+
+  // Innmelding: vises på klubbsiden for den som ikke er medlem
+  async function joinCard() {
+    let c = { clubs: [], request: null };
+    try { c = await Store.members.clubs(); } catch { return ''; }
+    if (!c.clubs.length) return '';
+    const rq = c.request && c.clubs.find((x) => x.id === c.request.club);
+    return `<section class="card"><h2>Bli med i en klubb</h2>
+      ${rq ? `<p>Du har bedt om å bli med i <b>${esc(rq.name)}</b>. Eieren av siden må godkjenne det.</p><button class="btn sm" id="jcancel">Trekk forespørselen</button>`
+        : `<p class="muted">Klubbmedlemmer ser turene som er delt med klubben. Eieren av siden godkjenner forespørselen.</p>
+          <table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="/api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}</span></td>
+            <td class="r muted">${x.members} medlemmer</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>`}</section>`;
+  }
+  function bindJoin() {
+    $$('[data-join]').forEach((b) => b.onclick = async () => { try { await Store.members.request(b.dataset.join); toast('Forespørselen er sendt'); route(); } catch (e) { toast(e.message); } });
+    if ($('#jcancel')) $('#jcancel').onclick = async () => { try { await Store.members.cancel(); route(); } catch (e) { toast(e.message); } };
+    if ($('#cleave')) $('#cleave').onclick = async () => {
+      if (!confirm('Gå ut av klubben? Du ser ikke lenger turene som er delt med klubben, og må be om å bli med igjen.')) return;
+      try { await Store.members.leave(); location.reload(); } catch (e) { toast(e.message); }
+    };
+  }
+
+  // Eieren av siden: brukerne, forespørsler og klubber
+  async function pageUsers() {
+    if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Brukere</h1></header><p>Bare for eieren av siden.</p>'; return; }
+    const [{ users }, { clubs }] = await Promise.all([Store.members.users(), Store.members.clubs()]);
+    const opts = (sel) => `<option value="">Ingen klubb</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)}</option>`).join('')}`;
+    const cname = (id) => (clubs.find((c) => c.id === id) || {}).name || id;
+    const reqs = users.filter((u) => u.request);
+    view.innerHTML = `
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › Brukere</h1></header>
+      ${reqs.length ? `<section class="card"><h2>Forespørsler</h2><table class="tbl"><tbody>${reqs.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>vil bli med i ${esc(cname(u.request))}</td>
+        <td class="muted">${new Date(u.requestAt).toLocaleDateString('nb-NO')}</td>
+        <td class="r nowrap"><button class="btn sm primary" data-approve="${esc(u.id)}" data-club="${esc(u.request)}">Godkjenn</button> <button class="btn sm" data-reject="${esc(u.id)}">Avslå</button></td></tr>`).join('')}</tbody></table></section>` : ''}
+      <section class="card flush"><div class="card-head pad"><h2>Brukere</h2><span class="sp"></span><span class="muted small">${users.length} med tilgang som har logget inn</span></div>
+        <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
+          <td><select class="sm" data-uclub="${esc(u.id)}">${opts(u.club)}</select></td><td class="muted">${u.since ? new Date(u.since).toLocaleDateString('nb-NO') : '–'}</td></tr>`).join('')}</tbody></table>
+        <p class="muted small pad">Hvem som får logge inn, styres av tilgangslisten (se infra/README.md). Her velger du klubben til dem som har logget inn.</p></section>
+      <section class="card"><h2>Ny klubb</h2><form id="newclub" class="fgrid">
+        <label>Id<input name="cid" required pattern="[a-z0-9-]{2,20}" placeholder="f.eks. klubba"></label>
+        <label>Kortnavn<input name="cshort" required maxlength="12"></label><label class="wide">Navn<input name="cname" required maxlength="80"></label>
+        <div class="wide row-actions"><span class="sp"></span><button class="btn primary">Opprett</button></div></form></section>`;
+    const setClub = async (id, club) => { try { await Store.members.setClub(id, club); toast('Lagret'); pageUsers(); } catch (e) { toast(e.message); } };
+    $$('[data-uclub]').forEach((s) => s.onchange = () => setClub(s.dataset.uclub, s.value || null));
+    $$('[data-approve]').forEach((b) => b.onclick = () => setClub(b.dataset.approve, b.dataset.club));
+    $$('[data-reject]').forEach((b) => b.onclick = async () => { try { await Store.members.reject(b.dataset.reject); pageUsers(); } catch (e) { toast(e.message); } });
+    $('#newclub').onsubmit = async (e) => {
+      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+      try { await Store.members.createClub({ id: d.cid, short: d.cshort, name: d.cname }); toast('Klubben er opprettet'); pageUsers(); } catch (x) { toast(x.message); }
+    };
+  }
+
+  // Piloter som viser statistikken sin for deg
+  async function pagePilots(id) {
+    if (id) return pagePilot(id);
+    const { pilots } = await Store.members.pilots();
+    view.innerHTML = `
+      <header class="page-head"><div><h1>Piloter</h1><div class="muted">Pilotene som viser statistikken sin for deg</div></div></header>
+      <section class="card flush"><div class="hscroll" id="plist"></div>
+        <p class="muted small pad">Hver pilot velger selv hvem som ser statistikken, under Innstillinger › Pilotprofil. Statistikken teller alle turene, også private, men selve turene vises bare slik piloten har delt dem.</p></section>`;
+    $('#plist').innerHTML = pilots.length ? `<table class="tbl"><thead><tr><th></th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th><th>Siste tur</th></tr></thead><tbody>
+      ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
+        <td><b>${esc(p.name)}</b>${p.me ? ` <span class="muted small">(${esc(STATS_VIS[p.statsVis])})</span>` : ''}</td><td>${esc(p.club || '–')}</td>
+        <td class="r">${p.n}</td><td class="r">${hours(p.sec)}</td><td class="r">${num(p.km, 0)}</td><td class="r">${p.best ? num(p.best, 1) + ' km' : '–'}</td>
+        <td class="nowrap">${p.last ? fmtDate(p.last) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Ingen piloter viser statistikken sin ennå.</p>';
+  }
+  async function pagePilot(id) {
+    let d;
+    try { d = await Store.members.pilot(decodeURIComponent(id)); } catch { view.innerHTML = '<header class="page-head"><h1>Pilot</h1></header><p>Finnes ikke, eller statistikken er ikke synlig for deg.</p>'; return; }
+    const { pilot: p, stats: s } = d;
+    const rat = ['PG', 'SPG', 'HG'].map((k) => p.ratings?.[k]).filter(Boolean).join(', ');
+    view.innerHTML = `
+      <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
+        <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">IPPI ${esc(rat)}</div>` : ''}</div></div></header>
+      ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
+      <section class="kpis">
+        ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
+        ${kpi('Flytid', hours(s.sec) + ' t', '')}
+        ${kpi('XC totalt', num(s.km, 0) + ' km', '')}
+        ${kpi('Lengste tur', s.best ? num(s.best, 1) + ' km' : '–', '')}
+      </section>
+      <div class="grid2">
+        <section class="card flush"><h2 class="pad">Per år</h2><div id="pyears"></div></section>
+        <section class="card flush"><h2 class="pad">Mest brukte startsteder</h2><div id="psites"></div></section>
+      </div>`;
+    $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
+      ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
+    $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${esc(x.name)}</td><td class="r">${x.n} turer</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
+  }
+
   // Medlemmer som viser profilen for klubben, og (for den som driver siden) navn, kortnavn og logo
   function clubMembersCard(cl) {
     if (!cl.club) return '';
     const rat = (r) => ['PG', 'SPG', 'HG'].map((k) => r?.[k]).filter(Boolean).join(', ');
     const rows = cl.members.filter((m) => m.pub || m.me);
     return `<section class="card flush"><div class="card-head pad"><h2>Medlemmer</h2><span class="sp"></span>
-        ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button>' : ''}</div>
+        ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button> ' : ''}<button class="btn sm ghost" id="cleave">Gå ut av klubben</button></div>
       ${cl.canEdit ? `<form id="cform" class="fgrid pad" hidden>
         <label>Navn<input name="name" maxlength="80" required value="${esc(cl.club.name)}"></label>
         <label>Kortnavn<input name="short" maxlength="12" required value="${esc(cl.club.short)}"></label>
@@ -1800,6 +1892,7 @@ Store.ready.then(function () {
   async function pageClub(yearArg) {
     let cl = { club: null, members: [] };
     try { cl = await Store.club.get(); } catch { /* vises uten klubbinfo */ }
+    const join = cl.club ? '' : await joinCard();
     const everything = await Store.allFlights();
     const all = everything.filter(shared);
     const minePrivate = everything.filter((f) => isMine(f) && !shared(f)).length;
@@ -1854,7 +1947,7 @@ Store.ready.then(function () {
         <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div id="cmap" class="cmap"></div>
           <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${esc(siteName(s))}</td><td class="r muted">${siteMain(s).ele != null ? siteMain(s).ele + ' m' : ''}</td><td class="r">${n} flyturer</td></tr>`).join('')}</table></section>
       </div>
-      ${clubMembersCard(cl)}
+      ${join}${clubMembersCard(cl)}
       <section class="card"><h2>Sesongens toppliste <span class="muted small">${year}</span></h2>
         <div class="tops">
           ${top('Topp XC', 'xc', (v) => num(v, 1) + ' p', '<p class="muted small">Sum av de 6 beste turene, XContest-poeng.</p>')}
@@ -1875,7 +1968,7 @@ Store.ready.then(function () {
         </div><div id="clist"></div></section>`;
 
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
-    bindClubEdit(cl);
+    bindClubEdit(cl); bindJoin();
     const map = L.map('cmap', { scrollWheelZoom: false });
     L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
     const pts = topSites.map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${m.siteName}: ${n} flyturer`).addTo(map); return [m.lat, m.lon]; });
@@ -1954,13 +2047,17 @@ Store.ready.then(function () {
 
   // ---------- Utvikling: råd fra sporene over en periode (js/coach.js) ----------
   const DEV_PERIODS = { '12m': 'Siste 12 måneder', year: 'I år', last: 'I fjor', all: 'Alle år' };
+  // Typisk glidetall per klasse, brukt som anslag når produsenten ikke oppgir det og vingen har få turer
+  const classLd = (w) => { const m = String(w?.cls || '').toUpperCase().match(/CCC|\b(?:EN|LTF)?[- ]?([ABCD])\b/); return !m ? null : m[0] === 'CCC' ? 11 : { A: 7.5, B: 8.5, C: 9.5, D: 10.5 }[m[1]]; };
+
   async function pageDevelopment(periodArg) {
     const period = DEV_PERIODS[periodArg] ? periodArg : '12m';
     const all = await myFlights();
     const today = new Date().toISOString().slice(0, 10), y = +today.slice(0, 4);
     const range = period === '12m' ? [new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10), today]
       : period === 'year' ? [`${y}-01-01`, `${y}-12-31`] : period === 'last' ? [`${y - 1}-01-01`, `${y - 1}-12-31`] : [null, null];
-    const { s, prev, findings } = Coach.report(all, { from: range[0], to: range[1], ld: (f) => wingById(f.wingId)?.ld || null });
+    const { s, prev, findings } = Coach.report(all, { from: range[0], to: range[1], ld: (f) => wingById(f.wingId)?.ld || classLd(wingById(f.wingId)), ldEst: (f) => !wingById(f.wingId)?.ld,
+      wingName: (id) => wingById(id)?.name || null });
     const F = Coach.fmt;
     const delta = (cur, old, d = 1, unit = '') => {
       if (!prev || cur == null || old == null || !prev.flights) return '';
@@ -3316,10 +3413,11 @@ Store.ready.then(function () {
       <form id="pf" class="fgrid">
         <label>Paraglider ${sel('PG')}</label><label>Speedflying ${sel('SPG')}</label><label>Hang ${sel('HG')}</label>
         <label class="wide">Om meg<textarea name="bio" maxlength="300" rows="2">${esc(pr.bio || '')}</textarea></label>
-        <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''} ${me.club ? '' : 'disabled'}> Vis profilen for klubben (bilde, sertifikater og «om meg»)</label>
+        <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''}> Vis profilen (bilde, sertifikater og «om meg») for klubben, og for alle hvis statistikken er synlig for alle</label>
+        <label class="wide">Hvem ser statistikken din (turer, timer, km, startsteder)<select name="statsVis">${Object.entries(STATS_VIS).map(([k, v]) => `<option value="${k}" ${k === (pr.statsVis || 'privat') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <div class="wide row-actions"><button class="btn primary">Lagre profil</button></div>
       </form>
-      <p class="muted small">${me.club ? `Du er medlem av ${esc(me.clubShort || 'klubben')}.` : 'Du er ikke medlem av en klubb.'} Klubbmedlemskapet settes av den som driver siden.
+      <p class="muted small">${me.club ? `Du er medlem av ${esc(me.clubShort || 'klubben')}.` : 'Du er ikke medlem av en klubb. Du kan be om å bli med på klubbsiden.'} Statistikken teller alle turene dine, også private, men selve turene vises bare slik du har delt dem.
         Lisensnummer og fødselsdato lagres ikke her.</p></section>`;
   }
 
@@ -3336,6 +3434,7 @@ Store.ready.then(function () {
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
       </section>
       ${profileCard(pr)}
+      ${me.owner ? '<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p><a class="btn" href="#/brukere">Åpne brukere</a></section>' : ''}
       <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>
         <table class="tbl"><tbody>
           <tr><td><b>pgpilot.app</b><div class="muted small">Turer, sammenligning, startsteder og luftrom</div></td>
@@ -3391,7 +3490,7 @@ Store.ready.then(function () {
     $('#pf').onsubmit = (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target));
-      Store.profile.save({ ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, bio: d.bio.trim(), pub: !!d.pub })
+      Store.profile.save({ ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, bio: d.bio.trim(), pub: !!d.pub, statsVis: d.statsVis })
         .then(() => toast('Profilen er lagret'), (x) => toast(x.message));
     };
     $('#avfile').onchange = async (e) => {

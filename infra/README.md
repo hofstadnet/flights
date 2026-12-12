@@ -71,8 +71,11 @@ Tilgangslisten er secreten `ALLOWED_USERS`, med samme verdi i `tofu-plan`, `clou
 ([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)). Adressene skilles med semikolon, og
 navnet står etter `=` og klubben etter `|`: `ola@example.com=Ola Nordmann|klubba; kari@example.com=Kari Nordmann`.
 
-1. Legg adressen inn som testbruker i Google Cloud (Google Auth Platform → Audience → Test users).
-2. Oppdater `ALLOWED_USERS` i alle tre miljøene.
-3. Kjør Infrastructure (Run workflow) og godkjenn apply, og kjør Deploy (Run workflow).
+1. Så lenge Google-appen står i Testing: legg adressen inn som testbruker (Google Auth Platform → Audience → Test
+   users). Etter at appen er publisert, trengs ikke dette.
+2. Kjør `node scripts/users.mjs` og lim inn hele lista. Skriptet setter `ALLOWED_USERS` i alle tre miljøene med `gh`,
+   uten å skrive ut adressene, og starter Infrastructure og Deploy. Godkjenn apply i Infrastructure.
+
+Klubben trenger ikke stå i lista: brukeren ber om å bli med i appen, og du godkjenner under Innstillinger › Brukere.
 
 En adresse fjernes på samme måte. Dataene til brukeren ligger igjen i D1 og R2 til de slettes for hånd.

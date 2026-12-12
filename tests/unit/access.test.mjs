@@ -138,14 +138,14 @@ test('eieren beholder OWNER_ID selv om adressen også står på listen', async (
   assert.equal(db.raw.prepare('SELECT count(*) n FROM user_emails').get().n, 0);
 });
 
-test('klubben følger tilgangslisten, og eieren får OWNER_CLUB', async () => {
+test('klubb i tilgangslisten settes, uten klubb beholdes den fra appen, og eieren får OWNER_CLUB', async () => {
   const db = memoryDb();
   const t = await sign(good({ email: 'ola@example.com' }));
   const u1 = await accessUser(req(t), listEnv(db, 'ola@example.com=Ola|klubba'));
   assert.equal(u1.club, 'klubba');
   assert.equal(u1.club_short, 'KLUBBA');
   const u2 = await accessUser(req(t), listEnv(db, 'ola@example.com=Ola'));
-  assert.equal(u2.club, null);
+  assert.equal(u2.club, 'klubba');
   const o = await accessUser(req(await sign(good())), { ...env({ OWNER_CLUB: 'klubba' }), DB: db });
   assert.equal(o.club, 'klubba');
 });

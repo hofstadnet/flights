@@ -55,13 +55,14 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
     const row = await env.DB.prepare("SELECT value FROM kv WHERE user_id = ? AND key = 'profile'").bind(me.id).first();
     const av = await env.DB.prepare('SELECT updated_at FROM avatars WHERE user_id = ?').bind(me.id).first();
     const p = profileOf(row?.value);
-    return json({ ratings: p.ratings || {}, bio: p.bio || '', pub: !!p.pub, avatar: av ? av.updated_at : null });
+    return json({ ratings: p.ratings || {}, bio: p.bio || '', pub: !!p.pub, statsVis: p.statsVis || 'privat', avatar: av ? av.updated_at : null });
   }
   if (path === '/profile' && m === 'PUT') {
     const b = await readBody(req, 4096);
     const ratings = {};
     for (const k of ['PG', 'SPG', 'HG']) { const v = String(b.ratings?.[k] || ''); if (!RATING.test(v)) return err(400, 'Ugyldig sertifikat'); ratings[k] = v; }
-    const p = { ratings, bio: String(b.bio || '').trim().slice(0, 300), pub: !!b.pub };
+    const statsVis = ['privat', 'klubb', 'alle'].includes(b.statsVis) ? b.statsVis : 'privat';
+    const p = { ratings, bio: String(b.bio || '').trim().slice(0, 300), pub: !!b.pub, statsVis };
     await env.DB.prepare("INSERT INTO kv (user_id, key, value) VALUES (?1, 'profile', ?2) ON CONFLICT(user_id, key) DO UPDATE SET value = ?2")
       .bind(me.id, JSON.stringify(p)).run();
     return json({ ok: true });
@@ -79,12 +80,13 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
     return json({ ok: true });
   }
 
-  // Profilbilde: ditt eget, eller et klubbmedlem som viser profilen for klubben
+  // Profilbilde: ditt eget, eller en pilot som viser profilen, for klubben eller (med statistikk for alle) for alle
   let r = path.match(/^\/img\/u\/([A-Za-z0-9_-]{1,40})$/);
   if (r && m === 'GET') {
     if (r[1] !== me.id) {
       const u = await env.DB.prepare("SELECT u.club, k.value FROM users u LEFT JOIN kv k ON k.user_id = u.id AND k.key = 'profile' WHERE u.id = ?").bind(r[1]).first();
-      if (!u || !me.club || u.club !== me.club || !profileOf(u.value).pub) return err(404, 'Finnes ikke');
+      const p = profileOf(u?.value);
+      if (!u || !p.pub || !((!!me.club && u.club === me.club) || p.statsVis === 'alle')) return err(404, 'Finnes ikke');
     }
     const obj = await env.TRACKS.get('img/u/' + r[1]);
     return obj ? imgResponse(obj) : err(404, 'Finnes ikke');
