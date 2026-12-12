@@ -1288,7 +1288,7 @@ Store.ready.then(function () {
       const overlap = points[0].t <= an.landing.t && points[points.length - 1].t >= an.takeoff.t;
       let minDist = Infinity;
       for (let i = an.takeoffIdx; i <= an.landingIdx; i += 30) { const q = atTime(points, an.points[i].t); if (q) minDist = Math.min(minDist, Analysis.dist(an.points[i], q)); }
-      out.push({ f: o, name: o.pilot?.name || (isMine(o) ? (f.ext ? 'Meg' : 'Meg (annen tur)') : 'Ukjent pilot'), color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
+      out.push({ f: o, name: isMine(o) ? (f.ext ? 'Meg' : `Meg (tur kl. ${o.start ? fmtClock(o.start) : '?'})`) : o.pilot?.name || 'Ukjent pilot', color: COMP_COLORS[out.length % COMP_COLORS.length], points, overlap, minDist, on: overlap && minDist < 30000 });
     }
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
