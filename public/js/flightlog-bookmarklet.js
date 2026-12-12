@@ -193,6 +193,18 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
           if (!(lr.rows >= 1000)) break;
         }
       }
+      // Andre piloter (også utenfor klubben) på startstedene der du fløy med spor: startstedssiden for året, bare de dagene
+      var starts = (want.club.starts || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)) && /^\d{4}$/.test(String(s.year)); });
+      for (var si = 0; si < starts.length; si++) {
+        var s0 = starts[si];
+        for (var off3 = 0; off3 < 100000; off3 += 1000) {
+          say('Henter andre piloter på startstedene dine ' + (si + 1) + ' av ' + starts.length + ' … ' + total + ' turer så langt');
+          var sr = await ask({ kind: 'start', startId: String(s0.startId), countryId: String(s0.countryId), dates: s0.dates,
+            html: await get(cq + '&a=42&country_id=' + s0.countryId + '&start_id=' + s0.startId + '&year=' + s0.year + (off3 ? '&offset=' + off3 : '')) });
+          total += sr.saved || 0;
+          if (!(sr.rows >= 1000)) break;
+        }
+      }
       send({ type: 'flylogg-club-listed', total: total });
       for (var k2 = 0; k2 < 3000 && !clubWant; k2++) await new Promise(function (r) { setTimeout(r, 100); });
       var ct = clubWant ? clubWant.tracks.map(String).filter(function (x) { return /^\d+$/.test(x); }) : [], ci = 0, cdone = 0;

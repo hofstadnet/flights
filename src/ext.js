@@ -32,15 +32,17 @@ function cleanFlight(f) {
 }
 
 // Lagrer piloter og turer for en eier. Brukes av API-et og av bakgrunnsjobben.
-export async function importExt(db, owner, pilots, flights) {
+// scope: null for klubbpiloter, 'start' for piloter utenfor klubben. En startpilot som senere dukker opp i klubben, blir klubbpilot.
+export async function importExt(db, owner, pilots, flights, scope = null) {
   const now = Date.now(), st = [];
   const blocked = new Set((await db.prepare('SELECT id FROM ext_blocked WHERE owner = ?').bind(owner).all()).results.map((x) => x.id));
   // Sammenslåtte piloter: turene havner på piloten de er slått sammen med
   const alias = new Map((await db.prepare('SELECT id, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(owner).all()).results.map((x) => [x.id, x.merged_into]));
   for (const p of (pilots || []).slice(0, 500)) {
     if (!/^\d{1,9}$/.test(String(p.extId)) || !p.name || blocked.has('fl-' + p.extId)) continue;
-    st.push(db.prepare(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, first_seen, updated_at) VALUES (?1, ?2, 'flightlog', ?3, ?4, ?5, ?6, ?6)
-      ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = COALESCE(?5, club), updated_at = ?6`).bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now));
+    st.push(db.prepare(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, first_seen, updated_at, scope) VALUES (?1, ?2, 'flightlog', ?3, ?4, ?5, ?6, ?6, ?7)
+      ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?5, club) ELSE club END,
+        scope = CASE WHEN ?7 IS NULL THEN NULL ELSE scope END, updated_at = ?6`).bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now, scope));
   }
   for (const f0 of (flights || []).slice(0, 5000)) {
     if (!/^\d{1,9}$/.test(String(f0.tripId)) || !/^\d{1,9}$/.test(String(f0.pilotExtId)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(f0.date)) || blocked.has('fl-' + f0.pilotExtId)) continue;
@@ -97,7 +99,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   if (path === '/ext/pilots' && m === 'GET') {
     const { results } = await db.prepare(`SELECT p.*, COUNT(f.id) AS n, SUM(f.has_track) AS tracks, SUM(f.track_saved = 1) AS saved, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first, MAX(f.date) AS last,
       SUM(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS sec FROM ext_pilots p LEFT JOIN ext_flights f ON f.owner = p.owner AND f.pilot_id = p.id
-      WHERE p.owner = ? AND p.merged_into IS NULL GROUP BY p.id ORDER BY n DESC`).bind(me.id).all();
+      WHERE p.owner = ? AND p.merged_into IS NULL AND p.scope IS NULL GROUP BY p.id ORDER BY n DESC`).bind(me.id).all();
     const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
     return h.json({ pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, club: r.club, hidden: !!r.hidden, linkedUser: r.linked_user,
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0,
@@ -112,8 +114,8 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     const [missing, empty, nodate, fixed, unknown, notFull, noFlights] = await Promise.all([
       flt('f.has_track = 1 AND f.track_saved = 0'), flt('f.track_saved = -1'),
       flt(`f.date LIKE '%-00%'`), flt(`json_extract(f.data, '$.dateFrom') = 'spor'`), flt(`json_extract(f.data, '$.cls') = 'ANNET'`),
-      q('SELECT id, ext_id, name FROM ext_pilots WHERE owner = ?1 AND merged_into IS NULL AND full_at IS NULL ORDER BY name'),
-      q('SELECT p.id, p.ext_id, p.name FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND NOT EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = p.owner AND f.pilot_id = p.id) ORDER BY p.name'),
+      q('SELECT id, ext_id, name FROM ext_pilots WHERE owner = ?1 AND merged_into IS NULL AND scope IS NULL AND full_at IS NULL ORDER BY name'),
+      q('SELECT p.id, p.ext_id, p.name FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL AND NOT EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = p.owner AND f.pilot_id = p.id) ORDER BY p.name'),
     ]);
     const fl = (x) => ({ id: x.id, tripId: x.id.slice(3), pilotId: x.pilot_id, pilot: x.name, date: x.date, time: x.time, takeoff: x.takeoff, icon: x.icon, flDate: x.fl_date,
       hasTrack: !!x.has_track, trackSaved: x.track_saved, url: `https://flightlog.org/fl.html?l=1&a=34&trip_id=${x.id.slice(3)}` });
@@ -214,6 +216,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '')) { args.push(q.get('from')); sql += ` AND f.date >= ?${args.length}`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) { args.push(q.get('to')); sql += ` AND f.date <= ?${args.length}`; }
     if (q.get('hidden') !== '1') sql += ' AND p.hidden = 0';
+    if (q.get('all') !== '1') sql += ' AND p.scope IS NULL'; // all=1: også piloter utenfor klubben (samtidige turer, åpne en tur)
     sql += ` ORDER BY f.date DESC, f.time DESC LIMIT ${Math.min(20000, Math.max(1, +q.get('limit') || 5000))}`;
     const { results } = await db.prepare(sql).bind(...args).all();
     return h.json({ flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
