@@ -214,6 +214,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   viser bare turene der noen andre var i lufta, og søket finner også navnene på dem.
 - På dine egne turer vises klubbpiloter med lagret spor samme dag i «I lufta samtidig», i 3D, på kartet og i grafen,
   med navn.
+- Turen vises før de andre sporene er analysert («Ser etter piloter i lufta samtidig …»). Når de er klare, tegnes
+  siden på nytt med dem, men ikke mens avspillingen går. Svaret huskes i side-økten for de siste 20 turene.
 - Piloter utenfor klubben: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
   uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
