@@ -32,6 +32,12 @@
     });
   }
 
+  let maxTex = 0;
+  const maxTextureSize = () => {
+    if (!maxTex) { try { const gl = document.createElement('canvas').getContext('webgl'); maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { maxTex = 4096; } }
+    return maxTex;
+  };
+
   async function mosaic(urlFn, z, x0, y0, x1, y1) {
     const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
     const cv = document.createElement('canvas');
@@ -149,8 +155,14 @@
       [x1, y1] = tileOf(minLat, maxLon, z);
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 30) break;
     }
-    let dz = 3;
-    while (dz > 0 && Math.max(x1 - x0 + 1, y1 - y0 + 1) * 256 * 2 ** dz > 4096) dz--;
+    // Flyfotoet velges for seg: så skarpt som skjermkortet tåler (inntil 8192 px og 512 fliser), uavhengig av terrenget
+    const maxTex = Math.min(8192, maxTextureSize());
+    let dz = 0;
+    while (z + dz < 17) {
+      const n = dz + 1, w = (x1 - x0 + 1) * 2 ** n, h = (y1 - y0 + 1) * 2 ** n;
+      if (Math.max(w, h) * 256 > maxTex || w * h > 512) break;
+      dz = n;
+    }
     const zi = z + dz, f = 2 ** dz;
 
     const kind = opts.texture || 'sat';
