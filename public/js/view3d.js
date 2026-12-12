@@ -164,9 +164,9 @@
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
       chunks.push({ x, y, d: Math.max(0, tx0 - x, x - tx1, ty0 - y, y - ty1) });
     }
-    // Høyst 640 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
+    // Høyst 400 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
     // nærmest sporene, ett nivå om gangen.
-    const BUDGET = 640, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
+    const BUDGET = 400, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
     let used = 0;
     chunks.forEach((c) => { c.dz = 0; used++; });
     for (;;) {
@@ -183,10 +183,8 @@
     const kind = opts.texture || 'sat';
     const [elev, imgs] = await Promise.all([
       mosaic(ELEV, z, x0, y0, x1, y1),
-      Promise.all(chunks.map((c) => {
-        const f = 2 ** c.dz;
-        return mosaic(IMG[kind], z + c.dz, c.x * f, c.y * f, (c.x + 1) * f - 1, (c.y + 1) * f - 1);
-      })),
+      // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (refine nedenfor).
+      Promise.all(chunks.map((c) => mosaic(IMG[kind], z, c.x, c.y, c.x, c.y))),
     ]);
     const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
 
@@ -233,17 +231,18 @@
     renderer.outputEncoding = THREE.sRGBEncoding;
     const plain = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
     const aniso = renderer.capabilities.getMaxAnisotropy();
-    const mats = imgs.map((m) => {
+    const matFor = (m) => {
       if (!m.ok) return plain;
       const tex = new THREE.CanvasTexture(m.canvas);
       tex.anisotropy = aniso; tex.encoding = THREE.sRGBEncoding;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       return new THREE.MeshBasicMaterial({ map: tex });
-    });
+    };
+    const mats = imgs.map(matFor);
     // Lys: gir terrenget uten flyfoto og gliderne skygge. Flyfotoet (MeshBasicMaterial) påvirkes ikke.
     scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 0.85));
     const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
-    geos.forEach((g, i) => world.add(new THREE.Mesh(g, mats[i])));
+    const meshes = geos.map((g, i) => { const m = new THREE.Mesh(g, mats[i]); world.add(m); return m; });
 
     // Sporet
     const step = Math.max(1, Math.ceil(pts.length / 5000));
@@ -667,6 +666,22 @@
 
     status.textContent = img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '';
     if (!status.textContent) status.remove();
+
+    // Skarpere flyfoto, nærmest sporet først, fire høydefliser om gangen. Hver flis byttes når bildet er klart.
+    (async () => {
+      const queue = chunks.map((c, i) => ({ c, i })).filter((q) => q.c.dz > 0).sort((a, b) => a.c.d - b.c.d || b.c.dz - a.c.dz);
+      const work = async () => {
+        for (let q = queue.shift(); q && alive; q = queue.shift()) {
+          const f = 2 ** q.c.dz;
+          const m = await mosaic(IMG[kind], z + q.c.dz, q.c.x * f, q.c.y * f, (q.c.x + 1) * f - 1, (q.c.y + 1) * f - 1);
+          if (!alive || !m.ok) continue;
+          const old = meshes[q.i].material;
+          meshes[q.i].material = matFor(m);
+          if (old !== plain) { old.map?.dispose(); old.dispose(); }
+        }
+      };
+      await Promise.all([work(), work(), work(), work()]);
+    })();
 
     return {
       setIndex: placeMarker,

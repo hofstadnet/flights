@@ -239,7 +239,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   if (r && m === 'GET') {
     const o = await env.TRACKS.get(`x/${me.id}/${r[1]}`);
     if (!o) return h.err(404, 'Ingen spor');
-    return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Cache-Control': 'no-store' } });
+    return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Cache-Control': 'private, max-age=3600' } });
   }
   return null;
 }
