@@ -8,7 +8,8 @@
 // alle som har tilgang til siden. Statistikken regnes av alle pilotens turer, også private, men selve turene følger
 // synligheten på hver tur. Valget ligger i profilen (kv «profile», feltet statsVis).
 
-import { CLUB_ID, ensureClub } from './club.js';
+import { CLUB_ID, ensureClub, nlfById, nlfByName, nlfInfo, shortFor, slugFor } from './club.js';
+import { NLF_HPS } from './nlf-clubs.js';
 
 export function membersSchema(db) {
   return db.batch([
@@ -44,15 +45,37 @@ export function pilotStats(rows) {
   };
 }
 
+// Klubben i flyloggen for en klubb i NLF-lista: den som er koblet eller har samme navn, ellers en ny
+async function clubForNlf(db, n) {
+  const linked = await db.prepare('SELECT id FROM clubs WHERE nlf = ?').bind(n.id).first();
+  if (linked) return linked.id;
+  const { results } = await db.prepare('SELECT id, name FROM clubs WHERE nlf IS NULL').all();
+  const same = results.find((c) => nlfByName(c.name)?.id === n.id);
+  if (same) { await db.prepare('UPDATE clubs SET nlf = ?2 WHERE id = ?1').bind(same.id, n.id).run(); return same.id; }
+  const base = slugFor(n.name);
+  for (let i = 1; i < 50; i++) {
+    const id = i === 1 ? base : `${base.slice(0, 17)}-${i}`;
+    const r = await db.prepare('INSERT OR IGNORE INTO clubs (id, name, short, nlf, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(id, n.name, shortFor(n.name), n.id, Date.now()).run();
+    if (r.meta?.changes) return id;
+  }
+  throw new Error('Fant ingen ledig id for klubben');
+}
+
 export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   const { json, err, readBody } = h;
   const db = env.DB;
 
   // Klubbene, og om du har bedt om å bli med i en
+  // Klubbene i flyloggen, og HPS-klubbene i NLF som ikke er her ennå (src/nlf-clubs.js)
   if (path === '/clubs' && m === 'GET') {
-    const { results } = await db.prepare('SELECT c.id, c.name, c.short, c.logo, c.updated_at, (SELECT COUNT(*) FROM users u WHERE u.club = c.id) AS members FROM clubs c ORDER BY c.name').all();
+    const { results } = await db.prepare('SELECT c.id, c.name, c.short, c.logo, c.nlf, c.updated_at, (SELECT COUNT(*) FROM users u WHERE u.club = c.id) AS members FROM clubs c ORDER BY c.name').all();
     const rq = await db.prepare('SELECT club_id, created_at FROM club_requests WHERE user_id = ?').bind(me.id).first();
-    return json({ clubs: results.map((c) => ({ id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, members: c.members })),
+    const clubs = results.map((c) => {
+      const n = nlfById(c.nlf) || nlfByName(c.name);
+      return { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, members: c.members, nlf: nlfInfo(n) };
+    });
+    const taken = new Set(clubs.map((c) => c.nlf?.id).filter(Boolean));
+    return json({ clubs, nlf: NLF_HPS.filter((c) => !taken.has(c.id)).map((c) => ({ id: c.id, name: c.name, city: c.city, training: c.training })),
       mine: me.club || null, request: rq ? { club: rq.club_id, at: rq.created_at } : null, isOwner });
   }
   if (path === '/clubs' && m === 'POST') {
@@ -68,8 +91,14 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   // Be om å bli med, trekke forespørselen, eller gå ut av klubben
   if (path === '/club/request' && m === 'POST') {
     const b = await readBody(req, 512);
-    const club = String(b.club || '');
+    let club = String(b.club || '');
     if (me.club) return err(409, 'Du er allerede medlem av en klubb. Gå ut av den først.');
+    // En klubb fra NLF-lista opprettes i flyloggen første gang noen ber om å bli med
+    if (b.nlf != null) {
+      const n = nlfById(b.nlf);
+      if (!n) return err(404, 'Ukjent klubb');
+      club = await clubForNlf(db, n);
+    }
     if (!await db.prepare('SELECT 1 FROM clubs WHERE id = ?').bind(club).first()) return err(404, 'Ukjent klubb');
     await db.prepare('INSERT INTO club_requests (user_id, club_id, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET club_id = ?2, created_at = ?3')
       .bind(me.id, club, Date.now()).run();

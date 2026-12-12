@@ -20,3 +20,18 @@ test('pilotstatistikken summerer per år og startsted', () => {
   assert.deepEqual(s.cats, { PG: 2, SPG: 1 });
   assert.equal('bestId' in s, false);
 });
+
+test('klubber fra NLF: kortnavn, id og oppslag på navn', async () => {
+  const { shortFor, slugFor, nlfByName, nlfById, CLUB_ID } = await import('../../src/club.js');
+  const { NLF_HPS } = await import('../../src/nlf-clubs.js');
+  assert.equal(shortFor('Bergen Hang- Og Paraglidingklubb'), 'BHPK');
+  assert.equal(shortFor('Volda & Ørsta Himmelseglarlag'), 'VØH');
+  assert.equal(slugFor('Bergen Hang- Og Paraglidingklubb'), 'bergen-hang-og-parag');
+  assert.equal(slugFor('Ålesund Paragliderklubb'), 'alesund-paragliderkl');
+  for (const c of NLF_HPS) assert.ok(CLUB_ID.test(slugFor(c.name)), c.name);
+  assert.equal(new Set(NLF_HPS.map((c) => c.id)).size, NLF_HPS.length);
+  const first = NLF_HPS[0];
+  assert.equal(nlfByName(first.name.toUpperCase().replace(/-/g, ' ')).id, first.id);
+  assert.equal(nlfById(String(first.id)).name, first.name);
+  assert.equal(nlfByName('Finnes ikke'), null);
+});

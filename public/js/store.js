@@ -104,7 +104,7 @@
     club: { get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo') },
     members: {
       clubs: () => call('GET', '/clubs'), createClub: (b) => call('POST', '/clubs', b),
-      request: (club) => call('POST', '/club/request', { club }), cancel: () => call('DELETE', '/club/request'), leave: () => call('POST', '/club/leave', {}),
+      request: (club) => call('POST', '/club/request', { club }), requestNlf: (nlf) => call('POST', '/club/request', { nlf }), cancel: () => call('DELETE', '/club/request'), leave: () => call('POST', '/club/leave', {}),
       users: () => call('GET', '/admin/users'), setClub: (id, club) => call('PUT', '/admin/users/' + encodeURIComponent(id), { club }),
       reject: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id) + '/request'),
       pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),

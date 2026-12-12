@@ -5,14 +5,39 @@
 // Profilen (sertifikater, «om meg», om den vises for klubben) ligger i kv under nøkkelen «profile».
 // Bildene ligger i R2 under img/, høyst 256 KB, og bare JPEG, PNG og WebP godtas (sjekkes på innholdet, ikke på hodet).
 
+import { NLF_HPS } from './nlf-clubs.js';
+
 const MAX_IMG = 256 * 1024;
 export const CLUB_ID = /^[a-z0-9-]{2,20}$/;
 
-export function clubSchema(db) {
-  return db.batch([
+export async function clubSchema(db) {
+  await db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT, logo INTEGER DEFAULT 0, updated_at INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS avatars (user_id TEXT PRIMARY KEY, updated_at INTEGER)'),
   ]);
+  // Klubbens id i NLF sin klubboversikt (src/nlf-clubs.js), når klubben finnes der
+  try { await db.prepare('ALTER TABLE clubs ADD COLUMN nlf INTEGER').run(); } catch { /* finnes */ }
+}
+
+// Klubben i NLF-lista som har samme navn (store og små bokstaver, bindestreker og mellomrom teller ikke)
+const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '');
+export const nlfById = (id) => NLF_HPS.find((c) => c.id === +id) || null;
+export const nlfByName = (name) => { const n = normName(name); return n ? NLF_HPS.find((c) => normName(c.name) === n) || null : null; };
+export const nlfInfo = (c) => (c ? { id: c.id, city: c.city, web: c.web, training: c.training } : null);
+
+/** Kortnavn fra klubbnavnet: forbokstavene, og K når siste ord ender på «klubb» (Bergen Hang- og Paraglidingklubb → BHPK). */
+export function shortFor(name) {
+  const words = String(name).split(/[\s,&-]+/).filter((w) => w && !/^(og|i|and)$/i.test(w));
+  let s = words.map((w) => w[0]).join('');
+  const last = words[words.length - 1] || '';
+  if (/.klubb$/i.test(last)) s += 'K';
+  return s.toUpperCase().slice(0, 6) || 'KLUBB';
+}
+/** Id fra klubbnavnet: små bokstaver uten æøå, høyst 20 tegn (Bergen Hang- og Paraglidingklubb → bergen-hang-og-paragl). */
+export function slugFor(name) {
+  const s = String(name).toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s.slice(0, 20).replace(/-+$/, '') || 'klubb';
 }
 
 // Klubben finnes så snart noen er medlem. Navnet kan endres av eieren av siden.
@@ -107,7 +132,7 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
       return { id: u.id, name: u.full_name || u.name, me: u.id === me.id, pub: !!p.pub,
         ratings: show ? p.ratings || {} : {}, bio: show ? p.bio || '' : '', avatar: show ? u.avatar || null : null };
     });
-    return json({ club: { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null }, members, canEdit: isAdmin });
+    return json({ club: { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, nlf: nlfInfo(nlfById(c.nlf) || nlfByName(c.name)) }, members, canEdit: isAdmin });
   }
   if (path === '/club' && m === 'PUT') {
     if (!me.club || !isAdmin) return err(403, 'Bare eieren av siden kan endre klubben');
