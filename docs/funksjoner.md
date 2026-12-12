@@ -246,8 +246,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Navnelappene er små, mørke piller med fargeprikk og kort navn («Ola N.»), alltid 18 px høye på skjermen.
   Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
-- Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 4 km utenfor sporene, og 35 % av
-  utstrekningen for lange turer, med opptil 30 kartfliser.
+- Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor sporene, og 60 % av
+  utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet er så skarpt som skjermkortet tåler for området.
 
 ## Statistikk
 
