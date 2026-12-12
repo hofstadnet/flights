@@ -292,28 +292,29 @@
     return phases;
   }
 
+  const ganger = (n) => `${n} ${n === 1 ? 'gang' : 'ganger'}`;
   function insights(a) {
     const out = [];
     if (!a.thermals.length) return out;
     const early = a.thermals.filter((t) => t.best30 != null && t.best30 >= 1 && t.final30 >= 0.8 * t.best30);
     if (early.length) {
-      out.push({ tone: 'warn', title: `Forlot ${early.length} termikker mens det fortsatt steg godt`,
-        text: 'De siste 30 sekundene steg du minst 80 % av det beste i termikken. Noen ganger er det riktig å gå videre, så dette er bare hva det kan ha kostet.',
+      out.push({ key: 'early', tone: 'warn', title: `Gikk ut av termikken ${ganger(early.length)} mens det fortsatt steg godt`,
+        text: 'De siste 30 sekundene før du gikk ut, steg du minst 80 % av det beste i termikken. Noen ganger er det riktig å gå videre, så dette viser bare hva det kan ha kostet.',
         stat: `Stig siste 30 s: ${fmt(early.reduce((s, t) => s + t.final30, 0) / early.length, 1)} m/s i snitt`, refs: early.map((t) => t.s) });
     }
     const { left, right } = a;
     if (left.n >= 2 && right.n >= 2 && Math.abs(left.avg - right.avg) >= 0.2) {
       const usual = left.n >= right.n ? 'venstre' : 'høyre';
       const worse = left.avg < right.avg ? 'venstre' : 'høyre';
-      out.push({ tone: usual === worse ? 'warn' : 'good', title: usual === worse ? 'Retningen du svinger mest, steg dårligst' : 'Retningen du svinger mest, steg best',
-        text: `Du sirklet ${usual} i ${Math.max(left.n, right.n)} av ${left.n + right.n} termikker.`,
+      out.push({ tone: usual === worse ? 'warn' : 'good', title: usual === worse ? 'Du stiger dårligst i retningen du svinger mest' : 'Du stiger best i retningen du svinger mest',
+        text: `Du sirklet mot ${usual} ${Math.max(left.n, right.n)} av ${ganger(left.n + right.n)}.`,
         stat: `Venstre ${fmt(left.avg, 1)} m/s · Høyre ${fmt(right.avg, 1)} m/s`, refs: a.thermals.filter((t) => t.dir === (worse === 'venstre' ? 'V' : 'H')).map((t) => t.s) });
     }
     const b = a.bestThermal;
-    if (b) out.push({ tone: 'good', title: `Beste termikk var nr. ${b.no}`, text: `${fmt(b.turns, 0)} svinger med radius rundt ${fmt(b.radius || 0, 0)} m.`,
+    if (b) out.push({ tone: 'good', title: `Beste termikk: nr. ${b.no}`, text: `${fmt(b.turns, 0)} svinger, radius rundt ${fmt(b.radius || 0, 0)} m.`,
       stat: `+${fmt(b.gain, 0)} m · snitt ${fmt(b.avg, 1)} m/s · beste 30 s ${fmt(b.best30, 1)} m/s`, refs: [b.s] });
-    if (a.attempts.length) out.push({ tone: 'info', title: `${a.attempts.length} sirklinger uten høydegevinst`,
-      text: 'Sirkling i minst 40 sekunder der du endte lavere enn du startet.', stat: `${fmt(a.attempts.reduce((s, t) => s + t.duration, 0) / 60, 0)} min totalt`, refs: a.attempts.map((t) => t.s) });
+    if (a.attempts.length) out.push({ tone: 'info', title: `Sirklet ${ganger(a.attempts.length)} uten å vinne høyde`,
+      text: 'Du sirklet i minst 40 sekunder, men kom ut lavere enn du gikk inn.', stat: `${fmt(a.attempts.reduce((s, t) => s + t.duration, 0) / 60, 0)} min totalt`, refs: a.attempts.map((t) => t.s) });
     return out;
   }
   const fmt = (v, d) => (v == null ? '–' : v.toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d }));
