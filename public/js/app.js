@@ -1837,10 +1837,10 @@ Store.ready.then(function () {
     let d;
     try { d = await Store.members.pilot(decodeURIComponent(id)); } catch { view.innerHTML = '<header class="page-head"><h1>Pilot</h1></header><p>Finnes ikke, eller statistikken er ikke synlig for deg.</p>'; return; }
     const { pilot: p, stats: s } = d;
-    const rat = ['PG', 'SPG', 'HG'].map((k) => p.ratings?.[k]).filter(Boolean).join(', ');
+    const rat = ratingsLine(p.ratings);
     view.innerHTML = `
       <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
-        <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">IPPI ${esc(rat)}</div>` : ''}</div></div></header>
+        <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div></header>
       ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
       <section class="kpis">
         ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
@@ -1860,7 +1860,7 @@ Store.ready.then(function () {
   // Medlemmer som viser profilen for klubben, og (for den som driver siden) navn, kortnavn og logo
   function clubMembersCard(cl) {
     if (!cl.club) return '';
-    const rat = (r) => ['PG', 'SPG', 'HG'].map((k) => r?.[k]).filter(Boolean).join(', ');
+    const rat = ratingsLine;
     const rows = cl.members.filter((m) => m.pub || m.me);
     return `<section class="card flush"><div class="card-head pad"><h2>Medlemmer</h2><span class="sp"></span>
         ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button> ' : ''}<button class="btn sm ghost" id="cleave">Gå ut av klubben</button></div>
@@ -3459,7 +3459,12 @@ Store.ready.then(function () {
 
   // ---------- Innstillinger ----------
   // Pilotprofil: profilbilde, sertifikater og litt om piloten. Lagres på serveren, og vises for klubben om piloten vil.
-  const RATINGS = { PG: ['', 'PP2', 'PP3', 'PP4', 'PP5'], SPG: ['', 'SPG2', 'SPG3', 'SPG4', 'SPG5'], HG: ['', 'SP2', 'SP3', 'SP4', 'SP5'] };
+  // Samme sertifikater som flightlog.org («Edit my ratings»)
+  const RATINGS = { PG: ['', 'PP2', 'PP3', 'PP4', 'PP5'], SPG: ['', 'SPG2', 'SPG3', 'SPG4', 'SPG5'], HG: ['', 'SP1', 'SP2', 'SP3', 'SP4', 'SP5'],
+    HG2: ['', 'HG2'], PPG: ['', 'PPG'], PHG: ['', 'PHG'], SEIL: ['', 'Seilfly'], BALLONG: ['', 'Ballong'] };
+  const RATING_LABELS = { PG: 'Paraglider', SPG: 'Speedflying', HG: 'Hang', HG2: 'Hang (stiv vinge)', PPG: 'Paramotor', PHG: 'Motorhang', SEIL: 'Seilfly', BALLONG: 'Ballong' };
+  const ratingText = (v) => (/^(PP|SPG|SP)\d$/.test(v) ? 'IPPI ' + v : v);
+  const ratingsLine = (r) => Object.keys(RATINGS).map((k) => r?.[k]).filter(Boolean).map(ratingText).join(', ');
   const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const avatarHtml = (id, stamp, name, cls = '') => stamp
     ? `<img class="avatar ${cls}" src="/api/img/u/${encodeURIComponent(id)}?v=${stamp}" alt="">`
@@ -3479,14 +3484,14 @@ Store.ready.then(function () {
 
   function profileCard(pr) {
     const me = Store.me || {};
-    const sel = (k) => `<select name="r_${k}">${RATINGS[k].map((v) => `<option value="${v}" ${v === (pr.ratings?.[k] || '') ? 'selected' : ''}>${v ? 'IPPI ' + v : 'Ingen'}</option>`).join('')}</select>`;
+    const sel = (k) => `<select name="r_${k}">${RATINGS[k].map((v) => `<option value="${v}" ${v === (pr.ratings?.[k] || '') ? 'selected' : ''}>${v ? (RATINGS[k].length > 2 ? ratingText(v) : 'Ja') : 'Nei'}</option>`).join('')}</select>`;
     return `<section class="card"><h2>Pilotprofil</h2>
       <div class="avrow">${avatarHtml(me.id, pr.avatar, me.fullName || me.name, 'lg')}
         <div><label class="btn sm">Velg profilbilde<input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" hidden></label>
         ${pr.avatar ? '<button class="btn sm ghost" id="avdel">Fjern bildet</button>' : ''}
         <p class="muted small">Bildet beskjæres til et kvadrat og skaleres ned til 256 × 256 før det lastes opp.</p></div></div>
       <form id="pf" class="fgrid">
-        <label>Paraglider ${sel('PG')}</label><label>Speedflying ${sel('SPG')}</label><label>Hang ${sel('HG')}</label>
+        ${Object.keys(RATINGS).map((k) => `<label>${RATING_LABELS[k]} ${sel(k)}</label>`).join('')}
         <label class="wide">Om meg<textarea name="bio" maxlength="300" rows="2">${esc(pr.bio || '')}</textarea></label>
         <label class="chk wide"><input type="checkbox" name="pub" ${pr.pub ? 'checked' : ''}> Vis profilen (bilde, sertifikater og «om meg») for klubben, og for alle hvis statistikken er synlig for alle</label>
         <label class="wide">Hvem ser statistikken din (turer, timer, km, startsteder)<select name="statsVis">${Object.entries(STATS_VIS).map(([k, v]) => `<option value="${k}" ${k === (pr.statsVis || 'privat') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -3565,7 +3570,7 @@ Store.ready.then(function () {
     $('#pf').onsubmit = (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target));
-      Store.profile.save({ ratings: { PG: d.r_PG, SPG: d.r_SPG, HG: d.r_HG }, bio: d.bio.trim(), pub: !!d.pub, statsVis: d.statsVis })
+      Store.profile.save({ ratings: Object.fromEntries(Object.keys(RATINGS).map((k) => [k, d['r_' + k] || ''])), bio: d.bio.trim(), pub: !!d.pub, statsVis: d.statsVis })
         .then(() => toast('Profilen er lagret'), (x) => toast(x.message));
     };
     $('#avfile').onchange = async (e) => {

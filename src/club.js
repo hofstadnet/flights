@@ -45,7 +45,8 @@ const imgResponse = (obj) => new Response(obj.body, { headers: {
 } });
 
 const profileOf = (raw) => { try { const p = JSON.parse(raw || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } };
-const RATING = /^(|PP[2-5]|SPG[2-5]|SP[2-5])$/;
+// Samme sertifikater som flightlog.org: IPPI-nivåer for PG, SPG og HG, og ja/nei for de andre
+export const RATINGS = { PG: /^(|PP[2-5])$/, SPG: /^(|SPG[2-5])$/, HG: /^(|SP[1-5])$/, HG2: /^(|HG2)$/, PPG: /^(|PPG)$/, PHG: /^(|PHG)$/, SEIL: /^(|Seilfly)$/, BALLONG: /^(|Ballong)$/ };
 
 export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
   const { json, err, readBody } = h;
@@ -60,7 +61,7 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
   if (path === '/profile' && m === 'PUT') {
     const b = await readBody(req, 4096);
     const ratings = {};
-    for (const k of ['PG', 'SPG', 'HG']) { const v = String(b.ratings?.[k] || ''); if (!RATING.test(v)) return err(400, 'Ugyldig sertifikat'); ratings[k] = v; }
+    for (const [k, re] of Object.entries(RATINGS)) { const v = String(b.ratings?.[k] || ''); if (!re.test(v)) return err(400, 'Ugyldig sertifikat'); if (v) ratings[k] = v; }
     const statsVis = ['privat', 'klubb', 'alle'].includes(b.statsVis) ? b.statsVis : 'privat';
     const p = { ratings, bio: String(b.bio || '').trim().slice(0, 300), pub: !!b.pub, statsVis };
     await env.DB.prepare("INSERT INTO kv (user_id, key, value) VALUES (?1, 'profile', ?2) ON CONFLICT(user_id, key) DO UPDATE SET value = ?2")
