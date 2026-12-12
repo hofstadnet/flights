@@ -60,6 +60,10 @@
         tip: 'Bli et par svinger til når variometeret fortsatt piper jevnt, særlig lavt og tidlig på turen. Gå videre når stigen faller tydelig, eller når du har nådd en høyde du har bestemt deg for.',
         refs: top((f) => f.stats?.earlyExits) });
       else if (r <= 0.08) out.push({ tone: 'good', w: 0.1, title: 'Du utnytter termikkene', text: `Bare ${pct(r)} av ${s.thermals} termikker forlot du mens det fortsatt steg godt.`, tip: '' });
+      else out.push({ tone: 'info', w: r, title: 'Noen termikker forlates mens det fortsatt stiger',
+        text: `${s.earlyExits} av ${s.thermals} termikker (${pct(r)}) forlot du mens det steg minst 80 % av det beste i termikken.`,
+        tip: 'Se på eksempelturene: var det riktig å gå videre, eller kunne du tatt et par svinger til? Lavt over terrenget lønner det seg nesten alltid å bli.',
+        refs: top((f) => f.stats?.earlyExits) });
     }
 
     const nSide = s.left.n + s.right.n;
@@ -70,7 +74,9 @@
       if (share >= 0.75) out.push({ tone: 'info', w: share - 0.5, title: `Du svinger nesten bare ${main}`,
         text: `${pct(share)} av ${nSide} termikker sirklet du ${main}.${weak && diff >= 0.2 ? ` Til ${weak} stiger du ${fmt(diff)} m/s dårligere.` : ''}`,
         tip: 'Øv bevisst på den andre retningen i rolige termikker. Da sentrerer du lettere når termikken krever det, og når andre allerede sirkler den veien.' });
-      else if (weak && diff >= 0.3) out.push({ tone: 'warn', w: diff, title: `Du stiger dårligere når du svinger ${weak}`,
+      else if (!weak || diff < 0.15) out.push({ tone: 'good', w: 0.1, title: 'Du sirkler like godt begge veier',
+        text: `Venstre ${s.left.n} termikker (${fmt(s.left.avg)} m/s), høyre ${s.right.n} (${fmt(s.right.avg)} m/s).`, tip: '' });
+      if (share < 0.75 && weak && diff >= 0.3) out.push({ tone: 'warn', w: diff, title: `Du stiger dårligere når du svinger ${weak}`,
         text: `Venstre ${fmt(s.left.avg)} m/s (${s.left.n} termikker), høyre ${fmt(s.right.avg)} m/s (${s.right.n}).`,
         tip: `Se etter forskjellen i bank og fart: mange holder slakkere sirkler til den siden de liker minst. Prøv litt mer vekt og brems til ${weak}.` });
     }
@@ -81,12 +87,18 @@
         text: `Beste minutt på turene gir median ${fmt(s.peak60)} m/s, men snittet i termikkene er ${fmt(s.climb)} m/s (${pct(r)}).`,
         tip: 'Når stigen øker i en del av sirkelen, flat ut 2–3 sekunder dit og stram inn igjen. Prøv brattere sirkler i smale termikker.' });
       else if (r >= 0.65) out.push({ tone: 'good', w: 0.1, title: 'Du sentrerer godt', text: `Snittet i termikkene er ${pct(r)} av det beste minuttet (${fmt(s.climb)} av ${fmt(s.peak60)} m/s).`, tip: '' });
+      else out.push({ tone: 'info', w: 0.65 - r, title: 'Sentreringen kan bli bedre',
+        text: `Snittet i termikkene er ${fmt(s.climb)} m/s, ${pct(r)} av det beste minuttet på turene (median ${fmt(s.peak60)} m/s).`,
+        tip: 'Kjenn etter hvor i sirkelen det løfter mest, og flytt sirkelen dit: flat ut et par sekunder mot det sterkeste, og stram inn igjen.' });
     }
 
     if (s.thermalFlights >= 5 && s.aboveTakeoff != null && s.aboveTakeoff < 300) out.push({ tone: 'info', w: 0.3, title: 'Du kommer sjelden høyt over start',
       text: `På turene med termikk er median høyeste punkt ${fmt(s.aboveTakeoff, 0)} m over start.`,
       tip: 'Ta termikkene helt opp til de dør, eller til skybasen, før du går videre. Høyde gir valg, og gjør det tryggere å fly fra fjellet.' });
 
+    if (s.glidePct == null && s.glideN < 5 && s.tracked >= 10) out.push({ tone: 'info', w: 0.05, title: 'Legg inn glidetallet til vingen',
+      text: 'Glidet ditt gjennom lufta kan sammenlignes med det produsenten oppgir, men vingen mangler glidetallet.',
+      tip: 'Legg det inn under Utstyr › Endre, så får du råd om glidet også.' });
     if (s.glidePct != null) {
       if (s.glidePct < 0.85) out.push({ tone: 'warn', w: 0.85 - s.glidePct + 0.2, title: 'Du glir dårligere enn vingen kan',
         text: `Glidetallet gjennom lufta er ${pct(s.glidePct)} av det produsenten oppgir (median over ${s.glideN} turer).`,
@@ -109,6 +121,8 @@
       text: `Siste tur var ${fmt((now - Date.parse(s.last)) / DAY, 0)} dager siden.`,
       tip: 'Start rolig neste gang: en kjent start, rolige forhold og litt bakketrening først.' });
 
+    if (s.xcFlights >= 5) out.push({ tone: 'good', w: 0.1, title: `${s.xcFlights} turer over 10 km`, text: `Lengste tur er ${fmt(s.bestKm)} km, og ${fmt(s.xcKm, 0)} km totalt.`, tip: '' });
+    if (s.thermalFlights >= 5 && s.aboveTakeoff != null && s.aboveTakeoff >= 600) out.push({ tone: 'good', w: 0.1, title: 'Du tar termikkene høyt', text: `Median høyeste punkt er ${fmt(s.aboveTakeoff, 0)} m over start på turene med termikk.`, tip: '' });
     return out.sort((a, b) => (a.tone === 'good') - (b.tone === 'good') || b.w - a.w);
   }
 

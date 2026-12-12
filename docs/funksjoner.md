@@ -263,6 +263,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Reglene: termikker forlatt for tidlig, ensidig svingretning eller svakere side, svak sentrering (snittet i termikkene
   mot beste minutt), lav høyde over start, glid under 85 % av produsentens glidetall, mye sirkling og lite distanse,
   mest glid ned, lang pause i sesongen og lenge siden sist. Hver regel krever et minste antall turer eller termikker.
+  Tall i mellomsjiktet gir mildere råd, og det som går bra (begge svingretninger, høye termikker, XC) vises også.
 - Speedflying regnes ikke med i termikkrådene. Rådene er tommelfingerregler, ikke en vurdering fra en instruktør.
 
 ## Utstyr og profil
