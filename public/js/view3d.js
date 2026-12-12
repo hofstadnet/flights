@@ -108,7 +108,7 @@
       minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
     }
     const lat0 = (minLat + maxLat) / 2;
-    const padLat = 2500 / 111320, padLon = 2500 / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    const padLat = 4000 / 111320, padLon = 4000 / (111320 * Math.cos((lat0 * Math.PI) / 180));
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
     let z = 13, x0, y0, x1, y1;
