@@ -1014,9 +1014,17 @@ Store.ready.then(function () {
       view.innerHTML = head + `<section class="kpis">${kpi('Flytid', fmtDur(f.duration), '')}${kpi('Starter', f.starts || 1, '')}${kpi('Gren', f.ext ? EXT_CLS[f.cls] || f.cls : CATS[f.category], '')}</section>` + (f.ext ? extInfoCard(f) : logbookCard(f));
       bindCommon(f); renderChips(f); return;
     }
-    if (!tr) tr = await Store.getTrack(f.id);
-    const track = Parsers.parse(tr.name, tr.text);
-    const an = Analysis.analyze(track, { altSource: f.altSource, baroOffset: f.baroOffset });
+    // Analysen huskes i side-økten (nøkkelen endres når turen endres), så turen åpnes raskere neste gang
+    const anKey = [f.id, f.updatedAt || '', f.altSource || '', f.baroOffset || 0].join(':');
+    let cached = anCache.get(anKey);
+    if (!cached) {
+      if (!tr) tr = await Store.getTrack(f.id);
+      const tk = Parsers.parse(tr.name, tr.text);
+      cached = { tr, track: tk, an: Analysis.analyze(tk, { altSource: f.altSource, baroOffset: f.baroOffset }) };
+      anCache.set(anKey, cached);
+      if (anCache.size > 20) anCache.delete(anCache.keys().next().value);
+    }
+    const { track, an } = cached; tr = cached.tr;
     const s = an.score, xc = s.rules.xcontest, leo = s.rules.leonardo;
     const A = an.takeoffIdx;
     if (f.ext && an.hasTime) f.start = an.takeoff.t;
@@ -1329,6 +1337,7 @@ Store.ready.then(function () {
   }
   // Punktene i lufta for et spor, analysert én gang per side-økt. Sporene hentes parallelt (mapPool).
   const airCache = new Map();
+  const anCache = new Map();
   function airPoints(key, load, opts) {
     if (!airCache.has(key)) {
       airCache.set(key, load().then((t) => {
