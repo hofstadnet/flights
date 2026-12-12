@@ -61,36 +61,65 @@
   // Høyde: lav (grønn) → høy (rød)
   function colorAlt(a, lo, hi) { return new THREE.Color().setHSL(0.33 - 0.33 * Math.max(0, Math.min(1, (a - lo) / Math.max(1, hi - lo))), 0.75, 0.5); }
 
-  // Paraglider: buet kalott, liner og pilot. Fremover er +z, spennvidden langs x.
+  // Paraglider: buet kalott med vingeprofil, liner og pilot i sele. Fremover er +z, spennvidden langs x.
+  // Skyggelagt (Lambert), så den ser tredimensjonal ut. animate() gir pendelsving og litt bevegelse i vingen.
   function gliderModel(size, color) {
-    const g = new THREE.Group(), N = 11, R = size * 0.62, cells = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
-    const edge = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), side: THREE.DoubleSide });
+    const g = new THREE.Group(), N = 15, R = size * 0.62, cells = new THREE.Group();
+    const base = new THREE.Color(color);
+    const top = new THREE.MeshLambertMaterial({ color: base, side: THREE.DoubleSide });
+    const alt = new THREE.MeshLambertMaterial({ color: base.clone().lerp(new THREE.Color('#ffffff'), 0.35), side: THREE.DoubleSide });
+    const tip = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.55), side: THREE.DoubleSide });
     const anchors = [];
     for (let i = 0; i < N; i++) {
-      const a = -1.05 + (2.1 * (i + 0.5)) / N, w = (2 * R * Math.sin(1.05 / N)) * 1.02;
-      const chord = size * (0.36 - 0.12 * Math.abs(a));
-      const cell = new THREE.Mesh(new THREE.BoxGeometry(w, size * 0.035, chord), i % 2 ? mat : edge);
+      const a = -1.05 + (2.1 * (i + 0.5)) / N, w = (2 * R * Math.sin(1.05 / N)) * 1.03;
+      const chord = size * (0.38 - 0.16 * a * a), th = chord * 0.15;
+      // Vingeprofil i snitt: framkant ved +chord/2, tykkest litt bak framkanten, flat underside
+      const sh = new THREE.Shape();
+      sh.moveTo(-chord / 2, 0);
+      for (let k = 1; k <= 12; k++) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, th * Math.sin(Math.PI * Math.pow(u, 0.65))); }
+      for (let k = 11; k >= 1; k--) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, -th * 0.22 * Math.sin(Math.PI * Math.pow(u, 0.65))); }
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 1 });
+      geo.rotateY(-Math.PI / 2); geo.translate(w / 2, 0, 0);
+      const cell = new THREE.Mesh(geo, i === 0 || i === N - 1 ? tip : i % 2 ? top : alt);
       cell.position.set(Math.sin(a) * R, Math.cos(a) * R, 0); cell.rotation.z = -a;
-      cells.add(cell); anchors.push(cell.position);
+      cells.add(cell); anchors.push(cell.position.clone().multiplyScalar(0.985));
     }
     g.add(cells);
-    const pilotY = -size * 0.05;
+    // Piloten henger i et ledd under vingen, så selen kan svinge som en pendel
+    const pivotY = R * 0.85, hang = new THREE.Group();
+    hang.position.y = pivotY; g.add(hang);
+    const pilotY = -pivotY - size * 0.05;
     const lp = [];
-    anchors.forEach((q, i) => { if (i % 2 === 0) lp.push(new THREE.Vector3(0, pilotY, 0), q.clone()); });
-    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#333' })));
-    const pilot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.07, 12, 8), new THREE.MeshBasicMaterial({ color: '#12354A' }));
-    pilot.position.y = pilotY; g.add(pilot);
+    anchors.forEach((q, i) => { if (i % 2 === 0) lp.push(new THREE.Vector3(0, pilotY + size * 0.06, 0), new THREE.Vector3(q.x, q.y - pivotY, q.z)); });
+    hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.7 })));
+    const pilot = new THREE.Group(); pilot.position.y = pilotY; hang.add(pilot);
+    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 4, 10), new THREE.MeshLambertMaterial({ color: '#12354A' }));
+    harness.rotation.x = Math.PI / 2 - 0.35; pilot.add(harness); // halvt liggende, beina fram
+    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 14, 10), new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8) }));
+    head.position.set(0, size * 0.055, -size * 0.04); pilot.add(head);
     g.rotation.order = 'YZX';
+    g.userData = { cells, hang, phase: Math.random() * 10 };
     return g;
   }
-  // Retter modellen etter flyretningen og legger den i sving etter hvor raskt retningen endrer seg
+  // Liten bevegelse hele tida: pendelsving i selen og vingen som «puster». Svingen følger krengningen.
+  function animate(model, t) {
+    const u = model.userData; if (!u.hang) return;
+    const ph = t + u.phase;
+    u.hang.rotation.z = -model.rotation.z * 0.25 + 0.04 * Math.sin(ph * 1.7);
+    u.hang.rotation.x = 0.035 * Math.sin(ph * 1.1);
+    u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
+  }
+  // Retter modellen etter flyretningen, legger den i sving etter hvor raskt retningen endrer seg, og tipper nesa
+  // ned i synk og opp i stig
   function orient(model, a, b, c) {
     if (!a || !b) return;
     const yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
     let bank = 0;
     if (c) { let d = Math.atan2(c[0] - b[0], c[2] - b[2]) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); bank = Math.max(-0.7, Math.min(0.7, -d * 4)); }
-    model.rotation.y = yaw; model.rotation.z = bank;
+    const hd = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const pitch = hd > 1 ? Math.max(-0.3, Math.min(0.3, -(b[1] - a[1]) / hd * 0.8)) : 0;
+    model.rotation.y = yaw; model.rotation.z = bank; model.rotation.x = pitch;
   }
   const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 
@@ -108,14 +137,17 @@
       minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
     }
     const lat0 = (minLat + maxLat) / 2;
-    const padLat = 4000 / 111320, padLon = 4000 / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    // Terreng rundt sporene: minst 4 km, og 35 % av utstrekningen for lange turer, så kartet ikke føles klippet
+    const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
+    const padM = Math.max(4000, extM * 0.35);
+    const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
     let z = 13, x0, y0, x1, y1;
     for (; z >= 6; z--) {
       [x0, y0] = tileOf(maxLat, minLon, z);
       [x1, y1] = tileOf(minLat, maxLon, z);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 20) break;
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 30) break;
     }
     let dz = 3;
     while (dz > 0 && Math.max(x1 - x0 + 1, y1 - y0 + 1) * 256 * 2 ** dz > 4096) dz--;
@@ -170,9 +202,10 @@
       renderer.outputEncoding = THREE.sRGBEncoding;
     } else {
       mat = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
-      scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 1));
-      const sun = new THREE.DirectionalLight('#ffffff', 0.6); sun.position.set(-1, 2, 1); scene.add(sun);
     }
+    // Lys: gir terrenget uten flyfoto og gliderne skygge. Flyfotoet (MeshBasicMaterial) påvirkes ikke.
+    scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 0.85));
+    const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
     world.add(new THREE.Mesh(geo, mat));
 
     // Sporet
@@ -286,7 +319,7 @@
       c.fillStyle = color; c.beginPath(); c.roundRect(0, 8, 256, 48, 10); c.fill();
       c.fillStyle = '#fff'; c.font = '600 28px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText(text.slice(0, 16), 14, 33);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
-      sp.scale.set(span / 16, span / 64, 1); sp.center.set(-0.08, -0.4);
+      sp.center.set(-0.08, -0.4);
       return sp;
     };
     const otherObjs = others.map((o) => {
@@ -427,11 +460,15 @@
     });
     ro.observe(container);
     const tmpV = new THREE.Vector3();
-    const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(25, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
+    // Fast størrelse på skjermen: skalen følger avstanden til kameraet, men aldri mindre enn en ekte vinge (~12 m)
+    const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(12, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
+    const fitLabel = (sp) => { sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV); sp.scale.set(d * 0.1, d * 0.025 / world.scale.y, 1); };
     (function loop() {
       if (!alive) return;
       controls.update();
-      fit(marker, 0.1); fit(ring, 0.08, true); otherObjs.forEach((ob) => fit(ob.mk, 0.09));
+      const t = performance.now() / 1000;
+      fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
+      otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
       renderer.render(scene, camera);
       requestAnimationFrame(loop);
     })();
