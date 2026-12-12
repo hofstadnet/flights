@@ -10,8 +10,13 @@
   const DAY = 864e5;
   const THERMAL_CATS = ['PG', 'HG', 'TANDEM'];
 
-  /** Tall for en liste med turer. ld(f) gir produsentens glidetall for vingen på turen, eller null. */
-  function summarize(list, ld = () => null) {
+  // Glidet sammenlignes med dine egne beste glid på samme vinge (80-persentilen), når vingen har nok turer.
+  // Ellers med glidetallet ld(f) gir: produsentens, eller et anslag ut fra klassen (ldEst(f) er da sann).
+  const OWN_MIN = 8;
+  const quantile = (a, q) => { const s = [...a].sort((x, y) => x - y); if (!s.length) return null; const i = (s.length - 1) * q, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
+
+  /** Tall for en liste med turer. */
+  function summarize(list, ld = () => null, ldEst = () => false) {
     const tracked = list.filter((f) => f.stats && f.stats.v != null);
     const th = tracked.filter((f) => THERMAL_CATS.includes(f.category || 'PG') && f.stats.thermals > 0);
     const side = (k) => {
@@ -21,7 +26,12 @@
     };
     const thermalSec = sum(th, (f) => f.stats.thermalSec), thermalGain = sum(th, (f) => f.stats.thermalGain);
     const air = tracked.map((f) => f.stats.glide?.air).filter((v) => v > 1 && v < 20);
-    const airPct = tracked.map((f) => { const l = ld(f), a = f.stats.glide?.air; return l && a > 1 && a < 20 ? a / l : null; }).filter((v) => v != null);
+    const byWing = new Map();
+    for (const f of tracked) { const a = f.stats.glide?.air; if (a > 1 && a < 20) { const k = f.wingId || '-'; if (!byWing.has(k)) byWing.set(k, []); byWing.get(k).push({ f, a }); } }
+    const own = [...byWing.entries()].filter(([k, l]) => k !== '-' && l.length >= OWN_MIN).sort((x, y) => y[1].length - x[1].length)[0];
+    const glideOwn = own ? { wingId: own[0], n: own[1].length, med: median(own[1].map((x) => x.a)), best: quantile(own[1].map((x) => x.a), 0.8) } : null;
+    const ref = own ? [] : tracked.map((f) => { const l = ld(f), a = f.stats.glide?.air; return l && a > 1 && a < 20 ? { p: a / l, est: !!ldEst(f) } : null; }).filter(Boolean);
+    const airPct = ref.map((x) => x.p);
     const dur = sum(tracked, (f) => f.duration);
     const days = [...new Set(list.map((f) => f.date))].sort();
     let gap = 0, gapFrom = null;
@@ -39,7 +49,7 @@
       left: side('left'), right: side('right'),
       circling: dur > 0 ? sum(tracked, (f) => (f.stats.circlingShare || 0) * (f.duration || 0)) / dur : null,
       aboveTakeoff: median(th.map((f) => f.stats.maxAboveTakeoff)),
-      glideAir: median(air), glidePct: airPct.length >= 5 ? median(airPct) : null, glideN: airPct.length,
+      glideAir: median(air), glidePct: airPct.length >= 5 ? median(airPct) : null, glideN: airPct.length, glideEst: ref.some((x) => x.est), glideOwn,
       xcKm: sum(list, (f) => f.stats?.score?.km), bestKm: Math.max(0, ...list.map((f) => f.stats?.score?.km || 0)),
       xcFlights: list.filter((f) => (f.stats?.score?.km || 0) >= 10).length,
       noLift: tracked.filter((f) => !(f.stats.thermals > 0) && (f.stats.maxAboveTakeoff || 0) < 30).length,
@@ -48,7 +58,7 @@
   }
 
   /** Funnene for en periode, sterkest først. Hvert funn har tone (good, warn, info), tittel, hva sporene viser og et råd. */
-  function findings(s, list, now = Date.now()) {
+  function findings(s, list, now = Date.now(), opts = {}) {
     const out = [];
     const th = list.filter((f) => f.stats && THERMAL_CATS.includes(f.category || 'PG') && f.stats.thermals > 0);
     const top = (fn, n = 3) => [...list].filter((f) => fn(f) > 0).sort((a, b) => fn(b) - fn(a)).slice(0, n).map((f) => f.id);
@@ -96,14 +106,18 @@
       text: `På turene med termikk er median høyeste punkt ${fmt(s.aboveTakeoff, 0)} m over start.`,
       tip: 'Ta termikkene helt opp til de dør, eller til skybasen, før du går videre. Høyde gir valg, og gjør det tryggere å fly fra fjellet.' });
 
-    if (s.glidePct == null && s.glideN < 5 && s.tracked >= 10) out.push({ tone: 'info', w: 0.05, title: 'Legg inn glidetallet til vingen',
-      text: 'Glidet ditt gjennom lufta kan sammenlignes med det produsenten oppgir, men vingen mangler glidetallet.',
-      tip: 'Legg det inn under Utstyr › Endre, så får du råd om glidet også.' });
-    if (s.glidePct != null) {
+    const GLIDE_TIP = 'Fly roligere mellom termikkene: lite styring, speedbar i motvind og synk, og linjer langs fjellrygger og under skyer.';
+    const g = s.glideOwn;
+    if (g && g.best > 0) {
+      const r = g.med / g.best, wn = opts.wingName?.(g.wingId) || 'vingen';
+      const text = `Medianen din gjennom lufta er ${fmt(g.med)}, mens de beste glidene dine på ${wn} er ${fmt(g.best)} (de 20 % beste av ${g.n} turer).`;
+      if (r < 0.75) out.push({ tone: 'warn', w: 0.75 - r + 0.2, title: 'Glidet varierer mye fra tur til tur', text, tip: GLIDE_TIP + ' Forskjellen mellom en vanlig og en god tur er det du kan hente.' });
+      else out.push({ tone: 'good', w: 0.1, title: 'Du glir jevnt', text, tip: '' });
+    } else if (s.glidePct != null) {
+      const kilde = s.glideEst ? 'et typisk glidetall for klassen (anslag)' : 'det produsenten oppgir';
       if (s.glidePct < 0.85) out.push({ tone: 'warn', w: 0.85 - s.glidePct + 0.2, title: 'Du glir dårligere enn vingen kan',
-        text: `Glidetallet gjennom lufta er ${pct(s.glidePct)} av det produsenten oppgir (median over ${s.glideN} turer).`,
-        tip: 'Fly roligere mellom termikkene: lite styring, speedbar i motvind og synk, og linjer langs fjellrygger og under skyer.' });
-      else if (s.glidePct >= 0.95) out.push({ tone: 'good', w: 0.1, title: 'Du får ut glidet i vingen', text: `Glidetallet gjennom lufta er ${pct(s.glidePct)} av det produsenten oppgir.`, tip: '' });
+        text: `Glidetallet gjennom lufta er ${pct(s.glidePct)} av ${kilde} (median over ${s.glideN} turer).`, tip: GLIDE_TIP });
+      else if (s.glidePct >= 0.95) out.push({ tone: 'good', w: 0.1, title: 'Du får ut glidet i vingen', text: `Glidetallet gjennom lufta er ${pct(s.glidePct)} av ${kilde}.`, tip: '' });
     }
 
     if (s.thermalFlights >= 10 && s.circling != null && s.circling >= 0.35 && s.bestKm < 15) out.push({ tone: 'info', w: 0.35, title: 'Du sirkler mye, men flyr lite distanse',
@@ -127,18 +141,18 @@
   }
 
   /** Rapport for en periode, med forrige periode av samme lengde til sammenligning. */
-  function report(all, { from, to, ld, now = Date.now() } = {}) {
+  function report(all, { from, to, ld, ldEst, wingName, now = Date.now() } = {}) {
     const inP = (f, a, b) => (!a || f.date >= a) && (!b || f.date <= b);
     const list = all.filter((f) => inP(f, from, to));
     let prev = null;
     if (from && to) {
       const len = Date.parse(to) - Date.parse(from) + DAY;
       const pTo = new Date(Date.parse(from) - DAY).toISOString().slice(0, 10), pFrom = new Date(Date.parse(from) - len).toISOString().slice(0, 10);
-      prev = summarize(all.filter((f) => inP(f, pFrom, pTo)), ld);
+      prev = summarize(all.filter((f) => inP(f, pFrom, pTo)), ld, ldEst);
       prev.from = pFrom; prev.to = pTo;
     }
-    const s = summarize(list, ld);
-    return { s, prev, findings: findings(s, list, now) };
+    const s = summarize(list, ld, ldEst);
+    return { s, prev, findings: findings(s, list, now, { wingName }) };
   }
 
   root.Coach = { summarize, findings, report, fmt };

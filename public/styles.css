@@ -711,3 +711,6 @@ img.avatar { object-fit: cover; padding: 0; }
 .insight.coach .tip span { font-weight: 600; }
 .kpi-s .up { color: #4C8A1F; font-weight: 600; }
 .kpi-s .down { color: #C2551B; font-weight: 600; }
+
+/* Klubbinnmelding */
+.club-logo.sm { max-height: 28px; max-width: 60px; }

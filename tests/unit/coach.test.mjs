@@ -31,7 +31,7 @@ test('ensidig svingretning og svakere side oppdages', () => {
 });
 
 test('svak sentrering, lav høyde og dårlig glid gir råd, og vingens glidetall brukes', () => {
-  const list = Array.from({ length: 8 }, (_, i) => flight(i, { thermalGain: 500, thermalSec: 1000, maxClimb60: 2.0, maxAboveTakeoff: 150, glide: { air: 6.5 } }));
+  const list = Array.from({ length: 8 }, (_, i) => flight(i, { thermalGain: 500, thermalSec: 1000, maxClimb60: 2.0, maxAboveTakeoff: 150, glide: { air: 6.5 } }, { wingId: null }));
   const r = Coach.report(list, { ld: () => 9, now: Date.parse('2026-10-01') });
   const t = titles(r);
   assert.ok(t.includes('Du finner gode kjerner, men holder dem ikke'));
@@ -62,7 +62,17 @@ test('tall i mellomsjiktet gir milde råd, og det som går bra vises', () => {
   assert.ok(t.includes('Noen termikker forlates mens det fortsatt stiger'));
   assert.ok(t.includes('Sentreringen kan bli bedre'));
   assert.ok(t.includes('Du sirkler like godt begge veier'));
-  assert.ok(t.includes('Legg inn glidetallet til vingen'));
   assert.ok(t.includes('12 turer over 10 km'));
   assert.equal(r.findings[0].tone === 'good', false);
+});
+
+test('glidet sammenlignes med dine beste glid på samme vinge, og klasseanslag merkes', () => {
+  const list = Array.from({ length: 10 }, (_, i) => flight(i, { glide: { air: i < 6 ? 5 : 9 } }));
+  const r = Coach.report(list, { wingName: () => 'Testvinge', now: Date.parse('2026-10-01') });
+  const f = r.findings.find((x) => x.title === 'Glidet varierer mye fra tur til tur');
+  assert.ok(f);
+  assert.match(f.text, /Testvinge/);
+  const few = Array.from({ length: 6 }, (_, i) => flight(i, { glide: { air: 6 } }));
+  const r2 = Coach.report(few, { ld: () => 8.5, ldEst: () => true, now: Date.parse('2026-10-01') });
+  assert.match(r2.findings.find((x) => x.title === 'Du glir dårligere enn vingen kan').text, /anslag/);
 });

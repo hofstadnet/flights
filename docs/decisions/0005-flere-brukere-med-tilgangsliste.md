@@ -42,3 +42,12 @@ Klubbmedlemskap gir tilgang til andres turer med synligheten «Klubben». Det se
 (`|klubb` etter navnet), og ikke av brukeren selv. Brukeren følger lista ved hver innlogging: fjernes klubben, mister
 brukeren tilgangen til klubbturene. Eierens klubb står i `OWNER_CLUB`.
 
+
+## Tillegg desember 2026: klubb i appen, med godkjenning
+
+Brukeren kan be om å bli med i en klubb på klubbsiden, og eieren godkjenner under Innstillinger › Brukere. Eieren kan
+også sette klubben direkte. Godkjenningen trengs fordi medlemskap gir tilgang til klubbturer. En klubb i tilgangslisten
+settes fortsatt ved innlogging, men uten klubb i lista beholdes valget fra appen. Tilgangslisten oppdateres med
+`scripts/users.mjs`.
+
+Statistikk er ikke knyttet til klubb: hver pilot velger om den er synlig for bare seg, klubben eller alle med tilgang.

@@ -11,7 +11,7 @@ flightlog.org. Siden heter «Flylogg» og er bare for eieren og pilotene på til
 | `public/` | Siden: HTML, CSS og JavaScript uten byggesteg. Bibliotekene kopieres til `public/vendor/` ved bygging. |
 | `src/` | Workeren: API under `/api/`, innlogging med Cloudflare Access, D1 og R2. |
 | `infra/` | Cloudflare som kode (OpenTofu): D1, R2, Google-innlogging og Access. |
-| `scripts/` | Kopiering av biblioteker, CSP-sjekk og flytting av data fra prototypen. |
+| `scripts/` | Kopiering av biblioteker, CSP-sjekk, flytting av data fra prototypen og oppdatering av tilgangslisten (`users.mjs`). |
 | `tests/unit/` | Enhetstester for innloggingen og loggreglene. |
 | `docs/` | [Funksjoner](docs/funksjoner.md) og [beslutningsnotater](docs/decisions/README.md). |
 

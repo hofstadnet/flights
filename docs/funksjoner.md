@@ -261,9 +261,12 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Grunnlaget er tallene som lagres per tur: termikker, stig, svingretning, termikker forlatt mens det fortsatt steg,
   beste minutt, høyeste punkt over start, andel sirkling, glidetall gjennom lufta og distanse.
 - Reglene: termikker forlatt for tidlig, ensidig svingretning eller svakere side, svak sentrering (snittet i termikkene
-  mot beste minutt), lav høyde over start, glid under 85 % av produsentens glidetall, mye sirkling og lite distanse,
+  mot beste minutt), lav høyde over start, glidet (se under), mye sirkling og lite distanse,
   mest glid ned, lang pause i sesongen og lenge siden sist. Hver regel krever et minste antall turer eller termikker.
   Tall i mellomsjiktet gir mildere råd, og det som går bra (begge svingretninger, høye termikker, XC) vises også.
+- Glidet sammenlignes med dine egne beste glid på samme vinge: medianen mot de 20 % beste, når vingen har minst 8 turer
+  med spor i perioden. Har den færre, brukes produsentens glidetall, eller et typisk tall for klassen (EN-A 7,5, EN-B 8,5,
+  EN-C 9,5, EN-D 10,5, CCC 11), merket som anslag. Produsentene oppgir sjelden glidetall lenger.
 - Speedflying regnes ikke med i termikkrådene. Rådene er tommelfingerregler, ikke en vurdering fra en instruktør.
 
 ## Utstyr og profil
@@ -274,15 +277,23 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   velges på turer, og viser bare turene de er brukt på.
 - Bokmerket leser vingelista din på flightlog.org («Edit my wings») med periodene. Vingene der blir egne, med perioden
   derfra. Vinger som bare finnes på turene, blir lånt. Eierskap du har satt selv, endres ikke.
-- Glidetallet fra produsenten kan legges inn. Det sammenlignes med medianen av dine glid gjennom lufta.
+- Glidetallet fra produsenten kan legges inn, men trengs ikke: Utvikling sammenligner med dine egne beste glid.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
   andre år, eller etter intervallet du velger.
 - Innstillinger › Pilotprofil: profilbilde, IPPI-nivå for paraglider, speedflying og hang, og «om meg». Profilen lagres
-  på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det. Bildet beskjæres og skaleres ned til
+  på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
+  synlig for alle. Bildet beskjæres og skaleres ned til
   256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
 - Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Kortnavnet står under navnet
-  i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så brukerne velger det ikke selv:
-  det står i tilgangslisten (`adresse=Navn|klubb`), og for eieren i `OWNER_CLUB` i `wrangler.jsonc`.
+  i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det krever godkjenning: brukeren
+  ber om å bli med på klubbsiden, og eieren godkjenner under Innstillinger › Brukere (`src/members.js`). Der setter
+  eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i
+  tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen. Eierens klubb står i
+  `OWNER_CLUB` i `wrangler.jsonc`.
+- Piloter: hver pilot velger hvem som ser statistikken (turer, timer, XC, lengste tur, år og startsteder): bare meg
+  (standard), klubben, eller alle som har tilgang til siden. Siden «Piloter» viser pilotene som viser statistikken for
+  deg, uavhengig av klubb. Statistikken teller alle turene, også private, men selve turene følger synligheten på hver
+  tur.
   Lisensnummer og fødselsdato lagres ikke.
 - Klubbsiden viser de lengste delte turene siste 7 dager. Er det ingen, vises de siste 30 dager, 90 dager eller året.
 
@@ -294,6 +305,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 | `js/flightlog-bookmarklet.js` | Bokmerket for flightlog.org (kjører på flightlog.org, sender turene med postMessage). |
 | `src/flsites.js` | Flystedsdatabase fra flightlog.org: lagring og oppslag på posisjon eller ID. |
 | `src/ext.js` | Klubbpiloter fra flightlog.org: piloter, turer og spor, bare for eieren. |
+| `src/members.js` | Klubbmedlemskap med forespørsel og godkjenning, brukeroversikt for eieren og pilotstatistikk. |
 | `src/extsync.js` | Klubbpiloter: tolking av sidene fra flightlog.org og innstillingen for klubben. |
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/pgpilot.js` | Kobling til pgpilot.app: OAuth, krypterte tokener, turer, IGC, startsteder og luftrom. |

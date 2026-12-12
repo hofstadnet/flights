@@ -16,6 +16,7 @@ import { extSchema, extRoutes } from './ext.js';
 import { syncSchema, syncRoutes } from './extsync.js';
 import { accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub } from './club.js';
+import { membersSchema, memberRoutes } from './members.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', seed: true },
@@ -39,7 +40,7 @@ function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS kv (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (user_id, key))'),
     // Kobler en innlogging til en bruker uten å lagre e-postadressen: email_hash er SHA-256 av adressen (src/access.js).
     db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
-  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).catch((e) => { schemaReady = null; throw e; });
+  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -74,7 +75,7 @@ async function currentUser(req, env, url) {
     .bind(await sha256(t), Date.now()).first();
   return row || null;
 }
-const publicUser = (u, dev) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, provider: u.provider, seed: dev && !!(USERS[u.id] || {}).seed });
+const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, provider: u.provider, seed: dev && !!(USERS[u.id] || {}).seed });
 
 // Kan brukeren se turen? Samme regel som i SQL-spørringen under.
 const canSee = (me, row, ownerClub) => row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && !!me.club && ownerClub === me.club);
@@ -163,7 +164,7 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
     if (def.club) await ensureClub(env.DB, def.club);
     const u = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?').bind(b.user).first();
-    return json({ user: publicUser(u, dev) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
+    return json({ user: publicUser(u, dev, def.seed) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
   }
 
   const me = await currentUser(req, env, url);
@@ -186,14 +187,17 @@ async function api(req, env, url) {
   if (!me) return err(401, 'Ikke logget inn');
 
   // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo
-  const isAdmin = !!me.club && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed));
+  const isOwner = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed);
+  const isAdmin = !!me.club && isOwner;
   const clr = await clubRoutes(path, m, req, env, me, isAdmin, { json, err, readBody });
   if (clr) return clr;
+  const mbr = await memberRoutes(path, m, req, env, me, isOwner, { json, err, readBody });
+  if (mbr) return mbr;
 
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value FROM kv WHERE user_id = ?').bind(me.id).all();
     const kv = {}; for (const r of results) { try { kv[r.key] = JSON.parse(r.value); } catch { /* hopp over */ } }
-    return json({ user: publicUser(me, dev), kv });
+    return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed)), kv });
   }
 
   if (path === '/flights' && m === 'GET') return json(await listFlights(me, env));

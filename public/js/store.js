@@ -92,6 +92,13 @@
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), stats: () => call('GET', '/flsites/stats') },
     profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
     club: { get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo') },
+    members: {
+      clubs: () => call('GET', '/clubs'), createClub: (b) => call('POST', '/clubs', b),
+      request: (club) => call('POST', '/club/request', { club }), cancel: () => call('DELETE', '/club/request'), leave: () => call('POST', '/club/leave', {}),
+      users: () => call('GET', '/admin/users'), setClub: (id, club) => call('PUT', '/admin/users/' + encodeURIComponent(id), { club }),
+      reject: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id) + '/request'),
+      pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),
+    },
     tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
     async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },
