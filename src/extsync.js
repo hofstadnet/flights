@@ -18,10 +18,6 @@ export async function syncSchema(db) {
   // Startsteder og datoer som er sjekket for andre piloter (startstedssiden hos flightlog, a=42)
   await db.prepare(`CREATE TABLE IF NOT EXISTS ext_start_scans (owner TEXT NOT NULL, start_id TEXT NOT NULL, date TEXT NOT NULL, scanned_at INTEGER,
     PRIMARY KEY (owner, start_id, date))`).run();
-  // Klasser som er lært etter at turene ble lagret: rettes ut fra ikonet som er tatt vare på
-  for (const [icon, cls] of Object.entries(CLS)) {
-    await db.prepare(`UPDATE ext_flights SET data = json_set(data, '$.cls', ?1) WHERE json_extract(data, '$.cls') = 'ANNET' AND json_extract(data, '$.icon') = ?2`).bind(cls, icon).run();
-  }
 }
 
 // ---------- Tolking av HTML (Workeren har ikke DOMParser) ----------

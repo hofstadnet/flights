@@ -11,7 +11,7 @@ flightlog.org. Siden heter «Flylogg» og er bare for eieren og pilotene på til
 | `public/` | Siden: HTML, CSS og JavaScript uten byggesteg. Bibliotekene kopieres til `public/vendor/` ved bygging. |
 | `src/` | Workeren: API under `/api/`, innlogging med Cloudflare Access, D1 og R2. |
 | `infra/` | Cloudflare som kode (OpenTofu): D1, R2, Google-innlogging og Access. |
-| `scripts/` | Kopiering av biblioteker, CSP-sjekk, flytting av data fra prototypen og oppdatering av tilgangslisten (`users.mjs`). |
+| `scripts/` | Kopiering av biblioteker, CSP-sjekk og oppdatering av tilgangslisten (`users.mjs`). |
 | `tests/unit/` | Enhetstester for innloggingen og loggreglene. |
 | `docs/` | [Funksjoner](docs/funksjoner.md) og [beslutningsnotater](docs/decisions/README.md). |
 
@@ -37,7 +37,6 @@ DEV_LOGIN=1
 - **Workeren:** [deploy.yml](.github/workflows/deploy.yml) publiserer etter merge til `main`, i miljøet `production`.
 - **Cloudflare-ressursene:** [infra.yml](.github/workflows/infra.yml) med plan, godkjenning og apply. Se
   [infra/README.md](infra/README.md), også for nøklene som lages én gang.
-- **Data fra prototypen:** `node scripts/migrate-data.mjs <kopi av .state>` etter `npx wrangler login`.
 
 ## Sikkerhet
 

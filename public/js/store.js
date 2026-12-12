@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub', 'siteRegions'];
+  const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'siteRegions'];
 
   let me = null, kv = {}, flights = null, sharedSites = [];
   const pending = new Set();
@@ -49,6 +49,16 @@
     },
   };
 
+  // Svar som er dyre for databasen (alle klubbturene), huskes i fem minutter i denne fanen
+  const memo = new Map();
+  function cached(key, fn) {
+    const hit = memo.get(key);
+    if (hit && Date.now() - hit.t < 300000) return hit.p;
+    const p = fn(); memo.set(key, { t: Date.now(), p }); p.catch(() => memo.delete(key));
+    return p;
+  }
+  const forget = () => memo.clear();
+
   async function load() {
     const j = await call('GET', '/flights');
     flights = new Map(j.flights.map((f) => [f.id, f]));
@@ -81,7 +91,7 @@
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra flightlog.org, bare for den som hentet dem
     ext: {
-      pilots: () => call('GET', '/ext/pilots'), setHidden: (id, hidden) => call('PUT', '/ext/pilots/' + id, { hidden }), remove: (id) => call('DELETE', '/ext/pilots/' + id), merge: (id, into) => call('POST', '/ext/pilots/' + id + '/merge', { into }), unmerge: (id) => call('POST', '/ext/pilots/' + id + '/unmerge', {}), refetch: (id) => call('POST', '/ext/pilots/' + id + '/refetch', {}), issues: () => call('GET', '/ext/issues'), days: () => call('GET', '/ext/days'), times: (from, starts) => call('GET', '/ext/times?from=' + encodeURIComponent(from || '') + '&starts=' + (starts || []).join(',')), retryEmpty: (trips) => call('POST', '/ext/issues/retry-empty', { trips }),
+      pilots: () => call('GET', '/ext/pilots'), setHidden: (id, hidden) => (forget(), call('PUT', '/ext/pilots/' + id, { hidden })), remove: (id) => (forget(), call('DELETE', '/ext/pilots/' + id)), merge: (id, into) => (forget(), call('POST', '/ext/pilots/' + id + '/merge', { into })), unmerge: (id) => (forget(), call('POST', '/ext/pilots/' + id + '/unmerge', {})), refetch: (id) => call('POST', '/ext/pilots/' + id + '/refetch', {}), issues: () => call('GET', '/ext/issues'), days: () => cached('days', () => call('GET', '/ext/days')), times: (from, starts) => cached('times:' + from + ':' + (starts || []).join(','), () => call('GET', '/ext/times?from=' + encodeURIComponent(from || '') + '&starts=' + (starts || []).join(','))), retryEmpty: (trips) => call('POST', '/ext/issues/retry-empty', { trips }),
       import: (pilots, flights) => call('POST', '/ext/import', { pilots, flights }), missingTracks: () => call('GET', '/ext/missing-tracks'),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
@@ -106,6 +116,5 @@
     wings: () => kv.wings || [],
     saveWings: (w) => LS.set('wings', w),
     async flush() { await Promise.allSettled([...pending]); },
-    async reset() { await this.flush(); await call('POST', '/reset'); kv = {}; flights = null; },
   };
 })();

@@ -1,4 +1,4 @@
-// Flylogg-prototype: ruting, sider og import. Starter når Store vet hvem som er logget inn.
+// Flylogg: ruting, sider og import. Starter når Store vet hvem som er logget inn.
 Store.ready.then(function () {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
@@ -17,7 +17,15 @@ Store.ready.then(function () {
   const hours = (s) => num(s / 3600, 1);
   const fmtClock = (ms) => new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(ms);
   const fmtClockS = (ms) => new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: TZ }).format(ms);
-  const fmtDate = (d) => new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }).format(new Date(d + 'T12:00:00Z'));
+  // Datoer uten dag eller måned (2012-08-00 fra flightlog) vises som måned eller år, og en tom dato gir ingen feil
+  const fmtDate = (d) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
+    if (!m) return '–';
+    if (m[2] === '00') return m[1];
+    const day = m[3] === '00';
+    return new Intl.DateTimeFormat('nb-NO', day ? { month: 'short', year: 'numeric', timeZone: TZ } : { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ })
+      .format(new Date(`${m[1]}-${m[2]}-${day ? '01' : m[3]}T12:00:00Z`));
+  };
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
 
   function toast(msg) {
@@ -333,98 +341,6 @@ Store.ready.then(function () {
     await Store.putFlight(c.f);
   }
 
-  // ---------- Demo-data ----------
-  async function seed() {
-    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
-    if (Store.LS.get('seeded')) return;
-    Store.saveWings([
-      { id: 'w-zeolite2', name: 'Ozone Zeolite 2', category: 'PG', cls: '', aliases: ['Zeolite 2', 'Zeolite2'], since: '2025-04-01', lastCheck: '2025-04-01', checkMonths: 24, active: true },
-      { id: 'w-spg', name: 'Speedvinge (eksempel)', category: 'SPG', cls: '', aliases: [], since: '2024-09-01', lastCheck: '2024-09-01', checkMonths: 24, active: true, demo: true },
-      { id: 'w-old', name: 'Gammel vinge (eksempel)', category: 'PG', cls: '', aliases: [], since: '2021-05-01', lastCheck: '2023-05-01', checkMonths: 24, active: false, demo: true },
-    ]);
-    try {
-      const c = await buildCandidate(window.SAMPLE_IGC_NAME, window.SAMPLE_IGC);
-      c.f.notes = 'Importert fra eksempelfila. Sammenlign tallene med XContest, Leonardo og flightlog.org.';
-      c.f.wind = 'SV 3–5 m/s';
-      c.f.rating = 5;
-      await saveCandidate(c);
-    } catch (e) { console.error(e); }
-    // Manuelle eksempelturer, merket som demo
-    const demo = [
-      ['2025-05-24', 'PG', 'w-old', 'sollifjellet', 42, 1], ['2025-06-14', 'PG', 'w-zeolite2', 'haugfjellet', 95, 1],
-      ['2025-06-28', 'PG', 'w-zeolite2', 'nona', 64, 1], ['2025-07-19', 'PG', 'w-zeolite2', 'keipen', 131, 1],
-      ['2025-08-09', 'PG', 'w-zeolite2', 'sollifjellet', 25, 2], ['2025-09-06', 'SPG', 'w-spg', 'sollifjellet', 18, 6],
-      ['2025-10-11', 'SPG', 'w-spg', 'storhornet', 9, 3], ['2026-02-21', 'SPG', 'w-spg', 'sollifjellet', 22, 8],
-      ['2026-03-14', 'SPG', 'w-spg', 'reinebringen', 12, 4], ['2026-04-25', 'PG', 'w-zeolite2', 'sollifjellet', 38, 1],
-      ['2026-06-06', 'PG', 'w-zeolite2', 'nona', 76, 1], ['2026-07-04', 'PG', 'w-zeolite2', 'haugfjellet', 142, 1],
-      ['2026-08-15', 'PG', 'w-zeolite2', 'keipen', 55, 1], ['2026-10-03', 'SPG', 'w-spg', 'sollifjellet', 14, 5],
-    ];
-    for (const [date, cat, wing, site, min, starts] of demo) {
-      const s = siteMain(site) ? site : 'sollifjellet';
-      await Store.putFlight({
-        id: Store.uid(), date, start: null, category: cat, wingId: wing, siteId: s, launchName: siteMain(s).name,
-        landingName: 'Hovedlanding', duration: min * 60, starts, track: null, stats: null,
-        notes: '', rating: 0, wind: '', visibility: 'privat', createdAt: Date.now(), demo: true,
-      });
-    }
-    Store.LS.set('seeded', true);
-  }
-
-  // Tre demopiloter laget av eksempelturen: forskjøvet i tid, sted og høyde. Bare for å vise flere spor samtidig.
-  function makeIGC(src, { name, glider, shift, east, north, alt, cut }) {
-    const pts = src.points.slice(0, Math.round(src.points.length * (cut || 1)));
-    const pad = (v, n) => String(Math.max(0, Math.round(v))).padStart(n, '0');
-    const coord = (v, degW, pos, neg) => { const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60; return pad(d, degW) + pad(m * 1000, 5) + (v >= 0 ? pos : neg); };
-    const n = pts.length;
-    const lines = ['AXXXDEMO', 'HFDTE' + src.meta.date.slice(8, 10) + src.meta.date.slice(5, 7) + src.meta.date.slice(2, 4), 'HFPLTPILOTINCHARGE:' + name, 'HFGTYGLIDERTYPE:' + glider, 'HFFTYFRTYPE:Demo'];
-    pts.forEach((p, i) => {
-      const ramp = Math.min(1, i / 600, (n - i) / 600);
-      const t = new Date(p.t + shift * 1000);
-      const dn = north * ramp * Math.cos(i / 1300), de = east * ramp * Math.sin(i / 900);
-      const lat = p.lat + dn / 111320, lon = p.lon + de / (111320 * Math.cos(p.lat * Math.PI / 180));
-      const da = alt * ramp * Math.sin(i / 700);
-      lines.push('B' + t.toISOString().slice(11, 19).replace(/:/g, '') + coord(lat, 2, 'N', 'S') + coord(lon, 3, 'E', 'W') + 'A' + pad(p.baro + da, 5) + pad(p.gps + da, 5));
-    });
-    return lines.join(String.fromCharCode(13, 10));
-  }
-  async function seedCompanions() {
-    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
-    if (Store.LS.get('seededDay')) return;
-    const src = Parsers.parseIGC(window.SAMPLE_IGC);
-    const demo = [
-      { name: 'Demo-pilot A', glider: 'Demovinge EN-C', shift: 240, east: 900, north: -600, alt: 120 },
-      { name: 'Demo-pilot B', glider: 'Demovinge EN-B', shift: -420, east: -1200, north: 700, alt: -150, cut: 0.62 },
-      { name: 'Demo-pilot C', glider: 'Demovinge EN-D', shift: 780, east: 500, north: 1400, alt: 200, cut: 0.85 },
-    ];
-    for (const d of demo) {
-      try {
-        const c = await buildCandidate(d.name.replace(/\s/g, '-') + '.igc', makeIGC(src, d));
-        c.f.pilot = { name: d.name, me: false }; c.f.demo = true; c.f.visibility = 'klubb';
-        await saveCandidate(c);
-      } catch (e) { console.error(e); }
-    }
-    Store.LS.set('seededDay', true);
-  }
-  async function seedMyDemo() {
-    if (!window.SAMPLE_IGC) return; // eksempelfila finnes bare lokalt
-    if (Store.LS.get('seededMine')) return;
-    const src = Parsers.parseIGC(window.SAMPLE_IGC);
-    const mine = [
-      { date: '2026-05-30', shift: 0, east: 700, north: -400, alt: -180, cut: 0.35 },
-      { date: '2026-06-20', shift: 0, east: -900, north: 500, alt: 90, cut: 0.6 },
-      { date: '2026-07-25', shift: 0, east: 400, north: 900, alt: 160, cut: 0.82 },
-    ];
-    for (const d of mine) {
-      const s2 = { ...src, meta: { ...src.meta, date: d.date }, points: src.points.map((p) => ({ ...p, t: p.t + (Date.parse(d.date) - Date.parse(src.meta.date)) })) };
-      try {
-        const c = await buildCandidate(`demo-${d.date}.igc`, makeIGC(s2, { ...d, name: 'Kristoffer D. Hofstad', glider: 'Ozone Zeolite 2' }));
-        c.f.demo = true; c.f.visibility = 'privat'; c.f.notes = 'Demotur laget av eksempelturen, for å vise trender i statistikken.';
-        await saveCandidate(c);
-      } catch (e) { console.error(e); }
-    }
-    Store.LS.set('seededMine', true);
-  }
-
   // ---------- Ruting ----------
   let cleanup = [];
   async function route() {
@@ -563,7 +479,7 @@ Store.ready.then(function () {
       ${list.map((f) => `<tr data-href="#/tur/${f.id}">
         <td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
         <td>${catBadge(f.category)}${hikeBadge(f)}</td>
-        <td>${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
+        <td>${f.siteId ? siteLink(f.siteId) : flightTitle(f)}</td>
         <td>${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
         <td class="r">${fmtDur(f.duration)}</td><td class="r">${f.starts || 1}</td>
         <td class="r">${f.stats && f.stats.score ? num(f.stats.score.km, 1) + ' km' : '–'}</td>
@@ -674,8 +590,7 @@ Store.ready.then(function () {
           <div class="muted">.igc (anbefalt), .gpx fra klokke, .kml – eller en .zip eller en hel mappe. Hundrevis av filer går fint.</div>
           <div class="muted">Startsted, landing og vinge kobles automatisk. Samme tur i to formater (IGC + KML) blir én tur.</div>
         </label>
-        <div class="row-actions"><button class="btn" id="pickdir">Velg mappe …</button><button class="btn" id="sample">Bruk eksempelfila (16. mai 2026)</button>
-          <button class="btn" id="testdir" hidden>Importer testmappa (data/tracklog)</button></div>
+        <div class="row-actions"><button class="btn" id="pickdir">Velg mappe …</button></div>
         <div id="review"></div>
       </section>
       <section data-pane="man" hidden>
@@ -721,19 +636,6 @@ Store.ready.then(function () {
     $('#dir').onchange = (e) => handle([...e.target.files].map((f) => withPath(f, f.webkitRelativePath.split('/').slice(1).join('/'))));
     $('#pickdir').onclick = () => $('#dir').click();
     if (pendingImport) { const fs = pendingImport; pendingImport = null; setTimeout(() => handle(fs)); }
-    if (window.SAMPLE_IGC) $('#sample').onclick = () => handle([new File([window.SAMPLE_IGC], window.SAMPLE_IGC_NAME)]);
-    else $('#sample').hidden = true;
-    // Prototype: tracklogene i data/tracklog (holdes utenfor git) kan lastes rett inn
-    fetch('data/tracklog/manifest.json').then((r) => (r.ok ? r.json() : null)).then((list) => {
-      if (!list || !$('#testdir')) return;
-      $('#testdir').hidden = false; $('#testdir').textContent = `Importer testmappa (${list.length} filer)`;
-      $('#testdir').onclick = async () => {
-        const out = []; let i = 0;
-        const worker = async () => { while (i < list.length) { const path = list[i++]; const r = await fetch('data/tracklog/' + path.split('/').map(encodeURIComponent).join('/')); out.push(withPath(new File([await r.blob()], path.split('/').pop()), path)); progress('Henter filer', out.length, list.length); } };
-        await Promise.all(Array.from({ length: 8 }, worker));
-        handle(out);
-      };
-    }).catch(() => {});
 
     // Gi siden luft omtrent ti ganger i sekundet, ikke etter hver fil (skjulte faner bremser hver pause til 1 s)
     let lastBreath = 0;
@@ -1067,7 +969,7 @@ Store.ready.then(function () {
         <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Klubbpiloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : '<a href="#/turer">Turer</a> /'}</div>
           <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
           <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
-            ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}${f.demo ? ' · <span class="badge demo">demo</span>' : ''}</div>
+            ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
           <div class="chips" id="subchips"></div></div>
         <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">flightlog.org ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
       </header>`;
@@ -1099,7 +1001,7 @@ Store.ready.then(function () {
       ${comps.length ? `<section class="card companions"><div class="card-head flushhead"><h2>I lufta samtidig</h2><span class="sp"></span>
           <label class="chk"><input type="checkbox" id="allc" ${comps.every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
         <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}"><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
-          <span><b>${esc(c.name)}</b>${c.f.demo ? ' <span class="badge demo">demo</span>' : ''}<br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}</span></span>
+          <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
           <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : ''}
@@ -1681,7 +1583,7 @@ Store.ready.then(function () {
       <section class="card flush">
         <table class="tbl daytbl"><thead><tr><th><input type="checkbox" id="dall" checked></th><th>Pilot</th><th>Vinge</th><th>Flysted</th><th>I lufta</th><th class="r">Tid</th><th class="r">XC</th><th class="r">Maks</th><th></th></tr></thead><tbody>
         ${tracks.map((c, i) => `<tr><td><input type="checkbox" data-d="${i}" checked></td>
-          <td><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b>${c.f.demo ? ' <span class="badge demo">demo</span>' : ''}</td>
+          <td><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b></td>
           <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
           <td>${esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName)} → ${esc(c.f.landingName)}</td>
           <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
@@ -1816,40 +1718,6 @@ Store.ready.then(function () {
   }
 
   // ---------- Klubb: statistikk for alle piloter ----------
-  // Åtte demopiloter med manuelle turer (uten spor) gjennom to sesonger. Bare for å fylle klubbsiden.
-  async function seedClub() {
-    if (Store.LS.get('seededClub')) return;
-    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    const pick = (a) => a[Math.floor(rnd() * a.length)];
-    const sites = ['sollifjellet', 'haugfjellet', 'nona', 'keipen', 'storhornet', 'heia', 'elgen', 'storlitinden'].filter((s) => siteMain(s));
-    const weight = sites.flatMap((s, i) => Array(Math.max(1, 6 - i)).fill(s));
-    const pilots = 'ABCDEFGH'.split('').map((l, i) => ({ name: 'Demo-pilot ' + l, glider: pick(['Demovinge EN-A', 'Demovinge EN-B', 'Demovinge EN-C', 'Demovinge EN-D']), n: 6 + Math.round(rnd() * 22), xc: 0.3 + rnd() * (i < 3 ? 1.4 : 0.6) }));
-    const today = Date.parse('2026-12-09');
-    for (const p of pilots) {
-      for (let k = 0; k < p.n; k++) {
-        const year = rnd() < 0.55 ? 2026 : 2025;
-        const month = rnd() < 0.08 ? pick([1, 2, 3, 11]) : 4 + Math.floor(rnd() * 6);
-        const date = `${year}-${String(month).padStart(2, '0')}-${String(1 + Math.floor(rnd() * 28)).padStart(2, '0')}`;
-        if (Date.parse(date) > today) continue;
-        const site = pick(weight);
-        const xcDay = rnd() < 0.35 * p.xc;
-        const min = xcDay ? 60 + Math.round(rnd() * 240 * p.xc) : 5 + Math.round(rnd() * 50);
-        const kmv = xcDay ? +(min / 60 * (6 + rnd() * 10) * 0.6).toFixed(1) : +(rnd() * 4).toFixed(1);
-        const tri = xcDay && rnd() < 0.3;
-        const ele = (siteMain(site).ele || 500);
-        p.flights = p.flights || [];
-        await Store.putFlight({
-          id: Store.uid(), date, start: Date.parse(date + 'T' + String(10 + Math.floor(rnd() * 6)).padStart(2, '0') + ':' + String(Math.floor(rnd() * 60)).padStart(2, '0') + ':00Z'),
-          category: rnd() < 0.08 ? 'SPG' : 'PG', wingId: null, gliderInFile: p.glider, siteId: site, launchName: siteMain(site).name, landingName: xcDay ? 'Utelanding' : 'Hovedlanding',
-          duration: min * 60, starts: 1, track: null, pilot: { name: p.name, me: false }, demo: true, visibility: rnd() < 0.2 ? 'offentlig' : 'klubb', createdAt: Date.now(),
-          stats: { v: 0, maxAlt: Math.round(ele + (xcDay ? 600 + rnd() * 1400 : rnd() * 400)),
-            score: kmv ? { type: tri ? 'Flat trekant' : 'Fri flyging', key: tri ? 'flat' : 'free', km: kmv, points: +(kmv * (tri ? 1.2 : 1)).toFixed(2), leonardo: +(kmv * (tri ? 1.75 : 1.5)).toFixed(2) } : null },
-        });
-      }
-    }
-    Store.LS.set('seededClub', true);
-  }
-
   const shared = (f) => f.visibility && f.visibility !== 'privat';
   const pilotName = (f) => (isMine(f) ? (Store.LS.get('session')?.fullName || 'Meg') : f.pilot?.name || 'Ukjent');
   const pilotKey = (f) => (isMine(f) ? '__me' : f.pilot?.name || '?');
@@ -2083,7 +1951,7 @@ Store.ready.then(function () {
       $('#clist').innerHTML = `<p class="muted small pad2">${l.length} turer · ${hours(T.sec)} timer · ${num(T.km, 0)} km XC · ${new Set(l.map(pilotKey)).size} piloter. Klikk på en kolonne for å sortere.</p>
         <div class="hscroll"><table class="tbl clubtbl"><thead><tr><th>#</th>${COLS.map(([k, t, c]) => `<th class="sortable ${c || ''}" data-s="${k}">${t}${clubState.sort === k ? (clubState.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}<th></th></tr></thead><tbody>
         ${l.slice(0, clubState.shown).map((f, i) => `<tr class="${isMine(f) ? 'mine' : ''}"><td class="muted">${i + 1}</td><td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
-          <td><b>${esc(pilotName(f))}</b>${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || (f.track ? '' : 'uten spor'))}</td>
+          <td><b>${esc(pilotName(f))}</b></td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || (f.track ? '' : 'uten spor'))}</td>
           <td class="r">${flightKm(f) ? num(flightKm(f), 2) + ' km' : '–'}</td><td class="r"><b>${f.stats?.score ? num(f.stats.score.points, 2) : '–'}</b></td><td class="r">${fmtDur(f.duration)}</td>
           <td>${esc(val.glider(f))}</td><td class="nowrap"><a href="#/tur/${f.id}">Åpne</a>${f.track ? ` · <a href="#/dag/${f.date}">Dagen</a>` : ''}</td></tr>`).join('')}
         </tbody></table></div>
@@ -2268,7 +2136,7 @@ Store.ready.then(function () {
             <div><span class="kpi-l">Flytid ${year}</span><b>${hours(all.filter((f) => f.date.startsWith(year)).reduce((s, f) => s + (f.duration || 0), 0))} t</b></div>
           </div>
           ${xc6.length ? `<table class="tbl small"><thead><tr><th>#</th><th>Dato</th><th>Flysted</th><th>Type</th><th class="r">km</th><th class="r">XContest</th><th class="r">Leonardo</th></tr></thead><tbody>
-            ${xc6.map((f, i) => `<tr data-href="#/tur/${f.id}"><td>${i + 1}</td><td>${fmtDate(f.date)}${f.demo ? ' <span class="badge demo">demo</span>' : ''}</td><td>${flightTitle(f)}</td><td>${esc(f.stats.score.type)}</td><td class="r">${num(f.stats.score.km, 1)}</td><td class="r"><b>${num(f.stats.score.points, 1)}</b></td><td class="r">${num(f.stats.score.leonardo, 1)}</td></tr>`).join('')}
+            ${xc6.map((f, i) => `<tr data-href="#/tur/${f.id}"><td>${i + 1}</td><td>${fmtDate(f.date)}</td><td>${flightTitle(f)}</td><td>${esc(f.stats.score.type)}</td><td class="r">${num(f.stats.score.km, 1)}</td><td class="r"><b>${num(f.stats.score.points, 1)}</b></td><td class="r">${num(f.stats.score.leonardo, 1)}</td></tr>`).join('')}
           </tbody></table>` : '<p class="muted">Ingen turer med spor dette året.</p>'}
           <p class="muted small">XContest teller de 6 beste turene i året. Leonardo-summen er tatt med til sammenligning. Poengene er omtrentlige.</p>
         </section>
@@ -3094,7 +2962,7 @@ Store.ready.then(function () {
       // pgpilot lagrer også gåturer, bilturer og ukjent aktivitet. Ta bare med flyturer: merket «fly», eller importert fra flightlog.org.
       const all = pgl;
       pgl = all.filter((p) => (p.activity_type === 'fly' || p.source_platform === 'flightlog') && /paraglide|speedfly|hangglide|tandem/.test(p.equipment_kind || ''));
-      const own = (await Store.allFlights()).filter((f) => isMine(f) && !f.demo);
+      const own = (await Store.allFlights()).filter((f) => isMine(f));
       const m = matchPg(own, pgl);
       // Lagre koblingen og tallene fra pgpilot på turene som har endret seg
       const changed = m.pairs.filter(({ f, p }) => !f.pgpilot || f.pgpilot.id !== p.id || f.pgpilot.dur !== p.duration_sec || f.pgpilot.xcPts !== p.xc_score);
@@ -3374,7 +3242,7 @@ Store.ready.then(function () {
     // Kobler turlisten til turene her: lagret kobling, starttid innen 15 min, eller samme dag og lik flytid.
     // Vinge og klasse fra flightlog.org er fasit for turene som finnes her.
     async function planFl(items) {
-      const own = (await Store.allFlights()).filter((f) => isMine(f) && !f.demo);
+      const own = (await Store.allFlights()).filter((f) => isMine(f));
       const byTrip = new Map(own.filter((f) => f.flightlog?.tripId).map((f) => [String(f.flightlog.tripId), f]));
       const used = new Set(), keys = new Set(), smap = flSiteMap();
       const p = { tracks: [], fill: new Map(), manual: [], newTrack: [], twice: [], badDate: [], matched: 0, linked: 0, sitesNeeded: [] };
@@ -3524,7 +3392,7 @@ Store.ready.then(function () {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
   async function exportProfile(full) {
-    const st = $('#exst'), list = sortFlights((await myFlights()).filter((f) => !f.demo));
+    const st = $('#exst'), list = sortFlights((await myFlights()));
     const day = new Date().toISOString().slice(0, 10);
     if (!full) { download(`flylogg-turer-${day}.csv`, flightsCsv(list), 'text/csv'); return; }
     const files = {}, enc = new TextEncoder(), used = new Set();
@@ -3693,24 +3561,6 @@ Store.ready.then(function () {
     setSidebarAvatar(null);
     Store.profile.get().then((p) => setSidebarAvatar(p.avatar), () => {});
     $('#logout').onclick = () => Store.logout();
-    $('#devtools').hidden = !Store.local;
-    $('#nodemo').onclick = async () => {
-      const all = (await Store.allFlights()).filter(isOwner); const demo = all.filter((f) => f.demo);
-      if (!demo.length) { toast('Ingen demodata igjen'); return; }
-      if (!confirm(`Slette ${demo.length} demoturer og demovinger? Dine egne importerte turer beholdes.`)) return;
-      for (const f of demo) await Store.deleteFlight(f.id);
-      Store.saveWings(wings().filter((w) => !w.demo));
-      toast(`${demo.length} demoturer slettet`); route();
-    };
-    $('#reset').onclick = async () => {
-      if (confirm('Slette alle turene dine, vingene og egne flysteder på serveren, og starte på nytt med eksempeldata?')) { await Store.reset(); location.hash = ''; location.reload(); }
-    };
-    if (me.seed) { // eksempeldata bare for hovedbrukeren, ellers får hver testbruker sin egen kopi
-      await seed();
-      await seedCompanions();
-      await seedMyDemo();
-      await seedClub();
-    }
     $$('.theme [data-theme-set]').forEach((b) => b.onclick = () => Theme.set(b.dataset.themeSet));
     Theme.apply();
     window.addEventListener('themechange', () => route()); // grafer og 3D leser fargene når de tegnes

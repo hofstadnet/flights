@@ -19,12 +19,12 @@ import { clubSchema, clubRoutes, ensureClub } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
 
 const USERS = {
-  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', seed: true },
-  klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'hpgt', seed: false },
-  gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, seed: false },
+  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', owner: true },
+  klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'hpgt', owner: false },
+  gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, owner: false },
 };
 const VIS = ['privat', 'klubb', 'offentlig'];
-const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'seeded', 'seededDay', 'seededMine', 'seededClub', 'siteRegions'];
+const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'siteRegions'];
 const COOKIE = 'flylogg_sid';
 const SESSION_DAYS = 30;
 const MAX_FLIGHT = 256 * 1024, MAX_TRACK = 15 * 1024 * 1024, MAX_KV = 1024 * 1024;
@@ -40,6 +40,8 @@ function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS kv (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (user_id, key))'),
     // Kobler en innlogging til en bruker uten å lagre e-postadressen: email_hash er SHA-256 av adressen (src/access.js).
     db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
+    // Rester fra eksempeldataene i prototypen
+    db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
   ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
@@ -75,7 +77,7 @@ async function currentUser(req, env, url) {
     .bind(await sha256(t), Date.now()).first();
   return row || null;
 }
-const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, provider: u.provider, seed: dev && !!(USERS[u.id] || {}).seed });
+const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, provider: u.provider });
 
 // Kan brukeren se turen? Samme regel som i SQL-spørringen under.
 const canSee = (me, row, ownerClub) => row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && !!me.club && ownerClub === me.club);
@@ -164,7 +166,7 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
     if (def.club) await ensureClub(env.DB, def.club);
     const u = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?').bind(b.user).first();
-    return json({ user: publicUser(u, dev, def.seed) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
+    return json({ user: publicUser(u, dev, def.owner) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
   }
 
   const me = await currentUser(req, env, url);
@@ -187,7 +189,7 @@ async function api(req, env, url) {
   if (!me) return err(401, 'Ikke logget inn');
 
   // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo
-  const isOwner = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed);
+  const isOwner = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner);
   const isAdmin = !!me.club && isOwner;
   const clr = await clubRoutes(path, m, req, env, me, isAdmin, { json, err, readBody });
   if (clr) return clr;
@@ -197,7 +199,7 @@ async function api(req, env, url) {
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value FROM kv WHERE user_id = ?').bind(me.id).all();
     const kv = {}; for (const r of results) { try { kv[r.key] = JSON.parse(r.value); } catch { /* hopp over */ } }
-    return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).seed)), kv });
+    return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner)), kv });
   }
 
   if (path === '/flights' && m === 'GET') return json(await listFlights(me, env));
@@ -265,29 +267,6 @@ async function api(req, env, url) {
     await env.DB.prepare('INSERT INTO kv (user_id, key, value) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, key) DO UPDATE SET value = ?3')
       .bind(me.id, r[1], JSON.stringify(v)).run();
     return json({ ok: true });
-  }
-
-  // Nullstilling sletter alt. Bare lokalt.
-  if (path === '/reset' && m === 'POST' && dev) {
-    const { results } = await env.DB.prepare('SELECT id FROM flights WHERE owner = ?').bind(me.id).all();
-    for (let i = 0; i < results.length; i += 500) await env.TRACKS.delete(results.slice(i, i + 500).map((x) => 't/' + x.id));
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM flights WHERE owner = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM kv WHERE user_id = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM links WHERE user_id = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM api_tokens WHERE user_id = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM ext_flights WHERE owner = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM ext_pilots WHERE owner = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM ext_blocked WHERE owner = ?').bind(me.id),
-      env.DB.prepare('DELETE FROM ext_sync WHERE owner = ?').bind(me.id),
-    ]);
-    // Spor fra eksterne piloter
-    for (let cur; ;) {
-      const l = await env.TRACKS.list({ prefix: `x/${me.id}/`, cursor: cur, limit: 500 });
-      if (l.objects.length) await env.TRACKS.delete(l.objects.map((o) => o.key));
-      if (!l.truncated) break; cur = l.cursor;
-    }
-    return json({ ok: true, deleted: results.length });
   }
 
   return err(404, 'Ukjent adresse');
