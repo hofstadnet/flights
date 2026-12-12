@@ -62,12 +62,11 @@ Store.ready.then(function () {
   }
 
   // Vingelista fra flightlog.org («Edit my wings»): vingene der er egne, med periode. Vinger som bare finnes på turene,
-  // er lånt eller demo. Eierskap brukeren har satt selv, røres ikke.
+  // er andres (lånt, demo o.l.). Eierskap brukeren har satt selv, røres ikke.
   const normWing = (n) => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
   // Lista huskes i innstillingene, så nye vinger fra senere importer også blir riktig merket
   let flOwned = (Store.LS.get('prefs', {}).flOwnedWings || null);
   const wingDate = (v, end) => !v ? '' : v.length === 4 ? v + (end ? '-12-31' : '-01-01') : v.length === 7 ? v + (end ? '-28' : '-01') : v;
-  const guessOther = (w) => (/\bdemo\b/i.test(w.name) ? 'demo' : 'laant');
   function applyOwnedWings(rows) {
     const clean = rows.filter((r) => r && typeof r.name === 'string' && r.name.trim()).slice(0, 200);
     if (!clean.length) return; // tom liste: ikke merk alle vingene som lånt
@@ -91,7 +90,7 @@ Store.ready.then(function () {
     let changed = false;
     for (const w of ws) {
       if (ownedIds.has(w.id) || w.ownershipSet) continue;
-      const o = guessOther(w);
+      const o = 'annen';
       if (w.ownership !== o || w.active) { w.ownership = o; w.active = false; changed = true; }
     }
     if (changed) Store.saveWings(ws);
@@ -110,7 +109,7 @@ Store.ready.then(function () {
       return w;
     }
     w = { id: 'w-' + Store.uid(), name, category: cat === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: date || null, lastCheck: date || null, checkMonths: 24, active: false, from: 'flightlog' };
-    if (flOwned && !flOwned.includes(normWing(name))) w.ownership = guessOther(w);
+    if (flOwned && !flOwned.includes(normWing(name))) w.ownership = 'annen';
     ws.push(w); Store.saveWings(ws);
     return w;
   }
@@ -596,8 +595,8 @@ Store.ready.then(function () {
       const other = wings().filter((w) => ownOf(w) !== 'egen');
       return `<option value="">Velg vinge</option>`
         + (mine.length ? `<optgroup label="Mine vinger">${mine.map((w) => wingOpt(w, sel)).join('')}</optgroup>` : '')
-        + (other.length ? `<optgroup label="Lånte og demovinger">${other.map((w) => wingOpt(w, sel)).join('')}</optgroup>` : '')
-        + (add ? '<option value="__ny">＋ Annen vinge (lånt eller demo) …</option>' : '');
+        + (other.length ? `<optgroup label="Andre vinger">${other.map((w) => wingOpt(w, sel)).join('')}</optgroup>` : '')
+        + (add ? '<option value="__ny">＋ Annen vinge (lånt, demo o.l.) …</option>' : '');
     };
     const myWing = (wings().find((w) => ownOf(w) === 'egen' && w.active) || {}).id || '';
     const catOpts = (sel) => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
@@ -624,8 +623,7 @@ Store.ready.then(function () {
             <label>Gren<select name="category">${catOpts('PG')}</select></label>
             <label>Flysted<select name="siteId">${siteOpts('')}</select></label>
             <label>Vinge<select name="wingId" id="mwing">${wingOpts(myWing, null, true)}</select></label>
-            <label class="wide" id="mnew" hidden>Annen vinge<span class="row-actions"><input name="newWing" placeholder="Produsent og modell, f.eks. Ozone Rush 6 MS">
-              <select name="newOwn"><option value="laant">Lånt</option><option value="demo">Demo</option></select></span></label>
+            <label class="wide" id="mnew" hidden>Annen vinge<input name="newWing" placeholder="Produsent og modell, f.eks. Ozone Rush 6 MS"></label>
             <label>Antall starter<input type="number" name="starts" min="1" value="1"></label>
             <label>Samlet flytid (min)<input type="number" name="minutes" min="0" value="10"></label>
             <label>Landing<input name="landingName" placeholder="Hovedlanding"></label>
@@ -651,7 +649,7 @@ Store.ready.then(function () {
         if (known) d.wingId = known.id;
         else {
           const w = { id: 'w-' + Store.uid(), name, category: d.category === 'SPG' || SPG_RE.test(name) ? 'SPG' : 'PG', cls: '', aliases: [name], since: null, lastCheck: null,
-            checkMonths: 24, active: false, ownership: d.newOwn === 'demo' ? 'demo' : 'laant', ownershipSet: true };
+            checkMonths: 24, active: false, ownership: 'annen', ownershipSet: true };
           Store.saveWings([...wings(), w]); d.wingId = w.id;
         }
       }
@@ -2632,9 +2630,10 @@ Store.ready.then(function () {
   }
 
   // Utstyr: egne vinger i én tabell (i bruk først, så pensjonerte), lånte og demovinger for seg, og annet utstyr.
-  // Lånte og demovinger har ikke sjekk eller «i bruk»-periode, bare turene de er brukt på.
-  const OWNERSHIP = { egen: 'Egen', laant: 'Lånt', demo: 'Demo' };
-  const ownOf = (w) => OWNERSHIP[w.ownership] ? w.ownership : 'egen';
+  // Andre vinger (lånt, demo o.l.) har ikke sjekk eller «i bruk»-periode, bare turene de er brukt på.
+  // Eldre verdier (laant, demo) regnes som andre.
+  const OWNERSHIP = { egen: 'Min vinge', annen: 'Annen vinge (lånt, demo o.l.)' };
+  const ownOf = (w) => (!w.ownership || w.ownership === 'egen' ? 'egen' : 'annen');
   async function pageGear() {
     const all = await myFlights();
     const ws = wings();
@@ -2657,7 +2656,7 @@ Store.ready.then(function () {
         <td class="nowrap ${late ? 'bad' : ''}">${w.active && i.due ? `${fmtDate(i.due)}${late ? ' – forfalt' : ''}<div class="muted small">${hours(i.since.sec)} t siden sist</div>` : '<span class="muted">–</span>'}</td>
         <td class="nowrap r">${w.active ? `<button class="btn sm" data-check="${w.id}" title="Registrer sjekk i dag">Sjekket</button> ` : ''}<button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`;
     }).join('');
-    const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td><td>${OWNERSHIP[ownOf(w)]}</td>
+    const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td>
         <td class="nowrap">${i.first ? fmtDate(i.first) + (i.last !== i.first ? ' – ' + fmtDate(i.last) : '') : '–'}</td>
         <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
         <td class="nowrap r"><button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`).join('');
@@ -2667,9 +2666,9 @@ Store.ready.then(function () {
         ${own.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>I bruk</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th>
           <th class="r" title="Produsentens glidetall / ditt median-glidetall fra sporene">Glidetall</th><th>Neste sjekk</th><th></th></tr></thead><tbody>${ownRows}</tbody></table></div>`
           : '<p class="muted pad">Ingen egne vinger ennå.</p>'}</section>
-      <section class="card flush"><div class="card-head pad"><h2>Lånte og demovinger</h2><span class="sp"></span><span class="muted small">${other.length} vinger · ${other.reduce((s, x) => s + x.i.t.n, 0)} turer</span></div>
-        ${other.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Type</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>` : ''}
-        <p class="muted small pad">Vinger du har fløyet, men ikke eid. De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
+      <section class="card flush"><div class="card-head pad"><h2>Andre vinger</h2><span class="sp"></span><span class="muted small">${other.length} vinger · ${other.reduce((s, x) => s + x.i.t.n, 0)} turer</span></div>
+        ${other.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>` : ''}
+        <p class="muted small pad">Vinger du har fløyet, men ikke eid (lånt, demo o.l.). De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
       ${gearCard(today)}
       <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
         <h2 class="wide" id="wft">Ny vinge</h2>
