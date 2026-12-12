@@ -1155,6 +1155,9 @@ Store.ready.then(function () {
     const graphs = Charts.panels($('#graphs'), an, graphDefs('vario60'), { onHover: (i) => setIdx(i) });
     $('#vwin').onchange = (e) => graphs.setDefs(graphDefs(e.target.value));
 
+    // Turen som vises, øverst i lista ved 3D-kartet, så et klikk følger den igjen. Egne turer samme dag havner under samme navn.
+    const mainC = { f: { id: 'main' }, person: isMine(f) ? 'Meg' : null, name: isMine(f) ? 'Meg' : f.pilot?.name || 'Piloten', color: '#12354A',
+      points: an.points.slice(A, an.landingIdx + 1) };
     function setIdx(i) {
       cur = i;
       const p = an.points[i];
@@ -1164,11 +1167,12 @@ Store.ready.then(function () {
       const fw = $('#follow').value;
       if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], p.t); if (q) keepInView(map, [q.lat, q.lon]); }
       const on = comps.filter((c) => c.on);
-      $('#liveo').innerHTML = liveOthersHtml(on.map((c) => {
+      const mainInfo = `<span>${num(p.alt)} m</span><span>${p.vario != null ? signed(p.vario, 1) + ' m/s' : ''}</span>`;
+      $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
         const q = atTime(c.points, p.t);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
         return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
-      }), fw, p.t);
+      })], fw, p.t);
       const ph = an.phases.find((x) => A + x.s <= i && i <= A + x.e);
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(p.t) : '–'}</b><span>${ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
         <div><b>${num(p.alt)} m</b><span>høyde</span></div>
