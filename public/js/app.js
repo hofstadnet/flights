@@ -1028,7 +1028,23 @@ Store.ready.then(function () {
     const s = an.score, xc = s.rules.xcontest, leo = s.rules.leonardo;
     const A = an.takeoffIdx;
     if (f.ext && an.hasTime) f.start = an.takeoff.t;
-    const comps = await companions(f, an);
+    // Piloter i lufta samtidig: turen vises med en gang, og siden tegnes på nytt når de andre sporene er analysert
+    // (ikke mens avspillingen går). Svaret huskes, så neste besøk tar dem med fra start.
+    const compKey = anKey + ':' + f.date;
+    let comps = compsCache.get(compKey);
+    const compsPending = !comps;
+    if (compsPending) {
+      comps = [];
+      const myRoute = location.hash;
+      companions(f, an).then((c) => {
+        compsCache.set(compKey, c);
+        if (compsCache.size > 20) compsCache.delete(compsCache.keys().next().value);
+        if (location.hash !== myRoute) return;
+        if (!c.length || $('#play')?.textContent !== '▶') { $('#compwait')?.remove(); return; }
+        const y = window.scrollY, vy = view.scrollTop;
+        route().then(() => { window.scrollTo(0, y); view.scrollTop = vy; });
+      }).catch(() => $('#compwait')?.remove());
+    }
     // Bare piloter fra samme startsted vises, med mindre du slår av filteret
     const otherStart = comps.some((c) => !c.sameStart);
     let onlySame = otherStart && comps.some((c) => c.sameStart);
@@ -1055,7 +1071,7 @@ Store.ready.then(function () {
           <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}${c.overlap && c.isXC && c.sameWay ? ' · samme vei' : ''}${c.overlap && c.isXC && c.share >= 0.25 ? ` · nær deg ${num(c.share * 100)} % av tiden` : ''}${c.sameStart ? '' : ' · annet startsted'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
-          <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : ''}
+          <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : compsPending ? '<section class="card" id="compwait"><p class="muted small">Ser etter piloter i lufta samtidig …</p></section>' : ''}
       <section class="card flush viz">
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
           <span class="sp"></span>
@@ -1154,7 +1170,7 @@ Store.ready.then(function () {
     renderChips(f); if (!f.ext) renderSubs(f);
 
     // Synkronisert avspilling: 3D, kart, grafer og direkteverdier
-    let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0;
+    let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0, gone = false;
     const otherAlt = an.altSource === 'baro' ? (p) => p.gps : (p) => (p.baro != null ? p.baro + (f.baroOffset || 0) : null);
     const baroDefs = () => [
       { label: 'Høyde', height: 1, unit: 'm', phases: true, ground: true, series: [{ get: (p) => p.alt, color: '#12354A', width: 1.6 },
@@ -1198,7 +1214,10 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      v3d = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), an, { texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      // Siden er forlatt eller tegnet på nytt mens 3D ble bygget
+      if (gone) { v.dispose(); return; }
+      v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
       setIdx(cur);
@@ -1208,7 +1227,7 @@ Store.ready.then(function () {
       baro.setGround(ground);
     }
     build3d();
-    cleanup.push(() => { playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
+    cleanup.push(() => { gone = true; playing = false; cancelAnimationFrame(raf); v3d && v3d.dispose(); map && map.remove(); });
     setIdx(cur);
 
     $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
@@ -1338,6 +1357,7 @@ Store.ready.then(function () {
   // Punktene i lufta for et spor, analysert én gang per side-økt. Sporene hentes parallelt (mapPool).
   const airCache = new Map();
   const anCache = new Map();
+  const compsCache = new Map();
   function airPoints(key, load, opts) {
     if (!airCache.has(key)) {
       airCache.set(key, load().then((t) => {
