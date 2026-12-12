@@ -722,3 +722,19 @@ img.avatar { object-fit: cover; padding: 0; }
 .live-others .lo-trip.air { color: var(--ink); font-weight: 600; }
 .live-others .lo-trip.on { outline: 2px solid var(--c); outline-offset: 1px; color: var(--ink); }
 .live-others .lo-trip:hover, .live-others .lo:hover { filter: brightness(1.05); }
+/* Kalender i dagsvisningen: dager med turer er uthevet */
+.calwrap { position: relative; display: inline-block; }
+.calpop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: 290px; padding: 12px; margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 12px 32px -12px rgb(0 0 0 / .35); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; text-transform: capitalize; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; font-size: 13px; }
+.cal-grid i { font-style: normal; font-size: 11px; color: var(--soft); padding-bottom: 2px; }
+.cal-grid span, .cal-grid a { padding: 6px 0; border-radius: 6px; color: var(--soft); }
+.cal-grid a { text-decoration: none; font-weight: 600; cursor: pointer; }
+.cal-grid .mine { background: var(--marine); color: #fff; }
+.cal-grid .club { background: var(--ice); color: var(--marine); }
+.cal-grid .sel { outline: 2px solid var(--accent, #E4572E); outline-offset: 1px; }
+.cal-grid .today { box-shadow: inset 0 -2px 0 var(--soft); }
+.cal-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.cal-foot .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.cal-foot .dot.mine { background: var(--marine); } .cal-foot .dot.club { background: var(--ice); border: 1px solid var(--marine); }
+.page-head:has(.calwrap) { position: relative; z-index: 30; }
