@@ -8,7 +8,7 @@
 // alle som har tilgang til siden. Statistikken regnes av alle pilotens turer, også private, men selve turene følger
 // synligheten på hver tur. Valget ligger i profilen (kv «profile», feltet statsVis).
 
-import { CLUB_ID, ensureClub, nlfById, nlfByName, nlfInfo, shortFor, slugFor } from './club.js';
+import { CLUB_ID, ensureClub, nlfById, nlfByName, nlfInfo, nlfShort, slugFor } from './club.js';
 import { NLF_HPS } from './nlf-clubs.js';
 
 export function membersSchema(db) {
@@ -55,7 +55,7 @@ async function clubForNlf(db, n) {
   const base = slugFor(n.name);
   for (let i = 1; i < 50; i++) {
     const id = i === 1 ? base : `${base.slice(0, 17)}-${i}`;
-    const r = await db.prepare('INSERT OR IGNORE INTO clubs (id, name, short, nlf, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(id, n.name, shortFor(n.name), n.id, Date.now()).run();
+    const r = await db.prepare('INSERT OR IGNORE INTO clubs (id, name, short, nlf, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(id, n.name, nlfShort(n), n.id, Date.now()).run();
     if (r.meta?.changes) return id;
   }
   throw new Error('Fant ingen ledig id for klubben');
@@ -75,7 +75,7 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
       return { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, members: c.members, nlf: nlfInfo(n) };
     });
     const taken = new Set(clubs.map((c) => c.nlf?.id).filter(Boolean));
-    return json({ clubs, nlf: NLF_HPS.filter((c) => !taken.has(c.id)).map((c) => ({ id: c.id, name: c.name, city: c.city, training: c.training })),
+    return json({ clubs, nlf: NLF_HPS.filter((c) => !taken.has(c.id)).map((c) => ({ id: c.id, name: c.name, short: nlfShort(c), city: c.city, training: c.training })),
       mine: me.club || null, request: rq ? { club: rq.club_id, at: rq.created_at } : null, isOwner });
   }
   if (path === '/clubs' && m === 'POST') {

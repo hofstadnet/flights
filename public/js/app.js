@@ -1828,7 +1828,7 @@ Store.ready.then(function () {
             <td class="r muted">${x.members} medlemmer</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>` : ''}
           ${nlf.length ? `<h3>Andre klubber i NLF</h3>
             <p class="muted small">Hang-, para- og speedgliderklubbene i Norges Luftsportforbund. Klubben legges til her når du ber om å bli med.</p>
-            <div class="row-actions"><select id="nlfpick"><option value="">Velg klubb …</option>${nlf.map((x) => `<option value="${x.id}">${esc(x.name)} (${esc(x.city)})</option>`).join('')}</select>
+            <div class="row-actions"><select id="nlfpick"><option value="">Velg klubb …</option>${nlf.map((x) => `<option value="${x.id}">${esc(x.name)} (${esc(x.short)}, ${esc(x.city)})</option>`).join('')}</select>
             <button class="btn sm" id="nlfjoin" disabled>Be om å bli med</button></div>` : ''}`}</section>`;
   }
   function bindJoin() {

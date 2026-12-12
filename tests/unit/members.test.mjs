@@ -34,4 +34,7 @@ test('klubber fra NLF: kortnavn, id og oppslag på navn', async () => {
   assert.equal(nlfByName(first.name.toUpperCase().replace(/-/g, ' ')).id, first.id);
   assert.equal(nlfById(String(first.id)).name, first.name);
   assert.equal(nlfByName('Finnes ikke'), null);
+  const { nlfShort } = await import('../../src/club.js');
+  assert.equal(nlfShort(nlfByName('Harstad Hang- og Paragliderklubb')), 'HPGT');
+  assert.equal(nlfShort(nlfByName('Bergen Hang- og Paraglidingklubb')), 'BHPK');
 });

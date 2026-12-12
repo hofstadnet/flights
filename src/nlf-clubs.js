@@ -47,3 +47,25 @@ export const NLF_HPS = [
   {"id": 25357, "name": "Voss Hang og Paraglider Klubb", "city": "Voss", "lat": 60.64, "lon": 6.5019, "web": "http://www.vosshpk.no", "training": true},
   {"id": 25928, "name": "Ålesund Paragliderklubb", "city": "Ålesund", "lat": 62.4424, "lon": 6.3845, "web": "http://www.apgk.no", "training": false},
 ];
+
+// Kortnavnene klubbene selv bruker, etter NLF-id: oppgitt av klubben eller hentet fra domenet til nettsiden.
+// Klubber som ikke står her, får kortnavn laget av navnet (shortFor i src/club.js). Legg til flere når de er kjent.
+export const NLF_SHORT = {
+  28028: 'HPGT', // Harstad
+  27314: 'BHPGK', // Bodø
+  24781: 'BHPK', // bhpk.no
+  840639: 'BLSK', // blsk.no
+  25305: 'HPGK', // hpgk.no
+  24427: 'HHPK', // hhpk.com
+  22605: 'HLSK', // hlsk.no
+  1030113: 'LPGK', // lpgk.no
+  26571: 'NLSK', // nlsk.no
+  22813: 'OLHGK', // olhgk.no
+  21168: 'OPK', // opk.no
+  22639: 'RHLSK', // rhlsk.net
+  449071: 'RPK', // rpk.no
+  27098: 'SHGPGK', // shgpgk.org
+  23892: 'SPGK', // spgk.no
+  28070: 'THPK', // thpk.no
+  25928: 'APGK', // apgk.no
+};

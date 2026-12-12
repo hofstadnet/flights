@@ -329,7 +329,8 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om
   klubben har opplæring), fra den offentlige klubboversikten på klubber.nlf.no. Kontaktpersoner og e-post er ikke med.
   Ved innmelding kan brukeren velge en av dem. Klubben opprettes i flyloggen første gang noen ber om å bli med, med id
-  og kortnavn laget av navnet (Bergen Hang- og Paraglidingklubb → BHPK), og eieren godkjenner som før. En klubb som
+  og kortnavn fra `NLF_SHORT` i samme fil (Harstad → HPGT) eller laget av navnet (Bergen Hang- og Paraglidingklubb →
+  BHPK), og eieren godkjenner som før. En klubb som
   allerede finnes med samme navn, kobles til NLF-oppføringen. Klubbsiden viser sted, opplæring og lenke til nettsiden.
   Lista oppdateres for hånd: kopier den nye oversikten inn i fila og endre `NLF_UPDATED`. Siden henter ingenting fra NLF.
 - Piloter: hver pilot velger hvem som ser statistikken (turer, timer, XC, lengste tur, år og startsteder): bare meg
