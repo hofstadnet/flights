@@ -2017,7 +2017,7 @@ Store.ready.then(function () {
   // Eieren av siden: brukerne, forespørsler og klubber
   async function pageUsers() {
     if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Brukere</h1></header><p>Bare for eieren av siden.</p>'; return; }
-    const [{ users }, { clubs }] = await Promise.all([Store.members.users(), Store.members.clubs()]);
+    const [{ users }, { clubs }, access] = await Promise.all([Store.members.users(), Store.members.clubs(), Store.members.access()]);
     const opts = (sel) => `<option value="">Ingen klubb</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)}</option>`).join('')}`;
     const cname = (id) => (clubs.find((c) => c.id === id) || {}).name || id;
     const reqs = users.filter((u) => u.request);
@@ -2026,10 +2026,24 @@ Store.ready.then(function () {
       ${reqs.length ? `<section class="card"><h2>Forespørsler</h2><table class="tbl"><tbody>${reqs.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>vil bli med i ${esc(cname(u.request))}</td>
         <td class="muted">${new Date(u.requestAt).toLocaleDateString('nb-NO')}</td>
         <td class="r nowrap"><button class="btn sm primary" data-approve="${esc(u.id)}" data-club="${esc(u.request)}">Godkjenn</button> <button class="btn sm" data-reject="${esc(u.id)}">Avslå</button></td></tr>`).join('')}</tbody></table></section>` : ''}
+      <section class="card flush" id="access"><div class="card-head pad"><h2>Tilgang</h2><span class="sp"></span><span class="muted small">${access.invites.length + access.listed.length} i tillegg til deg</span></div>
+        <form id="grant" class="fgrid pad">
+          <label>E-post (Google-konto)<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
+          <label>Navn<input name="name" required maxlength="80" autocomplete="off"></label>
+          <label>Klubb<select name="club">${opts(null)}</select></label>
+          <div class="wide row-actions"><span class="muted small">Personen logger inn med Google-kontoen for adressen. Adressen lagres ikke, bare navnet og en forkortet adresse.
+            Står Google-innloggingen i testmodus, må adressen også legges inn som testbruker hos Google.</span><span class="sp"></span><button class="btn primary">Gi tilgang</button></div></form>
+        ${access.invites.length || access.listed.length ? `<table class="tbl"><thead><tr><th>Navn</th><th>Adresse</th><th>Klubb</th><th>Status</th><th></th></tr></thead><tbody>
+          ${access.invites.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint || '')}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
+            <td class="muted">${x.used ? 'Har logget inn' : 'Ikke logget inn ennå'} · gitt ${new Date(x.since).toLocaleDateString('nb-NO')}</td>
+            <td class="r"><button class="btn sm" data-unaccess="${esc(x.id)}" data-name="${esc(x.name)}">Fjern tilgang</button></td></tr>`).join('')}
+          ${access.listed.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint)}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
+            <td class="muted" colspan="2">Tilgangslisten i GitHub (endres med scripts/users.mjs)</td></tr>`).join('')}</tbody></table>` : ''}
+      </section>
       <section class="card flush"><div class="card-head pad"><h2>Brukere</h2><span class="sp"></span><span class="muted small">${users.length} med tilgang som har logget inn</span></div>
         <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
           <td><select class="sm" data-uclub="${esc(u.id)}">${opts(u.club)}</select></td><td class="muted">${u.since ? new Date(u.since).toLocaleDateString('nb-NO') : '–'}</td></tr>`).join('')}</tbody></table>
-        <p class="muted small pad">Hvem som får logge inn, styres av tilgangslisten (se infra/README.md). Her velger du klubben til dem som har logget inn.</p></section>
+        <p class="muted small pad">Hvem som får logge inn, styres under Tilgang over. Her velger du klubben til dem som har logget inn.</p></section>
       <section class="card"><h2>Ny klubb</h2><form id="newclub" class="fgrid">
         <label>Id<input name="cid" required pattern="[a-z0-9-]{2,20}" placeholder="f.eks. klubba"></label>
         <label>Kortnavn<input name="cshort" required maxlength="12"></label><label class="wide">Navn<input name="cname" required maxlength="80"></label>
@@ -2038,6 +2052,14 @@ Store.ready.then(function () {
     $$('[data-uclub]').forEach((s) => s.onchange = () => setClub(s.dataset.uclub, s.value || null));
     $$('[data-approve]').forEach((b) => b.onclick = () => setClub(b.dataset.approve, b.dataset.club));
     $$('[data-reject]').forEach((b) => b.onclick = async () => { try { await Store.members.reject(b.dataset.reject); pageUsers(); } catch (e) { toast(e.message); } });
+    $('#grant').onsubmit = async (e) => {
+      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+      try { await Store.members.grant({ email: d.email, name: d.name, club: d.club || null }); toast(`${d.name} har fått tilgang`); pageUsers(); } catch (x) { toast(x.message); }
+    };
+    $$('[data-unaccess]').forEach((b) => b.onclick = async () => {
+      if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn.`)) return;
+      try { await Store.members.revoke(b.dataset.unaccess); toast('Tilgangen er fjernet'); pageUsers(); } catch (x) { toast(x.message); }
+    });
     $('#newclub').onsubmit = async (e) => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       try { await Store.members.createClub({ id: d.cid, short: d.cshort, name: d.cname }); toast('Klubben er opprettet'); pageUsers(); } catch (x) { toast(x.message); }
@@ -3899,6 +3921,7 @@ Store.ready.then(function () {
     if (!me) {
       $('#login').hidden = false; $('#app').hidden = true;
       $('#login-dev').hidden = !Store.local; $('#login-google').hidden = Store.local;
+      $('#login-denied').hidden = !Store.denied;
       $('#login-google').onclick = () => { if (location.hash.startsWith('#/')) sessionStorage.setItem(NEXT, location.hash); };
       $$('#login [data-user]').forEach((b) => b.onclick = async () => {
         b.disabled = true;

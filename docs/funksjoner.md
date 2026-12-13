@@ -258,7 +258,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   uansett klubb. Klubben deres lagres når den står på siden. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
   klubbpiloter, `all=1` gir alle.
-- Det finnes ingen sletting av kontoen i appen. Fjernes en bruker fra tilgangslisten, ligger klubbpilotene, turene,
+- Det finnes ingen sletting av kontoen i appen. Fjernes tilgangen til en bruker, ligger klubbpilotene, turene,
   sporene og innstillingen igjen til eieren sletter dem ([beslutning 0005](decisions/0005-flere-brukere-med-tilgangsliste.md)).
 - Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra flightlog.org.
 
@@ -375,7 +375,10 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det krever godkjenning: brukeren
   ber om å bli med på klubbsiden, og eieren godkjenner under Innstillinger › Brukere (`src/members.js`). Der setter
   eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i
-  tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen. Eierens klubb står i
+  tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen.
+- Tilgang: eieren gir og fjerner tilgang under Innstillinger › Brukere med e-postadressen til Google-kontoen, navn og
+  eventuelt klubb. Adressen lagres bare som SHA-256, med en forkortet adresse til visning (`access_invites`). Workeren
+  avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)). Eierens klubb står i
   `OWNER_CLUB` i `wrangler.jsonc`.
 - Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om
   klubben har opplæring), fra den offentlige klubboversikten på klubber.nlf.no. Kontaktpersoner og e-post er ikke med.

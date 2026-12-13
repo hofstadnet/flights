@@ -28,27 +28,16 @@ resource "cloudflare_zero_trust_access_identity_provider" "google" {
   }
 }
 
-# Adressene i allowed_users, med samme tolkning som allowedUsers() i src/access.js: skilt med ; eller linjeskift, og
-# navnet etter = brukes bare av Workeren. Eierens adresse tas ikke med to ganger.
-locals {
-  allowed_emails = distinct([
-    for part in split(";", replace(var.allowed_users, "\n", ";")) :
-    lower(trimspace(split("=", part)[0]))
-    if can(regex("^[^@\\s=;]+@[^@\\s=;]+\\.[^@\\s=;]+$", lower(trimspace(split("=", part)[0])))) && lower(trimspace(split("=", part)[0])) != lower(var.owner_email)
-  ])
-}
-
-# Bare eieren og adressene på tilgangslisten slipper inn (beslutning 0005).
-
+# Alle som logger inn med Google, slipper gjennom Access til /api/. Workeren avgjør hvem som har tilgang: eieren,
+# tilgangslisten (ALLOWED_USERS) og tilgangene eieren gir i appen (src/access.js, beslutning 0008). Andre får 403.
 resource "cloudflare_zero_trust_access_policy" "owner" {
   account_id       = var.account_id
-  name             = "flights: brukerne"
+  name             = "flights: innlogging med Google"
   decision         = "allow"
   session_duration = var.session_duration
-  include = concat(
-    [{ email = { email = var.owner_email } }],
-    [for e in local.allowed_emails : { email = { email = e } }],
-  )
+  include = [{
+    login_method = { id = cloudflare_zero_trust_access_identity_provider.google.id }
+  }]
 }
 
 # Det åpne API-et og MCP har egne tokens (fll_) og må nås av programmer uten innlogging i nettleseren.

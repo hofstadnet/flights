@@ -5,7 +5,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'profile', 'siteRegions'];
 
-  let me = null, kv = {}, flights = null, sharedSites = [];
+  let me = null, denied = false, kv = {}, flights = null, sharedSites = [];
   const pending = new Set();
 
   async function call(method, path, body) {
@@ -68,12 +68,14 @@
   // Kjøres før app.js: hvem er logget inn, og innstillingene deres. Uten innlogging svarer Access med en
   // videresending (status 0 med redirect: 'manual'), og lokalt svarer Workeren 401. Da vises forsiden.
   const ready = (async () => {
-    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status !== 401 && e.status !== 0) console.error(e); }
+    // 403: innlogget med Google, men kontoen har ikke tilgang (beslutning 0008). Forsiden sier det.
+    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status === 403) denied = true; else if (e.status !== 401 && e.status !== 0) console.error(e); }
   })();
 
   window.Store = {
     uid, LS, ready,
     get me() { return me; },
+    get denied() { return denied; },
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
@@ -123,6 +125,8 @@
       request: (club) => call('POST', '/club/request', { club }), requestNlf: (nlf) => call('POST', '/club/request', { nlf }), cancel: () => call('DELETE', '/club/request'), leave: () => call('POST', '/club/leave', {}),
       users: () => call('GET', '/admin/users'), setClub: (id, club) => call('PUT', '/admin/users/' + encodeURIComponent(id), { club }),
       reject: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id) + '/request'),
+      access: () => call('GET', '/admin/access'), grant: (b) => call('POST', '/admin/access', b),
+      revoke: (id) => call('DELETE', '/admin/access/' + encodeURIComponent(id)),
       pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),
     },
     tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },

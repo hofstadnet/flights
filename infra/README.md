@@ -63,24 +63,26 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
 
    | Miljø | Secrets |
    |---|---|
-   | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `ALLOWED_USERS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-   | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `OWNER_EMAIL`, `ALLOWED_USERS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY`, `ALLOWED_USERS` |
+   | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY`, `ALLOWED_USERS` (valgfri) |
 
    `TOKEN_KEY` er nøkkelen som krypterer pgpilot-tokenet i D1: 32 tilfeldige byte i base64url, f.eks. fra `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 6. **Repovariabelen** `TOFU_ENABLED=true` når nøklene er på plass.
 
 ## Nye brukere
 
-Tilgangslisten er secreten `ALLOWED_USERS`, med samme verdi i `tofu-plan`, `cloudflare` og `production`
-([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)). Adressene skilles med semikolon, og
-navnet står etter `=` og klubben etter `|`: `ola@example.com=Ola Nordmann|klubba; kari@example.com=Kari Nordmann`.
+Eieren gir tilgang i appen under Innstillinger › Brukere › Tilgang: e-postadressen til Google-kontoen, navn og
+eventuelt klubb ([beslutning 0008](../docs/decisions/0008-tilgang-gis-i-appen.md)). Access slipper inn alle som
+logger inn med Google, og Workeren avviser adresser som ikke har fått tilgang.
 
 1. Så lenge Google-appen står i Testing: legg adressen inn som testbruker (Google Auth Platform → Audience → Test
    users). Etter at appen er publisert, trengs ikke dette.
-2. Kjør `node scripts/users.mjs` og lim inn hele lista. Skriptet setter `ALLOWED_USERS` i alle tre miljøene med `gh`,
-   uten å skrive ut adressene, og starter Infrastructure og Deploy. Godkjenn apply i Infrastructure.
+2. Gi tilgang i appen. Personen kan logge inn med en gang.
 
-Klubben trenger ikke stå i lista: brukeren ber om å bli med i appen, og du godkjenner under Innstillinger › Brukere.
+Tilgang fjernes med «Fjern tilgang» på samme side. Dataene til brukeren ligger igjen i D1 og R2 til de slettes for hånd.
 
-En adresse fjernes på samme måte. Dataene til brukeren ligger igjen i D1 og R2 til de slettes for hånd.
+Adresser som skal stå fast utenom appen, kan ligge i secreten `ALLOWED_USERS` i miljøet `production`
+([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)), skilt med semikolon, med navnet etter
+`=` og klubben etter `|`: `ola@example.com=Ola Nordmann|klubba`. Kjør `node scripts/users.mjs` og lim inn hele lista;
+skriptet setter secreten uten å skrive ut adressene og starter Deploy.

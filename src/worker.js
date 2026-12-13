@@ -14,7 +14,7 @@ import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { extSchema, extRoutes } from './ext.js';
 import { syncSchema, syncRoutes } from './extsync.js';
-import { accessUser, isDev } from './access.js';
+import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
 
@@ -174,6 +174,9 @@ async function api(req, env, url) {
   }
 
   const me = await currentUser(req, env, url);
+  // Access slipper inn alle som logger inn med Google (beslutning 0008). En gyldig innlogging uten tilgang får 403, så
+  // forsiden kan si det i stedet for å be om innlogging på nytt.
+  if (!me && !dev && await accessEmail(req, env)) return err(403, 'Kontoen har ikke tilgang til Flylogg');
   if (path === '/logout' && m === 'POST') {
     if (!dev) return err(404, 'Ukjent adresse');
     const t = cookie(req, COOKIE);

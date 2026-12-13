@@ -18,6 +18,8 @@ const row = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, 
 
 // Ruter etter innlogging: POST /flsites (høyst 500 per kall), GET /flsites?lat&lon&km, GET /flsites?start=ID, GET /flsites/stats
 export async function flRoutes(path, m, req, env, url, me, h) {
+  if (path !== '/flsites' && path !== '/flsites/stats') return null;
+  if (!me) return h.err(401, 'Ikke logget inn');
   if (path === '/flsites/stats' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT country_id, COUNT(*) AS n, MAX(updated_at) AS t FROM fl_sites GROUP BY country_id ORDER BY n DESC').all();
     return h.json({ total: results.reduce((s, r) => s + r.n, 0), countries: results });

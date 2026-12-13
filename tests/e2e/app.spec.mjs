@@ -284,3 +284,22 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
   await noProblems();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: '' }));
 });
+
+test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
+  await go('#/brukere');
+  await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');
+  await page.locator('#grant input[name="name"]').fill('Testperson Tilgang');
+  await page.locator('#grant button').click();
+  const row = page.locator('#access tr', { hasText: 'Testperson Tilgang' });
+  await expect(row).toContainText('t…@example.com');
+  await expect(row).toContainText('Ikke logget inn ennå');
+  // Samme adresse to ganger gir ingen ny rad
+  await page.locator('#grant input[name="email"]').fill('testperson@example.com');
+  await page.locator('#grant input[name="name"]').fill('Testperson Tilgang');
+  await page.locator('#grant button').click();
+  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(1);
+  page.once('dialog', (d) => d.accept());
+  await row.locator('[data-unaccess]').click();
+  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(0);
+  await noProblems();
+});
