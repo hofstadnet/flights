@@ -23,6 +23,17 @@ export async function clubSchema(db) {
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, '');
 export const nlfById = (id) => NLF_HPS.find((c) => c.id === +id) || null;
 export const nlfByName = (name) => { const n = normName(name); return n ? NLF_HPS.find((c) => normName(c.name) === n) || null : null; };
+// Klubben i NLF-lista for et klubbnavn fra en annen kilde: samme navn, ellers samme første ord (stedet) når bare én
+// klubb i NLF-lista og én i den andre lista (others) begynner med det (Nidaros Luftsportsklubb → Nidaros Luftsportklubb).
+const firstWord = (s) => normName(String(s || '').trim().split(/[\s,&-]+/)[0]);
+export function nlfMatch(name, others = []) {
+  const exact = nlfByName(name);
+  if (exact) return exact;
+  const f = firstWord(name);
+  if (f.length < 3 || others.filter((o) => firstWord(o) === f).length > 1) return null;
+  const l = NLF_HPS.filter((c) => firstWord(c.name) === f);
+  return l.length === 1 ? l[0] : null;
+}
 export const nlfInfo = (c) => (c ? { id: c.id, short: nlfShort(c), city: c.city, web: c.web, training: c.training } : null);
 /** Kortnavnet klubben bruker (NLF_SHORT), ellers laget av navnet. */
 export const nlfShort = (c) => NLF_SHORT[c.id] || shortFor(c.name);

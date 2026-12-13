@@ -986,7 +986,7 @@ Store.ready.then(function () {
   async function extFlight(tripId) {
     const x = ((await Store.ext.flights({ trip: tripId, hidden: '1', all: '1' })).flights || [])[0];
     if (!x) return {};
-    const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
+    const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false, club: x.club }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
       date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || 'Ukjent startsted', landingName: '',
       gliderInFile: x.glider, visibility: 'privat', flDate: x.flDate, dateFrom: x.dateFrom, distanceKm: x.distanceKm, hasTrack: x.hasTrack,
       track: x.trackSaved ? { format: 'KML', device: 'flightlog.org' } : null };
@@ -996,7 +996,7 @@ Store.ready.then(function () {
   }
   function extInfoCard(f) {
     return `<section class="card"><h2>Fra flightlog.org</h2><dl class="facts">
-      <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a></dd>
+      <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
       <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd>${esc(f.gliderInFile || '–')}</dd>
       <dt>Startsted</dt><dd>${esc(f.launchName)}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos flightlog</dt><dd>${fmtDur(f.duration)}</dd>
       ${f.distanceKm ? `<dt>Distanse hos flightlog</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
@@ -1082,7 +1082,7 @@ Store.ready.then(function () {
           ${otherStart ? `<label class="chk" title="Skjul piloter som tok av fra et annet startsted"><input type="checkbox" id="samestart" ${onlySame ? 'checked' : ''}> Bare samme startsted</label>` : ''}
           <label class="chk"><input type="checkbox" id="allc" ${shownComps().every((c) => c.on) ? 'checked' : ''}> Vis alle</label></div>
         <div class="comp-list">${comps.map((c, i) => `<label class="comp" style="--c:${c.color}" ${onlySame && !c.sameStart ? 'hidden' : ''}><input type="checkbox" data-c="${i}" ${c.on ? 'checked' : ''}><span class="sw"></span>
-          <span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}${c.overlap && c.isXC && c.sameWay ? ' · samme vei' : ''}${c.overlap && c.isXC && c.share >= 0.25 ? ` · nær deg ${num(c.share * 100)} % av tiden` : ''}${c.sameStart ? '' : ' · annet startsted'}</span></span>
+          <span><b>${esc(c.name)}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}<br><span class="muted small">${esc(c.f.gliderInFile || (wingById(c.f.wingId) || {}).name || '')} · ${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}${c.overlap ? ` · nærmest ${km(c.minDist)}` : ' · ikke i lufta samtidig'}${c.overlap && c.isXC && c.sameWay ? ' · samme vei' : ''}${c.overlap && c.isXC && c.share >= 0.25 ? ` · nær deg ${num(c.share * 100)} % av tiden` : ''}${c.sameStart ? '' : ' · annet startsted'}</span></span>
           ${c.f.ext ? `<a class="small" href="#/tur/x-${esc(c.f.id.slice(3))}">Åpne</a> <a class="small" href="${esc(c.f.url)}" target="_blank" rel="noopener">↗</a>` : `<a class="small" href="#/tur/${c.f.id}">Åpne</a>`}</label>`).join('')}</div>
         ${comps.some((c) => c.capped) ? `<p class="muted small">Mange i lufta: de ${AUTO_MAX} som var nærmest deg, er slått på. Kryss av for flere.</p>` : ''}
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra flightlog.org, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
@@ -1471,7 +1471,7 @@ Store.ready.then(function () {
         air[x.tripId] = real ? [points[0].t, points[points.length - 1].t] : 0;
         if (!real) continue;
         const sc = score(points);
-        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
+        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
       rememberAirMany(air);
     }
@@ -1717,7 +1717,7 @@ Store.ready.then(function () {
       const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
       const site = points.length ? nearest(LAUNCHES, points[0], 1500) : null;
       out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
-        me: false, name: x.pilot, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
+        me: false, name: x.pilot, club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
     }
     return out;
   }
@@ -1808,7 +1808,7 @@ Store.ready.then(function () {
       <section class="card flush">
         <table class="tbl daytbl"><thead><tr><th><input type="checkbox" id="dall" checked></th><th>Pilot</th><th>Vinge</th><th>Flysted</th><th>I lufta</th><th class="r">Tid</th><th class="r">XC</th><th class="r">Maks</th><th></th></tr></thead><tbody>
         ${tracks.map((c, i) => `<tr><td><input type="checkbox" data-d="${i}" checked></td>
-          <td><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b></td>
+          <td><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
           <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
           <td>${esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName)} → ${esc(c.f.landingName)}</td>
           <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
@@ -2138,7 +2138,7 @@ Store.ready.then(function () {
       <header class="page-head"><div class="club-id">${cl.club?.logo ? `<img class="club-logo" src="/api/img/club/${cl.club.id}?v=${cl.club.logo}" alt="">` : ''}
         <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1>
           ${cl.club?.nlf ? `<div class="muted small">${esc(cl.club.nlf.city)}${cl.club.nlf.training ? ' · har opplæring' : ''}${cl.club.nlf.web ? ` · <a href="${esc(cl.club.nlf.web)}" target="_blank" rel="noopener">Nettsiden</a>` : ''} · <a href="https://klubber.nlf.no/klubber/HPS" target="_blank" rel="noopener">NLF</a></div>` : ''}</div></div>
-        <div class="actions"><a class="btn sm" href="#/klubbpiloter">Klubbpiloter fra flightlog.org</a><span class="muted">${members} piloter med delte turer</span>
+        <div class="actions"><a class="btn sm" id="xclublink" href="#/klubbpiloter">Klubbpiloter fra flightlog.org</a><span class="muted">${members} piloter med delte turer</span>
         <select id="cyear">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div></header>
       <section class="kpis">
         ${kpi('Flyturer', num(season.length), `sesongen ${year}`)}
@@ -2177,6 +2177,13 @@ Store.ready.then(function () {
         </div><div id="clist"></div></section>`;
 
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
+    // Klubbpilotene fra flightlog.org i samme klubb (samme klubb i NLF-lista), med antall
+    if (cl.club?.nlf?.id) Store.ext.clubs().then((xs) => {
+      const x = xs.find((c) => c.nlf === cl.club.nlf.id && c.pilots > 0), a = $('#xclublink');
+      if (!x || !a || stale()) return;
+      a.href = '#/klubbpiloter?klubb=' + x.id;
+      a.textContent = `Klubbpiloter fra flightlog.org (${num(x.pilots)})`;
+    }).catch(() => {});
     bindClubEdit(cl); bindJoin();
     const map = L.map('cmap', { scrollWheelZoom: false });
     L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
@@ -3318,13 +3325,25 @@ Store.ready.then(function () {
     if (rb) rb.onclick = async () => { await Store.ext.retryEmpty([]); toast('De tomme sporene prøves på nytt ved neste kjøring av bokmerket'); route(); };
   }
 
+  // NLF-id-en til klubben din, for å finne den samme klubben blant klubbene fra flightlog.org
+  const myClubNlf = () => Store.club.get().then((c) => c.club?.nlf?.id || null).catch(() => null);
+
   async function pageClubPilots(pid) {
     if (pid === 'avvik') return pageClubIssues();
+    const stale = pageToken();
     view.innerHTML = '<section class="card"><p class="muted">Henter klubbpilotene …</p></section>';
-    const [{ pilots }, { flights }] = await Promise.all([Store.ext.pilots(), Store.ext.flights({ hidden: '1', limit: 20000 })]);
+    // Klubben som vises: fra adressen (?klubb=), sist valgte, klubben din, ellers alle. En pilots side har alle pilotene (til «Samme person som»).
+    const clubs = (await Store.ext.clubs().catch(() => [])).filter((c) => c.pilots > 0);
+    let club = pid ? '' : new URLSearchParams(location.hash.split('?')[1] || '').get('klubb') ?? Store.LS.get('prefs', {}).extClub ?? null;
+    if (club === null) { const mine = await myClubNlf(); club = (clubs.find((c) => mine && c.nlf === mine) || (clubs.length === 1 ? clubs[0] : null))?.id || ''; }
+    if (club && !clubs.some((c) => c.id === club)) club = '';
+    const [{ pilots }, { flights }] = await Promise.all([Store.ext.pilots(club),
+      Store.ext.flights({ hidden: '1', limit: 20000, ...(pid ? { pilot: pid } : club ? { club } : {}) })]);
+    if (stale()) return;
+    const clubSel = pid || clubs.length < 2 ? '' : `<select id="xclub" aria-label="Klubb"><option value="">Alle klubber</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === club ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)} (${num(c.pilots)})</option>`).join('')}</select>`;
     const st = { cls: 'PG', ...(Store.LS.get('prefs', {}).clubStats || {}) };
     const hiddenIds = new Set(pilots.filter((p) => p.hidden).map((p) => p.id));
-    const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › ${pid ? '<a class="crumb" href="#/klubbpiloter">Klubbpiloter</a>' : 'Klubbpiloter'}</h1><span class="muted">fra flightlog.org · bare synlig for deg</span><span class="sp"></span><a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot flightlog</a></header>`;
+    const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › ${pid ? '<a class="crumb" href="#/klubbpiloter">Klubbpiloter</a>' : 'Klubbpiloter'}</h1><span class="muted">fra flightlog.org · bare synlig for deg</span><span class="sp"></span>${clubSel}<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot flightlog</a></header>`;
     if (!pilots.length) {
       view.innerHTML = head + `<section class="card"><p>Ingen klubbpiloter ennå. Velg klubben under <a href="#/flightlog">Innstillinger › flightlog.org</a> og kjør bokmerket.</p></section>`;
       return;
@@ -3332,7 +3351,7 @@ Store.ready.then(function () {
     if (pid) {
       const p = pilots.find((x) => x.id === pid);
       const l = flights.filter((f) => f.pilotId === pid);
-      view.innerHTML = head + `<section class="card flush"><div class="card-head pad"><h2>${esc(p ? p.name : pid)}</h2><span class="sp"></span>${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">flightlog.org</a>` : ''}</div>
+      view.innerHTML = head + `<section class="card flush"><div class="card-head pad"><h2>${esc(p ? p.name : pid)}${p?.club ? ` <span class="badge" title="${esc(p.club.name || '')}">${esc(p.club.short)}</span>` : ''}</h2><span class="sp"></span>${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">flightlog.org</a>` : ''}</div>
         <div class="kpis pad">${kpi('Turer', num(l.length), `${num(l.filter((f) => f.hasTrack).length)} med spor`)}${kpi('Flytid', hours(l.reduce((a, f) => a + (f.durationSec || 0), 0)) + ' t', '')}${kpi('Startsteder', num(new Set(l.map((f) => f.takeoff)).size), '')}${kpi('Vinger', num(new Set(l.map((f) => f.glider)).size), '')}</div>
         <div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Klasse</th><th>Startsted</th><th>Vinge</th><th class="r">Starter</th><th class="r">Tid</th><th class="r">km</th><th>Spor</th></tr></thead><tbody>
         ${l.map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos flightlog (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td><td>${esc(EXT_CLS[f.cls] || f.cls)}</td><td>${esc(f.takeoff || '–')}</td><td>${esc(f.glider || '')}</td>
@@ -3369,19 +3388,46 @@ Store.ready.then(function () {
         <div class="hscroll"><table class="tbl small heat"><thead><tr><th>Startsted</th>${MONTHS.map((m) => `<th class="c">${m}</th>`).join('')}<th class="r">Starter</th><th class="r">Piloter</th><th class="r">Lengst</th></tr></thead><tbody>
         ${sites.map(([k, x]) => `<tr><td>${esc(k)}</td>${x.m.map((v) => `<td class="c" style="background:rgba(46,125,175,${v ? 0.12 + 0.75 * v / mmax : 0})">${v || ''}</td>`).join('')}<td class="r">${num(x.n)}</td><td class="r">${x.pilots.size}</td><td class="r">${x.km ? num(x.km, 1) + ' km' : ''}</td></tr>`).join('')}
         </tbody></table></div><p class="muted small pad">Antall starter per måned for de 30 mest brukte startstedene, alle år, uten skjulte piloter.</p></section>
-      <section class="card flush"><h2 class="pad">Piloter</h2><div class="hscroll"><table class="tbl small"><thead><tr><th>Vis</th><th>Pilot</th><th class="r">Turer</th><th class="r">Spor</th><th class="r">Timer</th><th>Første</th><th>Siste</th><th></th></tr></thead><tbody>
+      <section class="card flush"><h2 class="pad">Piloter</h2><div class="hscroll"><table class="tbl small"><thead><tr><th>Vis</th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Spor</th><th class="r">Timer</th><th>Første</th><th>Siste</th><th></th></tr></thead><tbody>
         ${pilots.map((p) => `<tr class="${p.hidden ? 'muted' : ''}"><td><input type="checkbox" data-ph="${p.id}" ${p.hidden ? '' : 'checked'} title="Ta med i statistikk og sammenligning"></td>
-          <td><a href="#/klubbpiloter/${p.id}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere flightlog-kontoer">+${p.aliases.length}</span>` : ''}</td><td class="r">${num(p.n)}</td><td class="r">${num(p.saved)} / ${num(p.tracks)}</td><td class="r">${hours(p.sec)}</td>
+          <td><a href="#/klubbpiloter/${p.id}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere flightlog-kontoer">+${p.aliases.length}</span>` : ''}</td><td>${p.club ? `<span title="${esc(p.club.name || '')}">${esc(p.club.short)}</span>` : ''}</td><td class="r">${num(p.n)}</td><td class="r">${num(p.saved)} / ${num(p.tracks)}</td><td class="r">${hours(p.sec)}</td>
           <td class="nowrap">${extDate(p.first)}</td><td class="nowrap">${extDate(p.last)}</td>
           <td class="nowrap"><a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">flightlog ↗</a> <button class="btn sm" data-pdel="${p.id}">Slett</button></td></tr>`).join('')}
       </tbody></table></div>
       <p class="muted small pad">Skjulte piloter er ikke med i statistikken eller i «I lufta samtidig». «Slett» fjerner piloten med alle turer og spor for godt, f.eks. hvis piloten ber om det: senere kjøringer av bokmerket hopper over piloten.</p></section>`;
     $('#ccls').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: { cls: b.dataset.v } }); route(); };
+    if ($('#xclub')) $('#xclub').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: e.target.value }); location.hash = '#/klubbpiloter' + (e.target.value ? '?klubb=' + e.target.value : ''); };
     $$('[data-ph]').forEach((el) => el.onchange = async () => { await Store.ext.setHidden(el.dataset.ph, !el.checked); route(); });
     $$('[data-pdel]').forEach((b) => b.onclick = async () => {
       const p = pilots.find((x) => x.id === b.dataset.pdel);
       if (!confirm(`Slette ${p.name} med ${p.n} turer og ${p.saved} spor fra flyloggen? Senere hentinger hopper over piloten.`)) return;
       await Store.ext.remove(p.id); toast(`${p.name} er slettet`); route();
+    });
+  }
+
+  // Klubbene hos flightlog.org under Innstillinger: valgte først, med søk. Et valg lagres med en gang.
+  function renderFlClubs(clubs) {
+    const box = $('#flclubs'), info = $('#flclubn');
+    if (!box || !info) return;
+    const picked = clubs.filter((c) => c.harvest);
+    info.textContent = !clubs.length ? 'Kjør bokmerket én gang, så kommer lista over klubbene på flightlog.org her.'
+      : `${picked.length ? `${picked.length} ${picked.length === 1 ? 'klubb' : 'klubber'} valgt: ${picked.map((c) => c.short).join(', ')}.` : 'Ingen klubber valgt.'} Lista kommer fra flightlog.org og oppdateres når du kjører bokmerket.`;
+    if (!clubs.length) { box.innerHTML = ''; return; }
+    const q = ($('#flclubq')?.value || '').trim().toLowerCase();
+    box.innerHTML = `<p><input type="search" id="flclubq" placeholder="Finn klubb" aria-label="Finn klubb" value="${esc(q)}"></p>
+      <div class="scroll"><table class="tbl small"><thead><tr><th>Hent</th><th>Klubb</th><th>Kortnavn</th><th class="r" title="Piloter i klubben på flightlog.org">Piloter</th><th class="r" title="Piloter som er hentet hit">Hentet</th><th>Sist hentet</th></tr></thead><tbody>
+      ${clubs.map((c) => `<tr data-name="${esc(String(c.name || '').toLowerCase())}"${q && !String(c.name || '').toLowerCase().includes(q) ? ' hidden' : ''}>
+        <td><input type="checkbox" data-flc="${esc(c.id)}" ${c.harvest ? 'checked' : ''} aria-label="Hent ${esc(c.name || c.id)}"></td>
+        <td>${esc(c.name || c.id)}</td><td><span class="badge" title="${c.nlf ? 'Fra klubblista til NLF' : 'Laget av navnet'}">${esc(c.short)}</span></td>
+        <td class="r">${c.members ?? ''}</td><td class="r">${c.pilots ? num(c.pilots) : ''}</td><td class="nowrap">${c.lastRun ? fmtDate(new Date(c.lastRun).toISOString().slice(0, 10)) : ''}</td></tr>`).join('')}
+      </tbody></table></div>`;
+    $('#flclubq').oninput = (e) => { const v = e.target.value.trim().toLowerCase(); $$('#flclubs tr[data-name]').forEach((tr) => { tr.hidden = !!v && !tr.dataset.name.includes(v); }); };
+    $$('[data-flc]').forEach((el) => el.onchange = async () => {
+      const c = clubs.find((x) => x.id === el.dataset.flc);
+      try {
+        renderFlClubs(await Store.ext.setClub(el.dataset.flc, el.checked));
+        toast(el.checked ? `${c.name} hentes neste gang du kjører bokmerket` : `${c.name} hentes ikke lenger. Det som er hentet, blir liggende.`);
+      } catch (e) { el.checked = !el.checked; toast(e.message); }
     });
   }
 
@@ -3399,21 +3445,21 @@ Store.ready.then(function () {
         <p><a class="btn primary" id="flbm">Hent fra flightlog.org</a></p>
         <p><label>Flystedsdatabase <select id="fldb">${[['', 'Ikke hent'], ['mine', 'Landene jeg har fløyet i'], ['all', 'Alle land (tar lang tid)']].map(([k, v]) => `<option value="${k}" ${k === (Store.LS.get('prefs', {}).flDb ?? 'mine') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <span class="muted small" id="fldbn"></span></p>
-        <p><label>Klubbens turer <select id="flclub">${[['', 'Ikke hent'], ['39:160', 'Harstad Hang og Paragliderklubb']].map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-          <span class="muted small" id="flclubn"></span>
-          <a class="small" href="#/klubbpiloter">Se klubbpilotene →</a></p>
-        <p class="muted small">Klubbens turer er alle de offentlige turene til pilotene i klubben på flightlog.org, med pilot, vinge, startsted og spor.
+        <h3>Klubbenes turer</h3>
+        <p class="muted small" id="flclubn">Henter klubbene …</p>
+        <div id="flclubs"></div>
+        <p><a class="small" href="#/klubbpiloter">Se klubbpilotene →</a></p>
+        <p class="muted small">Klubbenes turer er alle de offentlige turene til pilotene i klubbene du velger på flightlog.org, med pilot, vinge, startsted og spor.
           Første gang hentes hele historikken til hver pilot (alle sider, alle år og land). Senere hentes bare nye turer fra klubbens turliste,
-          og hele historikken til nye piloter. Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.</p>
+          og hele historikken til nye piloter. Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.
+          Første gang tar det lang tid med mange klubber. Lukker du vinduet, fortsetter bokmerket der det slapp neste gang.</p>
         <p class="muted small">Bokmerket kjører på flightlog.org i din egen økt, også for private turer, og flyloggen ser aldri innloggingen din.
           Det laster ned eksporten med alle turene, og henter bare de startstedene og sporene (KML) som mangler her.
           flightlog.org har ikke noe API ennå, så dette er en midlertidig løsning. Vinge, klasse og startsted fra flightlog.org er fasit.</p>
       </section>
-      <div id="flres"></div>`;
+      <div id="flold"></div><div id="flres"></div>`;
     $('#flbm').setAttribute('href', code);
-    const clubInfo = (c) => { if ($('#flclubn')) $('#flclubn').textContent = c ? (c.lastRun ? `Sist hentet ${fmtDate(new Date(c.lastRun).toISOString().slice(0, 10))}, ${c.donePilots.length} piloter med hele historikken.` : 'Ikke hentet ennå.') : ''; };
-    Store.ext.sync().then((c) => { $('#flclub').value = c ? `${c.clubId}:${c.countryId}` : ''; clubInfo(c); }).catch(() => {});
-    $('#flclub').onchange = async (e) => { const [clubId, countryId] = e.target.value.split(':'); clubInfo(await Store.ext.setSync(clubId ? { clubId, countryId } : {})); };
+    Store.ext.clubs().then(renderFlClubs).catch(() => renderFlClubs([]));
     $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
     Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; }).catch(() => {});
     $('#flbm').onclick = (e) => { e.preventDefault(); toast('Dra knappen til bokmerkelinja, og trykk på den på flightlog.org.'); };
@@ -3421,6 +3467,7 @@ Store.ready.then(function () {
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
     let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false;
+    const clubsDone = [];
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
     show('Venter på turene fra flightlog.org …');
     const onMsg = async (e) => {
@@ -3435,13 +3482,21 @@ Store.ready.then(function () {
         const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
         let skipCountries = [];
         try { skipCountries = (await Store.flSites.stats()).countries.filter((c) => c.n > 0).map((c) => String(c.country_id)); } catch { /* henter alt */ }
+        // Klubbene: lista over klubbene i Norge hentes hver gang (til valget over), pilotene bare for de valgte klubbene.
+        // Et bokmerke fra før det kunne hente flere klubber (uten v), får ingen klubber, bare beskjed om å legge det inn på nytt.
         let club = null;
         try {
           let c = await Store.ext.sync();
-          if (c && /^\d+$/.test(String(d.user || '')) && c.selfId !== String(d.user)) c = await Store.ext.setSync({ clubId: c.clubId, countryId: c.countryId, selfId: String(d.user) });
-          if (c) club = { clubId: c.clubId, countryId: c.countryId, donePilots: c.donePilots, starts: await startsToScan(list) };
-        } catch { /* ingen klubb */ }
-        clubOn = !!club;
+          if (/^\d+$/.test(String(d.user || '')) && (!c || c.selfId !== String(d.user))) c = await Store.ext.setSync({ selfId: String(d.user) });
+          const picked = (c?.clubs || []).filter((x) => x.harvest);
+          if (d.v >= 2) {
+            club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name })), countries: [...new Set(['160', ...picked.map((x) => x.countryId)])],
+              donePilots: c?.donePilots || [], starts: picked.length ? await startsToScan(list) : [] };
+          } else if (picked.length) {
+            $('#flold').innerHTML = '<div class="alert">Bokmerket ditt er fra før det kunne hente flere klubber, så klubbene hoppes over denne gangen. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
+          }
+        } catch { /* ingen klubber */ }
+        clubOn = !!(club && (club.clubs.length || club.starts.length));
         window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
         show(`${list.length} turer på flightlog.org. ${plan.matched} finnes her. Henter ${plan.sitesNeeded.length} startsteder og ${plan.tracks.length} spor …`);
       } else if (d.type === 'flylogg-start') { total = (+d.sites || 0) + (+d.tracks || 0); }
@@ -3457,24 +3512,27 @@ Store.ready.then(function () {
       } else if (d.type === 'flylogg-club-page' && /^\w{1,20}$/.test(String(d.id)) && typeof d.html === 'string' && d.html.length < 6e6) {
         // Bokmerket henter siden, serveren tolker den. Svaret styrer neste side.
         let r = {};
-        try { r = await Store.ext.page({ kind: d.kind, uid: d.uid, html: d.html, startId: d.startId, countryId: d.countryId, dates: d.dates }); } catch (e) { fails.push(`klubbside: ${esc(e.message)}`); }
+        try { r = await Store.ext.page({ kind: d.kind, uid: d.uid, club: d.club, html: d.html, startId: d.startId, countryId: d.countryId, dates: d.dates }); } catch (e) { fails.push(`klubbside: ${esc(e.message)}`); }
         clubN += r.saved || 0;
         window.opener.postMessage({ type: 'flylogg-club-ok', id: d.id, ...r }, FL);
-        show(`Klubbens turer: ${num(clubN)} lagret …`);
+        if (d.kind === 'clubs') Store.ext.clubs().then(renderFlClubs).catch(() => {});
+        show(`Klubbenes turer: ${num(clubN)} lagret …`);
+      } else if (d.type === 'flylogg-club-done' && /^\d+$/.test(String(d.club))) {
+        clubsDone.push(String(d.club));
       } else if (d.type === 'flylogg-club-listed') {
         await clubQ;
         const miss = (await Store.ext.missingTracks()).trips;
         clubTracks = miss.length;
         window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss }, FL);
-        show(`Klubbens turer: ${num(clubN)} lagret. Henter ${num(miss.length)} spor …`);
+        show(`Klubbenes turer: ${num(clubN)} lagret. Henter ${num(miss.length)} spor …`);
       } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
         // Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som ikke lagres, hentes ved neste kjøring.
         const put = () => Store.ext.putTrack(String(d.tripId), d.kml);
         clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then(() => { clubSaved++; }).catch(() => { clubFail++; }));
-        if (clubSaved % 10 === 0) show(`Klubbens spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
+        if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
       else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
-      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone().catch(() => {}); await review(); if (clubOn) toast(`Klubbens turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
     };
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));

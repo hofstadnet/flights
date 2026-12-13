@@ -42,7 +42,7 @@ test('startstedssiden gir bare turene på de valgte datoene, med startsted fra f
 
 test('pilotene får klubben sin fra startstedssiden', () => {
   const r = parseStartList(html, '1', '160', ['2026-06-30']);
-  assert.deepEqual(r.pilots.find((p) => p.extId === '101'), { extId: '101', name: 'Ola Nordmann', club: 'Klubb A' });
+  assert.deepEqual(r.pilots.find((p) => p.extId === '101'), { extId: '101', name: 'Ola Nordmann', club: 'Klubb A', flClub: '8' });
   assert.equal(r.pilots.some((p) => p.extId === '111'), false); // fløy en annen dag
 });
 
@@ -58,7 +58,7 @@ import { importExt } from '../../src/ext.js';
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE ext_pilots (id TEXT NOT NULL, owner TEXT NOT NULL, source TEXT NOT NULL, ext_id TEXT NOT NULL, name TEXT, club TEXT,
-      hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, full_at INTEGER, merged_into TEXT, scope TEXT, PRIMARY KEY (owner, id));
+      hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, full_at INTEGER, merged_into TEXT, scope TEXT, fl_club TEXT, PRIMARY KEY (owner, id));
     CREATE TABLE ext_flights (id TEXT NOT NULL, owner TEXT NOT NULL, pilot_id TEXT NOT NULL, date TEXT, time TEXT, data TEXT NOT NULL,
       has_track INTEGER DEFAULT 0, track_saved INTEGER DEFAULT 0, updated_at INTEGER, PRIMARY KEY (owner, id));
     CREATE TABLE ext_blocked (owner TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (owner, id));`);
@@ -79,4 +79,94 @@ test('piloter utenfor klubben får scope start, og blir klubbpiloter hvis de duk
   assert.equal(db.raw.prepare('SELECT count(*) n FROM ext_flights').get().n, 3);
   await importExt(db, 'eier', [{ extId: '222', name: 'Kari Nordmann', club: 'Klubb E' }], [], null);
   assert.equal(p('222').scope, null);
+});
+
+// ---------- Flere klubber ----------
+import { syncSchema, syncRoutes, parseClubCatalogue } from '../../src/extsync.js';
+import { extSchema, extRoutes } from '../../src/ext.js';
+import { nlfMatch } from '../../src/club.js';
+
+// Oppdiktet klubbliste i samme form som kilden: lenker skrevet med ' og med ", og en nedlagt klubb
+const catalogue = `<html><head><title>International Flightlog - Pilots/Clubs - Norway</title></head><body><table>
+<tr><td><a href='https://flightlog.org/fl.html?l=2&a=25&country_id=160'>norwegian</a></td></tr>
+<tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=20'>Klubb Nord</a></td><td bgcolor='white'>122</a></td></tr>
+<tr><td bgcolor="white"><a href="https://flightlog.org/fl.html?l=1&amp;country_id=160&amp;a=26&amp;club_id=7">Klubb Sør</a></td><td bgcolor="white">5</td></tr>
+<tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=99'>Øø - Nedlagt klubb</a></td><td bgcolor='white'>0</td></tr>
+</table></body></html>`;
+const clubPage = (name, pilots) => `<html><head><title>International Flightlog - Pilots/Clubs - Norway - ${name}</title></head><body><table>
+${pilots.map(([uid, n]) => `<tr><td><a href='?l=1&a=28&user_id=${uid}'>${n}</a></td></tr>`).join('\n')}</table></body></html>`;
+
+test('klubblista gir id, navn og antall piloter, uten nedlagte klubber', () => {
+  assert.deepEqual(parseClubCatalogue(catalogue, '160'), [
+    { id: '20', countryId: '160', name: 'Klubb Nord', members: 122 },
+    { id: '7', countryId: '160', name: 'Klubb Sør', members: 5 },
+  ]);
+});
+
+test('klubbene knyttes til NLF-lista på navnet, eller på stedet når det er entydig', () => {
+  assert.equal(nlfMatch('Bodø Hang- og Paraglider Klubb')?.id, 27314); // samme navn, annen skrivemåte
+  assert.equal(nlfMatch('Narvik Hang- og Paragliderklubb', ['Narvik Hang- og Paragliderklubb'])?.id, 27406); // bare én klubb på stedet
+  assert.equal(nlfMatch('Narvik Paragliderlag', ['Narvik Paragliderlag', 'Narvik Hanggliderlag']), null); // to klubber på stedet i den andre lista
+  assert.equal(nlfMatch('Testby Paragliderklubb'), null);
+});
+
+// D1 i minnet med first(), og tabellene laget av de ekte skjemafunksjonene
+function memD1() {
+  const db = new DatabaseSync(':memory:');
+  const stmt = (sql, a = []) => ({ sql, a, bind: (...b) => stmt(sql, b), all: async () => ({ results: db.prepare(sql).all(...a) }),
+    first: async () => db.prepare(sql).get(...a) ?? null, run: async () => db.prepare(sql).run(...a) });
+  return { prepare: (sql) => stmt(sql), batch: async (l) => l.map((x) => db.prepare(x.sql).run(...x.a)), raw: db };
+}
+const h = { json: (o) => o, err: (status, message) => ({ status, message }), readBody: async (req) => req.body };
+const me = { id: 'eier' };
+
+test('fra én klubb til flere: klubben og pilotene fra før får plass i klubblista', async () => {
+  const db = memD1(), env = { DB: db };
+  await extSchema(db); await syncSchema(db);
+  // Slik det var med én klubb: valget i ext_sync, og klubbpiloter uten klubb
+  db.raw.exec(`INSERT INTO ext_sync (owner, club_id, country_id, club_name) VALUES ('eier', '20', '160', 'Klubb Nord');
+    INSERT INTO ext_pilots (id, owner, source, ext_id, name, club) VALUES ('fl-201', 'eier', 'flightlog', '201', 'Ola Nord', 'Klubb Nord');
+    INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, scope) VALUES ('fl-202', 'eier', 'flightlog', '202', 'Kari Start', 'Klubb Sør', 'start');`);
+  await syncSchema(db); // neste oppstart
+  await syncSchema(db); // og en til: ingenting skjer to ganger
+  const p = (id) => ({ ...db.raw.prepare('SELECT fl_club, scope FROM ext_pilots WHERE id = ?').get(id) }); // node:sqlite gir objekter uten prototype
+  assert.equal(p('fl-201').fl_club, '20');
+  assert.equal(p('fl-202').fl_club, null); // startpiloten har bare klubbnavnet ennå
+  let sync = (await syncRoutes('/ext/sync', 'GET', null, env, me, h)).sync;
+  assert.deepEqual(sync.clubs.map((c) => [c.id, c.harvest, c.pilots]), [['20', true, 1]]);
+
+  // Klubblista: begge klubbene, og startpiloten får klubben sin ut fra navnet
+  assert.deepEqual(await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'clubs', countryId: '160', html: catalogue } }, env, me, h), { clubs: 2 });
+  assert.equal(p('fl-202').fl_club, '7');
+  sync = (await syncRoutes('/ext/sync', 'GET', null, env, me, h)).sync;
+  assert.deepEqual(sync.clubs.map((c) => [c.id, c.name, c.members, c.harvest, c.short]), [['20', 'Klubb Nord', 122, true, 'KN'], ['7', 'Klubb Sør', 5, false, 'KS']]);
+
+  // Velg en klubb til. En ukjent klubb kan ikke velges.
+  const clubs = (await syncRoutes('/ext/sync/clubs/7', 'PUT', { body: { harvest: true } }, env, me, h)).clubs;
+  assert.deepEqual(clubs.filter((c) => c.harvest).map((c) => c.id), ['20', '7']);
+  assert.equal((await syncRoutes('/ext/sync/clubs/12345', 'PUT', { body: { harvest: true } }, env, me, h)).status, 404);
+
+  // Sidene til en klubb må si hvilken klubb de gjelder
+  assert.equal((await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'club', html: clubPage('Klubb Sør', []) } }, env, me, h)).status, 400);
+  const r = await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'club', club: '7', html: clubPage('Klubb Sør', [['301', 'Per Sør'], ['202', 'Kari Start']]) } }, env, me, h);
+  assert.deepEqual(r.pilots, ['301', '202']);
+  assert.deepEqual(p('fl-301'), { fl_club: '7', scope: null });
+  assert.deepEqual(p('fl-202'), { fl_club: '7', scope: null }); // startpiloten er nå klubbpilot
+
+  // En klubbpilot som dukker opp på et startsted med en annen klubb, beholder klubben sin
+  await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'start', startId: '1', countryId: '160', dates: ['2026-06-30'], html } }, env, me, h);
+  assert.deepEqual(p('fl-222'), { fl_club: '8', scope: 'start' }); // ny pilot fra startstedet, med klubben fra siden
+  await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'club', club: '20', html: clubPage('Klubb Nord', [['101', 'Ola Nordmann']]) } }, env, me, h);
+  await syncRoutes('/ext/sync/page', 'POST', { body: { kind: 'start', startId: '1', countryId: '160', dates: ['2026-06-30'], html } }, env, me, h);
+  assert.deepEqual(p('fl-101'), { fl_club: '20', scope: null });
+
+  // Ferdig: tidspunktet lagres for klubbene som ble hentet
+  await syncRoutes('/ext/sync/done', 'POST', { body: { clubs: ['7'] } }, env, me, h);
+  const last = Object.fromEntries(db.raw.prepare('SELECT id, last_run FROM ext_clubs').all().map((x) => [x.id, x.last_run]));
+  assert.ok(last['7'] > 0);
+
+  // Pilotene i én klubb, med kortnavnet
+  const url = new URL('https://flylogg.test/api/ext/pilots?club=7');
+  const pl = (await extRoutes('/ext/pilots', 'GET', null, env, url, me, h)).pilots;
+  assert.deepEqual(pl.map((x) => [x.extId, x.club.short]).sort(), [['202', 'KS'], ['301', 'KS']]);
 });

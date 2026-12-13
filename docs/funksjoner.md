@@ -180,10 +180,21 @@ Ett land om gangen.
 
 ## Klubbpiloter fra flightlog.org
 
-Bokmerket kan også hente alle de offentlige turene til pilotene i en klubb på flightlog.org, for piloter som ikke har
-konto i flyloggen. Velg klubben under Innstillinger › flightlog.org. Formålet er statistikk (hvor og når på året det
-flys), og navn på pilotene når du sammenligner turer du selv var med på.
+Bokmerket kan også hente alle de offentlige turene til pilotene i klubbene du velger på flightlog.org, for piloter
+som ikke har konto i flyloggen. Velg klubbene under Innstillinger › flightlog.org. Formålet er statistikk (hvor og når
+på året det flys), og navn på pilotene når du sammenligner turer du selv var med på.
 
+- Lista over klubbene i landet hentes hver gang bokmerket kjøres, og lagres i `ext_clubs`: navn, antall piloter, om
+  klubben skal hentes (`harvest`) og når den sist ble hentet. Valget lagres med en gang du krysser av, og tabellen har
+  søk. Første gang er lista tom til bokmerket har kjørt én gang.
+- Klubbene knyttes til NLF-lista ut fra navnet (`nlfMatch` i `src/club.js`): samme navn, ellers samme første ord (stedet)
+  når det bare er én slik klubb i hver liste. Kortnavnet (HPGT, BHPGK …) kommer fra NLF-lista, ellers lages det av navnet.
+- Hver pilot hører til klubben sin hos flightlog (`fl_club`). Pilotene som var hentet før det gikk an å velge flere
+  klubber, ble knyttet til den klubben som var valgt da (én gang, mens `ext_clubs` var tom).
+- Klubbene hentes etter tur. Feiler én klubb, fortsetter bokmerket med neste. Et bokmerke fra før det kunne hente flere
+  klubber, henter ingen klubber, og siden ber deg legge det inn på nytt.
+- Første kjøring med mange klubber tar lang tid: hele historikken til hver pilot, og alle sporene. Lukkes vinduet,
+  fortsetter neste kjøring der den slapp.
 - Første gang: klubbens piloter, og hele turlista til hver pilot.
 - Senere: bare piloter som ikke er hentet før (`full_at`), får hele historikken. Nye turer for de andre kommer fra
   klubbens turliste for i år og i fjor.
@@ -195,14 +206,17 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   `2000-00-00` og vises som «ukjent dato» eller bare året.
 - Sporene hentes som KML for turer som har spor og ikke er lagret fra før. Har flightlog likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke
   igjen.
-- Alt er knyttet til en pilot: `ext_pilots` (id `fl-<user_id>`, navn, klubb, skjult, `full_at`, `linked_user`) →
-  `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Innstillingen
-  ligger i `ext_sync`. `linked_user` er satt av til den dagen piloten lager konto, slik at turene kan flyttes over.
+- Alt er knyttet til en pilot: `ext_pilots` (id `fl-<user_id>`, navn, klubb, `fl_club`, skjult, `full_at`, `linked_user`) →
+  `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Flightlog-ID-en din
+  og tidspunktet for siste kjøring ligger i `ext_sync`, klubbene i `ext_clubs`. `linked_user` er satt av til den dagen
+  piloten lager konto, slik at turene kan flyttes over.
 - Bare den som hentet dataene, ser dem (`owner`). Rutene under `/api/ext/` krever innlogget økt, aldri API-token, og er
   ikke med i det åpne API-et eller MCP. Svarene caches ikke (`no-store`), unntatt sporene, som bare nettleseren kan
   holde på i en time (`private, max-age=3600`).
-- Siden Klubb › Klubbpiloter viser pilotene (turer, spor, timer, første og siste tur), hver pilots turer, og
-  startstedene måned for måned. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
+- Siden Klubb › Klubbpiloter viser pilotene (klubb, turer, spor, timer, første og siste tur), hver pilots turer, og
+  startstedene måned for måned. Den viser én klubb om gangen: valget øverst (`?klubb=` i adressen) huskes, og første
+  gang vises klubben din, ut fra NLF-lista. Lenken på Klubb-siden går til klubbpilotene i samme klubb, med antall.
+  Kortnavnet til klubben står også ved navnet i «I lufta samtidig», i dagsvisningen og på turer fra flightlog. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
   turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
 - Har samme person flere flightlog-kontoer, slås de sammen fra pilotens side («Samme person som»). Turene flyttes, og
   den andre kontoen får `merged_into`, slik at senere hentinger havner på samme pilot. «Skill ut» opphever det, og
@@ -240,8 +254,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Klubbsporene hentes 20 og 20 (`GET /api/ext/tracks?ids=…`, tekst som Cloudflare komprimerer), og de andres spor får
   en lettere analyse (`pointsOnly`: høyde, fart, stig, avgang og landing). Dagsvisningen henter også klubbsporene
   samlet.
-- Piloter utenfor klubben: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
-  uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
+- Piloter utenfor klubbene: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
+  uansett klubb. Klubben deres lagres når den står på siden. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
   klubbpiloter, `all=1` gir alle.
 - Det finnes ingen sletting av kontoen i appen. Fjernes en bruker fra tilgangslisten, ligger klubbpilotene, turene,
