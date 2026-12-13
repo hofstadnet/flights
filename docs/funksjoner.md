@@ -250,7 +250,7 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.
 - Termikk med minst 50 m høydegevinst vises som en søyle fra der sirklingen startet til toppen, farget etter
-  snittstig. De 8 største får en etikett med m/s og meter.
+  snittstig. De største får en liten etikett med m/s og meter, med fast størrelse på skjermen. Etikettene viker for pilotnavn, og høyst 6 vises samtidig (3 på mobil).
 - Piloten vises som en skyggelagt paraglider (celler med vingeprofil, liner og pilot i sele). Den peker i
   flyretningen, legger seg i sving, tipper nesa ned i synk og opp i stig, og piloten svinger litt i selen. Den er liten
   og har samme størrelse på skjermen uansett zoom, men aldri mindre enn en ekte vinge (12 m). Andre piloter i

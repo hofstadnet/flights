@@ -317,6 +317,8 @@
 
     // Termikksøyler: fra der sirklingen startet til toppen, farget etter snittstig, med etikett for de store.
     // list: [{ lat, lon, lo, hi, avg, gain, radius }]
+    // Lappene får fast størrelse på skjermen (som navnelappene) og viker for pilotnavn: se declutter()
+    const thermLabels = [];
     function drawThermals(group, list) {
       const topTh = new Set([...list].sort((a, b) => b.gain - a.gain).slice(0, 8));
       list.forEach((t) => {
@@ -328,13 +330,16 @@
         const cap = new THREE.Mesh(capG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); cap.position.set(x, hi, zz);
         group.add(cyl, cap);
         if (topTh.has(t)) {
-          const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-          const c2 = cv.getContext('2d'); c2.fillStyle = 'rgba(18,53,74,0.85)'; c2.beginPath(); c2.roundRect(0, 6, 256, 52, 10); c2.fill();
-          c2.fillStyle = '#' + col.getHexString(); c2.fillRect(10, 18, 10, 28);
-          c2.fillStyle = '#fff'; c2.font = '600 26px system-ui, sans-serif'; c2.textBaseline = 'middle';
-          c2.fillText(`+${t.avg.toFixed(1)} m/s · ${Math.round(t.gain)} m`, 30, 33);
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-          const sp0 = Math.max(Wm, Hm); sp.scale.set(sp0 / 18, sp0 / 72, 1); sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); group.add(sp);
+          const text = `+${t.avg.toFixed(1).replace(".", ",")} m/s · ${Math.round(t.gain)} m`, font = '600 22px system-ui, sans-serif';
+          const cv = document.createElement('canvas'), c2 = cv.getContext('2d'); c2.font = font;
+          const w = Math.ceil(c2.measureText(text).width) + 36; cv.width = w; cv.height = 40;
+          c2.fillStyle = 'rgba(18,53,74,0.82)'; c2.beginPath(); c2.roundRect(0, 4, w, 32, 8); c2.fill();
+          c2.fillStyle = '#' + col.getHexString(); c2.fillRect(8, 11, 8, 18);
+          c2.fillStyle = '#fff'; c2.font = font; c2.textBaseline = 'middle'; c2.fillText(text, 24, 21);
+          const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+          sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); sp.renderOrder = 9; sp.userData.aspect = w / 40;
+          group.add(sp); thermLabels.push({ sp, group, gain: t.gain });
         }
       });
     }
@@ -666,6 +671,17 @@
         ob.lb.visible = free;
         if (free) boxes.push({ x, y, w, h });
       }
+      // Termikklapper etter pilotene: største først, færre på smale skjermer
+      const TH = 15, thMax = W < 600 ? 3 : 6;
+      let thShown = 0;
+      [...thermLabels].sort((a, b) => b.gain - a.gain).forEach((tl) => {
+        if (!tl.group.visible) return;
+        tl.sp.getWorldPosition(tmpV); scr.copy(tmpV).project(camera);
+        const w = TH * tl.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - 1.3 * TH;
+        const free = thShown < thMax && scr.z < 1 && inView(x, y, w, TH) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + TH);
+        tl.sp.visible = free;
+        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: TH + 4 }); thShown++; }
+      });
       // Stedsnavn etter pilotene: viktigste og nærmeste først, høyst 30 samtidig
       const pl = places.map((q) => { q.sp.getWorldPosition(tmpV); return { q, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
         .sort((a, b) => a.q.pri - b.q.pri || a.d - b.d);
@@ -685,6 +701,7 @@
       fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
       otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
       places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, 16); });
+      thermLabels.forEach((tl) => { if (tl.group.visible) fitLabel(tl.sp, 15); });
       declutter();
       renderer.render(scene, camera);
       // Tar et bilde lang tid (svak maskin, ingen skjermkort), venter neste like lenge, så siden ellers ikke låser seg

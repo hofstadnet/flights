@@ -748,3 +748,12 @@ dialog.wide-dlg.full form { height: 100%; display: flex; flex-direction: column;
 dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .pname { display: flex; gap: 8px; align-items: center; flex: 1; } .pname input { flex: 1; }
 .phits .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+/* Mobil: tallboksen over kartet på én linje, så den dekker mindre av kartet */
+@media (max-width: 600px) {
+  .live { left: 8px; right: 8px; top: 8px; gap: 8px; padding: 6px 10px; justify-content: space-between; border-radius: 10px; }
+  .live b { font-size: 14px; white-space: nowrap; }
+  .live span { font-size: 10px; white-space: nowrap; }
+  .live-others { top: 52px; right: 8px; }
+  .live-others .lo { font-size: 11px; padding: 3px 8px; gap: 6px; }
+}
