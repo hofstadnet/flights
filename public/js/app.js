@@ -1204,7 +1204,7 @@ Store.ready.then(function () {
       $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
         const q = atTime(c.points, p.t);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
-        return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
+        return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
       })], fw, p.t);
       const ph = an.phases.find((x) => A + x.s <= i && i <= A + x.e);
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(p.t) : '–'}</b><span>${ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
@@ -1216,7 +1216,10 @@ Store.ready.then(function () {
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(an.points)), airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      // Luftrommet hentes først. Er siden forlatt imens, finnes ikke bryterne lenger.
+      const airspace = await airspaceFor(bboxOf(an.points));
+      if (gone) return;
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       // Siden er forlatt eller tegnet på nytt mens 3D ble bygget
       if (gone || !v) { v?.dispose(); return; }
       v3d = v;
@@ -1785,11 +1788,14 @@ Store.ready.then(function () {
       const fw = $('#follow').value;
       if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
       $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
-        info: q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span>${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
+        info: q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
     }
     async function build3d() {
       if (v3d) v3d.dispose();
-      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, lite: LITE3D, texture: $('#tex').value, airspace: await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      // Luftrommet hentes først. Er dagen forlatt imens, finnes ikke bryterne lenger.
+      const airspace = await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0))));
+      if (dayAc.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       if (dayAc.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);

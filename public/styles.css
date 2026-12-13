@@ -755,5 +755,9 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .live b { font-size: 14px; white-space: nowrap; }
   .live span { font-size: 10px; white-space: nowrap; }
   .live-others { top: 52px; right: 8px; }
-  .live-others .lo { font-size: 11px; padding: 3px 8px; gap: 6px; }
+  .live-others { left: 8px; max-height: 40%; overflow-y: auto; justify-items: end; }
+  .live-others .lo { font-size: 11px; padding: 2px 8px; gap: 6px; white-space: nowrap; max-width: 100%; }
+  .live-others .lo b { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+  .live-others .lo .far { display: none; }
+  .live-others .lo-trip { font-size: 10px; padding: 1px 8px; }
 }
