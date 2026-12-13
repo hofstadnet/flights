@@ -1103,7 +1103,7 @@ Store.ready.then(function () {
           <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
         <div class="player">
           <div class="player-ctl"><button class="btn sm" id="play">▶</button>
-            <select id="spd"><option value="20">20×</option><option value="60" selected>60×</option><option value="150">150×</option><option value="400">400×</option></select></div>
+            <select id="spd"><option value="10">10×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="150">150×</option><option value="400">400×</option></select></div>
           <canvas id="baro" class="baro"></canvas>
         </div>
         <div class="legend">
@@ -1766,7 +1766,7 @@ Store.ready.then(function () {
           <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
         <div class="player">
           <div class="player-ctl"><button class="btn sm" id="play">▶</button>
-            <select id="spd"><option value="60">60×</option><option value="150" selected>150×</option><option value="400">400×</option><option value="1000">1000×</option></select></div>
+            <select id="spd"><option value="20">20×</option><option value="60" selected>60×</option><option value="150">150×</option><option value="400">400×</option><option value="1000">1000×</option></select></div>
           <canvas id="baro" class="baro"></canvas>
         </div>
         <p class="muted small pad2">Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.</p>
