@@ -64,10 +64,14 @@
     // Glattede verdier: sentrert vindu for fart og stig, bakoverskuende for 30/60 s (som flightlog og paralogg)
     const span = (i, back, fwd) => hasTime ? [idxAt(pts, pts[i].t - back * 1000), idxAt(pts, pts[i].t + fwd * 1000)] : [Math.max(0, i - back), Math.min(n - 1, i + fwd)];
     const rate = (a, b, f) => { const dt = hasTime ? (pts[b].t - pts[a].t) / 1000 : 0; return dt > 0 ? f(a, b) / dt : null; };
+    // pointsOnly: bare det sporene til de andre pilotene trenger (høyde, fart, stig, avgang og landing). Brukes når mange
+    // spor skal analyseres samtidig, og hopper over snittene, retningen, fasene og debriefen.
+    const only = !!opts.pointsOnly;
     for (let i = 0; i < n; i++) {
       const [a, b] = span(i, 5, 5);
       pts[i].speed = rate(a, b, (x, y) => cum[y] - cum[x]);
       pts[i].vario = rate(a, b, (x, y) => pts[y].alt - pts[x].alt);
+      if (only) continue;
       const [a30, b30] = span(i, 15, 15);
       pts[i].vario30 = rate(a30, b30, (x, y) => pts[y].alt - pts[x].alt);
       const [a60] = span(i, 60, 0);
@@ -88,6 +92,10 @@
     const fc = Array.from(cum.slice(to, ld + 1), (c) => c - cum[to]);
     const T0 = f[0], T1 = f[f.length - 1];
     const duration = hasTime ? (T1.t - T0.t) / 1000 : null;
+    if (only) {
+      return { hasTime, hasBaro, altSource, points: pts, takeoffIdx: to, landingIdx: ld, duration,
+        takeoff: { lat: T0.lat, lon: T0.lon, alt: T0.alt, t: T0.t }, landing: { lat: T1.lat, lon: T1.lon, alt: T1.alt, t: T1.t } };
+    }
 
     let maxAlt = -1e9, minAlt = 1e9, maxAltIdx = 0, gain = 0, last = null, maxDist = 0, maxDistIdx = 0;
     const peak = { v10: [0, 0], v60: [0, 0], speed: 0 };

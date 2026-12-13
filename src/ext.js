@@ -92,6 +92,8 @@ export async function fixDateFromTrack(db, owner, tripId, kml) {
   return true;
 }
 
+const MAX_BATCH = 20;
+
 export async function extRoutes(path, m, req, env, url, me, h) {
   if (!path.startsWith('/ext/')) return null;
   if (!me) return h.err(401, 'Ikke logget inn'); // bare innlogget eier, aldri API-token
@@ -229,6 +231,15 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     return h.json({ flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
       url: `https://flightlog.org/fl.html?l=1&a=34&trip_id=${x.id.slice(3)}` })) });
   }
+  // Mange spor i ett svar, så en travel dag ikke krever én forespørsel per pilot. Teksten komprimeres av Cloudflare
+  // (KML-typen gjør ikke det). Hvert spor er «tur-id», linjeskift og KML, avsluttet med NUL, som ikke finnes i XML.
+  if (path === '/ext/tracks' && m === 'GET') {
+    const ids = [...new Set((url.searchParams.get('ids') || '').split(','))].filter((x) => /^\d{1,9}$/.test(x));
+    if (!ids.length || ids.length > MAX_BATCH) return h.err(400, `Mellom 1 og ${MAX_BATCH} turer`);
+    const texts = await Promise.all(ids.map(async (id) => { const o = await env.TRACKS.get(`x/${me.id}/${id}`); return o ? o.text() : null; }));
+    const body = ids.map((id, i) => (texts[i] == null ? '' : `${id}\n${texts[i].replaceAll('\0', '')}\0`)).join('');
+    return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+  }
   r = path.match(/^\/ext\/tracks\/(\d{1,9})$/);
   if (r && m === 'PUT') {
     const b = await h.readBody(req, 16e6);
@@ -239,7 +250,8 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   if (r && m === 'GET') {
     const o = await env.TRACKS.get(`x/${me.id}/${r[1]}`);
     if (!o) return h.err(404, 'Ingen spor');
-    return new Response(o.body, { headers: { 'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8', 'Cache-Control': 'private, max-age=3600' } });
+    // application/xml, ikke KML-typen: den komprimerer ikke Cloudflare
+    return new Response(o.body, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
   return null;
 }

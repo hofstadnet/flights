@@ -458,7 +458,8 @@ Store.ready.then(function () {
     return hi - lo >= 30 || far >= 300;
   };
   const airWindows = () => Store.LS.get('extAir', {});
-  const rememberAir = (tripId, w) => { const m = airWindows(); m[tripId] = w; Store.LS.set('extAir', m); };
+  // Lufttidene til klubbspor som er analysert, lagret samlet (ett skriv for mange spor)
+  const rememberAirMany = (w) => { if (!Object.keys(w).length) return; Store.LS.set('extAir', Object.assign(airWindows(), w)); };
 
   async function airTogether(list) {
     const res = new Map();
@@ -1376,16 +1377,52 @@ Store.ready.then(function () {
   const airCache = new Map();
   const anCache = new Map();
   const compsCache = new Map();
+  const trimAirCache = () => { while (airCache.size > 400) airCache.delete(airCache.keys().next().value); };
+  // De andre sporene trenger bare høyde, fart og stig (pointsOnly), ikke hele analysen
+  const airOf = (name, text, opts) => {
+    const a2 = Analysis.analyze(Parsers.parse(name, text), { ...opts, pointsOnly: true });
+    return a2.hasTime ? a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1) : null;
+  };
   function airPoints(key, load, opts) {
     if (!airCache.has(key)) {
-      airCache.set(key, load().then((t) => {
-        if (!t) return null;
-        const a2 = Analysis.analyze(Parsers.parse(t.name, t.text), { ...opts, light: true });
-        return a2.hasTime ? a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1) : null;
-      }).catch(() => { airCache.delete(key); return null; }));
-      if (airCache.size > 300) airCache.delete(airCache.keys().next().value);
+      airCache.set(key, load().then((t) => (t ? airOf(t.name, t.text, opts) : null)).catch(() => { airCache.delete(key); return null; }));
+      trimAirCache();
     }
     return airCache.get(key);
+  }
+  // Lar nettleseren tegne og svare mellom sporene når mange analyseres etter hverandre (høyst ~30 ms om gangen)
+  let lastBreath = 0;
+  const breathe = () => (performance.now() - lastBreath < 30 ? null : new Promise((r) => setTimeout(() => { lastBreath = performance.now(); r(); }, 0)));
+  // Klubbspor fra flightlog.org: 20 i hver forespørsel, tre forespørsler om gangen, og hvert spor analysert én gang per side-økt
+  const EXT_BATCH = 20;
+  function extAirPoints(tripIds) {
+    const todo = [...new Set(tripIds)].filter((id) => !airCache.has('x:' + id));
+    const done = new Map();
+    for (const id of todo) airCache.set('x:' + id, new Promise((r) => done.set(id, r)));
+    const wanted = tripIds.map((id) => airCache.get('x:' + id));
+    trimAirCache();
+    const batches = [];
+    for (let i = 0; i < todo.length; i += EXT_BATCH) batches.push(todo.slice(i, i + EXT_BATCH));
+    mapPool(batches, 3, async (ids) => {
+      let got = null;
+      try { got = await Store.ext.tracks(ids); } catch { /* nettverksfeil: prøves igjen neste gang */ }
+      for (const id of ids) {
+        if (!got) { airCache.delete('x:' + id); done.get(id)(null); continue; }
+        const kml = got.get(id);
+        let pts = null;
+        if (kml) try { pts = airOf(id + '.kml', kml, {}); } catch { /* ødelagt spor */ }
+        done.get(id)(pts);
+        await breathe();
+      }
+    });
+    return Promise.all(wanted);
+  }
+  // Flightlog.org oppgir klokkeslettet i lokal tid uten sone. Forskyvningen til UTC leses av sporene som er hentet:
+  // avgangen i sporet minus klokkeslettet lest som UTC, rundet til nærmeste kvarter (median, så enkeltturer ikke styrer).
+  const flClock = (x) => (/^\d\d:\d\d$/.test(x.time || '') ? Date.parse(`${x.date}T${x.time}:00Z`) : null);
+  function flOffset(list, pts) {
+    const d = list.map((x) => { const p = pts.get(x.tripId), t = flClock(x); return p && t != null ? p[0].t - t : null; }).filter((v) => v != null).sort((a, b) => a - b);
+    return d.length ? Math.round(d[d.length >> 1] / 900000) * 900000 : null;
   }
   async function mapPool(list, n, fn) {
     const res = new Array(list.length); let i = 0;
@@ -1410,16 +1447,33 @@ Store.ready.then(function () {
     // Klubbpiloter fra flightlog.org samme dag (bare mine turer, bare synlige piloter med lagret spor)
     if (isMine(f) || f.ext) {
       const ext = (await extP).filter((x) => !(x.id === f.extId || same.some((o) => String(o.flightlog?.tripId) === x.tripId)));
-      const extPts = await mapPool(ext, 8, (x) => airPoints('x:' + x.tripId, () => Store.ext.track(x.tripId).then((kml) => (kml ? { name: x.tripId + '.kml', text: kml } : null)), {}));
-      for (const [k, x] of ext.entries()) {
-        const points = extPts[k];
+      // Bare turer som kan ha vært i lufta samtidig, etter klokkeslettet og varigheten på flightlog.org (med 30 minutter
+      // slingringsmonn). Først hentes turene som passer med nettleserens tidssone. Sporene deres gir den riktige forskyvningen,
+      // og de andre turene sjekkes med den. Uten tid i sporene hentes alle, som før.
+      const pts = new Map();
+      const fetchPts = async (list) => { const r = await extAirPoints(list.map((x) => x.tripId)); list.forEach((x, i) => pts.set(x.tripId, r[i])); };
+      const timed = an.hasTime && an.takeoff.t != null;
+      const near = (x, off) => {
+        const t = flClock(x); if (t == null) return true;
+        const a = t + off, b = a + (x.durationSec || 3 * 3600) * 1000;
+        return b >= an.takeoff.t - COMP_MARGIN && a <= an.landing.t + COMP_MARGIN;
+      };
+      // getTimezoneOffset er UTC minus lokal tid i minutter (−120 om sommeren i Norge): lokal 18:39 er 16:39 UTC
+      const first = timed ? ext.filter((x) => near(x, new Date(`${f.date}T12:00:00`).getTimezoneOffset() * 60000)) : ext;
+      await fetchPts(first);
+      const off = timed ? flOffset(first, pts) : null;
+      await fetchPts(ext.filter((x) => !pts.has(x.tripId) && (off == null || near(x, off))));
+      const air = {};
+      for (const x of ext) {
+        const points = pts.get(x.tripId);
         if (!points) continue;
         const real = realFlight(points);
-        rememberAir(x.tripId, real ? [points[0].t, points[points.length - 1].t] : 0);
+        air[x.tripId] = real ? [points[0].t, points[points.length - 1].t] : 0;
         if (!real) continue;
         const sc = score(points);
         out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
+      rememberAirMany(air);
     }
     // Samme tur logget to ganger (samme pilot, avgang og landing innen ett minutt) vises bare én gang
     for (let i = out.length - 1; i >= 0; i--) {
@@ -1434,6 +1488,7 @@ Store.ready.then(function () {
     return out;
   }
   const AUTO_MAX = 8;
+  const COMP_MARGIN = 30 * 60000;
   // Lett 3D (grovt kart, lav oppløsning) for maskiner uten skjermkort. Slås på med localStorage «lite3d» = 1, brukes av nettlesertestene.
   const LITE3D = (() => { try { return localStorage.getItem('lite3d') === '1'; } catch { return false; } })();
   function atTime(points, t) {
@@ -1633,8 +1688,11 @@ Store.ready.then(function () {
     const list = (await Store.allFlights()).filter((x) => x.track && x.date === date).sort((a, b) => (a.start || 0) - (b.start || 0));
     const out = [];
     let k = 0;
-    for (const o of list) {
-      const t2 = await Store.getTrack(o.id); if (!t2) continue;
+    // Sporene hentes parallelt, og analysene får pauser imellom, så siden svarer mens de regnes ut
+    const owns = await mapPool(list, 6, (o) => Store.getTrack(o.id).catch(() => null));
+    for (const [i, o] of list.entries()) {
+      const t2 = owns[i]; if (!t2) continue;
+      await breathe();
       let a2;
       try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true }); } catch { continue; }
       if (!a2.hasTime) continue;
@@ -1645,9 +1703,14 @@ Store.ready.then(function () {
     // Klubbpiloter fra flightlog.org samme dag, med lagret spor (bare synlig for den som hentet dem)
     let ext = [];
     try { ext = (await Store.ext.flights({ date })).flights.filter((x) => x.trackSaved); } catch { /* ingen klubbdata */ }
+    ext = ext.filter((x) => !list.some((o) => String(o.flightlog?.tripId) === x.tripId));
+    // Klubbsporene i samlede forespørsler (20 i hver, tre om gangen) i stedet for ett og ett
+    const kmls = new Map(), batches = [];
+    for (let i = 0; i < ext.length; i += EXT_BATCH) batches.push(ext.slice(i, i + EXT_BATCH).map((x) => x.tripId));
+    await mapPool(batches, 3, async (ids) => { try { for (const [id, t] of await Store.ext.tracks(ids)) kmls.set(id, t); } catch { /* vises uten disse */ } });
     for (const x of ext) {
-      if (list.some((o) => String(o.flightlog?.tripId) === x.tripId)) continue;
-      const kml = await Store.ext.track(x.tripId); if (!kml) continue;
+      const kml = kmls.get(x.tripId); if (!kml) continue;
+      await breathe();
       let a2;
       try { a2 = Analysis.analyze(Parsers.parse(x.tripId + '.kml', kml), { light: true }); } catch { continue; }
       if (!a2.hasTime) continue;

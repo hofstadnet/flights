@@ -219,6 +219,13 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   kan slås på, så 3D og kartet holder seg raske på dager med mange piloter.
 - Turen vises før de andre sporene er analysert («Ser etter piloter i lufta samtidig …»). Når de er klare, tegnes
   siden på nytt med dem, men ikke mens avspillingen går. Svaret huskes i side-økten for de siste 20 turene.
+- Bare klubbturer som kan ha vært i lufta samtidig med din, hentes: klokkeslett og flytid fra flightlog.org, med 30
+  minutter slingringsmonn. Klokkeslettet er lokal tid uten tidssone, så forskyvningen til UTC leses av sporene som
+  hentes først (de som passer med nettleserens tidssone). Turer uten klokkeslett hentes alltid. Resten av dagen
+  finnes i dagsvisningen.
+- Klubbsporene hentes 20 og 20 (`GET /api/ext/tracks?ids=…`, tekst som Cloudflare komprimerer), og de andres spor får
+  en lettere analyse (`pointsOnly`: høyde, fart, stig, avgang og landing). Dagsvisningen henter også klubbsporene
+  samlet.
 - Piloter utenfor klubben: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
   uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare

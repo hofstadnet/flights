@@ -23,6 +23,7 @@ const ELEV = png(131, 0, 0), IMG = png(90, 120, 80);
 
 const S = scenario();
 let page, problems = [];
+const trackGets = []; // GET-forespørsler etter klubbspor, til testen av tursiden
 
 // Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404.
 // Da er testene uavhengige av nett, og siden må tåle at stedsnavn, luftrom o.l. mangler.
@@ -36,6 +37,7 @@ async function offline(p) {
 
 // Feil i konsollen og ukjente unntak samles, og hver test sjekker at det ikke kom noen.
 function watch(p) {
+  p.on('request', (r) => { if (r.method() === 'GET' && r.url().includes('/api/ext/tracks')) trackGets.push(r.url()); });
   p.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
 }
@@ -100,6 +102,11 @@ test('tursiden: 3D, mange piloter, dubletter og annet startsted', async () => {
   // Piloten som tok av et annet sted, er skjult av «Bare samme startsted»
   expect(r.names.some((n) => n.startsWith('Testpilot 26'))).toBe(false);
   expect(r.names.length).toBe(26); // pilot 1–25 og 27
+  // Klubbsporene hentes samlet, og turen fem timer senere hentes ikke
+  const far = S.flights.find((x) => x.pilotExtId === '800028').tripId;
+  expect(trackGets.filter((u) => /\/api\/ext\/tracks\/\d/.test(u)), 'ett og ett spor').toEqual([]);
+  expect(trackGets.length).toBeGreaterThan(0);
+  expect(trackGets.some((u) => new URL(u).searchParams.get('ids').split(',').includes(far)), 'hentet turen fem timer senere').toBe(false);
   // Høyst 8 slås på automatisk, og det står hvorfor
   expect(r.checked).toBe(8);
   expect(r.note).toBe(true);
