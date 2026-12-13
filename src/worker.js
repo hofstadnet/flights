@@ -153,6 +153,10 @@ async function api(req, env, url) {
     if (origin && origin !== url.origin) return err(403, 'Feil opphav');
   }
 
+  // Innloggingen fra forsiden: Access står foran /api/ og har logget inn med Google før forespørselen kommer hit.
+  // Workeren sender bare tilbake til forsiden, som da finner økten. Lokalt går den rett tilbake.
+  if (path === '/login' && m === 'GET') return new Response(null, { status: 302, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+
   const dev = isDev(env, url);
   if (path === '/login' && m === 'POST') {
     if (!dev) return err(404, 'Ukjent adresse');

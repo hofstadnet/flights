@@ -3,7 +3,8 @@
 Hva flyloggen gjør, og hvor koden ligger: opplasting av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram,
 statistikk, utstyr, klubb og dagsvisning. Turene lagres i en Cloudflare Worker med D1 og R2.
 
-På flights.hofstad.net logger Cloudflare Access inn ([beslutning 0002](decisions/0002-cloudflare-access.md)).
+På flights.hofstad.net logger Cloudflare Access inn ([beslutning 0002](decisions/0002-cloudflare-access.md)), og
+Access står foran `/api/`. Forsiden og personvernsiden er åpne ([0006](decisions/0006-apen-forside-og-personvern.md)).
 Lokalt (`npm run dev`, http://localhost:4341/) finnes testbrukere med falsk innlogging. Tilgangen håndheves på
 serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstart.
 
@@ -28,8 +29,20 @@ Serveren:
   krever hodet `X-Flylogg: 1` og samme opphav på alle endringer (CSRF)
 - logger ingenting fra forespørselen
 
-Testbrukere på innloggingssiden: eieren (klubben), klubbmedlem og gjest utenfor klubben. Det finnes ingen eksempeldata: importer egne spor for å teste.
-I en ekte løsning byttes den falske innloggingen ut med OAuth/OIDC (Google, Microsoft, Apple) eller passnøkler.
+Lokalt viser forsiden testbrukere i stedet for Google: eieren (klubben), klubbmedlem og gjest utenfor klubben. Det
+finnes ingen eksempeldata: importer egne spor for å teste.
+
+## Forside og personvern
+
+Forsiden og personvernsiden er åpne for alle ([beslutning 0006](decisions/0006-apen-forside-og-personvern.md)):
+
+- `/` er `public/index.html`. Uten innlogging viser den hva Flylogg er, og en boks for innlogging. Med innlogging
+  vises appen.
+- «Logg inn med Google» går til `/api/login`. Access står foran `/api/` og logger inn med Google, og Workeren sender
+  tilbake til `/`. Siden man var på (`#/…`), huskes i `sessionStorage` og åpnes etter innloggingen.
+- `/personvern` er `public/personvern.html`: hva som lagres, hvem som ser det, hvilke tjenester siden bruker, og
+  sletting. Den lenkes fra forsiden og fra sidemenyen i appen. Endres det som lagres eller hvilke tjenester siden
+  bruker, oppdateres personvernsiden i samme pull request.
 
 ## pgpilot.app
 
@@ -186,7 +199,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Innstillingen
   ligger i `ext_sync`. `linked_user` er satt av til den dagen piloten lager konto, slik at turene kan flyttes over.
 - Bare den som hentet dataene, ser dem (`owner`). Rutene under `/api/ext/` krever innlogget økt, aldri API-token, og er
-  ikke med i det åpne API-et eller MCP. Svarene caches ikke (`no-store`).
+  ikke med i det åpne API-et eller MCP. Svarene caches ikke (`no-store`), unntatt sporene, som bare nettleseren kan
+  holde på i en time (`private, max-age=3600`).
 - Siden Klubb › Klubbpiloter viser pilotene (turer, spor, timer, første og siste tur), hver pilots turer, og
   startstedene måned for måned. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
   turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
@@ -230,7 +244,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
   klubbpiloter, `all=1` gir alle.
-- Sletter du kontoen, slettes også klubbpilotene, turene, sporene og innstillingen.
+- Det finnes ingen sletting av kontoen i appen. Fjernes en bruker fra tilgangslisten, ligger klubbpilotene, turene,
+  sporene og innstillingen igjen til eieren sletter dem ([beslutning 0005](decisions/0005-flere-brukere-med-tilgangsliste.md)).
 - Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra flightlog.org.
 
 ## I lufta samtidig
@@ -370,6 +385,7 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 | `src/extsync.js` | Klubbpiloter: tolking av sidene fra flightlog.org og innstillingen for klubben. |
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/pgpilot.js` | Kobling til pgpilot.app: OAuth, krypterte tokener, turer, IGC, startsteder og luftrom. |
+| `index.html`, `personvern.html` | Forsiden med innloggingen og appen, og personvernsiden. Begge er åpne uten innlogging. |
 | `js/store.js` | Klient mot API-et. Turene hentes én gang og holdes i minnet. |
 | `js/parsers.js` | IGC (B-poster, H-header, G-signatur), GPX (trkpt) og KML (gx:Track eller LineString, også GpsDump). ZIP via fflate. |
 | `js/analysis.js` | Start/landing, høyder (filtrerer GPS-hopp og ødelagt baro), stig, fart, termikk, glid og XC-poeng. |

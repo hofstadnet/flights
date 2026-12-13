@@ -14,9 +14,11 @@ project, so replies may take a few days.
 
 ## What is in place
 
-- Cloudflare Access in front of the whole site, with Google as the only identity provider and a policy that admits
-  a single address. The Worker verifies the Access JWT (signature, issuer, audience, expiry) on every API request.
-  `/api/v1/` and `/api/mcp` bypass Access and require a personal bearer token instead.
+- Cloudflare Access in front of the sign-in and the API under `/api/`, with Google as the only identity provider and
+  a policy that admits the owner and the addresses on the access list. The Worker verifies the Access JWT (signature,
+  issuer, audience, expiry) on every API request. `/api/v1/` and `/api/mcp` bypass Access and require a personal
+  bearer token instead. The landing page, the privacy page and the app's static files are public and hold no user
+  data.
 - A strict Content-Security-Policy: scripts, styles and fonts from the site's own origin only, no inline code or
   style attributes, and Trusted Types with a default policy that sanitizes all HTML with DOMPurify. A separate `xml` policy, closed
   inside `security.js`, is used only to parse track files (KML, GPX) as XML documents that are never inserted.

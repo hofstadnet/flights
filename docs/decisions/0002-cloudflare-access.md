@@ -1,6 +1,8 @@
 # 0002: Cloudflare Access foran hele siden
 
 - **Status:** Vedtatt. Utvidet av [0005](0005-flere-brukere-med-tilgangsliste.md): flere brukere fra en tilgangsliste.
+  Endret av [0006](0006-apen-forside-og-personvern.md): Access står foran `/api/`, og forsiden, personvernsiden og de
+  statiske filene er åpne.
 
 ## Bakgrunn
 Flyloggen har turene til eieren og turer, spor og navn på rundt hundre andre piloter fra klubbens sider på

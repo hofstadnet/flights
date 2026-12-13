@@ -44,6 +44,11 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
 1. **Google-klienten:** Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID, type
    *Web application*. Authorized redirect URI: `https://yellow-sun-72e5.cloudflareaccess.com/cdn-cgi/access/callback`.
    Id og hemmelighet legges i begge miljøene som `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET`.
+   Under Google Auth Platform → Branding: appnavn «Flylogg», e-post for brukerstøtte, hjemmeside
+   `https://flights.hofstad.net/`, personvernerklæring `https://flights.hofstad.net/personvern` og de autoriserte
+   domenene `hofstad.net` og `cloudflareaccess.com`. Ikke last opp logo: da må appen verifiseres av Google. Publiser
+   appen under Audience → Publish app, så trenger ikke nye brukere å stå som testbrukere. Hjemmesiden og
+   personvernsiden er åpne uten innlogging ([beslutning 0006](../docs/decisions/0006-apen-forside-og-personvern.md)).
 2. **Cloudflare-tokens for OpenTofu** (Manage Account → Account API Tokens → Create Token), *Entire Account*,
    utløp 1 år, ingen IP-filter (GitHub Actions har skiftende adresser):
    - `flights-tofu`: *Access* (apps og policyer), *Access: Identity Providers*, *D1* og *Workers R2 Storage*, alle
