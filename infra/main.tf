@@ -61,13 +61,14 @@ resource "cloudflare_zero_trust_access_policy" "api_bypass" {
   }]
 }
 
-# Hele siden. Access sender rett videre til Google og godtar ingen andre innlogginger.
+# Innloggingen og API-et under /api/. Forsiden, personvernsiden og de statiske filene er åpne (beslutning 0006).
+# Forsiden starter innloggingen med /api/login. Access sender rett videre til Google og godtar ingen andre innlogginger.
 resource "cloudflare_zero_trust_access_application" "site" {
   account_id                 = var.account_id
   name                       = "flights"
   type                       = "self_hosted"
-  domain                     = var.hostname
-  destinations               = [{ type = "public", uri = var.hostname }]
+  domain                     = "${var.hostname}/api"
+  destinations               = [{ type = "public", uri = "${var.hostname}/api" }]
   allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
   auto_redirect_to_identity  = true
   app_launcher_visible       = false
@@ -81,7 +82,8 @@ resource "cloudflare_zero_trust_access_application" "site" {
   }]
 }
 
-# /api/v1/ og /api/mcp slipper forbi. Workeren krever Bearer-token der (src/publicapi.js).
+# /api/v1/ og /api/mcp slipper forbi. Den mer spesifikke stien vinner over /api. Workeren krever Bearer-token der
+# (src/publicapi.js).
 resource "cloudflare_zero_trust_access_application" "api" {
   account_id = var.account_id
   name       = "flights: API"
