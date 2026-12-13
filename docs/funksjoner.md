@@ -285,7 +285,12 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   skjult, og lista ruller hvis den blir høyere enn 40 % av kartet.
 - Gardinen og termikksøylene følger piloten som følges. For andre piloter regnes de ut første gang de følges.
 - Når du begynner å følge en pilot, rykker kameraet inn til 1,5 km fra piloten, i samme vinkel. Zoomer du selv
-  etterpå, beholdes det. Avspillingen går som standard i 20× på turen og 60× i dagsvisningen.
+  etterpå, beholdes det. Avspillingen går som standard i 20× på turen og 60× i dagsvisningen. Står terrenget mellom kameraet og piloten
+  som følges, løftes kameraet til det ser fri linje. Avspillingen på en tur slutter når den siste av de viste
+  pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre.
+- **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
+  som lukkes av et lite drag nedover. I fullskjerm er grafen nederst lavere og forklaringen skjult. Musehjulet over et
+  kart eller 3D ruller siden. Med Ctrl (⌘ på Mac) eller i fullskjerm zoomer det.
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.
