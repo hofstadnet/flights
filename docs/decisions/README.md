@@ -10,3 +10,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0004](0004-data-om-klubbpiloter.md) | Data om klubbpiloter uten egne brukere | Vedtatt |
 | [0005](0005-flere-brukere-med-tilgangsliste.md) | Flere brukere med tilgangsliste | Vedtatt |
 | [0006](0006-apen-forside-og-personvern.md) | Åpen forside og personvernside, Access foran API-et | Vedtatt |
+| [0007](0007-valgfritt-design-fjord.md) | Valgfritt design «Fjord» ved siden av standarddesignet | Vedtatt |

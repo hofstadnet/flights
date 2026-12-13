@@ -61,3 +61,38 @@ test('etter innloggingen åpnes siden man var på, og sidemenyen lenker til pers
   await expect(link).toHaveAttribute('target', '_blank');
   expect(problems).toEqual([]);
 });
+
+test('designet kan byttes til Fjord og tilbake, og valget huskes på tvers av sidene', async ({ page }) => {
+  const problems = watch(page);
+  await offline(page);
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
+  await expect(page.locator('.pub-foot [data-design-set="flylogg"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('.pub-foot [data-design-set="fjord"]').click();
+  await expect(html).toHaveAttribute('data-design', 'fjord');
+  await expect(page.locator('.pub-foot [data-design-set="fjord"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pub-hero')).toHaveCSS('background-color', 'rgb(11, 35, 64)');
+  await expect(page.locator('.pub-feature').first()).toHaveCSS('border-top-left-radius', '4px');
+
+  // Personvernsiden får samme design uten å laste noe på nytt
+  await page.goto('/personvern');
+  await expect(html).toHaveAttribute('data-design', 'fjord');
+  await expect(page.locator('.pub-foot [data-design-set="fjord"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Inne i appen: velgeren i sidemenyen bytter tilbake
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('gjest', 'Test'))]);
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('.side')).toHaveCSS('background-color', 'rgb(11, 35, 64)');
+  await page.locator('.side-design [data-design-set="flylogg"]').click();
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('flylogg.design')))).toBe('flylogg');
+  // Et ukjent design i lagringen gir standarddesignet
+  await page.evaluate(() => localStorage.setItem('flylogg.design', JSON.stringify('ukjent')));
+  await page.reload();
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
+  expect(problems).toEqual([]);
+});

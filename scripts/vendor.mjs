@@ -34,7 +34,9 @@ for (const [to, from] of Object.entries(files)) {
 // Skriftene: bare latin (dekker æ, ø og å) og vektene siden bruker.
 const fonts = [
   ['Inter', '@fontsource/inter', 'inter', [400, 500, 600, 700]],
-  ['Inter Tight', '@fontsource/inter-tight', 'inter-tight', [600, 700, 800]],
+  ['Inter Tight', '@fontsource/inter-tight', 'inter-tight', [400, 500, 600, 700, 800]],
+  // Etikettene i designet «Fjord» (public/design-fjord.css)
+  ['IBM Plex Mono', '@fontsource/ibm-plex-mono', 'ibm-plex-mono', [500, 600]],
 ];
 mkdirSync(join(out, 'fonts'), { recursive: true });
 let css = '/* Laget av scripts/vendor.mjs fra @fontsource. Ikke rediger. */\n';

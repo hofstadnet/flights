@@ -14,7 +14,7 @@ serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstar
 |---|---|
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML som tekst) | R2, nøkkel `t/<tur-id>`, med eieren i metadata |
-| Tema | localStorage i nettleseren |
+| Tema (lyst, mørkt, som systemet) og design (Flylogg eller Fjord) | localStorage i nettleseren |
 
 Synlighet per tur: **privat** (bare eieren), **klubb** (medlemmer av samme klubb) eller **offentlig** (alle innloggede).
 Standard for nye turer er privat, og kan endres på Turer-siden, der også mange turer kan endres samtidig.
