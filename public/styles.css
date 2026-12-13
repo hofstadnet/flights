@@ -638,6 +638,13 @@ details summary { cursor: pointer; padding: 4px 0; }
 .viz.pseudo-fs .viz-body { flex: 1 1 auto; height: auto; }
 .sites .card.pseudo-fs .smap { flex: 1 1 auto; height: auto !important; }
 body.has-pseudo-fs { overflow: hidden; }
+/* Fullskjerm: grafen nederst tar mindre plass, forklaringen skjules, og drag i kortet ruller ikke siden bak */
+.viz:fullscreen .baro, .viz.pseudo-fs .baro { height: 96px; }
+.viz:fullscreen .legend, .viz.pseudo-fs .legend { display: none; }
+.viz:fullscreen .player, .viz.pseudo-fs .player { padding: 6px 10px; }
+.viz:fullscreen .player-ctl .btn, .viz.pseudo-fs .player-ctl .btn { width: 34px; height: 34px; }
+.viz.pseudo-fs, .sites .card.pseudo-fs { overscroll-behavior: contain; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (max-height: 560px) { .viz:fullscreen .baro, .viz.pseudo-fs .baro { height: 64px; } }
 
 .badge.src-pgp { background: #FFE9D6; color: #9A4A0B; } :root[data-theme="dark"] .badge.src-pgp { background: #3A2412; color: #FFB27A; }
 .alert.ok { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); border-color: var(--primary); }
@@ -794,3 +801,8 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .side-foot { padding: 0 12px; font-size: var(--fs-sm); }
 .side-foot a { color: var(--text); }
 @media (max-width: 760px) { .pub-hero { grid-template-columns: 1fr; } .pub .login-card { padding: 24px; } }
+
+/* Hint når musehjulet ruller siden i stedet for å zoome kartet */
+.wheel-hint { position: absolute; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  background: rgba(18, 53, 74, 0.45); color: #fff; font-size: 18px; font-weight: 600; opacity: 0; transition: opacity 0.25s; }
+.wheel-hint.on { opacity: 1; }

@@ -137,13 +137,31 @@ Store.ready.then(function () {
     b.onclick = async () => {
       if (section.classList.contains('pseudo-fs')) return pseudo(false);
       if (document.fullscreenElement) return document.exitFullscreen();
-      try { if (!document.fullscreenEnabled) throw new Error(); await section.requestFullscreen(); } catch { pseudo(true); }
+      // Safari på iPad og iPhone går ut av ekte fullskjerm ved et lite drag nedover, for eksempel i pilotlista.
+      // Der fyller kortet hele vinduet i stedet, og bare knappen eller Esc lukker det.
+      const ios = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      try { if (ios || !document.fullscreenEnabled) throw new Error(); await section.requestFullscreen(); } catch { pseudo(true); }
     };
     const key = (e) => { if (e.key === 'Escape' && section.classList.contains('pseudo-fs')) pseudo(false); };
     document.addEventListener('fullscreenchange', update); document.addEventListener('keydown', key);
     cleanup.push(() => { document.removeEventListener('fullscreenchange', update); document.removeEventListener('keydown', key); document.body.classList.remove('has-pseudo-fs'); });
     update();
     return b;
+  }
+  // Musehjulet over et kart eller 3D ruller siden videre. Med Ctrl (⌘ på Mac) zoomer det, og i fullskjerm zoomer det alltid.
+  // Knipe på styreflaten sender hjulet med Ctrl, så det zoomer som før.
+  {
+    const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+    let hintTimer;
+    document.addEventListener('wheel', (e) => {
+      const box = e.target instanceof Element && e.target.closest('.leaflet-container, .v3d');
+      if (!box || e.ctrlKey || e.metaKey || box.closest('.pseudo-fs') || (document.fullscreenElement && document.fullscreenElement.contains(box))) return;
+      e.stopPropagation();
+      const host = box.closest('.viz-body') || box;
+      let h = host.querySelector(':scope > .wheel-hint');
+      if (!h) { h = document.createElement('div'); h.className = 'wheel-hint'; h.textContent = `Hold ${mac ? '⌘' : 'Ctrl'} og rull for å zoome`; host.append(h); }
+      h.classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('on'), 1200);
+    }, { capture: true, passive: true });
   }
   // Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet via Workeren. Bare veiledende: sjekk alltid AIP og NOTAM.
   // Grensene gjøres om til { m, gnd }: meter, over bakken (GND) eller over havet (MSL og flygenivå).
@@ -1203,25 +1221,29 @@ Store.ready.then(function () {
     $('#vwin').onchange = (e) => graphs.setDefs(graphDefs(e.target.value));
 
     // Turen som vises, øverst i lista ved 3D-kartet, så et klikk følger den igjen. Egne turer samme dag havner under samme navn.
+    // Avspillingen slutter når den siste av de viste pilotene har landet, ikke når hovedturen lander
+    let late = null;
+    const endT = () => comps.reduce((m, c) => c.on && c.points.length ? Math.max(m, c.points[c.points.length - 1].t) : m, an.points[an.landingIdx].t);
     const mainC = { f: { id: 'main' }, person: isMine(f) ? 'Meg' : null, name: isMine(f) ? 'Meg' : f.pilot?.name || 'Piloten', color: '#12354A',
       points: an.points.slice(A, an.landingIdx + 1) };
-    function setIdx(i) {
-      cur = i;
-      const p = an.points[i];
-      const g = v3d ? v3d.setIndex(i) : null;
+    // tl: klokka etter at hovedturen har landet, mens andre viste piloter fortsatt er i lufta. Hovedturen står da på landingen.
+    function setIdx(i, tl) {
+      cur = i; late = tl ?? null;
+      const p = an.points[i], T = late ?? p.t;
+      const g = v3d ? v3d.setIndex(i, T) : null;
       baro.setCursor(i); graphs.setCursor(i);
       if (mapMarker) mapMarker.setLatLng([p.lat, p.lon]);
       const fw = $('#follow').value;
-      if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], p.t); if (q) keepInView(map, [q.lat, q.lon]); }
+      if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], T); if (q) keepInView(map, [q.lat, q.lon]); }
       const on = comps.filter((c) => c.on);
       const mainInfo = `<span>${num(p.alt)} m</span><span>${p.vario != null ? signed(p.vario, 1) + ' m/s' : ''}</span>`;
       $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
-        const q = atTime(c.points, p.t);
+        const q = atTime(c.points, T);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
         return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
-      })], fw, p.t);
-      const ph = an.phases.find((x) => A + x.s <= i && i <= A + x.e);
-      $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(p.t) : '–'}</b><span>${ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
+      })], fw, T);
+      const ph = late == null ? an.phases.find((x) => A + x.s <= i && i <= A + x.e) : null;
+      $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(T) : '–'}</b><span>${late != null ? 'landet' : ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
         <div><b>${num(p.alt)} m</b><span>høyde</span></div>
         ${g ? `<div><b>${num(g.agl)} m</b><span>over bakken</span></div>` : ''}
         <div><b style="color:${p.vario > 0 ? '#ff7a59' : '#8ec5ff'}">${p.vario != null ? signed(p.vario, 1) : '–'}</b><span>m/s</span></div>
@@ -1239,7 +1261,7 @@ Store.ready.then(function () {
       v3d = v;
       v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
-      setIdx(cur);
+      setIdx(cur, late);
       const step = Math.max(1, Math.floor((an.landingIdx - A) / 600));
       const ground = [];
       for (let i = A; i <= an.landingIdx; i += step) ground.push([i, v3d.groundAt(an.points[i].lat, an.points[i].lon)]);
@@ -1260,7 +1282,7 @@ Store.ready.then(function () {
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
     $('#liveo').addEventListener('click', (e) => {
       const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
-      if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); const t = +d.dataset.jump; if (t < an.points[A].t || t > an.points[an.landingIdx].t) toast('Turen er utenfor tiden på denne turen'); else setIdx(firstIdxAt(an.points, t)); return; }
+      if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); const t = +d.dataset.jump; if (t < an.points[A].t || t > endT()) toast('Turen er utenfor tiden på denne turen'); else if (t > an.points[an.landingIdx].t) setIdx(an.landingIdx, t); else setIdx(firstIdxAt(an.points, t)); return; }
       s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s });
     });
     $('#tex').onchange = build3d;
@@ -1287,13 +1309,15 @@ Store.ready.then(function () {
         if (!playing) return;
         const spd = +($('#spd') || {}).value; if (!spd) { playing = false; return; }
         const dt = (now - last) * spd; last = now;
-        let i = cur; const target = an.points[cur].t + dt;
+        const end = endT(), landT = an.points[an.landingIdx].t;
+        let i = cur; const target = (late ?? an.points[cur].t) + dt;
         while (i < an.landingIdx && an.points[i].t < target) i++;
-        setIdx(i);
-        if (i >= an.landingIdx) { playing = false; $('#play').textContent = '▶'; return; }
+        // Etter landingen går klokka videre så lenge en av de viste pilotene er i lufta
+        if (i >= an.landingIdx && target > landT && end > landT) setIdx(an.landingIdx, Math.min(target, end)); else setIdx(i);
+        if (i >= an.landingIdx && target >= end) { playing = false; $('#play').textContent = '▶'; return; }
         raf = requestAnimationFrame(tick);
       };
-      if (cur >= an.landingIdx) cur = A;
+      if (cur >= an.landingIdx && (late ?? an.points[cur].t) >= endT()) { cur = A; late = null; }
       if (playing) raf = requestAnimationFrame(tick);
     };
     $('#geo').onclick = async () => {

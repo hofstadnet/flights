@@ -153,6 +153,33 @@ test('3D tåler at alle pilotene slås på', async () => {
   await noProblems();
 });
 
+test('avspillingen går til den siste viste piloten har landet', async () => {
+  // Testpilot 1 lander etter turen min
+  await page.evaluate(() => {
+    const c = [...document.querySelectorAll('.comp')].find((x) => /^Testpilot 1$/.test(x.querySelector('b').textContent.trim()));
+    document.querySelectorAll('.comp input').forEach((i) => { if (i.checked) { i.checked = false; i.dispatchEvent(new Event('change')); } });
+    const i = c.querySelector('input'); i.checked = true; i.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(() => document.querySelector('#v3d canvas'), null, { timeout: 180_000, polling: 500 });
+  await page.selectOption('#spd', '400');
+  await page.locator('#play').click();
+  await page.waitForFunction(() => document.getElementById('live').textContent.includes('landet'), null, { timeout: 90_000, polling: 200 });
+  await page.waitForFunction(() => document.getElementById('play').textContent === '▶', null, { timeout: 90_000, polling: 500 });
+  await noProblems();
+});
+
+test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
+  await page.evaluate(() => document.getElementById('v3d').scrollIntoView({ block: 'start' }));
+  const b = await page.locator('#v3d').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  const y0 = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => scrollY), 'siden rullet').toBeGreaterThan(y0);
+  expect(await page.locator('.wheel-hint.on').count()).toBe(1);
+  await noProblems();
+});
+
 test('kartfanen viser de andre pilotene', async () => {
   await page.evaluate(() => document.querySelector('.viz-tabs [data-v="map"]').click());
   await page.waitForFunction(() => document.querySelector('#map.leaflet-container') && document.querySelectorAll('#map path').length > 1, null, { timeout: 120_000, polling: 1000 });

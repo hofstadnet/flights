@@ -94,7 +94,8 @@ export function scenario() {
     tracks[tripId] = kml(pts);
     return tripId;
   };
-  for (let i = 1; i <= 7; i++) add(i, track({ minutes: 140, legs, seed: 100 + i, offset: [i * 60, -i * 40], t0: T0 + i * 60000 }));
+  // Pilot 1 lander 25 minutter etter turen min, så avspillingen må gå videre etter landingen
+  for (let i = 1; i <= 7; i++) add(i, track({ minutes: i === 1 ? 175 : 140, legs, seed: 100 + i, offset: [i * 60, -i * 40], t0: T0 + i * 60000 }));
   for (let i = 8; i <= 25; i++) add(i, track({ minutes: 50, legs: [{ climbTo: 1500, glideKm: 0.6, bearing: (i * 47) % 360 }], seed: 200 + i, offset: [i * 30, i * 25], t0: T0 + i * 30000 }));
   add(26, track({ minutes: 90, legs, seed: 300, offset: [20000, 0] }), { same: false });
   // Samme tur logget to ganger

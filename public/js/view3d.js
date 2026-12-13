@@ -620,8 +620,22 @@
         if ('linewidth' in m) m.linewidth = on ? 3 : 1.6;
       }
     }
-    function placeMarker(i) {
-      // i er indeks i an.points
+    // Følgekameraet: står terrenget mellom kameraet og piloten (eller under kameraet), løftes kameraet til det ser fri
+    // linje med 40 m klaring. Vinkelen fra siden beholdes, og kameraet senkes aldri av seg selv.
+    const CLEAR = 40;
+    function clearTerrain() {
+      const sy = world.scale.y, t = controls.target, c = camera.position;
+      let need = -Infinity;
+      for (let k = 1; k <= 10; k++) {
+        const f = k / 10, x = t.x + (c.x - t.x) * f, zz = t.z + (c.z - t.z) * f;
+        const g = groundAt(x, zz);
+        if (!Number.isFinite(g)) continue;
+        need = Math.max(need, t.y + ((g + CLEAR) * sy - t.y) / f);
+      }
+      if (c.y < need) c.y = need;
+    }
+    function placeMarker(i, tOthers) {
+      // i er indeks i an.points. tOthers: klokka for de andre pilotene, når den er etter landingen til hovedturen
       const rel = Math.max(0, Math.min(pts.length - 1, i - an.takeoffIdx));
       const p = pts[rel];
       const [x, zz] = toLocal(p.lat, p.lon);
@@ -633,7 +647,7 @@
       if (p1 !== p) orient(marker, [x, p.alt, zz], loc(p1), p2 !== p1 ? loc(p2) : null);
       stick.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, g, zz)]);
       curJ = rel;
-      placeOthers(p.t);
+      placeOthers(tOthers ?? p.t);
       // follow: false, 'main' (hovedsporet) eller id-en til en annen pilot. Kameraet flyttes med, vinkelen beholdes.
       const ob = typeof follow === 'string' && follow !== 'main' ? otherObjs.find((x) => x.o.id === follow) : null;
       const fo = ob ? (ob.mk.visible ? ob.mk : null) : (follow && !hide ? marker : null);
@@ -646,6 +660,7 @@
           const off = camera.position.clone().sub(controls.target);
           if (off.length() > CHASE) camera.position.copy(controls.target).add(off.setLength(CHASE));
         }
+        clearTerrain();
       }
       return { ground: g, agl: p.alt - g };
     }
