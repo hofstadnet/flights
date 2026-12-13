@@ -11,6 +11,8 @@
     topo: (z, x, y) => `https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/${z}/${y}/${x}.png`,
   };
   const ORIGIN = 20037508.342789244;
+  // Avstanden fra kameraet til piloten du følger (meter), når følgingen starter
+  const CHASE = 1500;
   const merc = (lat, lon) => {
     const x = (lon * ORIGIN) / 180;
     const y = (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * ORIGIN) / Math.PI;
@@ -518,7 +520,7 @@
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.enableDamping = true;
 
-    let follow = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
+    let follow = false, chase = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
 
     // Stedsnavn fra Kartverket (bare Norge): byer, fjell, vann og fjorder, så det er lettere å se hvor man er.
     // Lappene ligger på bakken og skjules når de overlapper (se declutter).
@@ -638,6 +640,12 @@
       if (fo) {
         const d = fo.position.clone().multiply(world.scale).sub(controls.target);
         controls.target.add(d); camera.position.add(d);
+        // Når du begynner å følge noen, rykker kameraet inn til CHASE meter i samme vinkel. Zoomer du selv etterpå, beholdes det.
+        if (chase) {
+          chase = false;
+          const off = camera.position.clone().sub(controls.target);
+          if (off.length() > CHASE) camera.position.copy(controls.target).add(off.setLength(CHASE));
+        }
       }
       return { ground: g, agl: p.alt - g };
     }
@@ -732,7 +740,7 @@
     return {
       setIndex: placeMarker,
       groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
-      setFollow(v) { follow = v === true ? 'main' : v || false; highlight(); placeMarker(an.takeoffIdx + curJ); },
+      setFollow(v) { const was = follow; follow = v === true ? 'main' : v || false; if (follow && follow !== was) chase = true; highlight(); placeMarker(an.takeoffIdx + curJ); },
       setLabels(v) { labelsOn = !!v; },
       setPlaces(v) { placesOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
