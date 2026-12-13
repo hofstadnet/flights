@@ -87,7 +87,8 @@ export function scenario() {
   const add = (no, pts, { same = true } = {}) => {
     const extId = String(800000 + no), tripId = String(trip++);
     if (!pilots.some((p) => p.extId === extId)) pilots.push({ extId, name: `Testpilot ${no}`, club: 'Testklubb' });
-    const t = new Date(pts[0].t);
+    // flightlog.org oppgir klokkeslettet i lokal tid uten sone (sommertid i Norge, UTC+2)
+    const t = new Date(pts[0].t + 2 * 3600000);
     flights.push({ tripId, pilotExtId: extId, date: DATE, time: t.toISOString().slice(11, 16), durationSec: Math.round((pts.at(-1).t - pts[0].t) / 1000),
       starts: 1, distanceKm: 10, glider: 'Testvinge 2', cls: 'PG', takeoff: same ? 'Teststart' : 'Annen teststart', hasTrack: true });
     tracks[tripId] = kml(pts);
@@ -99,5 +100,7 @@ export function scenario() {
   // Samme tur logget to ganger
   const dup = track({ minutes: 100, legs, seed: 400, offset: [-80, 50], t0: T0 + 120000 });
   add(27, dup); add(27, dup);
+  // Fløy fem timer etter din avgang: skal verken hentes eller vises på tursiden, bare i dagsvisningen
+  add(28, track({ minutes: 40, legs, seed: 500, t0: T0 + 5 * 3600000 }));
   return { mine, pilots, flights, tracks };
 }

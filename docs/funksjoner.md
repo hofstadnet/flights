@@ -219,6 +219,13 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
   kan slås på, så 3D og kartet holder seg raske på dager med mange piloter.
 - Turen vises før de andre sporene er analysert («Ser etter piloter i lufta samtidig …»). Når de er klare, tegnes
   siden på nytt med dem, men ikke mens avspillingen går. Svaret huskes i side-økten for de siste 20 turene.
+- Bare klubbturer som kan ha vært i lufta samtidig med din, hentes: klokkeslett og flytid fra flightlog.org, med 30
+  minutter slingringsmonn. Klokkeslettet er lokal tid uten tidssone, så forskyvningen til UTC leses av sporene som
+  hentes først (de som passer med nettleserens tidssone). Turer uten klokkeslett hentes alltid. Resten av dagen
+  finnes i dagsvisningen.
+- Klubbsporene hentes 20 og 20 (`GET /api/ext/tracks?ids=…`, tekst som Cloudflare komprimerer), og de andres spor får
+  en lettere analyse (`pointsOnly`: høyde, fart, stig, avgang og landing). Dagsvisningen henter også klubbsporene
+  samlet.
 - Piloter utenfor klubben: for dine egne turer med spor tas også de andre turene fra samme startsted samme dag med,
   uansett klubb. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
@@ -248,6 +255,8 @@ flys), og navn på pilotene når du sammenligner turer du selv var med på.
 - På mobil (under 600 px) er tallboksen og lista kompakte: én linje per pilot, lange navn kortes av, avstanden er
   skjult, og lista ruller hvis den blir høyere enn 40 % av kartet.
 - Gardinen og termikksøylene følger piloten som følges. For andre piloter regnes de ut første gang de følges.
+- Når du begynner å følge en pilot, rykker kameraet inn til 1,5 km fra piloten, i samme vinkel. Zoomer du selv
+  etterpå, beholdes det. Avspillingen går som standard i 20× på turen og 60× i dagsvisningen.
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.

@@ -97,6 +97,19 @@
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: () => call('POST', '/ext/sync/done', {}),
       async track(tripId) { const r = await fetch('/api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
+      // Mange spor i samme forespørsel (høyst 20): Map(tur-id → KML). Spor som mangler, er ikke med.
+      async tracks(tripIds) {
+        const out = new Map();
+        if (!tripIds.length) return out;
+        const r = await fetch('/api/ext/tracks?ids=' + tripIds.join(','), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
+        if (!r.ok) throw new Error('Klubbsporene kunne ikke hentes (' + r.status + ')');
+        const want = new Set(tripIds.map(String));
+        for (const part of (await r.text()).split('\0')) {
+          const nl = part.indexOf('\n'), id = part.slice(0, nl);
+          if (nl > 0 && want.has(id)) out.set(id, part.slice(nl + 1));
+        }
+        return out;
+      },
     },
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), stats: () => call('GET', '/flsites/stats') },
