@@ -9,6 +9,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/design-fjord.css">
 <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -40,7 +41,7 @@
     <h2>API-et</h2>
     <p>Du kan lage nøkler som gir lesetilgang til turene dine, for eksempel for en AI-assistent. En nøkkel kan også lese turer andre har delt med klubben eller alle, med navn og spor, slik du ser dem i Flylogg. Nøklene vises bare én gang og kan slettes når som helst.</p>
     <h2>I nettleseren</h2>
-    <p>Cloudflare Access setter en informasjonskapsel som holder deg innlogget i 24 timer. Den brukes bare til innloggingen. Forsiden og denne siden setter ingen informasjonskapsler. Flylogg lagrer i tillegg valget av lys eller mørk visning, siden du var på da du logget inn, og når andre piloter var i lufta, i nettleseren din, så turene åpnes raskere. Ingenting av dette sendes videre.</p>
+    <p>Cloudflare Access setter en informasjonskapsel som holder deg innlogget i 24 timer. Den brukes bare til innloggingen. Forsiden og denne siden setter ingen informasjonskapsler. Flylogg lagrer i tillegg valget av lys eller mørk visning og av design, siden du var på da du logget inn, og når andre piloter var i lufta, i nettleseren din, så turene åpnes raskere. Ingenting av dette sendes videre.</p>
     <h2>Logger</h2>
     <p>Feilmeldingene fra Flylogg inneholder aldri IP-adresse, nettleserinfo eller det du har sendt inn. Cloudflare behandler IP-adressen din for å levere siden og stoppe angrep, og Cloudflare Access logger innlogginger med tidspunkt, e-postadresse og IP-adresse.</p>
     <h2>Sletting og kopi</h2>
@@ -49,6 +50,7 @@
   </main>
   <footer class="pub-foot">
     <span>Flylogg på flights.hofstad.net</span>
+    <div class="design" role="group" aria-label="Design"><button type="button" data-design-set="flylogg" aria-pressed="true">Flylogg</button><button type="button" data-design-set="fjord" aria-pressed="false">Fjord</button></div>
     <a href="/personvern">Personvern</a>
   </footer>
 </div>
