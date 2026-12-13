@@ -90,7 +90,7 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
-    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned });
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 2 });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
     for (var k = 0; k < 1200 && !want; k++) await new Promise(function (r) { setTimeout(r, 100); });
     if (!want) throw new Error('Flyloggen svarte ikke');
@@ -175,9 +175,12 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         send({ type: 'flylogg-sitedb', countryId: countries[c], sites: out, index: c + 1, of: countries.length });
       } catch (err) { send({ type: 'flylogg-fail', what: 'land', id: countries[c], message: String(err.message) }); }
     }
-    // Klubbens piloter (offentlige sider). Flyloggen tolker og lagrer sidene på serveren og svarer med antall rader.
-    // Første gang: hver pilots egen turliste, alle sider (all historikk). Senere: klubbens turliste i år og i fjor.
-    if (want.club && /^\d+$/.test(String(want.club.clubId)) && /^\d+$/.test(String(want.club.countryId))) {
+    // Klubbene (offentlige sider). Flyloggen tolker og lagrer sidene på serveren og svarer med antall rader.
+    // Først lista over klubbene i landet (til valget i flyloggen), så hver valgt klubb: første gang hver pilots egen
+    // turliste, alle sider (all historikk). Senere klubbens turliste i år og i fjor. En klubb som feiler, stopper ikke de andre.
+    var cw = want.club;
+    if (cw) {
+      var ok = function (x) { return /^\d+$/.test(String(x)); };
       var ask = function (msg) {
         return new Promise(function (res) {
           var id = Math.random().toString(36).slice(2);
@@ -190,49 +193,67 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         });
       };
       var cq = '/fl.html?l=1', total = 0;
-      say('Henter klubbens piloter …');
-      var cl = await ask({ kind: 'club', html: await get(cq + '&a=26&club_id=' + want.club.clubId + '&country_id=' + want.club.countryId) });
-      var done = want.club.donePilots || [], need = (cl.pilots || []).filter(function (u) { return done.indexOf(u) < 0; });
-      for (var pi = 0; pi < need.length; pi++) {
-        for (var off = 0; off < 100000; off += 1000) {
-          say('Henter alle turene til pilot ' + (pi + 1) + ' av ' + need.length + (off ? ' (side ' + (off / 1000 + 1) + ')' : '') + ' … ' + total + ' turer så langt');
-          var pr = await ask({ kind: 'pilot', uid: need[pi], html: await get(cq + '&a=28&user_id=' + need[pi] + (off ? '&offset=' + off : '')) });
-          total += pr.saved || 0;
-          if (!(pr.rows >= 1000)) break; // en side har høyst 1000 turer
-        }
+      var cats = (cw.countries || []).map(String).filter(ok);
+      for (var cc = 0; cc < cats.length; cc++) {
+        say('Henter lista over klubbene …');
+        try { await ask({ kind: 'clubs', countryId: cats[cc], html: await get(cq + '&a=25&country_id=' + cats[cc]) }); }
+        catch (err) { send({ type: 'flylogg-fail', what: 'klubbliste', id: cats[cc], message: String(err.message) }); }
       }
-      var yy = new Date().getFullYear();
-      for (var y = yy; y >= yy - 1; y--) {
-        for (var off2 = 0; off2 < 100000; off2 += 1000) {
-          say('Henter nye turer fra klubbens turliste ' + y + ' … ' + total + ' turer så langt');
-          var lr = await ask({ kind: 'list', html: await get(cq + '&country_id=' + want.club.countryId + '&club_id=' + want.club.clubId + '&a=43&year=' + y + (off2 ? '&offset=' + off2 : '')) });
-          total += lr.saved || 0;
-          if (!(lr.rows >= 1000)) break;
-        }
+      var clubs = (cw.clubs || []).filter(function (c) { return c && ok(c.clubId) && ok(c.countryId); }), done = (cw.donePilots || []).map(String);
+      for (var cn = 0; cn < clubs.length; cn++) {
+        var c0 = clubs[cn], tag = 'Klubb ' + (cn + 1) + ' av ' + clubs.length + (c0.name ? ' (' + c0.name + ')' : '') + ': ';
+        try {
+          say(tag + 'henter pilotene …');
+          var cl = await ask({ kind: 'club', club: c0.clubId, html: await get(cq + '&a=26&club_id=' + c0.clubId + '&country_id=' + c0.countryId) });
+          var need = (cl.pilots || []).map(String).filter(function (u) { return ok(u) && done.indexOf(u) < 0; });
+          for (var pi = 0; pi < need.length; pi++) {
+            for (var off = 0; off < 100000; off += 1000) {
+              say(tag + 'alle turene til pilot ' + (pi + 1) + ' av ' + need.length + (off ? ' (side ' + (off / 1000 + 1) + ')' : '') + ' … ' + total + ' turer så langt');
+              var pr = await ask({ kind: 'pilot', uid: need[pi], html: await get(cq + '&a=28&user_id=' + need[pi] + (off ? '&offset=' + off : '')) });
+              total += pr.saved || 0;
+              if (!(pr.rows >= 1000)) break; // en side har høyst 1000 turer
+            }
+            done.push(need[pi]);
+          }
+          var yy = new Date().getFullYear();
+          for (var y = yy; y >= yy - 1; y--) {
+            for (var off2 = 0; off2 < 100000; off2 += 1000) {
+              say(tag + 'nye turer fra klubbens turliste ' + y + ' … ' + total + ' turer så langt');
+              var lr = await ask({ kind: 'list', club: c0.clubId, html: await get(cq + '&country_id=' + c0.countryId + '&club_id=' + c0.clubId + '&a=43&year=' + y + (off2 ? '&offset=' + off2 : '')) });
+              total += lr.saved || 0;
+              if (!(lr.rows >= 1000)) break;
+            }
+          }
+          send({ type: 'flylogg-club-done', club: c0.clubId });
+        } catch (err) { send({ type: 'flylogg-fail', what: 'klubb', id: c0.clubId, message: String(err.message) }); }
       }
-      // Andre piloter (også utenfor klubben) på startstedene der du fløy med spor: startstedssiden for året, bare de dagene
-      var starts = (want.club.starts || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)) && /^\d{4}$/.test(String(s.year)); });
+      // Andre piloter (også utenfor klubbene) på startstedene der du fløy med spor: startstedssiden for året, bare de dagene
+      var starts = (cw.starts || []).filter(function (s) { return ok(s.startId) && ok(s.countryId) && /^\d{4}$/.test(String(s.year)); });
       for (var si = 0; si < starts.length; si++) {
         var s0 = starts[si];
-        for (var off3 = 0; off3 < 100000; off3 += 1000) {
-          say('Henter andre piloter på startstedene dine ' + (si + 1) + ' av ' + starts.length + ' … ' + total + ' turer så langt');
-          var sr = await ask({ kind: 'start', startId: String(s0.startId), countryId: String(s0.countryId), dates: s0.dates,
-            html: await get(cq + '&a=42&country_id=' + s0.countryId + '&start_id=' + s0.startId + '&year=' + s0.year + (off3 ? '&offset=' + off3 : '')) });
-          total += sr.saved || 0;
-          if (!(sr.rows >= 1000)) break;
-        }
+        try {
+          for (var off3 = 0; off3 < 100000; off3 += 1000) {
+            say('Henter andre piloter på startstedene dine ' + (si + 1) + ' av ' + starts.length + ' … ' + total + ' turer så langt');
+            var sr = await ask({ kind: 'start', startId: String(s0.startId), countryId: String(s0.countryId), dates: s0.dates,
+              html: await get(cq + '&a=42&country_id=' + s0.countryId + '&start_id=' + s0.startId + '&year=' + s0.year + (off3 ? '&offset=' + off3 : '')) });
+            total += sr.saved || 0;
+            if (!(sr.rows >= 1000)) break;
+          }
+        } catch (err) { send({ type: 'flylogg-fail', what: 'startsted', id: String(s0.startId), message: String(err.message) }); }
       }
-      send({ type: 'flylogg-club-listed', total: total });
-      for (var k2 = 0; k2 < 3000 && !clubWant; k2++) await new Promise(function (r) { setTimeout(r, 100); });
-      var ct = clubWant ? clubWant.tracks.map(String).filter(function (x) { return /^\d+$/.test(x); }) : [], ci = 0, cdone = 0;
-      await Promise.all([0, 1].map(async function () {
-        while (ci < ct.length) {
-          var tid = ct[ci++];
-          try { send({ type: 'flylogg-club-track', tripId: tid, kml: await get('/fl.html?rqtid=19&trip_id=' + tid) }); }
-          catch (err) { send({ type: 'flylogg-fail', what: 'klubbspor', id: tid, message: String(err.message) }); }
-          cdone++; say('Henter spor fra klubben … ' + cdone + ' av ' + ct.length);
-        }
-      }));
+      if (clubs.length || starts.length) {
+        send({ type: 'flylogg-club-listed', total: total });
+        for (var k2 = 0; k2 < 3000 && !clubWant; k2++) await new Promise(function (r) { setTimeout(r, 100); });
+        var ct = clubWant ? clubWant.tracks.map(String).filter(ok) : [], ci = 0, cdone = 0;
+        await Promise.all([0, 1].map(async function () {
+          while (ci < ct.length) {
+            var tid = ct[ci++];
+            try { send({ type: 'flylogg-club-track', tripId: tid, kml: await get('/fl.html?rqtid=19&trip_id=' + tid) }); }
+            catch (err) { send({ type: 'flylogg-fail', what: 'klubbspor', id: tid, message: String(err.message) }); }
+            cdone++; say('Henter spor fra klubbene … ' + cdone + ' av ' + ct.length);
+          }
+        }));
+      }
     }
     send({ type: 'flylogg-done' });
     say('Ferdig. Se over resultatet i flyloggen. Du kan lukke denne meldingen.');

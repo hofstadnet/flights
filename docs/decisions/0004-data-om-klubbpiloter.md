@@ -18,6 +18,9 @@ fra klubbsidene på flightlog.org.
 - Tillegg desember 2026: piloter utenfor klubben hentes bare fra startstedet og datoen til en av eierens egne turer med
   spor, altså piloter eieren var i lufta sammen med. De får `scope = 'start'`, lagres og vises på samme måte (bare for
   eieren), og er ikke med i klubbsidene eller klubbstatistikken. Hele turlista deres hentes aldri.
+- Tillegg desember 2026: eieren kan velge flere klubber. Hver pilot knyttes til klubben sin (`fl_club`, `ext_clubs`).
+  De samme reglene gjelder: dataene vises bare for eieren, er aldri i API-et eller MCP, kommentarer lagres ikke, og en
+  pilot kan slettes og sperres.
 
 ## Konsekvenser
 - Klubbpiloter vises uten å ha bruker, men bare for eieren.

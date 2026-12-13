@@ -221,3 +221,39 @@ test('en side som forlates mens den laster, tegner ikke over den neste', async (
   await noProblems();
   await page.unroute('**/api/tracks/**');
 });
+
+test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', async () => {
+  // Oppdiktede sider i samme form som kilden: lista over klubbene og to klubber med piloter
+  const catalogue = `<html><head><title>International Flightlog - Pilots/Clubs - Norway</title></head><body><table>
+    <tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=901'>Testdal Paragliderklubb</a></td><td bgcolor='white'>12</td></tr>
+    <tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=902'>Prøvefjell Hangklubb</a></td><td bgcolor='white'>3</td></tr>
+    </table></body></html>`;
+  const club = (name, pilots) => `<html><head><title>International Flightlog - Pilots/Clubs - Norway - ${name}</title></head><body><table>
+    ${pilots.map(([u, n]) => `<tr><td><a href='?l=1&a=28&user_id=${u}'>${n}</a></td></tr>`).join('')}</table></body></html>`;
+  await page.evaluate(async (x) => {
+    await Store.ext.page({ kind: 'clubs', countryId: '160', html: x.catalogue });
+    await Store.ext.page({ kind: 'club', club: '901', html: x.a });
+    await Store.ext.page({ kind: 'club', club: '902', html: x.b });
+  }, { catalogue, a: club('Testdal Paragliderklubb', [['9101', 'Testpilot En'], ['9102', 'Testpilot To']]), b: club('Prøvefjell Hangklubb', [['9201', 'Testpilot Tre']]) });
+
+  // Innstillinger › flightlog.org: klubbene i en tabell, og et valg lagres med en gang
+  await go('#/flightlog');
+  await expect(page.locator('#flclubs tr[data-name]')).toHaveCount(2);
+  await page.locator('[data-flc="901"]').click();
+  await expect.poll(() => page.evaluate(async () => (await Store.ext.clubs()).filter((c) => c.harvest).map((c) => c.id))).toEqual(['901']);
+  await expect(page.locator('#flclubn')).toContainText('1 klubb valgt');
+  await page.locator('#flclubq').fill('prøve');
+  await expect(page.locator('#flclubs tr[data-name]:visible')).toHaveCount(1);
+
+  // Klubbpiloter: pilotene i én klubb, med kortnavnet, og valget av klubb øverst
+  const short = await page.evaluate(async () => (await Store.ext.clubs()).find((c) => c.id === '901').short);
+  await go('#/klubbpiloter?klubb=901');
+  // Rekkefølgen følger antall turer, som er likt her, så navnene sammenlignes sortert
+  await expect.poll(async () => (await page.locator('#view table.tbl a[href^="#/klubbpiloter/"]').allInnerTexts()).sort()).toEqual(['Testpilot En', 'Testpilot To']);
+  await expect(page.locator('#view table.tbl tr', { hasText: 'Testpilot En' })).toContainText(short);
+  await page.locator('#xclub').selectOption('902');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter?klubb=902');
+  await expect(page.locator('#view table.tbl a[href^="#/klubbpiloter/"]')).toHaveText(['Testpilot Tre']);
+  await noProblems();
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: '' }));
+});
