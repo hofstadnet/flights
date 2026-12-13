@@ -1,7 +1,9 @@
 // Innlogging med Cloudflare Access.
 //
-// Access står foran hele flights.hofstad.net (se infra/). Bare de som slipper gjennom policyen, når Workeren.
-// Workeren stoler likevel ikke bare på at Access står foran: hver forespørsel må ha en gyldig JWT fra Access i
+// Access står foran /api/ på flights.hofstad.net (se infra/ og beslutning 0006), unntatt /api/v1 og /api/mcp, som har
+// egne tokens. Forsiden, personvernsiden og de statiske filene er åpne og har ingen brukerdata. Bare de som slipper
+// gjennom policyen, når API-et. Workeren stoler likevel ikke bare på at Access står foran: hver forespørsel må ha en
+// gyldig JWT fra Access i
 // hodet Cf-Access-Jwt-Assertion. Signaturen sjekkes mot de offentlige nøklene til teamet, og utsteder (iss),
 // mottaker (aud, Access-appen) og utløp (exp) sjekkes.
 //

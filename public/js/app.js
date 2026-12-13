@@ -3809,17 +3809,25 @@ Store.ready.then(function () {
   }
 
   // ---------- Pålogging ----------
-  // På flights.hofstad.net logger Cloudflare Access inn før siden lastes. Testbrukerne finnes bare lokalt.
+  // Uten innlogging vises forsiden. «Logg inn med Google» går til /api/login: Access står foran /api/ og logger inn,
+  // og Workeren sender tilbake hit. Siden man var på, huskes i sessionStorage så lenge. Testbrukerne finnes bare lokalt.
+  const NEXT = 'flylogg.next';
   async function start() {
     const me = Store.me;
     if (!me) {
       $('#login').hidden = false; $('#app').hidden = true;
-      $('#login-dev').hidden = !Store.local; $('#login-prod').hidden = Store.local;
+      $('#login-dev').hidden = !Store.local; $('#login-google').hidden = Store.local;
+      $('#login-google').onclick = () => { if (location.hash.startsWith('#/')) sessionStorage.setItem(NEXT, location.hash); };
       $$('#login [data-user]').forEach((b) => b.onclick = async () => {
         b.disabled = true;
         try { await Store.login(b.dataset.user, b.dataset.provider || 'Test'); } catch (e) { b.disabled = false; toast(e.message); }
       });
       return;
+    }
+    const next = sessionStorage.getItem(NEXT);
+    if (next) {
+      sessionStorage.removeItem(NEXT);
+      if (next.startsWith('#/') && !location.hash.startsWith('#/')) history.replaceState(null, '', next);
     }
     $('#app').hidden = false;
     $('#me-name').textContent = me.name;

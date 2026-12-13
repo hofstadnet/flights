@@ -24,6 +24,10 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 - Skript, stilark og skrifter lastes bare fra egen opprinnelse. Nye biblioteker legges til som npm-pakker og
   kopieres av `scripts/vendor.mjs`.
 - Workeren sjekker innloggingen fra Access selv (`src/access.js`). Testbrukerne finnes bare lokalt.
+- Access står bare foran `/api/`. Alt i `public/` er åpent for alle uten innlogging, så brukerdata kommer bare fra
+  API-et ([beslutning 0006](docs/decisions/0006-apen-forside-og-personvern.md)).
+- Personvernsiden (`public/personvern.html`) oppdateres i samme pull request når det som lagres, eller tjenestene
+  siden bruker, endres.
 - Logger fra Workeren har aldri IP, nettleserinfo, spørrestrenger eller innhold fra forespørselen.
 - Data om klubbpiloter er bare for eieren, og aldri i `/api/v1` eller `/api/mcp`. Workeren henter aldri noe fra
   flightlog.org.

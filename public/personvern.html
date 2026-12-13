@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personvern i Flylogg</title>
+<meta name="description" content="Hva Flylogg på flights.hofstad.net lagrer, hvem som ser det og hvordan det slettes.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/styles.css">
+<script src="/js/theme.js"></script>
+</head>
+<body>
+<!-- Åpen side uten innlogging (docs/decisions/0006). Endres det som lagres, eller hvilke tjenester siden bruker,
+     oppdateres denne siden i samme pull request. -->
+<div class="pub">
+  <header class="pub-top">
+    <a class="brand" href="/"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10C6 4 18 4 22 10l-10 10z"/></svg></span><span>Flylogg</span></a>
+    <nav class="pub-nav" aria-label="Flylogg">
+      <a href="/">Forside</a>
+      <a href="/personvern" aria-current="page">Personvern</a>
+    </nav>
+  </header>
+  <main class="pub-main pub-text">
+    <h1>Personvern i Flylogg</h1>
+    <p class="pub-lead">Flylogg lagrer det som trengs for å føre flyloggen din. Den har ingen annonser og ingen sporing, og ingenting selges eller deles med andre for deres bruk.</p>
+    <h2>Hvem som står bak</h2>
+    <p>Flylogg på flights.hofstad.net drives privat av eieren av Hofstad.NET. Ta kontakt med eieren for spørsmål, innsyn, retting eller sletting.</p>
+    <h2>Innlogging</h2>
+    <p>Du logger inn med Google gjennom Cloudflare Access, og bare adresser på tilgangslisten slipper inn. Flylogg får bare e-postadressen din fra innloggingen, og lagrer den ikke i databasen: der står bare en sjekksum (SHA-256) som kobler adressen til brukeren din. Adressen står på tilgangslisten hos Cloudflare og i oppsettet av tjenesten. Navnet ditt og klubben kommer fra tilgangslisten, eller fra en forespørsel om medlemskap som eieren godkjenner.</p>
+    <h2>Hva som lagres</h2>
+    <p>Turene du logger: dato, tider, startsted og landing, vinge, notater, vurderinger, statistikk og sporfilen (IGC eller KML). I tillegg utstyret ditt, egne startsteder, innstillinger og profilen: sertifikater, en kort tekst om deg og et profilbilde hvis du laster opp et. Nøkler til API-et lagres bare som sjekksum, og en kobling til en annen flylogg lagres kryptert. Alt ligger hos Cloudflare i Vest-Europa.</p>
+    <h2>Hvem som ser hva</h2>
+    <p>Hver tur er privat, for klubben eller for alle brukerne av Flylogg. Nye turer er private, med mindre du har valgt noe annet. Andre ser aldri notatene, vurderingene eller hendelsene dine. Statistikken din er bare synlig for deg, med mindre du velger klubben eller alle. Piloter i samme klubb ser navnene til hverandre, og profilen din hvis du velger å vise den. Eieren ser navn, klubb og når brukerne ble opprettet, og kan endre klubbene.</p>
+    <h2>Turer fra andre piloter</h2>
+    <p>Du kan hente inn turer fra andre flylogger der de er offentlige: fra piloter i klubben, og fra andre som fløy fra samme startsted samme dag som deg. Navn, dato, tider, distanse, vinge, startsted og spor lagres. Disse turene vises bare for den som hentet dem inn, aldri for andre brukere og aldri gjennom API-et. Den som hentet dem, kan skjule eller slette en pilot. Vil du ikke være med, ta kontakt med eieren, så blir du fjernet.</p>
+    <h2>Kart, terreng og stedsnavn</h2>
+    <p>Kart, flyfoto, terreng, stedsnavn, høyder og vær hentes av nettleseren din fra Kartverket, Geonorge, OpenStreetMap, Esri, Amazon Web Services og Open-Meteo. De får vite hvilket område du ser på, og noen ganger koordinatene til et startsted og en dato. Ved import slås ukjente startsteder opp i OpenStreetMap hos FOSSGIS i Tyskland. Luftrom og startsteder i nærheten hentes av serveren fra flysteder.hpgt.com og pgpilot.app.</p>
+    <h2>API-et</h2>
+    <p>Du kan lage nøkler som gir lesetilgang til turene dine, for eksempel for en AI-assistent. En nøkkel kan også lese turer andre har delt med klubben eller alle, med navn og spor, slik du ser dem i Flylogg. Nøklene vises bare én gang og kan slettes når som helst.</p>
+    <h2>I nettleseren</h2>
+    <p>Cloudflare Access setter en informasjonskapsel som holder deg innlogget i 24 timer. Den brukes bare til innloggingen. Forsiden og denne siden setter ingen informasjonskapsler. Flylogg lagrer i tillegg valget av lys eller mørk visning, siden du var på da du logget inn, og når andre piloter var i lufta, i nettleseren din, så turene åpnes raskere. Ingenting av dette sendes videre.</p>
+    <h2>Logger</h2>
+    <p>Feilmeldingene fra Flylogg inneholder aldri IP-adresse, nettleserinfo eller det du har sendt inn. Cloudflare behandler IP-adressen din for å levere siden og stoppe angrep, og Cloudflare Access logger innlogginger med tidspunkt, e-postadresse og IP-adresse.</p>
+    <h2>Sletting og kopi</h2>
+    <p>Sletter du en tur, slettes sporet med den. Profilbildet, nøklene og koblingene kan du slette selv, og turene kan lastes ned som ZIP eller CSV. Det som er lagret, blir liggende til du eller eieren sletter det. Vil du slette kontoen og alt om deg, ta kontakt med eieren.</p>
+    <p class="fine">Sist endret 13. desember 2026.</p>
+  </main>
+  <footer class="pub-foot">
+    <span>Flylogg på flights.hofstad.net</span>
+    <a href="/personvern">Personvern</a>
+  </footer>
+</div>
+</body>
+</html>

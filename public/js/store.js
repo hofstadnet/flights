@@ -14,8 +14,8 @@
       headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Flylogg': '1' } : { 'X-Flylogg': '1' },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    // Cloudflare Access sender en videresending til innloggingen når økten er utløpt. Da lastes siden på nytt,
-    // så Access kan logge inn igjen.
+    // Cloudflare Access sender en videresending til innloggingen når økten er utløpt. Da lastes siden på nytt, og
+    // forsiden ber om ny innlogging.
     if (r.type === 'opaqueredirect' && me) { me = null; location.reload(); }
     if (r.status === 401 && me) { me = null; location.reload(); }
     const j = await r.json().catch(() => ({}));
@@ -65,9 +65,10 @@
     sharedSites = j.sites || [];
   }
 
-  // Kjøres før app.js: hvem er logget inn, og innstillingene deres
+  // Kjøres før app.js: hvem er logget inn, og innstillingene deres. Uten innlogging svarer Access med en
+  // videresending (status 0 med redirect: 'manual'), og lokalt svarer Workeren 401. Da vises forsiden.
   const ready = (async () => {
-    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status !== 401) console.error(e); }
+    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status !== 401 && e.status !== 0) console.error(e); }
   })();
 
   window.Store = {

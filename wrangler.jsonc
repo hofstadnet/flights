@@ -15,7 +15,7 @@
     "run_worker_first": ["/api/*"]
   },
   "routes": [{ "pattern": "flights.hofstad.net", "custom_domain": true }],
-  // Siden skal bare nås via flights.hofstad.net, der Access står foran, ikke på *.workers.dev.
+  // Siden skal bare nås via flights.hofstad.net, der Access står foran /api/, ikke på *.workers.dev.
   "workers_dev": false,
   "preview_urls": false,
   "send_metrics": false,
