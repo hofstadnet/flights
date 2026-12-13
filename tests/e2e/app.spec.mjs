@@ -172,22 +172,45 @@ test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
   await noProblems();
 });
 
+// Svarer først etter en pause, så siden kan forlates mens den venter
+const slowly = (ms, body) => async (route) => { await new Promise((r) => setTimeout(r, ms)); await route.fulfill({ status: 200, contentType: 'application/json', body }).catch(() => {}); };
+
 test('å forlate tursiden eller dagen mens luftrommet hentes, gir ingen feil', async () => {
-  // Luftrommet svarer først etter 4 s. Siden forlates før det, og bryterne den leser, finnes da ikke lenger.
-  const slow = async (route) => { await new Promise((r) => setTimeout(r, 4000)); await route.fulfill({ status: 200, contentType: 'application/json', body: '{"features":[]}' }).catch(() => {}); };
-  await page.route('**/api/pgpilot/airspaces**', slow);
-  await page.route('**/api/airspace', slow);
+  // 3D venter på luftrommet før det leser bryterne. Siden forlates i mellomtiden, og bryterne finnes da ikke lenger.
+  await page.route('**/api/pgpilot/airspaces**', slowly(4000, '{"features":[]}'));
+  await page.route('**/api/airspace', slowly(4000, '{"features":[]}'));
   await page.reload(); // tømmer mellomlageret for luftrom
   await page.waitForFunction(() => window.Store);
   const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.track && f.own !== false)?.id);
   for (const h of ['#/tur/' + id, '#/dag/' + DATE]) {
     problems = [];
     await page.evaluate((x) => { location.hash = x; }, h);
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => document.getElementById('v3d'), null, { timeout: 120_000, polling: 200 });
     await page.evaluate(() => { location.hash = '#/innstillinger'; });
     await page.waitForTimeout(5000);
     await noProblems();
   }
   await page.unroute('**/api/pgpilot/airspaces**');
   await page.unroute('**/api/airspace');
+});
+
+test('en side som forlates mens den laster, tegner ikke over den neste', async () => {
+  // Sporet kommer først etter 3 s. Innstillinger åpnes før det og skal bli stående når tursiden er ferdig med å laste.
+  await page.route('**/api/tracks/**', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue().catch(() => {}); });
+  await page.reload(); // tømmer mellomlageret for analysen
+  await page.waitForFunction(() => window.Store);
+  const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.track && f.own !== false)?.id);
+  // Alle overskriftene siden viser underveis, ikke bare den siste: Innstillinger kan selv bruke litt tid
+  await page.evaluate(() => {
+    const v = document.getElementById('view'); window.e2eSeen = new Set();
+    new MutationObserver(() => { const h = v.querySelector('h1'); if (h) window.e2eSeen.add(h.textContent); }).observe(v, { childList: true, subtree: true });
+  });
+  await page.evaluate((x) => { location.hash = x; }, '#/tur/' + id);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { location.hash = '#/innstillinger'; });
+  await page.waitForTimeout(8000);
+  await expect(page.locator('#view h1').first()).toHaveText('Innstillinger');
+  expect(await page.evaluate(() => [...window.e2eSeen].filter((t) => t !== 'Innstillinger')), 'tursiden tegnet over Innstillinger').toEqual([]);
+  await noProblems();
+  await page.unroute('**/api/tracks/**');
 });

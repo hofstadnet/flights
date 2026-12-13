@@ -356,7 +356,12 @@ Store.ready.then(function () {
 
   // ---------- Ruting ----------
   let cleanup = [];
+  // Hver navigering får et nummer. En side som fortsatt laster når brukeren går videre, skal ikke tegne over den nye
+  // siden eller binde seg til bryterne der: pageToken() gir en sjekk som er sann når siden er forlatt.
+  let routeGen = 0;
+  const pageToken = () => { const g = routeGen; return () => g !== routeGen; };
   async function route() {
+    const gen = ++routeGen;
     cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     cleanup = [];
     const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
@@ -364,6 +369,7 @@ Store.ready.then(function () {
     view.scrollTop = 0; window.scrollTo(0, 0);
     const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, piloter: pagePilots, brukere: pageUsers, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
+    if (gen !== routeGen) return; // brukeren har gått videre imens
     await (pages[page] || pageOverview)(arg, arg2);
   }
 
@@ -398,7 +404,9 @@ Store.ready.then(function () {
 
   // ---------- Oversikt ----------
   async function pageOverview() {
+    const stale = pageToken();
     const all = sortFlights(await myFlights());
+    if (stale()) return;
     const year = new Date().getFullYear();
     const thisYear = all.filter((f) => f.date.startsWith(String(year)));
     const t = totals(thisYear), tAll = totals(all);
@@ -508,7 +516,9 @@ Store.ready.then(function () {
 
   // ---------- Turer ----------
   async function pageFlights(arg, arg2) {
+    const stale = pageToken();
     const all = sortFlights(await myFlights());
+    if (stale()) return;
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
     const usedSites = [...new Set(all.map((f) => f.siteId).filter(Boolean))];
     view.innerHTML = `
@@ -996,9 +1006,11 @@ Store.ready.then(function () {
   }
 
   async function pageFlight(id) {
+    const stale = pageToken();
     let f, tr = null;
     if (/^x-\d{1,9}$/.test(id || '')) ({ f, tr } = await extFlight(id.slice(2)));
     else f = await Store.getFlight(id);
+    if (stale()) return;
     if (!f) { view.innerHTML = '<p>Fant ikke turen.</p>'; return; }
     const wing = wingById(f.wingId);
     const head = `
@@ -1019,6 +1031,7 @@ Store.ready.then(function () {
     let cached = anCache.get(anKey);
     if (!cached) {
       if (!tr) tr = await Store.getTrack(f.id);
+      if (stale()) return;
       const tk = Parsers.parse(tr.name, tr.text);
       cached = { tr, track: tk, an: Analysis.analyze(tk, { altSource: f.altSource, baroOffset: f.baroOffset }) };
       anCache.set(anKey, cached);
@@ -1693,7 +1706,9 @@ Store.ready.then(function () {
   }
 
   async function pageDay(date, site) {
+    const stale = pageToken();
     const act = await activityDays();
+    if (stale()) return;
     const days = act.days;
     if (!date) {
       // Den siste dagen med spor, ellers i dag (klubbpilotene kan ha fløyet)
@@ -1701,6 +1716,7 @@ Store.ready.then(function () {
       location.replace(`#/dag/${date}`); return;
     }
     let tracks = await dayTracks(date);
+    if (stale()) return;
     const sites = [...new Set(tracks.map((c) => c.f.siteId).filter(Boolean))];
     if (site) tracks = tracks.filter((c) => c.f.siteId === site);
     const di = days.indexOf(date);
@@ -1943,8 +1959,10 @@ Store.ready.then(function () {
 
   // Piloter som viser statistikken sin for deg
   async function pagePilots(id) {
+    const stale = pageToken();
     if (id) return pagePilot(id);
     const { pilots } = await Store.members.pilots();
+    if (stale()) return;
     view.innerHTML = `
       <header class="page-head"><div><h1>Piloter</h1><div class="muted">Pilotene som viser statistikken sin for deg</div></div></header>
       <section class="card flush"><div class="hscroll" id="plist"></div>
@@ -2014,10 +2032,12 @@ Store.ready.then(function () {
   }
 
   async function pageClub(yearArg) {
+    const stale = pageToken();
     let cl = { club: null, members: [] };
     try { cl = await Store.club.get(); } catch { /* vises uten klubbinfo */ }
     const join = cl.club ? '' : await joinCard();
     const everything = await Store.allFlights();
+    if (stale()) return;
     const all = everything.filter(shared);
     const minePrivate = everything.filter((f) => isMine(f) && !shared(f)).length;
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
@@ -2177,8 +2197,10 @@ Store.ready.then(function () {
   const classLd = (w) => { const m = String(w?.cls || '').toUpperCase().match(/CCC|\b(?:EN|LTF)?[- ]?([ABCD])\b/); return !m ? null : m[0] === 'CCC' ? 11 : { A: 7.5, B: 8.5, C: 9.5, D: 10.5 }[m[1]]; };
 
   async function pageDevelopment(periodArg) {
+    const stale = pageToken();
     const period = DEV_PERIODS[periodArg] ? periodArg : '12m';
     const all = await myFlights();
+    if (stale()) return;
     const today = new Date().toISOString().slice(0, 10), y = +today.slice(0, 4);
     const range = period === '12m' ? [new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10), today]
       : period === 'year' ? [`${y}-01-01`, `${y}-12-31`] : period === 'last' ? [`${y - 1}-01-01`, `${y - 1}-12-31`] : [null, null];
@@ -2219,7 +2241,9 @@ Store.ready.then(function () {
   }
 
   async function pageStats(yearArg) {
+    const stale = pageToken();
     const all = await ensureStats(await myFlights());
+    if (stale()) return;
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort();
     const year = years.includes(yearArg) ? yearArg : years[years.length - 1];
     const group = (keyFn, labelFn) => {
@@ -2765,7 +2789,9 @@ Store.ready.then(function () {
   const OWNERSHIP = { egen: 'Min vinge', annen: 'Annen vinge (lånt, demo o.l.)' };
   const ownOf = (w) => (!w.ownership || w.ownership === 'egen' ? 'egen' : 'annen');
   async function pageGear() {
+    const stale = pageToken();
     const all = await myFlights();
+    if (stale()) return;
     const ws = wings();
     const today = new Date().toISOString().slice(0, 10);
     const info = (w) => {
@@ -2882,8 +2908,10 @@ Store.ready.then(function () {
   const siteLink = (id, label) => id ? `<a href="#/flysted/${encodeURIComponent(id)}">${label ?? esc(siteName(id))}</a>` : esc(label || '');
 
   async function pageSites() {
+    const stale = pageToken();
     loadSites();
     const all = await myFlights();
+    if (stale()) return;
     const custom = Store.LS.get('sites', []);
     const rows = SITE_IDS.map((id) => {
       const l = all.filter((f) => f.siteId === id); const m = siteMain(id);
@@ -3102,9 +3130,11 @@ Store.ready.then(function () {
   }
 
   async function pagePgpilot() {
+    const stale = pageToken();
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
     let st = { connected: false };
     try { st = await (await pgApi('/status')).json(); } catch (e) { toast(e.message); }
+    if (stale()) return;
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › pgpilot</h1></header>
       ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget (${esc(q.get('feil'))}).</div>` : ''}
@@ -3626,11 +3656,13 @@ Store.ready.then(function () {
   }
 
   async function pageSettings() {
+    const stale = pageToken();
     let pg = { connected: false }, pr = {};
     try { pg = await (await pgApi('/status')).json(); } catch { /* vises som ikke koblet */ }
     try { pr = await Store.profile.get(); } catch { /* tom profil */ }
     const me = Store.me || {};
     const n = (await Store.allFlights()).filter((f) => isMine(f) && f.flightlog?.tripId).length;
+    if (stale()) return;
     view.innerHTML = `
       <header class="page-head"><h1>Innstillinger</h1></header>
       <section class="card"><h2>Konto</h2>
