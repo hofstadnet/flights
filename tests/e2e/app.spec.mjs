@@ -285,21 +285,38 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: '' }));
 });
 
+// Feltet heter ikke «name»: DOMPurify fjerner name="name" i skjemaer, og da kom navnet aldri med
 test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
   await go('#/brukere');
   await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');
-  await page.locator('#grant input[name="name"]').fill('Testperson Tilgang');
+  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
   await page.locator('#grant button').click();
   const row = page.locator('#access tr', { hasText: 'Testperson Tilgang' });
   await expect(row).toContainText('t…@example.com');
   await expect(row).toContainText('Ikke logget inn ennå');
   // Samme adresse to ganger gir ingen ny rad
   await page.locator('#grant input[name="email"]').fill('testperson@example.com');
-  await page.locator('#grant input[name="name"]').fill('Testperson Tilgang');
+  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
   await page.locator('#grant button').click();
   await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(1);
   page.once('dialog', (d) => d.accept());
   await row.locator('[data-unaccess]').click();
   await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(0);
+  await noProblems();
+});
+
+// Feltet het «name», og DOMPurify fjerner name="name" i skjemaer, så klubbnavnet kom aldri med når klubben ble lagret
+test('klubbnavnet kan endres på klubbsiden', async () => {
+  await go('#/klubb');
+  await page.locator('#cedit').click();
+  const input = page.locator('#cform input[name="clubname"]');
+  const before = await input.inputValue();
+  await input.fill('Testklubb Endret');
+  await page.locator('#cform button[type="submit"], #cform button:not([type])').first().click();
+  await expect.poll(() => page.evaluate(() => Store.club.get().then((c) => c.club.name)).catch(() => null)).toBe('Testklubb Endret');
+  await page.locator('#cedit').click();
+  await page.locator('#cform input[name="clubname"]').fill(before);
+  await page.locator('#cform button[type="submit"], #cform button:not([type])').first().click();
+  await expect.poll(() => page.evaluate(() => Store.club.get().then((c) => c.club.name)).catch(() => null)).toBe(before);
   await noProblems();
 });

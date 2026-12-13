@@ -2029,7 +2029,7 @@ Store.ready.then(function () {
       <section class="card flush" id="access"><div class="card-head pad"><h2>Tilgang</h2><span class="sp"></span><span class="muted small">${access.invites.length + access.listed.length} i tillegg til deg</span></div>
         <form id="grant" class="fgrid pad">
           <label>E-post (Google-konto)<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
-          <label>Navn<input name="name" required maxlength="80" autocomplete="off"></label>
+          <label>Navn<input name="fullname" required maxlength="80" autocomplete="off"></label>
           <label>Klubb<select name="club">${opts(null)}</select></label>
           <div class="wide row-actions"><span class="muted small">Personen logger inn med Google-kontoen for adressen. Adressen lagres ikke, bare navnet og en forkortet adresse.
             Står Google-innloggingen i testmodus, må adressen også legges inn som testbruker hos Google.</span><span class="sp"></span><button class="btn primary">Gi tilgang</button></div></form>
@@ -2054,7 +2054,7 @@ Store.ready.then(function () {
     $$('[data-reject]').forEach((b) => b.onclick = async () => { try { await Store.members.reject(b.dataset.reject); pageUsers(); } catch (e) { toast(e.message); } });
     $('#grant').onsubmit = async (e) => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
-      try { await Store.members.grant({ email: d.email, name: d.name, club: d.club || null }); toast(`${d.name} har fått tilgang`); pageUsers(); } catch (x) { toast(x.message); }
+      try { await Store.members.grant({ email: d.email, name: d.fullname, club: d.club || null }); toast(`${d.fullname} har fått tilgang`); pageUsers(); } catch (x) { toast(x.message); }
     };
     $$('[data-unaccess]').forEach((b) => b.onclick = async () => {
       if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn.`)) return;
@@ -2114,7 +2114,7 @@ Store.ready.then(function () {
     return `<section class="card flush"><div class="card-head pad"><h2>Medlemmer</h2><span class="sp"></span>
         ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button> ' : ''}<button class="btn sm ghost" id="cleave">Gå ut av klubben</button></div>
       ${cl.canEdit ? `<form id="cform" class="fgrid pad" hidden>
-        <label>Navn<input name="name" maxlength="80" required value="${esc(cl.club.name)}"></label>
+        <label>Navn<input name="clubname" maxlength="80" required value="${esc(cl.club.name)}"></label>
         <label>Kortnavn<input name="short" maxlength="12" required value="${esc(cl.club.short)}"></label>
         <div class="wide row-actions"><label class="btn sm">Velg logo<input type="file" id="clogo" accept="image/jpeg,image/png,image/webp" hidden></label>
           ${cl.club.logo ? '<button type="button" class="btn sm ghost" id="clogodel">Fjern logoen</button>' : ''}<span class="sp"></span>
@@ -2131,7 +2131,7 @@ Store.ready.then(function () {
     $('#cform').onsubmit = async (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target));
-      try { await Store.club.save({ name: d.name, short: d.short }); Store.me.clubShort = d.short.trim(); $('#me-sso').textContent = Store.me.clubShort + ' · via ' + Store.me.provider; toast('Klubben er lagret'); route(); } catch (x) { toast(x.message); }
+      try { await Store.club.save({ name: d.clubname, short: d.short }); Store.me.clubShort = d.short.trim(); $('#me-sso').textContent = Store.me.clubShort + ' · via ' + Store.me.provider; toast('Klubben er lagret'); route(); } catch (x) { toast(x.message); }
     };
     $('#clogo').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
