@@ -2035,10 +2035,13 @@ Store.ready.then(function () {
             Står Google-innloggingen i testmodus, må adressen også legges inn som testbruker hos Google.</span><span class="sp"></span><button class="btn primary">Gi tilgang</button></div></form>
         ${access.invites.length || access.listed.length ? `<table class="tbl"><thead><tr><th>Navn</th><th>Adresse</th><th>Klubb</th><th>Status</th><th></th></tr></thead><tbody>
           ${access.invites.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint || '')}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
-            <td class="muted">${x.used ? 'Har logget inn' : 'Ikke logget inn ennå'} · gitt ${new Date(x.since).toLocaleDateString('nb-NO')}</td>
+            <td class="muted">${x.used ? 'Har logget inn' : 'Ikke logget inn ennå'} · gitt ${new Date(x.since).toLocaleDateString('nb-NO')}${x.onList ? '<br>Står også på lista i GitHub, så tilgangen varer til lista er fjernet' : ''}</td>
             <td class="r"><button class="btn sm" data-unaccess="${esc(x.id)}" data-name="${esc(x.name)}">Fjern tilgang</button></td></tr>`).join('')}
           ${access.listed.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint)}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
             <td class="muted" colspan="2">Tilgangslisten i GitHub (endres med scripts/users.mjs)</td></tr>`).join('')}</tbody></table>` : ''}
+        ${access.listed.length ? `<div class="row-actions pad"><span class="muted small">${access.listed.length === 1 ? 'Én adresse' : `${access.listed.length} adresser`} står på tilgangslisten i GitHub.
+          Flytt dem inn i appen, så kan du endre og fjerne dem her. Etterpå kan secreten ALLOWED_USERS fjernes fra miljøet production.</span>
+          <span class="sp"></span><button class="btn sm" id="importlist">Flytt til appen</button></div>` : ''}
       </section>
       <section class="card flush"><div class="card-head pad"><h2>Brukere</h2><span class="sp"></span><span class="muted small">${users.length} med tilgang som har logget inn</span></div>
         <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
@@ -2055,6 +2058,9 @@ Store.ready.then(function () {
     $('#grant').onsubmit = async (e) => {
       e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       try { await Store.members.grant({ email: d.email, name: d.fullname, club: d.club || null }); toast(`${d.fullname} har fått tilgang`); pageUsers(); } catch (x) { toast(x.message); }
+    };
+    if ($('#importlist')) $('#importlist').onclick = async () => {
+      try { const r = await Store.members.importList(); toast(r.moved === 1 ? 'Én adresse er flyttet inn i appen' : `${r.moved} adresser er flyttet inn i appen`); pageUsers(); } catch (x) { toast(x.message); }
     };
     $$('[data-unaccess]').forEach((b) => b.onclick = async () => {
       if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn.`)) return;

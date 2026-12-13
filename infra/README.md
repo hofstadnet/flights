@@ -86,3 +86,6 @@ Adresser som skal stå fast utenom appen, kan ligge i secreten `ALLOWED_USERS` i
 ([beslutning 0005](../docs/decisions/0005-flere-brukere-med-tilgangsliste.md)), skilt med semikolon, med navnet etter
 `=` og klubben etter `|`: `ola@example.com=Ola Nordmann|klubba`. Kjør `node scripts/users.mjs` og lim inn hele lista;
 skriptet setter secreten uten å skrive ut adressene og starter Deploy.
+
+For å samle alt i appen: klikk **Flytt til appen** under Tilgang. Workeren kopierer da alle på lista inn som tilganger i
+appen. Fjern deretter secreten `ALLOWED_USERS` fra miljøet `production` og kjør Deploy, så blir lista tom i Workeren.

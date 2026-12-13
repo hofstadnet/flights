@@ -19,6 +19,8 @@ hele lista på nytt og godkjenne en kjøring av Infrastructure. Det var ønske o
   får 403, og forsiden sier at kontoen ikke har tilgang.
 - `ALLOWED_USERS` finnes fortsatt, men bare i miljøet `production` for Workeren. `scripts/users.mjs` setter den der og
   starter Deploy. OpenTofu trenger verken `ALLOWED_USERS` eller `OWNER_EMAIL` lenger.
+- Knappen «Flytt til appen» kopierer alle på lista inn i `access_invites`, siden bare Workeren kan lese lista. Etterpå
+  kan secreten fjernes. Så lenge en adresse står begge steder, gjelder lista, og appen sier fra om det.
 
 ## Konsekvenser
 - Én kontroll i stedet for to: en feil i Workerens sjekk slipper inn alle med Google-konto, ikke bare dem på lista i
