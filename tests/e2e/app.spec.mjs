@@ -119,6 +119,25 @@ test('å forlate en tur mens 3D-kartet bygges, gir ingen feil', async () => {
   await noProblems();
 });
 
+// Kjøres før «alle pilotene», som slår alle av igjen til slutt: her er de 8 som ble valgt automatisk, på
+test('på mobil er tallboksen og pilotlista i 3D kompakte', async () => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => document.getElementById('v3d').scrollIntoView({ block: 'center' }));
+  await page.waitForFunction(() => document.querySelectorAll('#liveo .lo').length > 2, null, { timeout: 60_000, polling: 500 });
+  await page.waitForTimeout(800);
+  const r = await page.evaluate(() => {
+    const v = document.getElementById('v3d').getBoundingClientRect(), live = document.getElementById('live').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('#liveo .lo')].map((e) => e.getBoundingClientRect());
+    return { live: live.height, row: Math.max(...rows.map((b) => b.height)), right: Math.max(...rows.map((b) => b.right)), vRight: v.right };
+  });
+  await page.screenshot({ path: 'test-results/mobil-3d.png' });
+  expect(r.live, 'tallboksen er én linje').toBeLessThan(70);
+  expect(r.row, 'hver pilot er én linje').toBeLessThan(26);
+  expect(r.right, 'pilotlista går ikke utenfor kartet').toBeLessThanOrEqual(r.vRight + 1);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await noProblems();
+});
+
 test('3D tåler at alle pilotene slås på', async () => {
   await page.evaluate(() => { const a = document.getElementById('allc'); a.checked = true; a.dispatchEvent(new Event('change')); });
   await page.waitForFunction(() => document.querySelector('#v3d canvas') && !document.getElementById('v3d').textContent.includes('Henter terreng'), null, { timeout: 180_000, polling: 1000 });
@@ -151,4 +170,47 @@ test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
   await page.waitForFunction(() => document.querySelector('#v3d canvas'), null, { timeout: 180_000, polling: 1000 });
   await page.waitForTimeout(3000);
   await noProblems();
+});
+
+// Svarer først etter en pause, så siden kan forlates mens den venter
+const slowly = (ms, body) => async (route) => { await new Promise((r) => setTimeout(r, ms)); await route.fulfill({ status: 200, contentType: 'application/json', body }).catch(() => {}); };
+
+test('å forlate tursiden eller dagen mens luftrommet hentes, gir ingen feil', async () => {
+  // 3D venter på luftrommet før det leser bryterne. Siden forlates i mellomtiden, og bryterne finnes da ikke lenger.
+  await page.route('**/api/pgpilot/airspaces**', slowly(4000, '{"features":[]}'));
+  await page.route('**/api/airspace', slowly(4000, '{"features":[]}'));
+  await page.reload(); // tømmer mellomlageret for luftrom
+  await page.waitForFunction(() => window.Store);
+  const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.track && f.own !== false)?.id);
+  for (const h of ['#/tur/' + id, '#/dag/' + DATE]) {
+    problems = [];
+    await page.evaluate((x) => { location.hash = x; }, h);
+    await page.waitForFunction(() => document.getElementById('v3d'), null, { timeout: 120_000, polling: 200 });
+    await page.evaluate(() => { location.hash = '#/innstillinger'; });
+    await page.waitForTimeout(5000);
+    await noProblems();
+  }
+  await page.unroute('**/api/pgpilot/airspaces**');
+  await page.unroute('**/api/airspace');
+});
+
+test('en side som forlates mens den laster, tegner ikke over den neste', async () => {
+  // Sporet kommer først etter 3 s. Innstillinger åpnes før det og skal bli stående når tursiden er ferdig med å laste.
+  await page.route('**/api/tracks/**', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue().catch(() => {}); });
+  await page.reload(); // tømmer mellomlageret for analysen
+  await page.waitForFunction(() => window.Store);
+  const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.track && f.own !== false)?.id);
+  // Alle overskriftene siden viser underveis, ikke bare den siste: Innstillinger kan selv bruke litt tid
+  await page.evaluate(() => {
+    const v = document.getElementById('view'); window.e2eSeen = new Set();
+    new MutationObserver(() => { const h = v.querySelector('h1'); if (h) window.e2eSeen.add(h.textContent); }).observe(v, { childList: true, subtree: true });
+  });
+  await page.evaluate((x) => { location.hash = x; }, '#/tur/' + id);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { location.hash = '#/innstillinger'; });
+  await page.waitForTimeout(8000);
+  await expect(page.locator('#view h1').first()).toHaveText('Innstillinger');
+  expect(await page.evaluate(() => [...window.e2eSeen].filter((t) => t !== 'Innstillinger')), 'tursiden tegnet over Innstillinger').toEqual([]);
+  await noProblems();
+  await page.unroute('**/api/tracks/**');
 });
