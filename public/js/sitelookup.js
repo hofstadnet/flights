@@ -4,8 +4,8 @@
 // og Paragliding Earth kan legges til der (den tillater ikke kall direkte fra nettleseren).
 (function () {
   'use strict';
+  // Overpass hos FOSSGIS i Tyskland. Uten svar brukes stedsnavnet (Kartverket eller Nominatim) i stedet.
   const OVERPASS = 'https://overpass-api.de/api/interpreter';
-  const MIRROR = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const R = 6371000, rad = Math.PI / 180;
   const dist = (a, b) => { const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad), y = (b.lat - a.lat) * rad; return Math.sqrt(x * x + y * y) * R; };
@@ -24,14 +24,16 @@
       `nwr(around:${radius},${p.lat.toFixed(5)},${p.lon.toFixed(5)})["sport"="free_flying"];`).join('');
     const q = `[out:json][timeout:40];(${parts});out center tags;`;
     let json = null;
-    // To servere, tidsgrense 25 s per forsøk
-    for (const [attempt, url] of [OVERPASS, MIRROR, OVERPASS].entries()) {
+    // To forsøk, tidsgrense 25 s per forsøk. Et svar med feil i stedet for treff (for eksempel at serveren har stengt
+    // ute adressen) gir ikke noe nytt forsøk.
+    let refused = false;
+    for (let attempt = 0; attempt < 2 && !json && !refused; attempt++) {
+      if (attempt) await sleep(2000);
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 25000);
       try {
-        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-        if (r.ok) { json = await r.json(); break; }
-      } catch { /* prøv neste */ } finally { clearTimeout(tm); }
-      await sleep(1000 * (attempt + 1));
+        const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+        if (r.ok) { const j = await r.json(); if (Array.isArray(j.elements)) json = j; else refused = true; }
+      } catch { /* prøv igjen */ } finally { clearTimeout(tm); }
     }
     if (!json) throw new Error('OpenStreetMap svarte ikke');
     const els = json.elements.map((e) => ({
