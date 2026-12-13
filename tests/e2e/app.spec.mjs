@@ -174,9 +174,10 @@ test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   const y0 = await page.evaluate(() => scrollY);
   await page.mouse.wheel(0, 400);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => scrollY), 'siden rullet').toBeGreaterThan(y0);
-  expect(await page.locator('.wheel-hint.on').count()).toBe(1);
+  // Hintet vises i 1,2 s etter hendelsen, så det sjekkes først. Selve rullingen kan komme sent mens 3D bygges på en
+  // travel maskin, så den ventes på i stedet for en fast pause.
+  await expect(page.locator('.wheel-hint.on')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => scrollY), { message: 'siden rullet' }).toBeGreaterThan(y0);
   await noProblems();
 });
 
@@ -283,4 +284,40 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
   await expect(page.locator('#view table.tbl a[href^="#/klubbpiloter/"]')).toHaveText(['Testpilot Tre']);
   await noProblems();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: '' }));
+});
+
+// Feltet heter ikke «name»: DOMPurify fjerner name="name" i skjemaer, og da kom navnet aldri med
+test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
+  await go('#/brukere');
+  await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');
+  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
+  await page.locator('#grant button').click();
+  const row = page.locator('#access tr', { hasText: 'Testperson Tilgang' });
+  await expect(row).toContainText('t…@example.com');
+  await expect(row).toContainText('Ikke logget inn ennå');
+  // Samme adresse to ganger gir ingen ny rad
+  await page.locator('#grant input[name="email"]').fill('testperson@example.com');
+  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
+  await page.locator('#grant button').click();
+  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(1);
+  page.once('dialog', (d) => d.accept());
+  await row.locator('[data-unaccess]').click();
+  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(0);
+  await noProblems();
+});
+
+// Feltet het «name», og DOMPurify fjerner name="name" i skjemaer, så klubbnavnet kom aldri med når klubben ble lagret
+test('klubbnavnet kan endres på klubbsiden', async () => {
+  await go('#/klubb');
+  await page.locator('#cedit').click();
+  const input = page.locator('#cform input[name="clubname"]');
+  const before = await input.inputValue();
+  await input.fill('Testklubb Endret');
+  await page.locator('#cform button[type="submit"], #cform button:not([type])').first().click();
+  await expect.poll(() => page.evaluate(() => Store.club.get().then((c) => c.club.name)).catch(() => null)).toBe('Testklubb Endret');
+  await page.locator('#cedit').click();
+  await page.locator('#cform input[name="clubname"]').fill(before);
+  await page.locator('#cform button[type="submit"], #cform button:not([type])').first().click();
+  await expect.poll(() => page.evaluate(() => Store.club.get().then((c) => c.club.name)).catch(() => null)).toBe(before);
+  await noProblems();
 });

@@ -23,19 +23,6 @@ variable "session_duration" {
   type        = string
 }
 
-variable "owner_email" {
-  description = "E-postadressen som slipper inn. Fra GitHub-miljøet (TF_VAR_owner_email), aldri i repoet."
-  type        = string
-  sensitive   = true
-}
-
-variable "allowed_users" {
-  description = "Andre som slipper inn: adresser skilt med ; eller linjeskift, med navn etter = om ønsket. Fra GitHub-miljøet (TF_VAR_allowed_users), aldri i repoet."
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
 variable "google_client_id" {
   description = "OAuth-klienten i Google Cloud for innloggingen. Fra GitHub-miljøet."
   type        = string

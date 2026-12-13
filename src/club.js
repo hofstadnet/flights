@@ -1,7 +1,8 @@
 // Klubb og pilotprofil: klubbens navn, kortnavn og logo, og profilbilde per bruker.
 //
 // Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det settes ikke av brukeren selv. Det kommer
-// fra tilgangslisten (ALLOWED_USERS, «adresse=Navn|klubb») og for eieren fra OWNER_CLUB (src/access.js).
+// fra tilgangslisten (ALLOWED_USERS, «adresse=Navn|klubb») eller tilgangen gitt i appen (access_invites), og for
+// eieren fra OWNER_CLUB (src/access.js).
 // Profilen (sertifikater, «om meg», om den vises for klubben) ligger i kv under nøkkelen «profile».
 // Bildene ligger i R2 under img/, høyst 256 KB, og bare JPEG, PNG og WebP godtas (sjekkes på innholdet, ikke på hodet).
 

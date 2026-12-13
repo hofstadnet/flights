@@ -1,9 +1,9 @@
-// Innloggingen via Cloudflare Access (src/access.js): bare en gyldig JWT for eieren eller en adresse på
-// tilgangslisten (ALLOWED_USERS) slipper inn, og testinnloggingen finnes bare lokalt.
+// Innloggingen via Cloudflare Access (src/access.js): bare en gyldig JWT for eieren, en adresse på tilgangslisten
+// (ALLOWED_USERS) eller en adresse eieren har gitt tilgang i appen (access_invites) slipper inn, og testinnloggingen finnes bare lokalt.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { accessEmail, accessUser, allowedUsers, isDev } from '../../src/access.js';
+import { accessEmail, accessUser, allowedUsers, emailHash, emailHint, isDev } from '../../src/access.js';
 
 const TEAM = 'team.cloudflareaccess.com';
 const AUD = 'aud-123';
@@ -63,7 +63,7 @@ test('uten ACCESS_AUD slipper ingen inn', async () => {
 
 test('bare eierens e-postadresse blir en bruker', async () => {
   const row = { id: 'eier', name: 'Eier', full_name: 'Eier', club: null, provider: 'Google' };
-  const db = { prepare: () => ({ bind: () => ({ first: async () => row, run: async () => ({}) }) }) };
+  const db = { prepare: (sql) => ({ bind: () => ({ first: async () => (sql.includes('access_invites') ? null : row), run: async () => ({}) }) }) };
   const u = await accessUser(req(await sign(good())), { ...env(), DB: db });
   assert.equal(u.id, 'eier');
   assert.equal(await accessUser(req(await sign(good({ email: 'annen@example.com' }))), { ...env(), DB: db }), null);
@@ -83,6 +83,7 @@ function memoryDb() {
   db.exec('CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER)');
   db.exec('CREATE TABLE clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT, logo INTEGER DEFAULT 0, updated_at INTEGER)');
   db.exec('CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)');
+  db.exec('CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER)');
   const prepare = (sql) => ({ bind: (...a) => ({
     first: async () => db.prepare(sql).get(...a) ?? null,
     run: async () => db.prepare(sql).run(...a),
@@ -148,4 +149,33 @@ test('klubb i tilgangslisten settes, uten klubb beholdes den fra appen, og eiere
   assert.equal(u2.club, 'klubba');
   const o = await accessUser(req(await sign(good())), { ...env({ OWNER_CLUB: 'klubba' }), DB: db });
   assert.equal(o.club, 'klubba');
+});
+
+const invite = async (db, email, name, club = null) =>
+  db.raw.prepare('INSERT INTO access_invites (email_hash, name, club, hint, created_at) VALUES (?, ?, ?, ?, 0)')
+    .run(await emailHash(email), name, club, emailHint(email));
+
+test('tilgang gitt i appen slipper inn, med samme bruker neste gang og klubben fra invitasjonen', async () => {
+  const db = memoryDb();
+  await invite(db, 'Ola@Example.com', 'Ola Nordmann', 'klubba');
+  const t = await sign(good({ email: 'ola@example.com' }));
+  const u1 = await accessUser(req(t), { ...env(), DB: db });
+  assert.ok(u1 && u1.id !== 'eier');
+  assert.equal(u1.full_name, 'Ola Nordmann');
+  assert.equal(u1.club, 'klubba');
+  assert.equal((await accessUser(req(t), { ...env(), DB: db })).id, u1.id);
+  assert.ok(!JSON.stringify(db.raw.prepare('SELECT * FROM access_invites').all()).includes('ola@example.com'));
+});
+
+test('fjernet tilgang slipper ikke inn igjen', async () => {
+  const db = memoryDb();
+  await invite(db, 'ola@example.com', 'Ola');
+  const t = await sign(good({ email: 'ola@example.com' }));
+  assert.ok(await accessUser(req(t), { ...env(), DB: db }));
+  db.raw.exec('DELETE FROM access_invites');
+  assert.equal(await accessUser(req(t), { ...env(), DB: db }), null);
+});
+
+test('adressen kortes til et hint', () => {
+  assert.equal(emailHint('ola@example.com'), 'o…@example.com');
 });

@@ -29,7 +29,7 @@
     <h2>Hvem som står bak</h2>
     <p>Flylogg på flights.hofstad.net drives privat av eieren av Hofstad.NET. Ta kontakt med eieren for spørsmål, innsyn, retting eller sletting.</p>
     <h2>Innlogging</h2>
-    <p>Du logger inn med Google gjennom Cloudflare Access, og bare adresser på tilgangslisten slipper inn. Flylogg får bare e-postadressen din fra innloggingen, og lagrer den ikke i databasen: der står bare en sjekksum (SHA-256) som kobler adressen til brukeren din. Adressen står på tilgangslisten hos Cloudflare og i oppsettet av tjenesten. Navnet ditt og klubben kommer fra tilgangslisten, eller fra en forespørsel om medlemskap som eieren godkjenner.</p>
+    <p>Du logger inn med Google gjennom Cloudflare Access, og bare adresser eieren har gitt tilgang, slipper inn. Flylogg får bare e-postadressen din fra innloggingen, og lagrer den ikke i databasen: der står bare en sjekksum (SHA-256) som kobler adressen til brukeren din. Når eieren gir deg tilgang, lagres navnet ditt, klubben, sjekksummen og en forkortet adresse (første bokstav og domenet), så eieren kjenner deg igjen. Noen adresser står i stedet på en tilgangsliste i oppsettet av tjenesten. Navnet ditt og klubben kommer derfra, eller fra en forespørsel om medlemskap som eieren godkjenner.</p>
     <h2>Hva som lagres</h2>
     <p>Turene du logger: dato, tider, startsted og landing, vinge, notater, vurderinger, statistikk og sporfilen (IGC eller KML). I tillegg utstyret ditt, egne startsteder, innstillinger og profilen: sertifikater, en kort tekst om deg og et profilbilde hvis du laster opp et. Nøkler til API-et lagres bare som sjekksum, og en kobling til en annen flylogg lagres kryptert. Alt ligger hos Cloudflare i Vest-Europa.</p>
     <h2>Hvem som ser hva</h2>

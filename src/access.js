@@ -7,10 +7,12 @@
 // hodet Cf-Access-Jwt-Assertion. Signaturen sjekkes mot de offentlige nøklene til teamet, og utsteder (iss),
 // mottaker (aud, Access-appen) og utløp (exp) sjekkes.
 //
-// E-postadressen i JWT-en kobles til en bruker (beslutning 0005):
+// E-postadressen i JWT-en kobles til en bruker (beslutning 0005 og 0008):
 // - Eieren: OWNER_EMAIL gir brukeren OWNER_ID.
-// - Andre: bare adressene i ALLOWED_USERS slipper inn. De får en tilfeldig bruker-id første gang, og koblingen lagres
-//   som SHA-256 av adressen i user_emails, ikke selve adressen.
+// - Andre: bare adressene i ALLOWED_USERS og tilgangene eieren har gitt i appen (tabellen access_invites, lagret som
+//   SHA-256 av adressen) slipper inn. De får en tilfeldig bruker-id første gang, og koblingen lagres som SHA-256 av
+//   adressen i user_emails, ikke selve adressen.
+// Access slipper inn alle som logger inn med Google (beslutning 0008), så det er her tilgangen avgjøres.
 // Alle verdiene er hemmeligheter (wrangler secret). Ingen e-postadresser står i koden eller i repoet.
 
 import { CLUB_ID, ensureClub } from './club.js';
@@ -60,7 +62,7 @@ export async function accessEmail(req, env) {
   return typeof payload.email === 'string' ? payload.email.toLowerCase() : null;
 }
 
-const EMAIL = /^[^@\s=;]+@[^@\s=;]+\.[^@\s=;]+$/;
+export const EMAIL = /^[^@\s=;]+@[^@\s=;]+\.[^@\s=;]+$/;
 
 /**
  * Tilgangslisten fra ALLOWED_USERS: adresser skilt med semikolon eller linjeskift, hver med navn etter «=» og klubb
@@ -80,6 +82,11 @@ export function allowedUsers(env) {
   }
   return map;
 }
+
+/** SHA-256 av adressen (små bokstaver): det som lagres i stedet for selve adressen. */
+export const emailHash = (email) => sha256(String(email).trim().toLowerCase());
+/** En forkortet adresse som eieren kjenner igjen, uten å lagre hele: «o…@example.com». */
+export const emailHint = (email) => { const [local, domain] = String(email).trim().toLowerCase().split('@'); return `${local.slice(0, 1)}…@${domain}`.slice(0, 80); };
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))]
   .map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -114,10 +121,15 @@ export async function accessUser(req, env) {
     return row && { ...row, provider: 'Google' };
   }
 
-  const allowed = allowedUsers(env);
-  if (!allowed.has(email)) return null;
-  const { name, club } = allowed.get(email);
+  // Tilgangslisten i GitHub, ellers en tilgang eieren har gitt i appen
   const hash = await sha256(email);
+  let entry = allowedUsers(env).get(email);
+  if (!entry) {
+    const inv = await env.DB.prepare('SELECT name, club FROM access_invites WHERE email_hash = ?').bind(hash).first();
+    if (inv) entry = { name: inv.name || null, club: CLUB_ID.test(String(inv.club || '')) ? inv.club : null };
+  }
+  if (!entry) return null;
+  const { name, club } = entry;
   // INSERT OR IGNORE: kommer to forespørsler samtidig første gang, vinner den første, og begge bruker den id-en.
   await env.DB.prepare('INSERT OR IGNORE INTO user_emails (email_hash, user_id, created_at) VALUES (?1, ?2, ?3)')
     .bind(hash, newId(), Date.now()).run();

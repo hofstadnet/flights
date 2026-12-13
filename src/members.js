@@ -10,10 +10,14 @@
 
 import { CLUB_ID, ensureClub, nlfById, nlfByName, nlfInfo, nlfShort, slugFor } from './club.js';
 import { NLF_HPS } from './nlf-clubs.js';
+import { EMAIL, allowedUsers, emailHash, emailHint } from './access.js';
 
 export function membersSchema(db) {
   return db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS club_requests (user_id TEXT PRIMARY KEY, club_id TEXT NOT NULL, created_at INTEGER)'),
+    // Tilganger eieren gir i appen (beslutning 0008). Adressen lagres ikke: email_hash er SHA-256 av den, og hint er en
+    // forkortet adresse («o…@example.com») så eieren kjenner den igjen.
+    db.prepare('CREATE TABLE IF NOT EXISTS access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER)'),
   ]);
 }
 
@@ -130,6 +134,8 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     if (club) await ensureClub(db, club);
     const u = await db.prepare('UPDATE users SET club = ?2 WHERE id = ?1').bind(r[1], club).run();
     if (!u.meta?.changes) return err(404, 'Ukjent bruker');
+    // Klubben i en tilgang fra appen settes ved hver innlogging, så den følger valget her
+    await db.prepare('UPDATE access_invites SET club = ?2 WHERE email_hash IN (SELECT email_hash FROM user_emails WHERE user_id = ?1)').bind(r[1], club).run();
     await db.prepare('DELETE FROM club_requests WHERE user_id = ?').bind(r[1]).run();
     return json({ ok: true });
   }
@@ -137,6 +143,38 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   if (d && m === 'DELETE') {
     if (!isOwner) return err(403, 'Bare eieren av siden');
     await db.prepare('DELETE FROM club_requests WHERE user_id = ?').bind(d[1]).run();
+    return json({ ok: true });
+  }
+
+  // Eieren: hvem som har tilgang, og å gi eller ta tilgang (beslutning 0008). Lista i GitHub (ALLOWED_USERS) vises med
+  // navn og forkortet adresse, men endres bare med scripts/users.mjs.
+  if (path === '/admin/access' && m === 'GET') {
+    if (!isOwner) return err(403, 'Bare eieren av siden');
+    const { results } = await db.prepare(
+      `SELECT i.email_hash, i.name, i.club, i.hint, i.created_at, e.user_id FROM access_invites i
+        LEFT JOIN user_emails e ON e.email_hash = i.email_hash ORDER BY i.name`).all();
+    const listed = [...allowedUsers(env)].filter(([email]) => email !== String(env.OWNER_EMAIL || '').toLowerCase())
+      .map(([email, v]) => ({ name: v.name || email.split('@')[0], hint: emailHint(email), club: v.club }));
+    return json({ invites: results.map((x) => ({ id: x.email_hash, name: x.name, club: x.club, hint: x.hint, since: x.created_at, used: !!x.user_id })), listed });
+  }
+  if (path === '/admin/access' && m === 'POST') {
+    if (!isOwner) return err(403, 'Bare eieren av siden');
+    const b = await readBody(req, 1024);
+    const email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 80);
+    const club = b.club ? String(b.club) : null;
+    if (!EMAIL.test(email) || email.length > 254) return err(400, 'Skriv en gyldig e-postadresse');
+    if (!name) return err(400, 'Skriv navnet til personen');
+    if (email === String(env.OWNER_EMAIL || '').toLowerCase() || allowedUsers(env).has(email)) return err(409, 'Adressen har allerede tilgang');
+    if (club && !await db.prepare('SELECT 1 FROM clubs WHERE id = ?').bind(club).first()) return err(404, 'Ukjent klubb');
+    const ins = await db.prepare('INSERT OR IGNORE INTO access_invites (email_hash, name, club, hint, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(await emailHash(email), name, club, emailHint(email), Date.now()).run();
+    if (!ins.meta?.changes) return err(409, 'Adressen har allerede tilgang');
+    return json({ ok: true });
+  }
+  const ar = path.match(/^\/admin\/access\/([0-9a-f]{64})$/);
+  if (ar && m === 'DELETE') {
+    if (!isOwner) return err(403, 'Bare eieren av siden');
+    await db.prepare('DELETE FROM access_invites WHERE email_hash = ?').bind(ar[1]).run();
     return json({ ok: true });
   }
 

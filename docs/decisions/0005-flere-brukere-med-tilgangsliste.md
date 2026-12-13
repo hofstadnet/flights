@@ -1,6 +1,7 @@
 # 0005: Flere brukere med tilgangsliste
 
-- **Status:** Vedtatt. Utvider [0002](0002-cloudflare-access.md), som bare slapp inn eieren.
+- **Status:** Vedtatt. Utvider [0002](0002-cloudflare-access.md), som bare slapp inn eieren. Endret av
+  [0008](0008-tilgang-gis-i-appen.md): tilgang gis i appen, og Access slipper inn alle med Google-konto.
 
 ## Bakgrunn
 Flere piloter vil føre flyloggen sin på siden. Koden var allerede bygget for flere brukere: turer, innstillinger,

@@ -1,4 +1,5 @@
-// Oppdaterer tilgangslisten (secreten ALLOWED_USERS) i alle tre miljøene og starter Infrastructure og Deploy.
+// Oppdaterer tilgangslisten (secreten ALLOWED_USERS) i miljøet production og starter Deploy. Det enkleste er likevel å gi
+// tilgang i appen (Innstillinger › Brukere, beslutning 0008). Lista her er for dem som skal stå fast utenom appen.
 //
 //   node scripts/users.mjs            lim inn lista og trykk Ctrl+D (Ctrl+Z og Enter i Windows)
 //   node scripts/users.mjs < fil.txt  les lista fra en fil utenfor repoet
@@ -10,7 +11,7 @@
 
 import { spawnSync } from 'node:child_process';
 
-const ENVS = ['tofu-plan', 'cloudflare', 'production'];
+const ENVS = ['production'];
 const EMAIL = /^[^\s@=;|]+@[^\s@=;|]+\.[^\s@=;|]+$/;
 
 const read = () => new Promise((res) => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => (s += d)).on('end', () => res(s)); });
@@ -33,6 +34,5 @@ for (const env of ENVS) { gh(['secret', 'set', 'ALLOWED_USERS', '--env', env], v
 console.log(`${entries.length} adresser, ${clubs} med klubb i lista.`);
 
 if (process.argv.includes('--no-run')) process.exit(0);
-gh(['workflow', 'run', 'infra.yml', '--ref', 'main']);
 gh(['workflow', 'run', 'deploy.yml', '--ref', 'main']);
-console.log('Infrastructure og Deploy er startet. Godkjenn apply i Infrastructure (miljøet cloudflare) på GitHub.');
+console.log('Deploy er startet. Lista gjelder når Workeren er publisert.');
