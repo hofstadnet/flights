@@ -16,3 +16,6 @@ sample-igc.js
 infra/.terraform/
 infra/*.tfplan
 infra/plan.bin
+.state-e2e/
+playwright-report/
+test-results/
