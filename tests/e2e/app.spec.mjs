@@ -174,9 +174,10 @@ test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   const y0 = await page.evaluate(() => scrollY);
   await page.mouse.wheel(0, 400);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => scrollY), 'siden rullet').toBeGreaterThan(y0);
-  expect(await page.locator('.wheel-hint.on').count()).toBe(1);
+  // Hintet vises i 1,2 s etter hendelsen, så det sjekkes først. Selve rullingen kan komme sent mens 3D bygges på en
+  // travel maskin, så den ventes på i stedet for en fast pause.
+  await expect(page.locator('.wheel-hint.on')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => scrollY), { message: 'siden rullet' }).toBeGreaterThan(y0);
   await noProblems();
 });
 
