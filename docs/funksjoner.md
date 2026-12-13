@@ -378,7 +378,8 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen.
 - Tilgang: eieren gir og fjerner tilgang under Innstillinger › Brukere med e-postadressen til Google-kontoen, navn og
   eventuelt klubb. Adressen lagres bare som SHA-256, med en forkortet adresse til visning (`access_invites`). Workeren
-  avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)). Eierens klubb står i
+  avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)).
+  «Flytt til appen» kopierer adressene i `ALLOWED_USERS` inn som tilganger i appen, så lista kan fjernes. Eierens klubb står i
   `OWNER_CLUB` i `wrangler.jsonc`.
 - Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om
   klubben har opplæring), fra den offentlige klubboversikten på klubber.nlf.no. Kontaktpersoner og e-post er ikke med.

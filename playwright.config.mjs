@@ -23,8 +23,9 @@ export default defineConfig({
   },
   webServer: {
     // Egen database i .state-e2e, som tømmes før hver kjøring. DEV_LOGIN slår på testbrukerne, bare på localhost.
-    // TOKEN_KEY er en nøkkel som bare finnes her, for pgpilot-koden. Ingen ekte hemmeligheter.
-    command: `node -e "require('fs').rmSync('.state-e2e',{recursive:true,force:true})" && npx wrangler dev --persist-to .state-e2e --port ${PORT} --var DEV_LOGIN:1 --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`,
+    // TOKEN_KEY er en nøkkel som bare finnes her, for pgpilot-koden. ALLOWED_USERS har én oppdiktet adresse, så flyttingen
+    // av lista inn i appen kan testes. Ingen ekte hemmeligheter eller adresser.
+    command: `node -e "require('fs').rmSync('.state-e2e',{recursive:true,force:true})" && npx wrangler dev --persist-to .state-e2e --port ${PORT} --var DEV_LOGIN:1 --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --var 'ALLOWED_USERS:liste@example.com=Testperson Liste'`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,

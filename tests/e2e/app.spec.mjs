@@ -306,6 +306,22 @@ test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () =
   await noProblems();
 });
 
+test('eieren flytter tilgangslisten fra GitHub inn i appen', async () => {
+  await go('#/brukere');
+  const row = page.locator('#access tr', { hasText: 'Testperson Liste' });
+  await expect(row).toContainText('Tilgangslisten i GitHub');
+  await page.locator('#importlist').click();
+  await expect(row).toContainText('Står også på lista i GitHub');
+  await expect(row).toContainText('l…@example.com');
+  await expect(page.locator('#importlist')).toHaveCount(0);
+  // Fjernes tilgangen i appen mens adressen står på lista, vises den igjen som en adresse fra lista
+  page.once('dialog', (d) => d.accept());
+  await row.locator('[data-unaccess]').click();
+  await expect(page.locator('#access tr', { hasText: 'Testperson Liste' })).toContainText('Tilgangslisten i GitHub');
+  await expect(page.locator('#importlist')).toHaveCount(1);
+  await noProblems();
+});
+
 // Feltet het «name», og DOMPurify fjerner name="name" i skjemaer, så klubbnavnet kom aldri med når klubben ble lagret
 test('klubbnavnet kan endres på klubbsiden', async () => {
   await go('#/klubb');

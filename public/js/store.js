@@ -126,7 +126,7 @@
       users: () => call('GET', '/admin/users'), setClub: (id, club) => call('PUT', '/admin/users/' + encodeURIComponent(id), { club }),
       reject: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id) + '/request'),
       access: () => call('GET', '/admin/access'), grant: (b) => call('POST', '/admin/access', b),
-      revoke: (id) => call('DELETE', '/admin/access/' + encodeURIComponent(id)),
+      revoke: (id) => call('DELETE', '/admin/access/' + encodeURIComponent(id)), importList: () => call('POST', '/admin/access/import'),
       pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),
     },
     tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },

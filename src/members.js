@@ -12,6 +12,9 @@ import { CLUB_ID, ensureClub, nlfById, nlfByName, nlfInfo, nlfShort, slugFor } f
 import { NLF_HPS } from './nlf-clubs.js';
 import { EMAIL, allowedUsers, emailHash, emailHint } from './access.js';
 
+/** Lista i ALLOWED_USERS uten eieren, som har tilgang uansett. */
+const listedUsers = (env) => [...allowedUsers(env)].filter(([email]) => email !== String(env.OWNER_EMAIL || '').toLowerCase());
+
 export function membersSchema(db) {
   return db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS club_requests (user_id TEXT PRIMARY KEY, club_id TEXT NOT NULL, created_at INTEGER)'),
@@ -153,9 +156,16 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     const { results } = await db.prepare(
       `SELECT i.email_hash, i.name, i.club, i.hint, i.created_at, e.user_id FROM access_invites i
         LEFT JOIN user_emails e ON e.email_hash = i.email_hash ORDER BY i.name`).all();
-    const listed = [...allowedUsers(env)].filter(([email]) => email !== String(env.OWNER_EMAIL || '').toLowerCase())
-      .map(([email, v]) => ({ name: v.name || email.split('@')[0], hint: emailHint(email), club: v.club }));
-    return json({ invites: results.map((x) => ({ id: x.email_hash, name: x.name, club: x.club, hint: x.hint, since: x.created_at, used: !!x.user_id })), listed });
+    // Adresser fra lista som også er flyttet inn i appen, vises bare én gang (som tilgang i appen)
+    const moved = new Set(results.map((x) => x.email_hash)), onList = new Set();
+    const listed = [];
+    for (const [email, v] of listedUsers(env)) {
+      const hash = await emailHash(email);
+      if (moved.has(hash)) onList.add(hash);
+      else listed.push({ name: v.name || email.split('@')[0], hint: emailHint(email), club: v.club });
+    }
+    return json({ invites: results.map((x) => ({ id: x.email_hash, name: x.name, club: x.club, hint: x.hint, since: x.created_at, used: !!x.user_id,
+      onList: onList.has(x.email_hash) })), listed });
   }
   if (path === '/admin/access' && m === 'POST') {
     if (!isOwner) return err(403, 'Bare eieren av siden');
@@ -170,6 +180,18 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
       .bind(await emailHash(email), name, club, emailHint(email), Date.now()).run();
     if (!ins.meta?.changes) return err(409, 'Adressen har allerede tilgang');
     return json({ ok: true });
+  }
+  // Flytter alle på lista i GitHub (ALLOWED_USERS) inn som tilganger i appen, så lista kan fjernes. Workeren har lista,
+  // men ingen andre kan lese den igjen.
+  if (path === '/admin/access/import' && m === 'POST') {
+    if (!isOwner) return err(403, 'Bare eieren av siden');
+    let moved = 0;
+    for (const [email, v] of listedUsers(env)) {
+      const ins = await db.prepare('INSERT OR IGNORE INTO access_invites (email_hash, name, club, hint, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
+        .bind(await emailHash(email), v.name || email.split('@')[0], v.club, emailHint(email), Date.now()).run();
+      moved += ins.meta?.changes || 0;
+    }
+    return json({ ok: true, moved });
   }
   const ar = path.match(/^\/admin\/access\/([0-9a-f]{64})$/);
   if (ar && m === 'DELETE') {
