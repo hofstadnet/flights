@@ -3361,7 +3361,9 @@ Store.ready.then(function () {
     const plList = (l) => `<p class="pad">${l.map((p) => `<a href="#/klubbpiloter/${p.id}">${esc(p.name)}</a> <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">↗</a>`).join(' · ')}</p>`;
     view.innerHTML = head + `
       <div class="kpis">${kpi('Spor mangler', num(x.missing.length), 'hentes ved neste kjøring')}${kpi('Tomme spor', num(x.empty.length), 'flightlog ga ikke spor')}
-        ${kpi('Uten dato', num(x.nodate.length), `${num(x.fixed.length)} rettet fra sporet`)}${kpi('Ukjent klasse', num(x.unknown.length), '')}</div>
+        ${kpi('Uten dato', num(x.nodate.length), `${num(x.fixed.length)} rettet fra sporet`)}${kpi('Ukjent klasse', num(x.unknown.length), '')}
+        ${kpi('Startsted uten koordinater', num((x.nocoord || []).length), `${num((x.nocoord || []).reduce((a, s) => a + s.flights, 0))} turer`)}</div>
+      ${(x.nocoord || []).length ? `<div class="alert">⚠ ${num(x.nocoord.length)} startsteder på flightlog.org mangler koordinater. Turene derfra kan ikke plasseres på kartet ut fra startstedet, og telles ikke med i «I lufta samtidig» før startstedet har en posisjon. Se lista under.</div>` : ''}
       ${sec('Spor som mangler', x.missing.length, `<p class="pad small">${byPilot(x.missing)}</p>` + flTable(x.missing),
         'Flightlog viser at turen har spor, men det er ikke lagret her ennå. Neste kjøring av bokmerket henter disse.')}
       ${sec('Tomme spor', x.empty.length, flTable(x.empty),
@@ -3371,6 +3373,10 @@ Store.ready.then(function () {
         'Datoen hos flightlog er 0000-00-00 eller bare året. Som regel samleføringer for et helt år. Har turen spor, hentes datoen fra sporet når det lagres.')}
       ${sec('Dato hentet fra sporet', x.fixed.length, flTable(x.fixed, ['Hos flightlog', (f) => esc(f.flDate || '')]), 'Turer der datoen manglet hos flightlog og er hentet fra sporet.')}
       ${sec('Ukjent klasse', x.unknown.length, flTable(x.unknown, ['Ikon', (f) => esc(f.icon || '–')]), 'Klasseikonet hos flightlog er ukjent. Turene telles som «Annet».')}
+      ${sec('Startsteder uten koordinater', (x.nocoord || []).length, `<div class="hscroll"><table class="tbl small"><thead><tr><th>Startsted</th><th class="r">Turer</th><th class="r">Piloter</th><th class="r">Med spor</th><th></th></tr></thead><tbody>
+        ${(x.nocoord || []).slice(0, 300).map((s) => `<tr><td>${esc(s.name || s.startId)}</td><td class="r">${num(s.flights)}</td><td class="r">${num(s.pilots)}</td><td class="r">${num(s.tracks)}</td>
+          <td><a class="small" href="${esc(s.url)}" target="_blank" rel="noopener">flightlog ↗</a></td></tr>`).join('')}</tbody></table></div>`,
+        'Startstedene er slått opp på flightlog.org, men har ingen koordinater der. De spørres ikke etter igjen. Får startstedet koordinater på flightlog.org, kommer de med neste gang flystedsdatabasen hentes.')}
       ${sec('Piloter uten hele turlista', x.notFull.length, plList(x.notFull), 'Hele turlista til disse er ikke hentet, eller er satt til å hentes på nytt. Neste kjøring av bokmerket henter den.')}
       ${sec('Piloter uten turer', x.noFlights.length, plList(x.noFlights), 'Står i klubben hos flightlog, men har ingen registrerte turer.')}`;
     const rb = $('#iretry');
@@ -3535,7 +3541,8 @@ Store.ready.then(function () {
     if (!window.opener) return;
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
-    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false;
+    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
+    let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
     const clubsDone = [];
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
     show('Venter på turene fra flightlog.org …');
@@ -3558,11 +3565,15 @@ Store.ready.then(function () {
           let c = await Store.ext.sync();
           if (/^\d+$/.test(String(d.user || '')) && (!c || c.selfId !== String(d.user))) c = await Store.ext.setSync({ selfId: String(d.user) });
           const picked = (c?.clubs || []).filter((x) => x.harvest);
+          bmV = +d.v || 0;
           if (d.v >= 2) {
             club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name })), countries: [...new Set(['160', ...picked.map((x) => x.countryId)])],
               donePilots: c?.donePilots || [], starts: picked.length ? await startsToScan(list) : [] };
           } else if (picked.length) {
             $('#flold').innerHTML = '<div class="alert">Bokmerket ditt er fra før det kunne hente flere klubber, så klubbene hoppes over denne gangen. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
+          }
+          if (d.v === 2 && picked.length) {
+            $('#flold').innerHTML = '<div class="alert">Bokmerket ditt slår ikke opp startstedene til klubbene. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
           }
         } catch { /* ingen klubber */ }
         clubOn = !!(club && (club.clubs.length || club.starts.length));
@@ -3592,8 +3603,16 @@ Store.ready.then(function () {
         await clubQ;
         const miss = (await Store.ext.missingTracks()).trips;
         clubTracks = miss.length;
-        window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss }, FL);
-        show(`Klubbenes turer: ${num(clubN)} lagret. Henter ${num(miss.length)} spor …`);
+        // Startstedene klubbturene bruker, men som mangler i flystedsdatabasen. Bare det nye bokmerket (v3) slår dem opp.
+        const sites = bmV >= 3 ? await Store.ext.missingSites().catch(() => []) : [];
+        clubSites = new Map(sites.map((s) => [s.startId, s]));
+        window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
+        show(`Klubbenes turer: ${num(clubN)} lagret. Slår opp ${num(sites.length)} startsteder og henter ${num(miss.length)} spor …`);
+      } else if (d.type === 'flylogg-club-site' && d.site && clubSites.has(String(d.site.startId))) {
+        const s = clubSites.get(String(d.site.startId));
+        const put = () => Store.ext.putSite({ startId: s.startId, countryId: s.countryId, name: s.name, lat: d.site.lat, lon: d.site.lon, ele: d.site.ele, description: d.site.description });
+        clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then((r) => { if (r.coords) sitesOk++; else sitesNo++; }).catch(() => {}));
+        if ((sitesOk + sitesNo) % 10 === 0) show(`Startstedene til klubbene: ${num(sitesOk + sitesNo)} av ${num(clubSites.size)} slått opp${sitesNo ? `, ${num(sitesNo)} uten koordinater` : ''} …`);
       } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
         // Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som ikke lagres, hentes ved neste kjøring.
         const put = () => Store.ext.putTrack(String(d.tripId), d.kml);

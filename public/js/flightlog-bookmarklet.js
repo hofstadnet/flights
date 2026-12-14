@@ -90,7 +90,7 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
-    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 2 });
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 3 });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
     for (var k = 0; k < 1200 && !want; k++) await new Promise(function (r) { setTimeout(r, 100); });
     if (!want) throw new Error('Flyloggen svarte ikke');
@@ -244,6 +244,16 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
       if (clubs.length || starts.length) {
         send({ type: 'flylogg-club-listed', total: total });
         for (var k2 = 0; k2 < 3000 && !clubWant; k2++) await new Promise(function (r) { setTimeout(r, 100); });
+        // Startstedene klubbturene bruker, som flyloggen ikke har: ett og ett, to om gangen
+        var cs = clubWant && Array.isArray(clubWant.sites) ? clubWant.sites.filter(function (s) { return s && ok(s.startId) && ok(s.countryId); }) : [], csi = 0, csd = 0;
+        await Promise.all([0, 1].map(async function () {
+          while (csi < cs.length) {
+            var s1 = cs[csi++];
+            try { send({ type: 'flylogg-club-site', site: await site(s1) }); }
+            catch (err) { send({ type: 'flylogg-fail', what: 'startsted', id: String(s1.startId), message: String(err.message) }); }
+            csd++; say('Slår opp startstedene til klubbene … ' + csd + ' av ' + cs.length);
+          }
+        }));
         var ct = clubWant ? clubWant.tracks.map(String).filter(ok) : [], ci = 0, cdone = 0;
         await Promise.all([0, 1].map(async function () {
           while (ci < ct.length) {
