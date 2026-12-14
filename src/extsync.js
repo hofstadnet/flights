@@ -154,6 +154,15 @@ export async function syncRoutes(path, m, req, env, me, h) {
       ON CONFLICT(owner) DO UPDATE SET self_id = ?2, updated_at = ?3`).bind(me.id, self, Date.now()).run();
     return h.json({ sync: await getSync(db, me.id) });
   }
+  // Velg eller fjern mange klubber på én gang («Velg alle» / «Fjern alle»). Ukjente ID-er gjør ingenting.
+  if (path === '/ext/sync/clubs' && m === 'PUT') {
+    const b = await h.readBody(req, 20000);
+    const ids = Array.isArray(b.ids) ? b.ids.map(String).filter((x) => /^\d{1,6}$/.test(x)).slice(0, 1000) : [];
+    if (!ids.length) return h.err(400, 'Mangler klubber');
+    await db.prepare('UPDATE ext_clubs SET harvest = ?1, updated_at = ?2 WHERE owner = ?3 AND id IN (SELECT value FROM json_each(?4))')
+      .bind(b.harvest ? 1 : 0, Date.now(), me.id, JSON.stringify(ids)).run();
+    return h.json({ clubs: await clubList(db, me.id) });
+  }
   // Velg eller fjern en klubb fra hentingen. Klubben må finnes i lista over klubber.
   const rc = path.match(/^\/ext\/sync\/clubs\/(\d{1,6})$/);
   if (rc && m === 'PUT') {

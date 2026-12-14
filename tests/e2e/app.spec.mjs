@@ -273,6 +273,18 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
   await page.locator('#flclubq').fill('prøve');
   await expect(page.locator('#flclubs tr[data-name]:visible')).toHaveCount(1);
 
+  // «Velg alle» velger bare klubbene søket viser, og «Fjern alle» uten søk fjerner alle valgene
+  const harvested = () => page.evaluate(async () => (await Store.ext.clubs()).filter((c) => c.harvest).map((c) => c.id).sort());
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#flcall').click();
+  await expect.poll(harvested).toEqual(['901', '902']);
+  await expect(page.locator('#flclubq')).toHaveValue('prøve');
+  await page.locator('#flclubq').fill('');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#flcnone').click();
+  await expect.poll(harvested).toEqual([]);
+  await expect(page.locator('#flclubn')).toContainText('Ingen klubber valgt');
+
   // Klubbpiloter: pilotene i én klubb, med kortnavnet, og valget av klubb øverst
   const short = await page.evaluate(async () => (await Store.ext.clubs()).find((c) => c.id === '901').short);
   await go('#/klubbpiloter?klubb=901');
