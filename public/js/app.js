@@ -3567,9 +3567,14 @@ Store.ready.then(function () {
       const d = e.data;
       if (d.type === 'flylogg-hello') { if (!plan) window.opener.postMessage({ type: 'flylogg-ready' }, FL); return; }
       if (d.type === 'flylogg-list' && Array.isArray(d.flights)) {
+        // Bokmerket venter på svaret. Mens flyloggen jobber, sier den fra hvert 5. sekund, og en feil sendes tilbake.
+        const beat = setInterval(() => window.opener?.postMessage({ type: 'flylogg-busy' }, FL), 5000);
+        try {
         list = d.flights.filter((x) => x && /^\d+$/.test(String(x.tripId)));
+        show(`Sammenligner ${num(list.length)} turer fra flightlog.org med turene her …`);
         if (Array.isArray(d.wings)) applyOwnedWings(d.wings);
         plan = await planFl(list);
+        show('Finner klubbene og startstedene som skal hentes …');
         const dbMode = Store.LS.get('prefs', {}).flDb ?? 'mine';
         const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
         let skipCountries = [];
@@ -3595,6 +3600,11 @@ Store.ready.then(function () {
         clubOn = !!(club && (club.clubs.length || club.starts.length));
         window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
         show(`${list.length} turer på flightlog.org. ${plan.matched} finnes her. Henter ${plan.sitesNeeded.length} startsteder og ${plan.tracks.length} spor …`);
+        } catch (err) {
+          const msg = `Flyloggen stoppet før hentingen: ${err?.message || err}`;
+          res.innerHTML = `<div class="alert">${esc(msg)}</div>`;
+          window.opener?.postMessage({ type: 'flylogg-error', message: msg }, FL);
+        } finally { clearInterval(beat); }
       } else if (d.type === 'flylogg-start') { total = (+d.sites || 0) + (+d.tracks || 0); }
       else if (d.type === 'flylogg-site' && d.site && /^\d+$/.test(String(d.site.startId))) siteInfo.set(String(d.site.startId), d.site);
       else if (d.type === 'flylogg-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
