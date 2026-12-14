@@ -171,7 +171,7 @@ Store.ready.then(function () {
       const keys = (e) => {
         if (!isOn() || e.target.closest?.('input:not(.hud-seek), select, textarea')) return;
         if (e.key === ' ') { e.preventDefault(); section.querySelector('#play')?.click(); wake(); }
-        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); hud.seek(Math.max(0, Math.min(1, hud.pos() + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01)))); sync(); wake(); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); hud.seek(Math.max(0, Math.min(1, hud.pos() + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01)))); sync(); range.value = Math.round(Math.max(0, Math.min(1, hud.pos())) * 1000); wake(); }
       };
       document.addEventListener('keydown', keys); cleanup.push(() => document.removeEventListener('keydown', keys));
     }
