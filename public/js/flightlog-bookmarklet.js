@@ -32,11 +32,12 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
   };
   var doc = function (t) { return new DOMParser().parseFromString(t, 'text/html'); };
   var send = function (msg) { w.postMessage(msg, origin); };
-  var started = false, want = null, clubWant = null, busyAt = 0, appErr = null;
+  var started = false, want = null, clubWant = null, busyAt = 0, appErr = null, acked = 0, ackAt = 0;
   window.addEventListener('message', function (e) {
     if (e.origin !== origin || e.source !== w || !e.data) return;
     if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
     if (e.data.type === 'flylogg-busy') { busyAt = Date.now(); return; }
+    if (e.data.type === 'flylogg-club-saved') { acked = Math.max(acked, +e.data.n || 0); ackAt = Date.now(); return; }
     if (e.data.type === 'flylogg-error') { appErr = String(e.data.message || 'Ukjent feil'); return; }
     if (e.data.type === 'flylogg-club-want' && Array.isArray(e.data.tracks)) { clubWant = e.data; return; }
     if (e.data.type !== 'flylogg-ready' || started) return;
@@ -92,7 +93,7 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
-    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 4 });
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 5 });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
     // Venter så lenge flyloggen sier at den jobber (hvert 5. sekund), ellers høyst 2 minutter
     busyAt = Date.now();
@@ -259,13 +260,23 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
             csd++; say('Slår opp startstedene til klubbene … ' + csd + ' av ' + cs.length);
           }
         }));
-        var ct = clubWant ? clubWant.tracks.map(String).filter(ok) : [], ci = 0, cdone = 0;
+        // Flyloggen kvitterer for hvert spor som er lagret. Bokmerket ligger høyst 8 spor foran, og stopper hvis
+        // flyloggen ikke har lagret noe på 2 minutter, i stedet for å telle videre uten at noe blir lagret.
+        var ct = clubWant ? clubWant.tracks.map(String).filter(ok) : [], ci = 0, cdone = 0, sent = 0;
+        ackAt = Date.now();
         await Promise.all([0, 1].map(async function () {
           while (ci < ct.length) {
-            var tid = ct[ci++];
-            try { send({ type: 'flylogg-club-track', tripId: tid, kml: await get('/fl.html?rqtid=19&trip_id=' + tid) }); }
+            while (sent - acked >= 8) {
+              if (appErr) throw new Error(appErr);
+              if (Date.now() - ackAt > 120000) throw new Error('Flyloggen lagrer ikke sporene. Se vinduet med flyloggen, og kjør bokmerket på nytt.');
+              await new Promise(function (r) { setTimeout(r, 200); });
+            }
+            if (appErr) throw new Error(appErr);
+            var tid = ct[ci++], kml = null;
+            try { kml = await get('/fl.html?rqtid=19&trip_id=' + tid); }
             catch (err) { send({ type: 'flylogg-fail', what: 'klubbspor', id: tid, message: String(err.message) }); }
-            cdone++; say('Henter spor fra klubbene … ' + cdone + ' av ' + ct.length);
+            if (kml !== null) { sent++; send({ type: 'flylogg-club-track', tripId: tid, kml: kml }); }
+            cdone++; say('Henter spor fra klubbene … ' + cdone + ' av ' + ct.length + ' (' + acked + ' lagret)');
           }
         }));
       }

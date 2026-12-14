@@ -8,14 +8,18 @@
   let me = null, denied = false, kv = {}, flights = null, sharedSites = [];
   const pending = new Set();
 
-  async function call(method, path, body) {
+  // opts.timeout: avbryt etter så mange ms. opts.noReload: kast en feil i stedet for å laste siden på nytt når
+  // innloggingen er utløpt, slik at en lang henting kan si fra i stedet for å forsvinne.
+  async function call(method, path, body, opts = {}) {
     const r = await fetch('/api' + path, {
       method, credentials: 'same-origin', redirect: 'manual',
       headers: body !== undefined ? { 'Content-Type': 'application/json', 'X-Flylogg': '1' } : { 'X-Flylogg': '1' },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: opts.timeout ? AbortSignal.timeout(opts.timeout) : undefined,
     });
     // Cloudflare Access sender en videresending til innloggingen når økten er utløpt. Da lastes siden på nytt, og
     // forsiden ber om ny innlogging.
+    if ((r.type === 'opaqueredirect' || r.status === 401) && opts.noReload) throw Object.assign(new Error('Innloggingen er utløpt'), { status: 401 });
     if (r.type === 'opaqueredirect' && me) { me = null; location.reload(); }
     if (r.status === 401 && me) { me = null; location.reload(); }
     const j = await r.json().catch(() => ({}));
@@ -99,7 +103,7 @@
       missingSites: () => call('GET', '/ext/missing-sites').then((x) => x.sites), putSite: (s) => call('PUT', '/ext/sites/' + encodeURIComponent(s.startId), s),
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
-      flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }),
+      flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = []) => call('POST', '/ext/sync/done', { clubs }),
       // Klubbene hos flightlog: alle kjente, med kortnavn og antall hentede piloter. setClub velger om en klubb hentes.
