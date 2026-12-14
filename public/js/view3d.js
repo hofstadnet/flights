@@ -521,6 +521,12 @@
     controls.enableDamping = true;
 
     let follow = false, chase = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
+    // Kamerasving: når kameraet følger en pilot under avspilling, går det sakte rundt piloten og litt opp og ned.
+    // Drar eller zoomer du selv, venter svingen i 6 sekunder.
+    let orbitOn = opts.orbit !== false, lastMove = 0, userUntil = 0, lastFrame = performance.now();
+    const holdOrbit = () => { userUntil = performance.now() + 6000; };
+    controls.addEventListener('start', holdOrbit); controls.addEventListener('end', holdOrbit);
+    const sph = new THREE.Spherical();
 
     // Stedsnavn fra Kartverket (bare Norge): byer, fjell, vann og fjorder, så det er lettere å se hvor man er.
     // Lappene ligger på bakken og skjules når de overlapper (se declutter).
@@ -655,6 +661,7 @@
         const d = fo.position.clone().multiply(world.scale).sub(controls.target);
         controls.target.add(d); camera.position.add(d);
         // Når du begynner å følge noen, rykker kameraet inn til CHASE meter i samme vinkel. Zoomer du selv etterpå, beholdes det.
+        lastMove = performance.now();
         if (chase) {
           chase = false;
           const off = camera.position.clone().sub(controls.target);
@@ -719,8 +726,18 @@
     }
     (function loop() {
       if (!alive) return;
+      const now = performance.now(), dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+      if (orbitOn && follow && now - lastMove < 700 && now > userUntil) {
+        const off = camera.position.clone().sub(controls.target);
+        sph.setFromVector3(off);
+        sph.theta += dt * (2 * Math.PI / 150);
+        const want = 1.0 + 0.22 * Math.sin((now / 1000) * 2 * Math.PI / 45);
+        sph.phi += (want - sph.phi) * Math.min(1, dt * 0.4);
+        off.setFromSpherical(sph); camera.position.copy(controls.target).add(off);
+        clearTerrain();
+      }
       controls.update();
-      const t = performance.now() / 1000;
+      const t = now / 1000;
       fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
       otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
       places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, 16); });
@@ -757,6 +774,7 @@
       groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
       setFollow(v) { const was = follow; follow = v === true ? 'main' : v || false; if (follow && follow !== was) chase = true; highlight(); placeMarker(an.takeoffIdx + curJ); },
       setLabels(v) { labelsOn = !!v; },
+      setOrbit(v) { orbitOn = !!v; },
       setPlaces(v) { placesOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
       setCurtain(v) { curtainOn = !!v; applyDecor(); },

@@ -303,9 +303,18 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   etterpå, beholdes det. Avspillingen går som standard i 20× på turen og 60× i dagsvisningen. Står terrenget mellom kameraet og piloten
   som følges, løftes kameraet til det ser fri linje. Avspillingen på en tur slutter når den siste av de viste
   pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre.
+- **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
+  litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
   som lukkes av et lite drag nedover. I fullskjerm er grafen nederst lavere og forklaringen skjult. Musehjulet over et
   kart eller 3D ruller siden. Med Ctrl (⌘ på Mac) eller i fullskjerm zoomer det.
+- **Fullskjerm uten menyer.** I fullskjerm skjuler «Skjul menyene» menylinja, grafen og forklaringen. Da vises bare
+  kartet, med en liten avspiller nederst: spill av, spol, klokkeslett, fart, ☰ for menyene og ✕ for å lukke. Mens turen
+  spilles av, tones avspilleren og pilotlista ut etter 3 sekunder uten bevegelse. Mellomrom spiller av og pauser, og
+  piltastene spoler (Shift for lengre hopp). På smale skjermer er dette standard, og valget huskes. Med menyene
+  synlige går menylinja i én rad som kan rulles sidelengs.
+- **Tabeller på mobil.** Turlista viser dato, flysted, tid og XC på smale skjermer. Vinge, starter, maks høyde, kilde
+  og synlighet skjules. Brede tabeller kan rulles sidelengs i kortet.
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
   Synk er blå. Fargeforklaringen står nede til venstre. Sporet kan også farges etter høyde.

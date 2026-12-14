@@ -129,10 +129,59 @@ Store.ready.then(function () {
   }
   // Fullskjerm for et kort med kart eller 3D. Leaflet og three.js tilpasser seg størrelsen selv (ResizeObserver / invalidateSize).
   // Ekte fullskjerm der nettleseren tillater det, ellers fyller kortet hele vinduet. Esc lukker begge.
-  function fullscreenButton(section, onChange) {
+  // hud: { seek(brøk), pos() → brøk, label() → tekst }. Med hud får fullskjermen et valg for å skjule menyene, og da
+  // en liten avspiller nederst med spoling. Mellomrom spiller av og pauser, piltastene spoler (Shift for lengre).
+  function fullscreenButton(section, onChange, hud) {
     const b = document.createElement('button'); b.className = 'btn sm fsbtn'; b.type = 'button'; b.title = 'Fullskjerm (Esc for å gå ut)';
     const isOn = () => document.fullscreenElement === section || section.classList.contains('pseudo-fs');
-    const update = () => { b.textContent = isOn() ? '✕ Lukk' : '⛶ Fullskjerm'; document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs')); onChange && onChange(isOn()); };
+    let wasOn = false, bare = null, hudEl = null, sync = 0, idleT = 0;
+    const setBare = (v, keep) => {
+      section.classList.toggle('bare', v); if (keep) Store.LS.set('fsBare', v);
+      if (bare) bare.textContent = v ? 'Vis menyene' : 'Skjul menyene';
+      onChange && onChange(isOn());
+    };
+    if (hud) {
+      bare = document.createElement('button'); bare.className = 'btn sm barebtn'; bare.type = 'button'; bare.title = 'Bare kartet, med en liten avspiller nederst';
+      bare.onclick = () => setBare(!section.classList.contains('bare'), true);
+      hudEl = document.createElement('div'); hudEl.className = 'fs-hud';
+      const mk = (tag, cls, txt, title) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; if (title) e.title = title; if (tag === 'button') e.type = 'button'; return e; };
+      const menu = mk('button', 'btn sm', '☰', 'Vis menyene'), play = mk('button', 'btn sm hud-play', '▶', 'Spill av / pause (mellomrom)');
+      const range = mk('input', 'hud-seek'); range.type = 'range'; range.min = 0; range.max = 1000; range.step = 1; range.title = 'Spol (piltastene)';
+      const lab = mk('span', 'hud-time'), spd = mk('button', 'btn sm hud-spd', '', 'Fart'), close = mk('button', 'btn sm', '✕', 'Lukk fullskjerm (Esc)');
+      hudEl.append(menu, play, range, lab, spd, close);
+      menu.onclick = () => setBare(false, true);
+      play.onclick = () => section.querySelector('#play')?.click();
+      close.onclick = () => b.click();
+      range.oninput = () => hud.seek(+range.value / 1000);
+      spd.onclick = () => { const s = section.querySelector('#spd'); if (!s) return; s.selectedIndex = (s.selectedIndex + 1) % s.options.length; s.dispatchEvent(new Event('change')); };
+      const playing = () => (section.querySelector('#play')?.textContent || '').includes('❚');
+      sync = () => {
+        if (document.activeElement !== range) range.value = Math.round(Math.max(0, Math.min(1, hud.pos())) * 1000);
+        lab.textContent = hud.label(); play.textContent = playing() ? '❚❚' : '▶';
+        const s = section.querySelector('#spd'); spd.textContent = s ? s.options[s.selectedIndex].text.replace(/^Fart:?\s*/, '') : '';
+      };
+      (section.querySelector('.viz-body') || section).append(hudEl);
+      // Menyen og avspilleren tones ut etter 3 sekunder uten bevegelse mens turen spilles av
+      const wake = () => { section.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (isOn() && playing()) section.classList.add('idle'); }, 3000); };
+      section.addEventListener('pointermove', wake); section.addEventListener('pointerdown', wake);
+      let tick = 0;
+      const loopSync = () => { if (isOn()) sync(); };
+      tick = setInterval(loopSync, 250);
+      cleanup.push(() => clearInterval(tick));
+      const keys = (e) => {
+        if (!isOn() || e.target.closest?.('input:not(.hud-seek), select, textarea')) return;
+        if (e.key === ' ') { e.preventDefault(); section.querySelector('#play')?.click(); wake(); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); hud.seek(Math.max(0, Math.min(1, hud.pos() + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01)))); sync(); wake(); }
+      };
+      document.addEventListener('keydown', keys); cleanup.push(() => document.removeEventListener('keydown', keys));
+    }
+    const update = () => {
+      b.textContent = isOn() ? '✕ Lukk' : '⛶ Fullskjerm'; document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs'));
+      // Bare kartet er standard på smale skjermer. Valget huskes til neste gang.
+      if (hud && isOn() !== wasOn) { if (isOn()) setBare(Store.LS.get('fsBare', window.innerWidth < 700)); else { section.classList.remove('bare', 'idle'); } }
+      wasOn = isOn();
+      onChange && onChange(isOn());
+    };
     const pseudo = (on) => { section.classList.toggle('pseudo-fs', on); update(); };
     b.onclick = async () => {
       if (section.classList.contains('pseudo-fs')) return pseudo(false);
@@ -146,6 +195,7 @@ Store.ready.then(function () {
     document.addEventListener('fullscreenchange', update); document.addEventListener('keydown', key);
     cleanup.push(() => { document.removeEventListener('fullscreenchange', update); document.removeEventListener('keydown', key); document.body.classList.remove('has-pseudo-fs'); });
     update();
+    if (bare) { const f = document.createDocumentFragment(); f.append(bare, b); return f; }
     return b;
   }
   // Musehjulet over et kart eller 3D ruller siden videre. Med Ctrl (⌘ på Mac) zoomer det, og i fullskjerm zoomer det alltid.
@@ -515,17 +565,17 @@ Store.ready.then(function () {
   function flightTable(list, together, sort) {
     if (!list.length) return '<p class="muted">Ingen turer.</p>';
     const th = (k, label, cls = '', title = '') => sort ? `<th class="sortable ${cls}" data-sk="${k}"${title ? ` title="${title}"` : ''}>${label}${sort.key === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>` : `<th class="${cls}"${title ? ` title="${title}"` : ''}>${label}</th>`;
-    return `<table class="tbl"><thead><tr>${th('date', 'Dato')}${th('cat', '')}${th('site', 'Flysted')}${th('wing', 'Vinge')}${th('dur', 'Tid', 'r')}${th('starts', 'Starter', 'r')}${th('km', 'XC', 'r')}${th('alt', 'Maks', 'r')}${together ? th('tg', 'Samtidig', 'r', 'Andre piloter i lufta samtidig') : ''}${th('src', 'Kilde')}${th('vis', 'Synlig for')}</tr></thead><tbody>
+    return `<table class="tbl"><thead><tr>${th('date', 'Dato')}${th('cat', '')}${th('site', 'Flysted')}${th('wing', 'Vinge', 'm-hide')}${th('dur', 'Tid', 'r')}${th('starts', 'Starter', 'r m-hide')}${th('km', 'XC', 'r')}${th('alt', 'Maks', 'r m-hide')}${together ? th('tg', 'Samtidig', 'r', 'Andre piloter i lufta samtidig') : ''}${th('src', 'Kilde', 'm-hide')}${th('vis', 'Synlig for', 'm-hide')}</tr></thead><tbody>
       ${list.map((f) => `<tr data-href="#/tur/${f.id}">
         <td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
         <td>${catBadge(f.category)}${hikeBadge(f)}</td>
         <td>${f.siteId ? siteLink(f.siteId) : flightTitle(f)}</td>
-        <td>${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
-        <td class="r">${fmtDur(f.duration)}</td><td class="r">${f.starts || 1}</td>
+        <td class="m-hide">${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
+        <td class="r">${fmtDur(f.duration)}</td><td class="r m-hide">${f.starts || 1}</td>
         <td class="r">${f.stats && f.stats.score ? num(f.stats.score.km, 1) + ' km' : '–'}</td>
-        <td class="r">${f.stats ? num(f.stats.maxAlt) + ' m' : '–'}</td>
+        <td class="r m-hide">${f.stats ? num(f.stats.maxAlt) + ' m' : '–'}</td>
         ${together ? `<td class="r">${togetherCell(together.get(f.id))}</td>` : ''}
-        <td>${f.track ? `<span class="badge src">${f.track.format}</span>` : '<span class="muted">manuell</span>'}</td><td>${visBadge(f)}</td></tr>`).join('')}
+        <td class="m-hide">${f.track ? `<span class="badge src">${f.track.format}</span>` : '<span class="muted">manuell</span>'}</td><td class="m-hide">${visBadge(f)}</td></tr>`).join('')}
       </tbody></table>`;
   }
   view.addEventListener('click', (e) => {
@@ -1109,6 +1159,7 @@ Store.ready.then(function () {
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
           <span class="sp"></span>
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option><option value="main">Følg ${esc(isMine(f) ? 'meg' : f.pilot?.name || 'piloten')}</option>${comps.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <label class="chk" title="Når kameraet følger en pilot, går det sakte rundt piloten under avspilling"><input type="checkbox" id="orbit3" checked> Sving</label>
           <label class="chk"><input type="checkbox" id="curt" checked> Gardin</label>
           <label class="chk"><input type="checkbox" id="therm3" checked> Termikk</label>
           ${comps.length ? '<label class="chk" title="Navnelapper på de andre pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>' : ''}
@@ -1259,7 +1310,7 @@ Store.ready.then(function () {
       // Siden er forlatt eller tegnet på nytt mens 3D ble bygget
       if (gone || !v) { v?.dispose(); return; }
       v3d = v;
-      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
+      v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value); v3d.setCurtain($('#curt').checked); v3d.setThermals($('#therm3').checked); v3d.setColorMode($('#col3').value);
       setIdx(cur, late);
       const step = Math.max(1, Math.floor((an.landingIdx - A) / 600));
@@ -1276,10 +1327,25 @@ Store.ready.then(function () {
     $('#therm3').onchange = (e) => v3d && v3d.setThermals(e.target.checked);
     $('#col3').onchange = (e) => v3d && v3d.setColorMode(e.target.value);
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
+    $('#orbit3').onchange = (e) => v3d && v3d.setOrbit(e.target.checked);
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('#places3').onchange = (e) => v3d && v3d.setPlaces(e.target.checked);
-    $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
+    {
+      const t0 = () => an.points[A].t, span = () => Math.max(1, endT() - t0()), now = () => late ?? an.points[cur].t;
+      const hud = {
+        pos: () => (now() - t0()) / span(),
+        label: () => `${fmtClock(now())} · ${fmtDur(Math.max(0, (now() - t0()) / 1000))}`,
+        seek: (fr) => {
+          const T = t0() + fr * span(), landT = an.points[an.landingIdx].t;
+          if (T > landT) return setIdx(an.landingIdx, T);
+          let lo = A, hi = an.landingIdx;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (an.points[m].t < T) lo = m + 1; else hi = m; }
+          setIdx(lo);
+        },
+      };
+      $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize()), hud));
+    }
     $('#liveo').addEventListener('click', (e) => {
       const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
       if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); const t = +d.dataset.jump; if (t < an.points[A].t || t > endT()) toast('Turen er utenfor tiden på denne turen'); else if (t > an.points[an.landingIdx].t) setIdx(an.landingIdx, t); else setIdx(firstIdxAt(an.points, t)); return; }
@@ -1843,6 +1909,7 @@ Store.ready.then(function () {
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
           <span class="sp"></span>
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option>${tracks.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <label class="chk" title="Når kameraet følger en pilot, går det sakte rundt piloten under avspilling"><input type="checkbox" id="orbit3" checked> Sving</label>
           <label class="chk" title="Navnelapper på pilotene i 3D"><input type="checkbox" id="names3" checked> Navn</label>
           <label class="chk" title="Stedsnavn fra Kartverket i 3D (bare Norge)"><input type="checkbox" id="places3" checked> Steder</label>
           <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
@@ -1901,7 +1968,7 @@ Store.ready.then(function () {
       const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
       if (dayAc.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
-      v3d.setFollow($('#follow').value); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
+      v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value);
       setIdx(cur);
     }
@@ -1937,10 +2004,15 @@ Store.ready.then(function () {
     $('#tex').onchange = build3d;
     $('#reset3d').onclick = () => v3d && v3d.resetView();
     $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
+    $('#orbit3').onchange = (e) => v3d && v3d.setOrbit(e.target.checked);
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
     $('#places3').onchange = (e) => v3d && v3d.setPlaces(e.target.checked);
-    $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize())));
+    $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize()), {
+      pos: () => cur / Math.max(1, clockPts.length - 1),
+      label: () => fmtClock(clockPts[cur].t),
+      seek: (fr) => setIdx(fr * (clockPts.length - 1)),
+    }));
     $('#liveo').addEventListener('click', (e) => {
       const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
       if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); setIdx(firstIdxAt(clock.points, +d.dataset.jump)); return; }
