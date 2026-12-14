@@ -32,10 +32,12 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
   };
   var doc = function (t) { return new DOMParser().parseFromString(t, 'text/html'); };
   var send = function (msg) { w.postMessage(msg, origin); };
-  var started = false, want = null, clubWant = null;
+  var started = false, want = null, clubWant = null, busyAt = 0, appErr = null;
   window.addEventListener('message', function (e) {
     if (e.origin !== origin || e.source !== w || !e.data) return;
     if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
+    if (e.data.type === 'flylogg-busy') { busyAt = Date.now(); return; }
+    if (e.data.type === 'flylogg-error') { appErr = String(e.data.message || 'Ukjent feil'); return; }
     if (e.data.type === 'flylogg-club-want' && Array.isArray(e.data.tracks)) { clubWant = e.data; return; }
     if (e.data.type !== 'flylogg-ready' || started) return;
     started = true; run().catch(function (err) { say('Feil: ' + err.message); send({ type: 'flylogg-error', message: String(err.message) }); });
@@ -90,10 +92,13 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest) {
         if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
-    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 3 });
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 4 });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
-    for (var k = 0; k < 1200 && !want; k++) await new Promise(function (r) { setTimeout(r, 100); });
-    if (!want) throw new Error('Flyloggen svarte ikke');
+    // Venter så lenge flyloggen sier at den jobber (hvert 5. sekund), ellers høyst 2 minutter
+    busyAt = Date.now();
+    while (!want && !appErr && Date.now() - busyAt < 120000) await new Promise(function (r) { setTimeout(r, 100); });
+    if (appErr) throw new Error(appErr);
+    if (!want) throw new Error('Flyloggen svarte ikke. Se vinduet med flyloggen.');
     // Startsteder flyloggen ikke kjenner: koordinater, høyde, høydeforskjell, region og beskrivelse
     var sites = (want.sites || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)); });
     var tracks = (want.tracks || []).map(String).filter(function (x) { return /^\d+$/.test(x); });

@@ -172,6 +172,8 @@ Ett land om gangen.
 - Brukes til navneforslag og lenke i «Bygg opp startsteder» (innen 400 m). flysteder.hpgt.com og egne startsteder går
   foran.
 - Bokmerket må dras til bokmerkelinja på nytt etter en endring, fordi koden ligger i selve bokmerket.
+- Mens flyloggen sammenligner turlista, sender den `flylogg-busy` hvert 5. sekund, og bokmerket (v4) venter så lenge.
+  Stopper flyloggen med en feil, sendes feilen til bokmerket (`flylogg-error`) og vises i begge vinduene.
 - For 90 av 109 land er KML-eksporten tom, uansett «last days». Da søker bokmerket i startstedene med bokstavene
   a, e, i, o, u og y (`form=find_start`), som gir alle startstedene i landet, og henter siden til hvert startsted for å
   få koordinatene (to om gangen).
