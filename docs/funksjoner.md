@@ -344,6 +344,16 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   under nøkkelen `siteRegions`.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
+- «Hvem» på Flysteder (bare når du har hentet klubbpiloter): Meg, Alle klubbpiloter, én klubb eller én pilot. Adressen
+  er `#/flysteder?klubb=<id>`, `?pilot=fl-<id>` eller `?alle=1`. Tallene kommer fra `GET /api/ext/site-stats` (starter,
+  piloter, timer og siste tur per startsted hos flightlog, uten skjulte piloter, unntatt når én pilot er valgt).
+  Et startsted innen 400 m fra et kjent flysted telles der. Ellers vises det som eget sted merket «flightlog», med
+  posisjonen fra flystedsdatabasen eller fra sporene. Startsteder uten posisjon står under tabellen.
+- Klubbpiloter har søk i pilotlista (også navnene på sammenslåtte kontoer) og en lenke til flystedene på kartet.
+  Pilotsiden viser flystedene til piloten og lenker til kartet.
+- «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
+  per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
+  startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
 - Dagsvisningen åpner den siste dagen med spor. «Kalender» viser en måned der dagene med turer er uthevet (egne
   turer sterkt, bare klubbturer svakere), og « » hopper til forrige eller neste måned med turer. ← → går mellom dager
   med turer, også dager med bare klubbspor. Den viser også klubbpiloter

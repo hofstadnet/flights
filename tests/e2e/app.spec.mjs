@@ -294,6 +294,20 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
   await page.locator('#xclub').selectOption('902');
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter?klubb=902');
   await expect(page.locator('#view table.tbl a[href^="#/klubbpiloter/"]')).toHaveText(['Testpilot Tre']);
+
+  // Søk i pilotlista, og flystedene til klubben på Flysteder
+  await go('#/klubbpiloter?klubb=901');
+  await page.locator('#psq').fill('to');
+  await expect(page.locator('tr[data-pname]:visible')).toHaveCount(1);
+  await expect(page.locator('tr[data-pname]:visible')).toContainText('Testpilot To');
+  await page.locator('#cview [data-v="år"]').click();
+  await expect(page.locator('#view h2', { hasText: 'Startsteder per år' })).toBeVisible();
+  await go('#/flysteder?klubb=901');
+  await expect(page.locator('#swho')).toBeVisible();
+  await expect(page.locator('#swho')).toHaveValue('c:901');
+  await expect(page.locator('#sf [data-sf="mine"]')).toHaveText('Der det er fløyet');
+  await page.locator('#swho').selectOption('meg');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/flysteder');
   await noProblems();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: '' }));
 });

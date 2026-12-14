@@ -239,3 +239,22 @@ test('startsteder uten koordinater får posisjon fra sporene, også fra spor lag
   const t = await extRoutes('/ext/times', 'GET', null, env, new URL('https://flylogg.test/api/ext/times'), me, h);
   assert.ok(Math.abs(t.sites['50'][0] - 68.5001) < 0.0002);
 });
+
+test('flystedene til klubbpilotene: per startsted, filtrert på klubb eller pilot, med posisjon', async () => {
+  const db = memD1(), env = { DB: db };
+  await extSchema(db); await syncSchema(db); await flSchema(db);
+  db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, fl_club) VALUES ('fl-1', 'eier', 'flightlog', '1', 'Ola Test', '7'), ('fl-2', 'eier', 'flightlog', '2', 'Kari Test', '8');
+    INSERT INTO ext_pilots (id, owner, source, ext_id, name, fl_club, hidden) VALUES ('fl-3', 'eier', 'flightlog', '3', 'Skjult Test', '7', 1);
+    INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon) VALUES ('s10', '10', '160', 'Testheia', 68.1, 16.1);
+    INSERT INTO fl_nocoord (start_id, country_id, name, lat, lon, n) VALUES ('20', '160', 'Prøvefjell', 68.2, 16.2, 2);`);
+  const fl = (id, pilot, sid, date, starts = 1) => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, data) VALUES (?, 'eier', ?, ?, ?)`)
+    .run(id, pilot, date, JSON.stringify({ startId: sid, countryId: '160', takeoff: sid === '10' ? 'Testheia' : sid === '20' ? 'Prøvefjell' : 'Ukjent topp', starts, durationSec: 600 }));
+  fl('fl-a', 'fl-1', '10', '2025-06-01', 2); fl('fl-b', 'fl-2', '10', '2026-07-01'); fl('fl-c', 'fl-1', '20', '2026-08-01'); fl('fl-d', 'fl-2', '30', '0000-00-00'); fl('fl-e', 'fl-3', '10', '2026-09-01');
+  const stats = async (q) => (await extRoutes('/ext/site-stats', 'GET', null, env, new URL('https://flylogg.test/api/ext/site-stats?' + new URLSearchParams(q)), me, h)).sites
+    .map((s) => [s.startId, s.starts, s.pilots, s.last, s.lat, s.fromTracks]).sort();
+  // Alle synlige: den skjulte piloten er ikke med, startstedet uten posisjon har lat null, og en tur uten dato gir ingen «sist»
+  assert.deepEqual(await stats({}), [['10', 3, 2, '2026-07-01', 68.1, false], ['20', 1, 1, '2026-08-01', 68.2, true], ['30', 1, 1, null, null, false]]);
+  assert.deepEqual(await stats({ club: '7' }), [['10', 2, 1, '2025-06-01', 68.1, false], ['20', 1, 1, '2026-08-01', 68.2, true]]);
+  // Én pilot vises også når piloten er skjult
+  assert.deepEqual(await stats({ pilot: 'fl-3' }), [['10', 1, 1, '2026-09-01', 68.1, false]]);
+});

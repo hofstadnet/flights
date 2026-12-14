@@ -297,6 +297,33 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     ]);
     return h.json({ ok: true, coords: true });
   }
+  // Flysteder for klubbpilotene: per startsted hos flightlog, med turer, starter, piloter, timer, siste tur og posisjon
+  // (flystedsdatabasen, ellers anslaget fra sporene). ?club=<id> eller ?pilot=<id>. Uten filter: alle synlige klubbpiloter.
+  if (path === '/ext/site-stats' && m === 'GET') {
+    const args = [me.id];
+    let where = 'f.owner = ?1';
+    if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.fl_club = ?${args.length}`; }
+    else if (ID.test(url.searchParams.get('pilot') || '')) { args.push(url.searchParams.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
+    else where += ' AND p.hidden = 0 AND p.scope IS NULL';
+    const { results } = await db.prepare(`SELECT CAST(json_extract(f.data, '$.startId') AS TEXT) AS sid, MAX(CAST(json_extract(f.data, '$.countryId') AS TEXT)) AS cid,
+      MAX(json_extract(f.data, '$.takeoff')) AS name, COUNT(*) AS n, SUM(COALESCE(CAST(json_extract(f.data, '$.starts') AS INTEGER), 1)) AS starts,
+      COUNT(DISTINCT f.pilot_id) AS pilots, SUM(COALESCE(CAST(json_extract(f.data, '$.durationSec') AS INTEGER), 0)) AS sec,
+      MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last
+      FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE ${where} AND json_extract(f.data, '$.startId') IS NOT NULL GROUP BY sid`).bind(...args).all();
+    const sids = results.map((r) => r.sid).filter((x) => /^\d{1,9}$/.test(x)), pos = {};
+    for (const [table, cond] of [['fl_sites', 'lat IS NOT NULL'], ['fl_nocoord', 'lat IS NOT NULL']]) {
+      const rest = sids.filter((x) => !pos[x]);
+      for (let i = 0; i < rest.length; i += 90) {
+        const part = rest.slice(i, i + 90);
+        (await db.prepare(`SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM ${table} WHERE ${cond} AND start_id IN (${part.map(() => '?').join(',')}) GROUP BY start_id`).bind(...part).all())
+          .results.forEach((r) => { pos[r.start_id] = [r.lat, r.lon, table === 'fl_nocoord']; });
+      }
+    }
+    return h.json({ sites: results.filter((r) => /^\d{1,9}$/.test(r.sid)).map((r) => ({ startId: r.sid, countryId: r.cid, name: r.name, n: r.n, starts: r.starts, pilots: r.pilots,
+      sec: r.sec, last: r.last, lat: pos[r.sid]?.[0] ?? null, lon: pos[r.sid]?.[1] ?? null, fromTracks: !!pos[r.sid]?.[2],
+      url: `https://flightlog.org/fl.html?l=1&a=22&country_id=${r.cid}&start_id=${r.sid}` })) });
+  }
   if (path === '/ext/missing-tracks' && m === 'GET') {
     const { results } = await db.prepare('SELECT id FROM ext_flights WHERE owner = ? AND has_track = 1 AND track_saved = 0 ORDER BY date DESC LIMIT 20000').bind(me.id).all();
     return h.json({ trips: results.map((x) => x.id.slice(3)) });
