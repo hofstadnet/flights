@@ -83,6 +83,25 @@ export async function importExt(db, owner, pilots, flights, scope = null) {
   for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
   return st.length;
 }
+// Første punkt i et KML-spor: [lat, lon], eller null. <coordinates> har «lon,lat,høyde», <gx:coord> har «lon lat høyde».
+export function firstPoint(kml) {
+  const m = String(kml || '').match(/<coordinates>\s*(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) || String(kml || '').match(/<gx:coord>\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const lon = +m[1], lat = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0) ? [+lat.toFixed(5), +lon.toFixed(5)] : null;
+}
+
+// Startstedets posisjon fra første punkt i flere spor: medianen, uten punkter mer enn 1,5 km unna (spor startet i lufta o.l.)
+export function siteFromPoints(points) {
+  const med = (l) => { const s = [...l].sort((a, b) => a - b); const k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+  if (!points.length) return null;
+  const c = [med(points.map((p) => p[0])), med(points.map((p) => p[1]))];
+  const km = (p) => Math.hypot((p[0] - c[0]) * 111.32, (p[1] - c[1]) * 111.32 * Math.cos((c[0] * Math.PI) / 180));
+  const near = points.filter((p) => km(p) <= 1.5);
+  if (!near.length) return null;
+  return { lat: +med(near.map((p) => p[0])).toFixed(5), lon: +med(near.map((p) => p[1])).toFixed(5), n: near.length };
+}
+
 // track_saved: 0 = mangler, 1 = lagret, -1 = flightlog har ikke spor likevel (hentes ikke på nytt)
 export async function saveExtTrack(env, owner, tripId, kml) {
   if (typeof kml !== 'string' || !/<coordinates>|<gx:coord>/.test(kml)) {
@@ -90,7 +109,9 @@ export async function saveExtTrack(env, owner, tripId, kml) {
     return false;
   }
   await env.TRACKS.put(`x/${owner}/${tripId}`, kml, { httpMetadata: { contentType: 'application/vnd.google-earth.kml+xml; charset=utf-8' } });
-  await env.DB.prepare('UPDATE ext_flights SET track_saved = 1 WHERE owner = ? AND id = ?').bind(owner, 'fl-' + tripId).run();
+  const p0 = firstPoint(kml);
+  await env.DB.prepare(`UPDATE ext_flights SET track_saved = 1, data = json_set(data, '$.p0', json(?3)) WHERE owner = ?1 AND id = ?2`)
+    .bind(owner, 'fl-' + tripId, JSON.stringify(p0 || [])).run();
   await fixDateFromTrack(env.DB, owner, tripId, kml);
   return true;
 }
@@ -146,7 +167,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
       flt(`f.date LIKE '%-00%'`), flt(`json_extract(f.data, '$.dateFrom') = 'spor'`), flt(`json_extract(f.data, '$.cls') = 'ANNET'`),
       q('SELECT id, ext_id, name FROM ext_pilots WHERE owner = ?1 AND merged_into IS NULL AND scope IS NULL AND full_at IS NULL ORDER BY name'),
       q('SELECT p.id, p.ext_id, p.name FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL AND NOT EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = p.owner AND f.pilot_id = p.id) ORDER BY p.name'),
-      q(`SELECT n.start_id, n.country_id, n.name, COUNT(*) AS flights, COUNT(DISTINCT f.pilot_id) AS pilots, SUM(f.track_saved = 1) AS tracks
+      q(`SELECT n.start_id, n.country_id, n.name, n.lat, n.lon, n.n AS from_tracks, COUNT(*) AS flights, COUNT(DISTINCT f.pilot_id) AS pilots, SUM(f.track_saved = 1) AS tracks
         FROM ext_flights f JOIN fl_nocoord n ON n.start_id = CAST(json_extract(f.data, '$.startId') AS TEXT)
         WHERE f.owner = ?1 AND NOT EXISTS (SELECT 1 FROM fl_sites s WHERE s.start_id = n.start_id) GROUP BY n.start_id ORDER BY flights DESC LIMIT 2000`),
     ]);
@@ -155,6 +176,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     const pl = (x) => ({ id: x.id, extId: x.ext_id, name: x.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${x.ext_id}` });
     return h.json({ missing: missing.map(fl), empty: empty.map(fl), nodate: nodate.map(fl), fixed: fixed.map(fl), unknown: unknown.map(fl), notFull: notFull.map(pl), noFlights: noFlights.map(pl),
       nocoord: nocoord.map((x) => ({ startId: x.start_id, name: x.name, flights: x.flights, pilots: x.pilots, tracks: x.tracks || 0,
+        lat: x.lat, lon: x.lon, fromTracks: x.from_tracks || 0,
         url: `https://flightlog.org/fl.html?l=1&a=22&country_id=${x.country_id}&start_id=${x.start_id}` })) });
   }
   // Merker spor som flightlog leverte tomme, for nytt forsøk ved neste kjøring av bokmerket
@@ -230,6 +252,30 @@ export async function extRoutes(path, m, req, env, url, me, h) {
       LIMIT 5000`).bind(me.id).all();
     return h.json({ sites: results.filter((r) => /^\d{1,9}$/.test(r.sid) && /^\d{1,5}$/.test(r.cid)).map((r) => ({ startId: r.sid, countryId: r.cid, name: r.name || null })) });
   }
+  // Posisjon for startsteder uten koordinater, fra første punkt i de lagrede sporene derfra. Leser høyst 150 spor per kall
+  // som ikke har første punkt lagret ennå (eldre spor), og svarer med hvor mange som gjenstår, slik at appen kan kalle igjen.
+  if (path === '/ext/sites/estimate' && m === 'POST') {
+    const { results: todo } = await db.prepare(`SELECT f.id FROM ext_flights f JOIN fl_nocoord n ON n.start_id = CAST(json_extract(f.data, '$.startId') AS TEXT)
+      WHERE f.owner = ?1 AND f.track_saved = 1 AND json_extract(f.data, '$.p0') IS NULL LIMIT 151`).bind(me.id).all();
+    const now = todo.slice(0, 150);
+    for (const x of now) {
+      const obj = await env.TRACKS.get(`x/${me.id}/${x.id.slice(3)}`);
+      const p0 = obj ? firstPoint(await obj.text()) : null;
+      await db.prepare(`UPDATE ext_flights SET data = json_set(data, '$.p0', json(?3)) WHERE owner = ?1 AND id = ?2`).bind(me.id, x.id, JSON.stringify(p0 || [])).run();
+    }
+    const { results } = await db.prepare(`SELECT n.start_id, json_extract(f.data, '$.p0') AS p0 FROM ext_flights f
+      JOIN fl_nocoord n ON n.start_id = CAST(json_extract(f.data, '$.startId') AS TEXT)
+      WHERE f.owner = ?1 AND f.track_saved = 1 AND json_array_length(json_extract(f.data, '$.p0')) = 2`).bind(me.id).all();
+    const by = new Map();
+    results.forEach((r) => { const p = JSON.parse(r.p0); if (!by.has(r.start_id)) by.set(r.start_id, []); by.get(r.start_id).push(p); });
+    const st = [];
+    for (const [sid, pts] of by) {
+      const s = siteFromPoints(pts);
+      if (s) st.push(db.prepare('UPDATE fl_nocoord SET lat = ?1, lon = ?2, n = ?3 WHERE start_id = ?4').bind(s.lat, s.lon, s.n, sid));
+    }
+    for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
+    return h.json({ read: now.length, left: todo.length > 150, estimated: st.length });
+  }
   const rs = path.match(/^\/ext\/sites\/(\d{1,9})$/);
   if (rs && m === 'PUT') {
     const b = await h.readBody(req, 20000);
@@ -270,6 +316,13 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     for (let i = 0; i < sids.length; i += 90) {
       const part = sids.slice(i, i + 90);
       (await db.prepare(`SELECT start_id, MIN(lat) AS lat, MIN(lon) AS lon FROM fl_sites WHERE start_id IN (${part.map(() => '?').join(',')}) GROUP BY start_id`).bind(...part).all())
+        .results.forEach((r) => { sites[r.start_id] = [r.lat, r.lon]; });
+    }
+    // Startsteder uten koordinater hos flightlog: posisjonen anslått fra sporene, hvis den finnes
+    const rest = sids.filter((x) => !sites[x]);
+    for (let i = 0; i < rest.length; i += 90) {
+      const part = rest.slice(i, i + 90);
+      (await db.prepare(`SELECT start_id, lat, lon FROM fl_nocoord WHERE lat IS NOT NULL AND start_id IN (${part.map(() => '?').join(',')})`).bind(...part).all())
         .results.forEach((r) => { sites[r.start_id] = [r.lat, r.lon]; });
     }
     return h.json({ times: results.map((x) => { const p = sites[x.start_id] || []; return [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id || null, p[0] ?? null, p[1] ?? null]; }), sites });

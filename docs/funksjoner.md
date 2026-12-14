@@ -182,8 +182,13 @@ Ett land om gangen.
 - Startstedene klubbturene bruker, men som mangler i databasen (`GET /api/ext/missing-sites`), slår bokmerket (v3)
   opp én og én før klubbenes spor, to om gangen. Svaret lagres med `PUT /api/ext/sites/:id`: med koordinater i
   `fl_sites`, uten koordinater i `fl_nocoord`. Ingen av dem spørres etter igjen.
-- Startsteder uten koordinater vises under Klubbpiloter › Avvik, med antall turer, piloter og spor. Turene derfra kan
-  ikke plasseres ut fra startstedet. Får startstedet koordinater senere, forsvinner avviket.
+- Startsteder uten koordinater får posisjon fra første punkt i de lagrede sporene derfra: medianen, uten spor som
+  starter mer enn 1,5 km unna (spor startet i lufta). Første punkt lagres i turen (`data.p0`) når sporet lagres.
+  Eldre spor leses fra R2 av `POST /api/ext/sites/estimate`, høyst 150 per kall. Det kalles etter hver kjøring av
+  bokmerket og fra knappen «Regn ut fra sporene». Anslaget står i `fl_nocoord` (`lat`, `lon`, `n` spor), og «I lufta
+  samtidig» bruker det når flystedsdatabasen mangler posisjon.
+- Startsteder uten koordinater vises under Klubbpiloter › Avvik, med antall turer, piloter, spor og posisjonen fra
+  sporene. Varselet gjelder bare de som heller ikke har spor. Får startstedet koordinater på flightlog.org, går de foran.
 
 ## Klubbpiloter fra flightlog.org
 

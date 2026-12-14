@@ -3347,9 +3347,21 @@ Store.ready.then(function () {
   // flightlog har noen turer uten dag eller måned (0000-00-00, 2000-00-00)
   const extDate = (d) => !d ? '' : !/-00/.test(d) ? fmtDate(d) : /^0000/.test(d) ? 'ukjent dato' : d.slice(0, 4);
   const EXT_CLS = { PG: 'PG', SPG: 'SPG', PPG: 'Paramotor', 'PPG-T': 'Paramotor tandem', HG: 'Hang', SEIL: 'Seilfly', BALLONG: 'Ballong', TANDEM: 'Tandem', ANNET: 'Annet' };
+  // Posisjon for startsteder uten koordinater, fra første punkt i sporene. Serveren leser høyst 150 eldre spor per kall.
+  async function estimateSites(say) {
+    let read = 0;
+    for (let k = 0; k < 200; k++) {
+      let r;
+      try { r = await Store.ext.estimateSites(); } catch { return; }
+      read += r.read || 0;
+      if (read) say(`Regner ut startsteder fra sporene … ${num(read)} spor lest`);
+      if (!r.left) return r;
+    }
+  }
   async function pageClubIssues() {
     view.innerHTML = '<section class="card"><p class="muted">Sjekker avvik …</p></section>';
     const x = await Store.ext.issues();
+    const noPos = (x.nocoord || []).filter((s) => s.lat == null);
     const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › <a class="crumb" href="#/klubbpiloter">Klubbpiloter</a> › Avvik</h1><span class="muted">det vi har, mot det flightlog.org har</span></header>`;
     const flTable = (l, extra) => `<div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th>${extra ? `<th>${extra[0]}</th>` : ''}<th></th></tr></thead><tbody>
       ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '–')}</td>
@@ -3362,8 +3374,8 @@ Store.ready.then(function () {
     view.innerHTML = head + `
       <div class="kpis">${kpi('Spor mangler', num(x.missing.length), 'hentes ved neste kjøring')}${kpi('Tomme spor', num(x.empty.length), 'flightlog ga ikke spor')}
         ${kpi('Uten dato', num(x.nodate.length), `${num(x.fixed.length)} rettet fra sporet`)}${kpi('Ukjent klasse', num(x.unknown.length), '')}
-        ${kpi('Startsted uten koordinater', num((x.nocoord || []).length), `${num((x.nocoord || []).reduce((a, s) => a + s.flights, 0))} turer`)}</div>
-      ${(x.nocoord || []).length ? `<div class="alert">⚠ ${num(x.nocoord.length)} startsteder på flightlog.org mangler koordinater. Turene derfra kan ikke plasseres på kartet ut fra startstedet, og telles ikke med i «I lufta samtidig» før startstedet har en posisjon. Se lista under.</div>` : ''}
+        ${kpi('Startsted uten koordinater', num((x.nocoord || []).length), `${num((x.nocoord || []).filter((s) => s.lat != null).length)} plassert fra sporene`)}</div>
+      ${noPos.length ? `<div class="alert">⚠ ${num(noPos.length)} startsteder mangler koordinater på flightlog.org og har ingen spor å regne ut posisjonen fra. Turene derfra kan ikke plasseres ut fra startstedet, og telles ikke med i «I lufta samtidig». Se lista under.</div>` : ''}
       ${sec('Spor som mangler', x.missing.length, `<p class="pad small">${byPilot(x.missing)}</p>` + flTable(x.missing),
         'Flightlog viser at turen har spor, men det er ikke lagret her ennå. Neste kjøring av bokmerket henter disse.')}
       ${sec('Tomme spor', x.empty.length, flTable(x.empty),
@@ -3373,12 +3385,16 @@ Store.ready.then(function () {
         'Datoen hos flightlog er 0000-00-00 eller bare året. Som regel samleføringer for et helt år. Har turen spor, hentes datoen fra sporet når det lagres.')}
       ${sec('Dato hentet fra sporet', x.fixed.length, flTable(x.fixed, ['Hos flightlog', (f) => esc(f.flDate || '')]), 'Turer der datoen manglet hos flightlog og er hentet fra sporet.')}
       ${sec('Ukjent klasse', x.unknown.length, flTable(x.unknown, ['Ikon', (f) => esc(f.icon || '–')]), 'Klasseikonet hos flightlog er ukjent. Turene telles som «Annet».')}
-      ${sec('Startsteder uten koordinater', (x.nocoord || []).length, `<div class="hscroll"><table class="tbl small"><thead><tr><th>Startsted</th><th class="r">Turer</th><th class="r">Piloter</th><th class="r">Med spor</th><th></th></tr></thead><tbody>
+      ${sec('Startsteder uten koordinater', (x.nocoord || []).length, `<div class="hscroll"><table class="tbl small"><thead><tr><th>Startsted</th><th class="r">Turer</th><th class="r">Piloter</th><th class="r">Med spor</th><th>Posisjon</th><th></th></tr></thead><tbody>
         ${(x.nocoord || []).slice(0, 300).map((s) => `<tr><td>${esc(s.name || s.startId)}</td><td class="r">${num(s.flights)}</td><td class="r">${num(s.pilots)}</td><td class="r">${num(s.tracks)}</td>
+          <td class="nowrap">${s.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${+s.lat}&mlon=${+s.lon}#map=15/${+s.lat}/${+s.lon}" target="_blank" rel="noopener">${(+s.lat).toFixed(4)}, ${(+s.lon).toFixed(4)}</a> <span class="muted">fra ${num(s.fromTracks)} spor</span>` : '<span class="muted">mangler</span>'}</td>
           <td><a class="small" href="${esc(s.url)}" target="_blank" rel="noopener">flightlog ↗</a></td></tr>`).join('')}</tbody></table></div>`,
-        'Startstedene er slått opp på flightlog.org, men har ingen koordinater der. De spørres ikke etter igjen. Får startstedet koordinater på flightlog.org, kommer de med neste gang flystedsdatabasen hentes.')}
+        'Startstedene er slått opp på flightlog.org, men har ingen koordinater der. De spørres ikke etter igjen. Har noen fløyet derfra med spor, regnes posisjonen ut fra første punkt i sporene (medianen, uten spor som starter mer enn 1,5 km unna). Får startstedet koordinater på flightlog.org, går de foran.',
+        (x.nocoord || []).some((s) => s.tracks && s.lat == null) ? '<button class="btn sm" id="iest">Regn ut fra sporene</button>' : '')}
       ${sec('Piloter uten hele turlista', x.notFull.length, plList(x.notFull), 'Hele turlista til disse er ikke hentet, eller er satt til å hentes på nytt. Neste kjøring av bokmerket henter den.')}
       ${sec('Piloter uten turer', x.noFlights.length, plList(x.noFlights), 'Står i klubben hos flightlog, men har ingen registrerte turer.')}`;
+    const eb = $('#iest');
+    if (eb) eb.onclick = async () => { eb.disabled = true; await estimateSites((t) => { eb.textContent = t; }); route(); };
     const rb = $('#iretry');
     if (rb) rb.onclick = async () => { await Store.ext.retryEmpty([]); toast('De tomme sporene prøves på nytt ved neste kjøring av bokmerket'); route(); };
   }
@@ -3620,7 +3636,7 @@ Store.ready.then(function () {
         if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
       else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
-      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
     };
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));
