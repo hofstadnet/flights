@@ -10,7 +10,12 @@ export function flSchema(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_start ON fl_sites (start_id)'),
     // Startsteder som er slått opp på flightlog.org uten å ha koordinater. De spørres ikke etter igjen, og vises som avvik.
     db.prepare('CREATE TABLE IF NOT EXISTS fl_nocoord (start_id TEXT PRIMARY KEY, country_id TEXT, name TEXT, checked_at INTEGER)'),
-  ]);
+  ]).then(async () => {
+    // Posisjon anslått fra første punkt i sporene fra startstedet (lat, lon og antall spor bak anslaget)
+    for (const c of ['lat REAL', 'lon REAL', 'n INTEGER']) {
+      try { await db.prepare(`ALTER TABLE fl_nocoord ADD COLUMN ${c}`).run(); } catch { /* finnes */ }
+    }
+  });
 }
 
 const clean = (v, n) => String(v ?? '').slice(0, n);

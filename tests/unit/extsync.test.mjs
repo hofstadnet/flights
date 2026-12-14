@@ -198,3 +198,44 @@ test('startsteder som mangler, slås opp én gang, og de uten koordinater vises 
   await extRoutes('/ext/sites/20', 'PUT', { body: { countryId: '160', name: 'Testheia 20', lat: 68.3, lon: 16.3 } }, env, null, me, h);
   assert.deepEqual((await extRoutes('/ext/issues', 'GET', null, env, null, me, h)).nocoord, []);
 });
+
+// Startstedets posisjon fra første punkt i sporene, når flightlog ikke har koordinater
+import { firstPoint, siteFromPoints, saveExtTrack } from '../../src/ext.js';
+test('første punkt i et spor, og startstedet som medianen uten spor langt unna', () => {
+  assert.deepEqual(firstPoint('<kml><LineString><coordinates>\n 16.123456,68.654321,640 16.2,68.7,700</coordinates></LineString></kml>'), [68.65432, 16.12346]);
+  assert.deepEqual(firstPoint('<gx:Track><gx:coord>16.5 68.5 600</gx:coord></gx:Track>'), [68.5, 16.5]);
+  assert.equal(firstPoint('<kml></kml>'), null);
+  assert.equal(firstPoint('<coordinates>0,0,0</coordinates>'), null);
+  // Tre spor starter på toppen, ett ble startet i lufta 10 km unna
+  const s = siteFromPoints([[68.5001, 16.5], [68.5, 16.5003], [68.4999, 16.4999], [68.59, 16.5]]);
+  assert.equal(s.n, 3);
+  assert.ok(Math.abs(s.lat - 68.5) < 0.0005 && Math.abs(s.lon - 16.5) < 0.0005);
+  assert.equal(siteFromPoints([]), null);
+});
+
+test('startsteder uten koordinater får posisjon fra sporene, også fra spor lagret før', async () => {
+  const db = memD1(), store = new Map();
+  const env = { DB: db, TRACKS: { put: async (k, v) => { store.set(k, v); }, get: async (k) => (store.has(k) ? { text: async () => store.get(k) } : null) } };
+  await extSchema(db); await syncSchema(db); await flSchema(db);
+  const kml = (lat, lon) => `<kml><coordinates>${lon},${lat},600 ${lon + 0.01},${lat},700</coordinates></kml>`;
+  const fl = (id, sid) => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, data, has_track) VALUES (?, 'eier', 'fl-1', '2026-06-30', ?, 1)`)
+    .run(id, JSON.stringify({ startId: sid, countryId: '160', takeoff: 'Testheia ' + sid }));
+  db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'flightlog', '1', 'Ola Test')`);
+  fl('fl-51', '50'); fl('fl-52', '50'); fl('fl-61', '60');
+  // Et spor lagret før startstedet ble slått opp (som før denne endringen: uten første punkt)
+  store.set('x/eier/51', kml(68.5, 16.5));
+  db.raw.exec(`UPDATE ext_flights SET track_saved = 1 WHERE id = 'fl-51'`);
+  await saveExtTrack(env, 'eier', '52', kml(68.5002, 16.5002));
+  await extRoutes('/ext/sites/50', 'PUT', { body: { countryId: '160', name: 'Testheia 50' } }, env, null, me, h);
+  await extRoutes('/ext/sites/60', 'PUT', { body: { countryId: '160', name: 'Testheia 60' } }, env, null, me, h);
+  const r = await extRoutes('/ext/sites/estimate', 'POST', { body: {} }, env, null, me, h);
+  assert.deepEqual([r.read, r.left, r.estimated], [1, false, 1]);
+  const nc = (await extRoutes('/ext/issues', 'GET', null, env, null, me, h)).nocoord;
+  const s50 = nc.find((s) => s.startId === '50');
+  assert.equal(s50.fromTracks, 2);
+  assert.ok(Math.abs(s50.lat - 68.5001) < 0.0002);
+  assert.equal(nc.find((s) => s.startId === '60').lat, null); // ingen spor derfra
+  // «I lufta samtidig» bruker anslaget
+  const t = await extRoutes('/ext/times', 'GET', null, env, new URL('https://flylogg.test/api/ext/times'), me, h);
+  assert.ok(Math.abs(t.sites['50'][0] - 68.5001) < 0.0002);
+});
