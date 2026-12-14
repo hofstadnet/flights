@@ -3650,7 +3650,7 @@ Store.ready.then(function () {
     if (!window.opener) return;
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
-    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
+    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
     let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
     const clubsDone = [];
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
@@ -3733,13 +3733,25 @@ Store.ready.then(function () {
         clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then((r) => { if (r.coords) sitesOk++; else sitesNo++; }).catch(() => {}));
         if ((sitesOk + sitesNo) % 10 === 0) show(`Startstedene til klubbene: ${num(sitesOk + sitesNo)} av ${num(clubSites.size)} slått opp${sitesNo ? `, ${num(sitesNo)} uten koordinater` : ''} …`);
       } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
-        // Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som ikke lagres, hentes ved neste kjøring.
+        // Fire spor lagres om gangen. Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som
+        // ikke lagres, hentes ved neste kjøring. Bokmerket får kvittering for hvert spor, og venter når det ligger for
+        // langt foran. Er innloggingen utløpt, stoppes hentingen med beskjed om det.
         const put = () => Store.ext.putTrack(String(d.tripId), d.kml);
-        clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then(() => { clubSaved++; }).catch(() => { clubFail++; }));
+        const p = (async () => {
+          while (clubActive >= 4) await new Promise((r) => clubWait.push(r));
+          clubActive++;
+          try { await put().catch((e) => { if (e.status === 401) throw e; return new Promise((r) => setTimeout(r, 5000)).then(put); }); clubSaved++; }
+          catch (e) {
+            clubFail++;
+            if (e.status === 401) window.opener?.postMessage({ type: 'flylogg-error', message: 'Innloggingen i flyloggen er utløpt. Last flyloggen på nytt, logg inn og kjør bokmerket igjen.' }, FL);
+          } finally { clubActive--; clubWait.shift()?.(); }
+          window.opener?.postMessage({ type: 'flylogg-club-saved', n: clubSaved + clubFail }, FL);
+        })();
+        clubP.add(p); p.finally(() => clubP.delete(p));
         if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
       else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
-      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
     };
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));
