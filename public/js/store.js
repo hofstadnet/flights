@@ -101,6 +101,7 @@
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = []) => call('POST', '/ext/sync/done', { clubs }),
       // Klubbene hos flightlog: alle kjente, med kortnavn og antall hentede piloter. setClub velger om en klubb hentes.
       clubs: () => call('GET', '/ext/clubs').then((x) => x.clubs), setClub: (id, harvest) => (forget(), call('PUT', '/ext/sync/clubs/' + encodeURIComponent(id), { harvest }).then((x) => x.clubs)),
+      setClubs: (ids, harvest) => (forget(), call('PUT', '/ext/sync/clubs', { ids, harvest }).then((x) => x.clubs)),
       async track(tripId) { const r = await fetch('/api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
       // Mange spor i samme forespørsel (høyst 20): Map(tur-id → KML). Spor som mangler, er ikke med.
       async tracks(tripIds) {

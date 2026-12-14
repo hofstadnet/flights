@@ -3466,7 +3466,9 @@ Store.ready.then(function () {
       : `${picked.length ? `${picked.length} ${picked.length === 1 ? 'klubb' : 'klubber'} valgt: ${picked.map((c) => c.short).join(', ')}.` : 'Ingen klubber valgt.'} Lista kommer fra flightlog.org og oppdateres når du kjører bokmerket.`;
     if (!clubs.length) { box.innerHTML = ''; return; }
     const q = ($('#flclubq')?.value || '').trim().toLowerCase();
-    box.innerHTML = `<p><input type="search" id="flclubq" placeholder="Finn klubb" aria-label="Finn klubb" value="${esc(q)}"></p>
+    box.innerHTML = `<p class="row-actions"><input type="search" id="flclubq" placeholder="Finn klubb" aria-label="Finn klubb" value="${esc(q)}">
+        <button class="btn sm" id="flcall" title="Velger alle klubbene som vises i lista">Velg alle</button>
+        <button class="btn sm" id="flcnone" title="Fjerner valget på alle klubbene som vises i lista">Fjern alle</button></p>
       <div class="scroll"><table class="tbl small"><thead><tr><th>Hent</th><th>Klubb</th><th>Kortnavn</th><th class="r" title="Piloter i klubben på flightlog.org">Piloter</th><th class="r" title="Piloter som er hentet hit">Hentet</th><th>Sist hentet</th></tr></thead><tbody>
       ${clubs.map((c) => `<tr data-name="${esc(String(c.name || '').toLowerCase())}"${q && !String(c.name || '').toLowerCase().includes(q) ? ' hidden' : ''}>
         <td><input type="checkbox" data-flc="${esc(c.id)}" ${c.harvest ? 'checked' : ''} aria-label="Hent ${esc(c.name || c.id)}"></td>
@@ -3474,6 +3476,21 @@ Store.ready.then(function () {
         <td class="r">${c.members ?? ''}</td><td class="r">${c.pilots ? num(c.pilots) : ''}</td><td class="nowrap">${c.lastRun ? fmtDate(new Date(c.lastRun).toISOString().slice(0, 10)) : ''}</td></tr>`).join('')}
       </tbody></table></div>`;
     $('#flclubq').oninput = (e) => { const v = e.target.value.trim().toLowerCase(); $$('#flclubs tr[data-name]').forEach((tr) => { tr.hidden = !!v && !tr.dataset.name.includes(v); }); };
+    // «Velg alle» og «Fjern alle» gjelder klubbene som vises, så søket kan snevre inn utvalget
+    const bulk = async (on) => {
+      const ids = $$('#flclubs tr[data-name]').filter((tr) => !tr.hidden).map((tr) => tr.querySelector('[data-flc]').dataset.flc)
+        .filter((id) => !!clubs.find((x) => x.id === id)?.harvest !== on);
+      if (!ids.length) { toast(on ? 'Alle klubbene i lista er allerede valgt' : 'Ingen av klubbene i lista er valgt'); return; }
+      const n = `${ids.length} ${ids.length === 1 ? 'klubb' : 'klubber'}`;
+      if (on && !confirm(`Velge ${n} til? Første gang hentes hele historikken til hver pilot, så det tar lang tid med mange klubber.`)) return;
+      if (!on && !confirm(`Fjerne valget på ${n}? Det som er hentet, blir liggende.`)) return;
+      try {
+        renderFlClubs(await Store.ext.setClubs(ids, on));
+        toast(on ? `${n} hentes neste gang du kjører bokmerket` : `${n} hentes ikke lenger. Det som er hentet, blir liggende.`);
+      } catch (e) { toast(e.message); }
+    };
+    $('#flcall').onclick = () => bulk(true);
+    $('#flcnone').onclick = () => bulk(false);
     $$('[data-flc]').forEach((el) => el.onchange = async () => {
       const c = clubs.find((x) => x.id === el.dataset.flc);
       try {

@@ -186,7 +186,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 
 - Lista over klubbene i landet hentes hver gang bokmerket kjøres, og lagres i `ext_clubs`: navn, antall piloter, om
   klubben skal hentes (`harvest`) og når den sist ble hentet. Valget lagres med en gang du krysser av, og tabellen har
-  søk. Første gang er lista tom til bokmerket har kjørt én gang.
+  «Velg alle» og «Fjern alle» (for klubbene som vises etter søket, `PUT /api/ext/sync/clubs`)
+  og søk. Første gang er lista tom til bokmerket har kjørt én gang.
 - Klubbene knyttes til NLF-lista ut fra navnet (`nlfMatch` i `src/club.js`): samme navn, ellers samme første ord (stedet)
   når det bare er én slik klubb i hver liste. Kortnavnet (HPGT, BHPGK …) kommer fra NLF-lista, ellers lages det av navnet.
 - Hver pilot hører til klubben sin hos flightlog (`fl_club`). Pilotene som var hentet før det gikk an å velge flere
