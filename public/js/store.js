@@ -98,6 +98,7 @@
       import: (pilots, flights) => call('POST', '/ext/import', { pilots, flights }), missingTracks: () => call('GET', '/ext/missing-tracks'),
       missingSites: () => call('GET', '/ext/missing-sites').then((x) => x.sites), putSite: (s) => call('PUT', '/ext/sites/' + encodeURIComponent(s.startId), s),
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
+      siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = []) => call('POST', '/ext/sync/done', { clubs }),
