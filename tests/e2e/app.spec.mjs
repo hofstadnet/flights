@@ -168,6 +168,36 @@ test('avspillingen går til den siste viste piloten har landet', async () => {
   await noProblems();
 });
 
+test('fullskjerm uten menyer: liten avspiller med spoling, og menyene kan hentes fram igjen', async () => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator('.viz .fsbtn').click();
+  // Smal skjerm: bare kartet er standard
+  await page.waitForFunction(() => document.querySelector('.viz').classList.contains('bare'), null, { timeout: 10_000 });
+  const r = await page.evaluate(() => {
+    const hud = document.querySelector('.fs-hud').getBoundingClientRect(), body = document.querySelector('.viz-body').getBoundingClientRect();
+    return { hud: hud.height, tabs: getComputedStyle(document.querySelector('.viz-tabs')).display, body: body.height, vh: window.innerHeight };
+  });
+  expect(r.tabs, 'menylinja er skjult').toBe('none');
+  expect(r.hud, 'avspilleren er én linje').toBeLessThan(60);
+  expect(r.body, 'kartet fyller nesten hele skjermen').toBeGreaterThan(r.vh * 0.9);
+  // Spol til midten og videre med piltasten
+  await page.locator('.fs-hud .hud-seek').fill('500');
+  const t1 = await page.evaluate(() => document.querySelector('.fs-hud .hud-time')?.textContent || document.getElementById('live').textContent);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);
+  const v = await page.evaluate(() => +document.querySelector('.fs-hud .hud-seek').value);
+  expect(v, 'piltasten spoler fram').toBeGreaterThan(500);
+  expect(t1).toBeTruthy();
+  await page.screenshot({ path: 'test-results/mobil-fullskjerm.png' });
+  // Menyene tilbake, og lukk fullskjermen
+  await page.locator('.fs-hud .btn', { hasText: '☰' }).click();
+  await page.waitForFunction(() => !document.querySelector('.viz').classList.contains('bare'));
+  await page.locator('.viz .fsbtn').click();
+  await page.waitForFunction(() => !document.querySelector('.viz').classList.contains('pseudo-fs') && !document.fullscreenElement);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await noProblems();
+});
+
 test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
   await page.evaluate(() => document.getElementById('v3d').scrollIntoView({ block: 'start' }));
   const b = await page.locator('#v3d').boundingBox();
