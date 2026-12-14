@@ -170,3 +170,31 @@ test('fra én klubb til flere: klubben og pilotene fra før får plass i klubbli
   const pl = (await extRoutes('/ext/pilots', 'GET', null, env, url, me, h)).pilots;
   assert.deepEqual(pl.map((x) => [x.extId, x.club.short]).sort(), [['202', 'KS'], ['301', 'KS']]);
 });
+
+// Startstedene til klubbturene: ett felles oppslag per startsted, uansett hvor mange piloter som har fløyet der
+import { flSchema } from '../../src/flsites.js';
+test('startsteder som mangler, slås opp én gang, og de uten koordinater vises som avvik', async () => {
+  const db = memD1(), env = { DB: db };
+  await extSchema(db); await syncSchema(db); await flSchema(db);
+  const fl = (id, pilot, sid, track = 0) => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, data, has_track, track_saved) VALUES (?, 'eier', ?, '2026-06-30', ?, ?, ?)`)
+    .run(id, pilot, JSON.stringify({ startId: sid, countryId: '160', takeoff: 'Testheia ' + sid }), track, track);
+  db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'flightlog', '1', 'Ola Test'), ('fl-2', 'eier', 'flightlog', '2', 'Kari Test');
+    INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon) VALUES ('s10', '10', '160', 'Kjent', 68.1, 16.1);`);
+  fl('fl-t1', 'fl-1', '10'); fl('fl-t2', 'fl-1', '20'); fl('fl-t3', 'fl-2', '20', 1); fl('fl-t4', 'fl-2', 30);
+  const missing = async () => (await extRoutes('/ext/missing-sites', 'GET', null, env, null, me, h)).sites;
+  assert.deepEqual((await missing()).map((s) => [s.startId, s.countryId, s.name]).sort(), [['20', '160', 'Testheia 20'], ['30', '160', 'Testheia 30']]);
+
+  // Med koordinater: én rad i flystedsdatabasen. Uten: én rad i fl_nocoord. Ingen av dem spørres etter igjen.
+  assert.deepEqual(await extRoutes('/ext/sites/20', 'PUT', { body: { countryId: '160', name: 'Testheia 20', lat: null, lon: null } }, env, null, me, h), { ok: true, coords: false });
+  assert.deepEqual(await extRoutes('/ext/sites/30', 'PUT', { body: { countryId: '160', name: 'Testheia 30', lat: 68.2, lon: 16.2, ele: 640 } }, env, null, me, h), { ok: true, coords: true });
+  assert.deepEqual(await missing(), []);
+  assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM fl_sites WHERE start_id = '30'`).get().n, 1);
+  assert.equal((await extRoutes('/ext/sites/40', 'PUT', { body: { lat: 1, lon: 1 } }, env, null, me, h)).status, 400);
+
+  const issues = await extRoutes('/ext/issues', 'GET', null, env, null, me, h);
+  assert.deepEqual(issues.nocoord.map((s) => [s.startId, s.flights, s.pilots, s.tracks]), [['20', 2, 2, 1]]);
+
+  // Får startstedet koordinater senere, forsvinner avviket
+  await extRoutes('/ext/sites/20', 'PUT', { body: { countryId: '160', name: 'Testheia 20', lat: 68.3, lon: 16.3 } }, env, null, me, h);
+  assert.deepEqual((await extRoutes('/ext/issues', 'GET', null, env, null, me, h)).nocoord, []);
+});

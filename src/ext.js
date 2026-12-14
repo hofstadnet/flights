@@ -141,16 +141,21 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     const flt = (where) => q(`SELECT f.id, f.pilot_id, p.name, f.date, f.time, json_extract(f.data, '$.takeoff') AS takeoff, json_extract(f.data, '$.icon') AS icon,
       json_extract(f.data, '$.flDate') AS fl_date, f.has_track, f.track_saved FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
       WHERE f.owner = ?1 AND ${where} ORDER BY f.date DESC LIMIT 20000`);
-    const [missing, empty, nodate, fixed, unknown, notFull, noFlights] = await Promise.all([
+    const [missing, empty, nodate, fixed, unknown, notFull, noFlights, nocoord] = await Promise.all([
       flt('f.has_track = 1 AND f.track_saved = 0'), flt('f.track_saved = -1'),
       flt(`f.date LIKE '%-00%'`), flt(`json_extract(f.data, '$.dateFrom') = 'spor'`), flt(`json_extract(f.data, '$.cls') = 'ANNET'`),
       q('SELECT id, ext_id, name FROM ext_pilots WHERE owner = ?1 AND merged_into IS NULL AND scope IS NULL AND full_at IS NULL ORDER BY name'),
       q('SELECT p.id, p.ext_id, p.name FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL AND NOT EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = p.owner AND f.pilot_id = p.id) ORDER BY p.name'),
+      q(`SELECT n.start_id, n.country_id, n.name, COUNT(*) AS flights, COUNT(DISTINCT f.pilot_id) AS pilots, SUM(f.track_saved = 1) AS tracks
+        FROM ext_flights f JOIN fl_nocoord n ON n.start_id = CAST(json_extract(f.data, '$.startId') AS TEXT)
+        WHERE f.owner = ?1 AND NOT EXISTS (SELECT 1 FROM fl_sites s WHERE s.start_id = n.start_id) GROUP BY n.start_id ORDER BY flights DESC LIMIT 2000`),
     ]);
     const fl = (x) => ({ id: x.id, tripId: x.id.slice(3), pilotId: x.pilot_id, pilot: x.name, date: x.date, time: x.time, takeoff: x.takeoff, icon: x.icon, flDate: x.fl_date,
       hasTrack: !!x.has_track, trackSaved: x.track_saved, url: `https://flightlog.org/fl.html?l=1&a=34&trip_id=${x.id.slice(3)}` });
     const pl = (x) => ({ id: x.id, extId: x.ext_id, name: x.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${x.ext_id}` });
-    return h.json({ missing: missing.map(fl), empty: empty.map(fl), nodate: nodate.map(fl), fixed: fixed.map(fl), unknown: unknown.map(fl), notFull: notFull.map(pl), noFlights: noFlights.map(pl) });
+    return h.json({ missing: missing.map(fl), empty: empty.map(fl), nodate: nodate.map(fl), fixed: fixed.map(fl), unknown: unknown.map(fl), notFull: notFull.map(pl), noFlights: noFlights.map(pl),
+      nocoord: nocoord.map((x) => ({ startId: x.start_id, name: x.name, flights: x.flights, pilots: x.pilots, tracks: x.tracks || 0,
+        url: `https://flightlog.org/fl.html?l=1&a=22&country_id=${x.country_id}&start_id=${x.start_id}` })) });
   }
   // Merker spor som flightlog leverte tomme, for nytt forsøk ved neste kjøring av bokmerket
   if (path === '/ext/issues/retry-empty' && m === 'POST') {
@@ -214,6 +219,37 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   if (path === '/ext/import' && m === 'POST') {
     const b = await h.readBody(req, 3e6);
     return h.json({ ok: true, saved: await importExt(db, me.id, Array.isArray(b.pilots) ? b.pilots : [], Array.isArray(b.flights) ? b.flights.slice(0, 2000) : []) });
+  }
+  // Startstedene klubbturene bruker, som verken finnes i flystedsdatabasen eller er slått opp uten koordinater.
+  // Bokmerket slår dem opp én og én, og svaret lagres med PUT /ext/sites/:id.
+  if (path === '/ext/missing-sites' && m === 'GET') {
+    const { results } = await db.prepare(`SELECT x.sid, x.cid, x.name FROM (SELECT CAST(json_extract(data, '$.startId') AS TEXT) AS sid,
+      MAX(CAST(json_extract(data, '$.countryId') AS TEXT)) AS cid, MAX(json_extract(data, '$.takeoff')) AS name FROM ext_flights
+      WHERE owner = ?1 AND json_extract(data, '$.startId') IS NOT NULL GROUP BY sid) x
+      WHERE x.cid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fl_sites s WHERE s.start_id = x.sid) AND NOT EXISTS (SELECT 1 FROM fl_nocoord n WHERE n.start_id = x.sid)
+      LIMIT 5000`).bind(me.id).all();
+    return h.json({ sites: results.filter((r) => /^\d{1,9}$/.test(r.sid) && /^\d{1,5}$/.test(r.cid)).map((r) => ({ startId: r.sid, countryId: r.cid, name: r.name || null })) });
+  }
+  const rs = path.match(/^\/ext\/sites\/(\d{1,9})$/);
+  if (rs && m === 'PUT') {
+    const b = await h.readBody(req, 20000);
+    const cid = /^\d{1,5}$/.test(String(b.countryId || '')) ? String(b.countryId) : null;
+    if (!cid) return h.err(400, 'Mangler land');
+    const name = String(b.name || '').slice(0, 120) || `flightlog-startsted ${rs[1]}`;
+    const coord = (v, lim) => (v !== null && v !== '' && Number.isFinite(+v) && Math.abs(+v) <= lim ? +v : null);
+    const lat = coord(b.lat, 90), lon = coord(b.lon, 180), ele = coord(b.ele, 9000), now = Date.now();
+    if (lat == null || lon == null || (lat === 0 && lon === 0)) {
+      await db.prepare(`INSERT INTO fl_nocoord (start_id, country_id, name, checked_at) VALUES (?1, ?2, ?3, ?4)
+        ON CONFLICT(start_id) DO UPDATE SET country_id = ?2, name = ?3, checked_at = ?4`).bind(rs[1], cid, name, now).run();
+      return h.json({ ok: true, coords: false });
+    }
+    await db.batch([
+      db.prepare(`INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon, ele, descr, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        ON CONFLICT(key) DO UPDATE SET country_id = ?3, name = ?4, lat = ?5, lon = ?6, ele = COALESCE(?7, ele), descr = ?8, updated_at = ?9`)
+        .bind('s' + rs[1], rs[1], cid, name, lat, lon, ele == null ? null : Math.round(ele), String(b.description || '').slice(0, 2000), now),
+      db.prepare('DELETE FROM fl_nocoord WHERE start_id = ?').bind(rs[1]),
+    ]);
+    return h.json({ ok: true, coords: true });
   }
   if (path === '/ext/missing-tracks' && m === 'GET') {
     const { results } = await db.prepare('SELECT id FROM ext_flights WHERE owner = ? AND has_track = 1 AND track_saved = 0 ORDER BY date DESC LIMIT 20000').bind(me.id).all();

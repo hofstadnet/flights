@@ -177,6 +177,13 @@ Ett land om gangen.
   få koordinatene (to om gangen).
 - Land som allerede finnes i databasen, hoppes over (`skipCountries`). Bokmerket prøver igjen etter 3, 10 og 30 s når
   flightlog.org svarer 5xx.
+- Én rad per startsted hos flightlog.org (nøkkelen er `s` + startstedets ID), uansett hvor mange piloter og turer som
+  bruker det. Turene peker på startstedet med `startId` og `countryId`.
+- Startstedene klubbturene bruker, men som mangler i databasen (`GET /api/ext/missing-sites`), slår bokmerket (v3)
+  opp én og én før klubbenes spor, to om gangen. Svaret lagres med `PUT /api/ext/sites/:id`: med koordinater i
+  `fl_sites`, uten koordinater i `fl_nocoord`. Ingen av dem spørres etter igjen.
+- Startsteder uten koordinater vises under Klubbpiloter › Avvik, med antall turer, piloter og spor. Turene derfra kan
+  ikke plasseres ut fra startstedet. Får startstedet koordinater senere, forsvinner avviket.
 
 ## Klubbpiloter fra flightlog.org
 
