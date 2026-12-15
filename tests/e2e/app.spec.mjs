@@ -440,6 +440,97 @@ test('klubbene fra flightlog.org: velg klubber og se pilotene i én klubb', asyn
 });
 
 // Feltet heter ikke «name»: DOMPurify fjerner name="name" i skjemaer, og da kom navnet aldri med
+test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per pilot', async () => {
+  // Oppdiktede piloter med turer i to år og to klasser
+  const pilots = [{ extId: 97101, name: 'Prøvepilot Alfa', flClub: 9971 }, { extId: 97102, name: 'Prøvepilot Beta', flClub: 9971 }];
+  const tur = (tripId, pilotExtId, date, durationSec, distanceKm, takeoff, cls = 'PG', glider = 'Prøvevinge 1') => ({ tripId, pilotExtId, date, time: '12:00', durationSec, distanceKm, takeoff, cls, glider, starts: 1 });
+  const flights = [
+    tur(9710001, 97101, '2025-05-01', 3600, 12, 'Prøveheia'),
+    tur(9710002, 97101, '2025-06-01', 1800, 4, 'Prøveheia'),
+    tur(9710003, 97101, '2024-07-01', 600, 0, 'Prøvetoppen', 'SPG', 'Prøvevinge 2'),
+    tur(9710004, 97102, '2024-08-01', 5400, 30, 'Prøvetoppen'),
+  ];
+  await page.evaluate(async (x) => { await Store.ext.import(x.pilots, x.flights); }, { pilots, flights });
+  const prefs = () => page.evaluate(() => Store.LS.get('prefs', {}).clubStats || {});
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));
+
+  // Pilotlista for alle klubber, søkt ned til de to pilotene
+  await go('#/klubbpiloter?klubb=');
+  await page.locator('#psq').fill('prøvepilot');
+  const rows = page.locator('#ptbl tr[data-pname]:visible');
+  const names = () => rows.locator('a[href^="#/klubbpiloter/"]').allInnerTexts();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: 'Prøvepilot Alfa' })).toContainText('1,7'); // timer alle år
+
+  // Et år: tallene gjelder bare det året, og piloter uten turer det året vises ikke
+  await page.locator('#pyear').selectOption('2025');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Prøvepilot Alfa');
+  await expect(rows.first()).toContainText('1,5');
+  await expect(page.locator('#ptbl')).toContainText('uten turer i utvalget vises ikke');
+  await expect(rows.first().locator('a[href^="#/klubbpiloter/"]')).toHaveAttribute('href', '#/klubbpiloter/fl-97101/2025');
+  // En klasse for alle år
+  await page.locator('#pyear').selectOption('');
+  await page.locator('#pcls').selectOption('SPG');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Prøvepilot Alfa');
+  await page.locator('#pcls').selectOption('alle');
+  await expect(rows).toHaveCount(2);
+
+  // Sortering på en kolonne, med tastaturet, og den huskes
+  await expect.poll(names).toEqual(['Prøvepilot Alfa', 'Prøvepilot Beta']); // flest turer først
+  const maxKm = page.locator('#ptbl [data-ps="maxKm"]');
+  await maxKm.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(names).toEqual(['Prøvepilot Beta', 'Prøvepilot Alfa']);
+  await expect(page.locator('#ptbl th[aria-sort="descending"]')).toContainText('Maks km');
+  await page.locator('#ptbl [data-ps="maxKm"]').click();
+  await expect.poll(names).toEqual(['Prøvepilot Alfa', 'Prøvepilot Beta']);
+  expect(await prefs()).toMatchObject({ psort: 'maxKm', pdir: 1 });
+
+  // Oversikten for én pilot, for alle år
+  await rows.filter({ hasText: 'Prøvepilot Alfa' }).locator('a[href^="#/klubbpiloter/"]').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97101');
+  await expect(page.locator('#view h1')).toContainText('Prøvepilot Alfa');
+  await expect(page.locator('#view .kpi', { hasText: 'Turer' })).toContainText('3');
+  await expect(page.locator('#view .rec', { hasText: 'Lengste tur' })).toContainText('1 t 0 min');
+  await expect(page.locator('#view .rec', { hasText: 'Lengste distanse' })).toContainText('12,0 km');
+  await expect(page.locator('#view h2', { hasText: 'Flytimer per år' })).toBeVisible();
+  // Turene sorteres på tid med en knapp i overskriften
+  await page.locator('#ptrips [data-fs="sec"]').click();
+  await expect(page.locator('#ptrips tbody tr').first()).toContainText('1 t 0 min');
+  await page.locator('#ptrips [data-fs="sec"]').click();
+  await expect(page.locator('#ptrips tbody tr').first()).toContainText('10 min');
+
+  // Et år velges i lista øverst og står i adressen
+  await page.locator('#pyr').selectOption('2025');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97101/2025');
+  await expect(page.locator('#view .kpi', { hasText: 'Turer' })).toContainText('2');
+  await expect(page.locator('#view h2', { hasText: 'Flytimer per måned, 2025' })).toBeVisible();
+  await expect(page.locator('#ptrips tbody tr')).toHaveCount(2);
+  // Klassen: piloten har fløyet både PG og SPG
+  await page.locator('#pkl').selectOption('SPG');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97101/2025?klasse=SPG');
+  await expect(page.locator('#ptrips')).toContainText('Ingen turer i utvalget');
+  // Per år-tabellen går til et annet år
+  await page.locator('#view a[href="#/klubbpiloter/fl-97101/2024?klasse=SPG"]').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97101/2024?klasse=SPG');
+  await expect(page.locator('#ptrips tbody tr')).toHaveCount(1);
+  await expect(page.locator('#ptrips tbody tr').first()).toContainText('Prøvetoppen');
+  await noProblems();
+
+  // Piloter: finn en klubbpilot uten å gå via Klubb
+  await go('#/piloter');
+  await page.locator('#xpq').fill('beta');
+  const hit = page.locator('#xpres a', { hasText: 'Prøvepilot Beta' });
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97102');
+  await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toContainText('1,5');
+  await noProblems();
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));
+});
+
 test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
   await go('#/brukere');
   await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');

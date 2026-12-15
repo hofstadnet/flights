@@ -267,10 +267,20 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   ikke med i det åpne API-et eller MCP. Svarene caches ikke (`no-store`), unntatt sporene, som bare nettleseren kan
   holde på i en time (`private, max-age=3600`).
 - Siden Klubb › Klubbpiloter viser pilotene (klubb, turer, spor, timer, første og siste tur), hver pilots turer, og
-  startstedene måned for måned. Den viser én klubb om gangen: valget øverst (`?klubb=` i adressen) huskes, og første
+  startstedene måned for måned. Pilotlista har tall per pilot for et valgt år og en valgt klasse: turer, flydager,
+  timer, samlet distanse, lengste tur, lengste distanse, startsteder og spor (`GET /api/ext/pilots?stats=1&year=&cls=`,
+  som også gir årene med turer). Med et år eller en klasse vises bare piloter med turer i utvalget. Lista sorteres med
+  knappene i overskriftene, og år, klasse og sortering huskes (`clubStats` i `prefs`). Den viser én klubb om gangen: valget øverst (`?klubb=` i adressen) huskes, og første
   gang vises klubben din, ut fra NLF-lista. Lenken på Klubb-siden går til klubbpilotene i samme klubb, med antall.
   Kortnavnet til klubben står også ved navnet i «I lufta samtidig», i dagsvisningen og på turer fra flightlog. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
   turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
+- Hver pilot har en oversikt som forsiden (`#/klubbpiloter/<id>`, med år `#/klubbpiloter/<id>/<år>` og klasse
+  `?klasse=SPG`): nøkkeltall, rekorder (lengste tur, lengste distanse, første og siste tur), flytimer per år eller per
+  måned, startsteder, tall per år, vinger, klasser og land, og turene, som sorteres med overskriftene. Piloter utenfor
+  klubbene (`scope = 'start'`) får også en side, men uten sammenslåing og ny henting. Lenken fra pilotlista tar med året
+  og klassen som er valgt der.
+- Under Piloter kan eieren søke blant klubbpilotene og åpne en pilot direkte, uten å gå via Klubb. Lista hentes først
+  når du skriver.
 - Har samme person flere flightlog-kontoer, slås de sammen fra pilotens side («Samme person som»). Turene flyttes, og
   den andre kontoen får `merged_into`, slik at senere hentinger havner på samme pilot. «Skill ut» opphever det, og
   turene flyttes tilbake ved neste kjøring av bokmerket. Sletter du piloten, slettes og sperres begge kontoene.
@@ -394,7 +404,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   stigning, sterkeste stig, beste arbeidsstigning og glidetall.
 - Snitt: tid og XC per tur, turer og timer per år, turer per aktiv måned.
 - Fordeling: stablede søyler per år, eller per måned i et valgt år. Viser tid, antall eller XC km, delt på gren eller
-  vinge.
+  vinge. Grafen har samme stil som de andre søylediagrammene: fast høyde, så tekst og søyler ikke skaleres med
+  bredden, og PG (eller vingen med mest) i hovedfargen.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -412,7 +423,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Et startsted innen 400 m fra et kjent flysted telles der. Ellers vises det som eget sted merket «flightlog», med
   posisjonen fra flystedsdatabasen eller fra sporene. Startsteder uten posisjon står under tabellen.
 - Klubbpiloter har søk i pilotlista (også navnene på sammenslåtte kontoer) og en lenke til flystedene på kartet.
-  Pilotsiden viser flystedene til piloten og lenker til kartet.
+  Pilotsiden viser de mest brukte startstedene til piloten og lenker til kartet.
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
