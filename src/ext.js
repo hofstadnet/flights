@@ -331,6 +331,9 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.fl_club = ?${args.length}`; }
     else if (ID.test(url.searchParams.get('pilot') || '')) { args.push(url.searchParams.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
     else where += ' AND p.hidden = 0 AND p.scope IS NULL';
+    // ?year=: bare turene det året («2024-00-00», ukjent måned og dag, hører også til 2024)
+    const yr = url.searchParams.get('year');
+    if (/^\d{4}$/.test(yr || '')) { args.push(yr + '-', +yr + 1 + '-'); where += ` AND f.date >= ?${args.length - 1} AND f.date < ?${args.length}`; }
     const { results } = await db.prepare(`SELECT CAST(json_extract(f.data, '$.startId') AS TEXT) AS sid, MAX(CAST(json_extract(f.data, '$.countryId') AS TEXT)) AS cid,
       MAX(json_extract(f.data, '$.takeoff')) AS name, COUNT(*) AS n, SUM(COALESCE(CAST(json_extract(f.data, '$.starts') AS INTEGER), 1)) AS starts,
       COUNT(DISTINCT f.pilot_id) AS pilots, SUM(COALESCE(CAST(json_extract(f.data, '$.durationSec') AS INTEGER), 0)) AS sec,

@@ -271,12 +271,14 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   timer, samlet distanse, lengste tur, lengste distanse, startsteder og spor (`GET /api/ext/pilots?stats=1&year=&cls=`,
   som også gir årene med turer). Med et år eller en klasse vises bare piloter med turer i utvalget. Lista sorteres med
   knappene i overskriftene, og år, klasse og sortering huskes (`clubStats` i `prefs`). Den viser én klubb om gangen: valget øverst (`?klubb=` i adressen) huskes, og første
-  gang vises klubben din, ut fra NLF-lista. Lenken på Klubb-siden går til klubbpilotene i samme klubb, med antall.
+  gang vises klubben din, ut fra NLF-lista. Klubb-siden kan vise klubbpilotene i stedet for de delte turene (se under).
   Kortnavnet til klubben står også ved navnet i «I lufta samtidig», i dagsvisningen og på turer fra flightlog. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
   turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
 - Hver pilot har en oversikt som forsiden (`#/klubbpiloter/<id>`, med år `#/klubbpiloter/<id>/<år>` og klasse
   `?klasse=SPG`): nøkkeltall, rekorder (lengste tur, lengste distanse, første og siste tur), flytimer per år eller per
-  måned, startsteder, tall per år, vinger, klasser og land, og turene, som sorteres med overskriftene. Piloter utenfor
+  måned, startsteder, tall per år, vinger, klasser og land, og turene. Startsteder, tall per år, vinger og turer
+  sorteres med knappene i overskriftene (klikk igjen for å snu). Lange lister viser de første 10 startstedene og 8
+  vingene, med en knapp for resten, og summen for alle år står alltid nederst. Piloter utenfor
   klubbene (`scope = 'start'`) får også en side, men uten sammenslåing og ny henting. Lenken fra pilotlista tar med året
   og klassen som er valgt der.
 - Under Piloter kan eieren søke blant klubbpilotene og åpne en pilot direkte, uten å gå via Klubb. Lista hentes først
@@ -385,14 +387,20 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Overlapper to lapper, vises den nærmeste (eller den du følger). «Navn» i verktøylinja skjuler dem. Når du følger
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
 - Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor flyturene (fra avgang til landing), og 30 % av
-  utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet har én tekstur per høydeflis: skarpest
-  der sporene går (opptil zoomnivå 17), nesten like skarpt i raden rundt, grovere utover, høyst 400 bildefliser til
-  sammen. Avstanden regnes til selve sporene, ikke til et rektangel rundt turen. Først vises ett grovt bilde per høydeflis, så kommer de
-  skarpe bildene inn etter hvert, nærmest sporet først.
+  utstrekningen for lange turer, med opptil 48 høydefliser.
+- Flyfotoet fordeles som et kvadtre: hver høydeflis deles i mindre ruter der sporene går, og hver rute får et bilde
+  med sitt eget zoomnivå. Ruta som gir mest skarphet per bildeflis, ut fra avstanden til sporene, blir skarpere først,
+  til 400 bildefliser er brukt (250 på mobil og maskiner med lite minne). Avstanden regnes til selve sporene, ikke til
+  et rektangel rundt turen, så hele sporet får samme skarphet, også lange turer. Først vises ett grovt bilde per
+  høydeflis, så kommer de skarpe rutene inn, nærmest sporet først. En rute som ikke er lastet ennå, viser et forstørret
+  bilde fra ruta over, så det aldri blir svarte hull.
+- Rundt kameraet hentes skarpere ruter (opptil zoomnivå 17) for det som synes på skjermen, høyst 240 (120 på mobil).
+  De oppdateres når kameraet flytter seg, også når du følger en pilot, og ruter som ikke trengs lenger, frigjøres.
 - Terrenget går mellom ±85° og ikke over datolinja. Får utsnittet ikke plass i 48 høydefliser på zoomnivå 6 (f.eks. et
   spor med et punkt langt utenfor), sier 3D at området er for stort, i stedet for å bygge et kart som ikke virker.
 - «Steder» viser stedsnavn fra Kartverket i 3D (bare Norge): byer og tettsteder først, så fjell og topper, vann, fjorder
-  og bygder. Navnene er 22 px høye på avstand og vokser til 36 px når du zoomer inn. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
+  og bygder. Navnene er lysegrå med en myk, mørk skygge i stedet for en skarp kant, 20 px høye på avstand og opptil
+  29 px nær, og de tones ut med avstanden. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
   midtpunktene for området som vises, ikke sporet.
 - Fjell og topper får høyden etter navnet. Den hentes fra Kartverkets høydemodell der navnet står og på det høyeste
   punktet i terrenget like ved (innen 300 m), og den høyeste av dem brukes. Svarer ikke Kartverket, brukes terrenget i
@@ -419,6 +427,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
 - «Hvem» på Flysteder (bare når du har hentet klubbpiloter): Meg, Alle klubbpiloter, én klubb eller én pilot. Adressen
   er `#/flysteder?klubb=<id>`, `?pilot=fl-<id>` eller `?alle=1`. Tallene kommer fra `GET /api/ext/site-stats` (starter,
+  eventuelt bare for ett år med `?year=`,
   piloter, timer og siste tur per startsted hos flightlog, uten skjulte piloter, unntatt når én pilot er valgt).
   Et startsted innen 400 m fra et kjent flysted telles der. Ellers vises det som eget sted merket «flightlog», med
   posisjonen fra flystedsdatabasen eller fra sporene. Startsteder uten posisjon står under tabellen.
@@ -441,6 +450,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Et klikk på en pilot som ikke er i lufta nå, hopper til avgangen og følger piloten.
 - Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Kilden
   velges per kartflis, så hver flis hentes bare ett sted. Flyfoto (Esri) dekker hele verden.
+- I mørkt tema blir topokartet og OpenStreetMap mørke (fargene snus med et CSS-filter på lag med klassen
+  `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
 ## Utvikling
@@ -506,6 +517,15 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   tur.
   Lisensnummer og fødselsdato lagres ikke.
 - Klubbsiden viser de lengste delte turene siste 7 dager. Er det ingen, vises de siste 30 dager, 90 dager eller året.
+- Kartet på klubbsiden viser startstedene som ble brukt det året (oransje, større jo flere turer) og de andre kjente
+  flystedene (grå, fra HPGT og dine egne), med lenke til flystedet.
+- Har du hentet klubbpiloter fra flightlog.org, kan klubbsiden vise dem i stedet for de delte turene («Delte turer» /
+  «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
+  på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
+  (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder) og de siste turene, med lenker til
+  turene og pilotene. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
+  `GET /api/ext/pilots?stats=1&year=`, `GET /api/ext/flights?club=&from=&to=` og `GET /api/ext/site-stats?club=&year=`,
+  som bare gir eierens egne data. Andre brukere ser bare de delte turene.
 
 ## Filer
 

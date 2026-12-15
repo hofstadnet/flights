@@ -503,6 +503,21 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   await expect(page.locator('#ptrips tbody tr').first()).toContainText('1 t 0 min');
   await page.locator('#ptrips [data-fs="sec"]').click();
   await expect(page.locator('#ptrips tbody tr').first()).toContainText('10 min');
+  // Startsteder, år og vinger sorteres også på overskriftene, og summen for alle år står nederst
+  const first = (id) => page.locator(`${id} tbody tr`).first();
+  await expect(first('#psites')).toContainText('Prøveheia'); // flest starter først
+  await page.locator('#psites [data-ts="starts"]').click();
+  await expect(first('#psites')).toContainText('Prøvetoppen');
+  await expect(page.locator('#psites th[aria-sort="ascending"]')).toContainText('Starter');
+  await expect(first('#pyears')).toContainText('2025'); // nyeste år først
+  await page.locator('#pyears [data-ts="k"]').click();
+  await expect(first('#pyears')).toContainText('2024');
+  await expect(page.locator('#pyears tbody tr').last()).toContainText('Alle år');
+  await expect(first('#pwings')).toContainText('Prøvevinge 1'); // flest timer først
+  await page.locator('#pwings [data-ts="k"]').click();
+  await expect(first('#pwings')).toContainText('Prøvevinge 1');
+  await page.locator('#pwings [data-ts="k"]').click();
+  await expect(first('#pwings')).toContainText('Prøvevinge 2');
 
   // Et år velges i lista øverst og står i adressen
   await page.locator('#pyr').selectOption('2025');
@@ -565,6 +580,63 @@ test('eieren flytter tilgangslisten fra GitHub inn i appen', async () => {
   await row.locator('[data-unaccess]').click();
   await expect(page.locator('#access tr', { hasText: 'Testperson Liste' })).toContainText('Tilgangslisten i GitHub');
   await expect(page.locator('#importlist')).toHaveCount(1);
+  await noProblems();
+});
+
+// Klubb kan vise klubbpilotene fra flightlog.org i stedet for de delte turene (bare for den som har hentet dem),
+// og kartene blir mørke i mørkt tema
+test('klubb: statistikk fra klubbpilotene, og mørke kart i mørkt tema', async () => {
+  const pilots = [{ extId: 97201, name: 'Prøvepilot Gamma', flClub: 9972 }, { extId: 97202, name: 'Prøvepilot Delta', flClub: 9972 }];
+  const tur = (tripId, pilotExtId, date, durationSec, distanceKm, takeoff, startId) => ({ tripId, pilotExtId, date, time: '13:00', durationSec, distanceKm, takeoff, startId, cls: 'PG', starts: 1 });
+  const flights = [
+    tur(9720001, 97201, '2025-04-10', 3600, 22, 'Prøvenuten', 9972001),
+    tur(9720002, 97201, '2025-05-10', 1200, 3, 'Prøvenuten', 9972001),
+    tur(9720003, 97202, '2025-05-11', 7200, 41, 'Prøveknausen', 9972002),
+    tur(9720004, 97202, '2024-06-01', 900, 0, 'Prøveknausen', 9972002),
+  ];
+  const catalogue = "<table><tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=9972'>Prøveklubb To</a></td><td bgcolor='white'>2</td></tr></table>";
+  const theme = await page.evaluate(async (x) => {
+    await Store.ext.page({ kind: 'clubs', countryId: '160', html: x.catalogue });
+    await Store.ext.import(x.pilots, x.flights);
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubSrc: 'fl', extClub: '9972' });
+    return Theme.pref();
+  }, { pilots, flights, catalogue });
+
+  const kpiOf = (label) => page.locator('#view .kpi').filter({ has: page.locator('.kpi-l', { hasText: new RegExp(`^${label}$`) }) });
+
+  // Valget står øverst på Klubb, og klubbpilotene vises for året i adressen
+  await go('#/klubb/2025');
+  await page.locator('[data-csrc="x"]').click();
+  await expect(page.locator('#view h1')).toContainText('Prøveklubb To');
+  await expect(page.locator('[data-csrc="x"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(kpiOf('Flyturer')).toContainText('3');
+  await expect(kpiOf('Piloter')).toContainText('2');
+  await expect(kpiOf('Distanse')).toContainText('66 km');
+  // Lengste tur først, med lenke til turen og til piloten
+  const firstLong = page.locator('#xlong tbody tr').first();
+  await expect(firstLong).toContainText('Prøvepilot Delta');
+  await expect(firstLong.locator('a[href="#/tur/x-9720003"]')).toHaveCount(1);
+  await expect(firstLong.locator('a[href="#/klubbpiloter/fl-97202/2025"]')).toHaveCount(1);
+  await expect(page.locator('#xtops .top', { hasText: 'Flest timer' }).locator('li').first()).toContainText('Prøvepilot Delta');
+  await expect(page.locator('#xtops .top', { hasText: 'Flest flyturer' }).locator('li').first()).toContainText('Prøvepilot Gamma');
+  await expect(page.locator('#xtops .top', { hasText: 'Mest brukte starter' }).locator('li').first()).toContainText('Prøvenuten');
+  // Et annet år
+  await page.locator('#cyear').selectOption('2024');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubb/2024');
+  await expect(kpiOf('Flyturer')).toContainText('1');
+  await expect(page.locator('#xlong')).toHaveCount(0);
+
+  // Mørkt tema: kartet snus, flyfoto ikke
+  await expect(page.locator('#cmap .leaflet-layer.topo-tiles')).toHaveCount(1);
+  await page.evaluate(() => Theme.set('dark'));
+  const filter = () => page.evaluate(() => { const el = document.querySelector('#cmap .topo-tiles'); return el ? getComputedStyle(el).filter : ''; });
+  await expect.poll(filter).toContain('invert');
+  await page.evaluate((t) => Theme.set(t), theme);
+
+  // Tilbake til de delte turene, og valget huskes
+  await page.locator('[data-csrc="fl"]').click();
+  await expect(page.locator('#clist')).toHaveCount(1);
+  expect(await page.evaluate(() => Store.LS.get('prefs', {}).clubSrc)).toBe('fl');
   await noProblems();
 });
 
