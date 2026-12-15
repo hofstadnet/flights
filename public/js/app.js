@@ -2398,7 +2398,7 @@ Store.ready.then(function () {
           <label class="btn sm">Logo for mørkt tema<input type="file" id="clogodark" accept="image/jpeg,image/png,image/webp" hidden></label>
           ${cl.club.logoDark ? '<button type="button" class="btn sm ghost" id="clogodarkdel">Fjern logoen for mørkt tema</button>' : ''}<span class="sp"></span>
           <button class="btn primary sm">Lagre</button></div>
-        <p class="wide muted small">Logoen for mørkt tema er valgfri. Uten den vises den vanlige logoen på en lys flate i mørkt tema.</p></form>` : ''}
+        <p class="wide muted small">Logoen for mørkt tema er valgfri. Uten den lager siden en selv av den vanlige: hvit bakgrunn blir gjennomsiktig, og mørk skrift og mørke ringer blir lyse. Last opp en egen hvis resultatet ikke blir bra.</p></form>` : ''}
       <table class="tbl small"><thead><tr><th></th><th>Pilot</th><th>Sertifikater</th><th>Om</th></tr></thead><tbody>
         ${rows.map((m) => `<tr class="${m.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(m.id, m.avatar, m.name, 'sm')}</td><td>${esc(m.name)}${m.me && !m.pub ? ' <span class="muted">(bare synlig for deg)</span>' : ''}</td>
           <td>${esc(rat(m.ratings)) || '<span class="muted">–</span>'}</td><td class="muted">${esc(m.bio)}</td></tr>`).join('')}
@@ -2425,10 +2425,37 @@ Store.ready.then(function () {
     if ($('#clogodarkdel')) $('#clogodarkdel').onclick = async () => { try { await Store.club.removeLogoDark(); route(); } catch (x) { toast(x.message); } };
   }
 
-  // Klubblogoen: den vanlige i lyst tema og logoen for mørkt tema i mørkt tema. Uten den siste vises den vanlige på en
-  // lys flate i mørkt tema (styles.css).
+  // Klubblogoen: den vanlige i lyst tema og logoen for mørkt tema i mørkt tema. Uten den siste lager autoDarkLogos en
+  // i nettleseren (logodark.js). Til den er klar, eller hvis det ikke går, vises den vanlige på en lys flate (styles.css).
   const clubLogo = (c) => (c?.logo ? `<img class="club-logo logo-light${c.logoDark ? ' has-dark' : ''}" src="/api/img/club/${esc(c.id)}?v=${+c.logo}" alt="">` : '')
     + (c?.logoDark ? `<img class="club-logo logo-dark" src="/api/img/club/${esc(c.id)}/dark?v=${+c.logoDark}" alt="">` : '');
+  const darkLogos = new Map(); // adressen til den vanlige logoen → løfte om en blob-adresse (eller null)
+  async function makeDarkLogo(src) {
+    const r = await fetch(src);
+    if (!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob());
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(bmp, 0, 0);
+    const im = g.getImageData(0, 0, c.width, c.height);
+    if (!window.LogoDark.darken(im.data, c.width, c.height)) return null;
+    g.putImageData(im, 0, 0);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    return blob ? URL.createObjectURL(blob) : null;
+  }
+  function autoDarkLogos() {
+    for (const img of $$('img.club-logo.logo-light:not(.has-dark)')) {
+      const src = img.getAttribute('src');
+      if (!darkLogos.has(src)) darkLogos.set(src, makeDarkLogo(src).catch(() => null));
+      darkLogos.get(src).then((url) => {
+        if (!url || !img.isConnected || img.classList.contains('has-dark')) return;
+        const dark = document.createElement('img');
+        dark.className = 'club-logo logo-dark auto'; dark.alt = ''; dark.src = url;
+        img.after(dark); img.classList.add('has-dark');
+      });
+    }
+  }
   // Toppen av Klubb: logo, navn og opplysninger fra NLF, med valgene til høyre
   const clubHead = (cl, actions) => `<header class="page-head"><div class="club-id">${clubLogo(cl.club)}
         <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1>
@@ -2537,7 +2564,7 @@ Store.ready.then(function () {
         <div class="recent">${F.slice(0, 6).map((f) => `<a href="#/tur/x-${tid(f)}"><b>${esc(f.pilot)}</b><span>${esc(f.takeoff || '')} · ${extDate(f.date)}${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ', ' + f.time : ''}</span>
           <em>${secOf(f) ? fmtDur(secOf(f)) : ''}${kmOf(f) ? ' · ' + num(kmOf(f), 1) + ' km' : ''}</em></a>`).join('') || '<p class="muted pad">Ingen turer dette året.</p>'}</div></section>`;
 
-    bindClubSrc(); bindJoin();
+    bindClubSrc(); bindJoin(); autoDarkLogos();
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
     const xs = $('#xclub');
     if (xs) xs.onchange = () => { const c = xclubs.find((v) => String(v.id) === xs.value); Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: c ? String(c.id) : '' }); route(); };
@@ -2639,7 +2666,7 @@ Store.ready.then(function () {
         </div><div id="clist"></div></section>`;
 
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
-    bindClubSrc(); bindClubEdit(cl); bindJoin();
+    bindClubSrc(); bindClubEdit(cl); bindJoin(); autoDarkLogos();
     const map = L.map('cmap');
     topoLayer().addTo(map);
     addKnownSites(map);
