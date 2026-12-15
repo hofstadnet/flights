@@ -199,19 +199,33 @@ Store.ready.then(function () {
     return b;
   }
   // Musehjulet over et kart eller 3D ruller siden videre. Med Ctrl (⌘ på Mac) zoomer det, og i fullskjerm zoomer det alltid.
-  // Knipe på styreflaten sender hjulet med Ctrl, så det zoomer som før.
+  // Knipe på styreflaten sender hjulet med Ctrl, så det zoomer som før. Om Ctrl er holdt inne, følges også fra tastene:
+  // noen mus og musprogrammer sender hjulet uten Ctrl selv om tasten holdes, eller gjør Ctrl+hjul om til Ctrl+pluss/minus.
+  // Over kartet zoomer da kartet, og nettleseren zoomer ikke hele siden.
   {
     const mac = /Mac/.test(navigator.platform || navigator.userAgent);
-    let hintTimer;
+    const MAPS = '.leaflet-container, .v3d';
+    let hintTimer, held = false, over = null;
+    const keys = (e) => { held = mac ? e.metaKey : e.ctrlKey; };
+    document.addEventListener('keydown', keys, true);
+    document.addEventListener('keyup', keys, true);
+    window.addEventListener('blur', () => { held = false; });
+    document.addEventListener('pointerover', (e) => { over = e.target instanceof Element ? e.target.closest(MAPS) : null; }, true);
     document.addEventListener('wheel', (e) => {
-      const box = e.target instanceof Element && e.target.closest('.leaflet-container, .v3d');
-      if (!box || e.ctrlKey || e.metaKey || box.closest('.pseudo-fs') || (document.fullscreenElement && document.fullscreenElement.contains(box))) return;
+      const box = e.target instanceof Element && e.target.closest(MAPS);
+      if (!box) return;
+      if (e.ctrlKey || e.metaKey || held) { if (e.cancelable) e.preventDefault(); return; }
+      if (box.closest('.pseudo-fs') || (document.fullscreenElement && document.fullscreenElement.contains(box))) return;
       e.stopPropagation();
       const host = box.closest('.viz-body') || box;
       let h = host.querySelector(':scope > .wheel-hint');
       if (!h) { h = document.createElement('div'); h.className = 'wheel-hint'; h.textContent = `Hold ${mac ? '⌘' : 'Ctrl'} og rull for å zoome`; host.append(h); }
       h.classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('on'), 1200);
-    }, { capture: true, passive: true });
+    }, { capture: true, passive: false });
+    // Ctrl+pluss/minus med pekeren over kartet zoomer ikke siden
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', 'Add', 'Subtract'].includes(e.key) && over && over.isConnected) e.preventDefault();
+    }, true);
   }
   // Luftrom fra flysteder.hpgt.com (openAIP, CC BY-NC 4.0), hentet via Workeren. Bare veiledende: sjekk alltid AIP og NOTAM.
   // Grensene gjøres om til { m, gnd }: meter, over bakken (GND) eller over havet (MSL og flygenivå).
