@@ -520,7 +520,7 @@ Store.ready.then(function () {
   const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Offentlig' };
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
-  const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'privat';
+  const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'offentlig';
   // Synligheten for nye turer gjelder først når serveren har lagret den. Feiler lagringen, står det forrige valget.
   async function saveDefaultVis(sel, done) {
     const before = defaultVis(), v = sel.value;
@@ -956,6 +956,7 @@ Store.ready.then(function () {
       // 4. Startsteder som ikke finnes i flysteder.hpgt.com
       await resolveSites();
       renderReview();
+      if (autoSave) { autoSave = false; $('#saveAll')?.click(); }
     }
 
     // Klynger av ukjente startsteder (innenfor 1,2 km) slås opp én gang hver
@@ -3853,6 +3854,20 @@ Store.ready.then(function () {
     if (q.get('ok')) $('#pgsync').click();
   }
   let pendingImport = null;
+  // Turer en annen bruker har gitt deg, importeres av seg selv første gang: autoShared er turene som skal importeres
+  // («fra:pilot»), og autoSave lagrer turene med spor når importen har analysert dem.
+  let autoShared = null, autoSave = false;
+  const shareKey = (x) => `${x.from}:${x.pilotId}`;
+  async function checkShared() {
+    let shares = [];
+    try { shares = await Store.ext.shared(); } catch { return; }
+    const done = Store.LS.get('prefs', {}).sharedDone || {};
+    const todo = shares.find((x) => !done[shareKey(x)]);
+    if (!todo) return;
+    autoShared = shareKey(todo);
+    toast(`Importerer turene ${todo.fromName} har hentet fra flightlog.org for deg …`);
+    if (location.hash !== '#/flightlog') location.hash = '#/flightlog'; else route();
+  }
 
   // ---------- flightlog.org (bokmerke til de har et API) ----------
   const FL = 'https://flightlog.org';
@@ -4151,7 +4166,10 @@ Store.ready.then(function () {
       <section class="card flush"><div class="card-head pad"><h2>Turer</h2><span class="sp"></span><span class="muted small">Klikk på en kolonne for å sortere</span></div><div id="ptrips"></div></section>
       ${p ? `<section class="card"><h2>Kontoer</h2><div class="small">${p.aliases.length ? `<p>Slått sammen med: ${p.aliases.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} (flightlog ${esc(a.extId)}) ↗</a> <button class="btn sm" data-unmerge="${esc(a.id)}">Skill ut</button>`).join(' · ')}</p>` : ''}
           <p><label>Samme person som <select id="pmerge"><option value="">Velg pilot …</option>${pilots.filter((x) => x.id !== p.id).sort((a, b) => a.name.localeCompare(b.name, 'nb')).map((x) => `<option value="${esc(x.id)}">${esc(x.name)} (${num(x.n)} turer)</option>`).join('')}</select></label>
-          <button class="btn sm" id="pmergebtn">Slå sammen</button></p><p class="muted">Turene til piloten du velger, flyttes hit, og senere hentinger fra den kontoen havner også her.</p></div></section>` : ''}`;
+          <button class="btn sm" id="pmergebtn">Slå sammen</button></p><p class="muted">Turene til piloten du velger, flyttes hit, og senere hentinger fra den kontoen havner også her.</p>
+          ${Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
+          <p class="muted">Når piloten har fått tilgang under Innstillinger › Brukere, kan du gi turene du har hentet, til den brukeren, også før første innlogging.
+            Det er en kopi: du beholder dine. Turene importeres i loggen til piloten første gang piloten åpner Flylogg, med spor, vinge og startsted, men uten kommentarer.</p>` : ''}</div></section>` : ''}`;
     // Startsteder, år og vinger, sortert på kolonnen du klikker på. Lange lister viser de første og en knapp for resten.
     const gval = (k) => ({ k: ([key]) => key, days: ([, x]) => x.dates.size, last: ([, x]) => x.last || '' }[k] || (([, x]) => x[k] || 0));
     function sortTable(id, cols, rows, st, row, { limit = Infinity, foot = '' } = {}) {
@@ -4193,6 +4211,23 @@ Store.ready.then(function () {
     $('#pyr').onchange = (e) => { location.hash = to(years.find((y) => y === e.target.value) || '', cls); };
     if ($('#pkl')) $('#pkl').onchange = (e) => { location.hash = to(year, classes.find((c) => c === e.target.value) || ''); };
     if (!p) return;
+    if ($('#plink')) {
+      // Brukerne, og tilgangene som ikke er brukt ennå (personen har ikke logget inn)
+      Promise.all([Store.members.users(), Store.members.access().catch(() => ({ invites: [] }))]).then(([{ users }, { invites }]) => {
+        const sel = $('#plink'); if (!sel) return;
+        const list = [...users.filter((u) => !u.me).map((u) => ({ id: u.id, name: u.name || u.id })),
+          ...(invites || []).filter((i) => !i.used).map((i) => ({ id: 'inv:' + i.id, name: `${i.name} (har ikke logget inn ennå)` }))].sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+        sel.insertAdjacentHTML('beforeend', list.map((u) => `<option value="${esc(u.id)}" ${u.id === p.linkedUser ? 'selected' : ''}>${esc(u.name)}</option>`).join(''));
+        if (p.linkedUser && !list.some((u) => u.id === p.linkedUser)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(p.linkedUser)}" selected>Bruker som er fjernet</option>`);
+      }).catch(() => {});
+      $('#plink').onchange = async (e) => {
+        const sel = e.target, u = sel.value, label = sel.options[sel.selectedIndex].textContent;
+        sel.disabled = true;
+        try { await Store.ext.link(p.id, u || null); p.linkedUser = u || null; toast(u ? `${label} kan nå importere turene til ${p.name}` : `Turene til ${p.name} er ikke lenger gitt til noen`); }
+        catch (err) { sel.value = p.linkedUser || ''; toast('Kunne ikke lagre: ' + err.message); }
+        finally { sel.disabled = false; }
+      };
+    }
     $('#prefetch').onclick = async () => { await Store.ext.refetch(p.id); toast(`Hele turlista til ${p.name} hentes på nytt neste gang du kjører bokmerket`); };
     $('#pmergebtn').onclick = async () => {
       const o = pilots.find((x) => x.id === $('#pmerge').value); if (!o) return;
@@ -4285,17 +4320,18 @@ Store.ready.then(function () {
     $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
     Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; }).catch(() => {});
     $$('#flbm, #flbmfull').forEach((a) => { a.onclick = (e) => { e.preventDefault(); toast('Dra lenken til bokmerkelinja, og trykk på bokmerket på flightlog.org.'); }; });
-    if (!window.opener) return;
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
-    let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
+    let list = [], plan = null;
+    const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
+    if (!window.opener) { sharedFromOthers(); return; }
+    let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
     let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
     const clubsDone = [], clubsPrev = [];
     // Versjonen av meldingene fra bokmerket. Et eldre bokmerke virker, men henter tregere og må dras på nytt.
     const BM_V = 7;
     // Klubbens turliste for i fjor: hver gang i januar–mars (turer fra i fjor logges sent), ellers når den er eldre enn en uke
     const needPrev = (x) => new Date().getMonth() < 3 || !x.prevRun || Date.now() - x.prevRun > 7 * 864e5;
-    const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
     show('Venter på turene fra flightlog.org …');
     const onMsg = async (e) => {
       if (e.origin !== FL || e.source !== window.opener || !e.data || typeof e.data.type !== 'string') return;
@@ -4402,6 +4438,52 @@ Store.ready.then(function () {
     cleanup.push(() => window.removeEventListener('message', onMsg));
     window.opener.postMessage({ type: 'flylogg-ready' }, FL);
 
+    // Turer fra flightlog.org som en annen bruker har hentet og gitt deg (en kopi). De går gjennom samme kobling og
+    // gjennomgang som turene fra bokmerket, med spor og startsteder fra flyloggen i stedet for fra flightlog.org.
+    async function sharedFromOthers() {
+      let shares = [];
+      try { shares = await Store.ext.shared(); } catch { return; }
+      if (!shares.length || !$('#flold')) return;
+      $('#flold').innerHTML = `<section class="card"><h2>Turer gitt til deg</h2>
+        ${shares.map((x, i) => `<p>${esc(x.fromName)} har hentet ${num(x.flights.length)} turer for ${esc(x.pilot)} fra flightlog.org (${num(x.flights.filter((f) => f.hasTrack).length)} med spor).
+          <button class="btn sm primary" data-share="${i}">Se over og importer</button></p>`).join('')}
+        <p class="muted small">Bare de offentlige turene på flightlog.org, uten kommentarer. Turer som finnes her fra før, kobles som med bokmerket. Du velger selv hva som lagres.
+          Med bokmerket får du også private turer og vingelista din.</p></section>`;
+      const first = autoShared && shares.findIndex((x) => shareKey(x) === autoShared);
+      $$('#flold [data-share]').forEach((b) => b.onclick = async () => {
+        const x = shares[+b.dataset.share], auto = autoShared === shareKey(x);
+        autoShared = null;
+        $$('#flold [data-share]').forEach((y) => { y.disabled = true; });
+        try {
+          list = x.flights.filter((f) => /^\d+$/.test(String(f.tripId))).map((f) => ({ tripId: String(f.tripId), date: `${f.date || ''} ${f.time || ''}`.trim(), durationSec: f.durationSec || 0,
+            starts: f.starts || 1, glider: f.glider || '', cls: f.cls, tandem: !!f.multiplace, takeoff: f.takeoff || '', startId: f.startId || null, countryId: f.countryId || null, hasTrack: !!f.hasTrack }));
+          show(`Sammenligner ${num(list.length)} turer med turene her …`);
+          plan = await planFl(list);
+          siteInfo.clear(); kml.clear();
+          const ids = plan.sitesNeeded.map((y) => y.startId);
+          for (let i = 0; i < ids.length; i += 200) {
+            for (const st of (await Store.flSites.byStart(ids.slice(i, i + 200))).sites) {
+              if (!siteInfo.has(st.startId)) siteInfo.set(st.startId, { startId: st.startId, countryId: st.countryId, lat: st.lat, lon: st.lon, description: st.descr || '' });
+            }
+          }
+          for (let i = 0; i < plan.tracks.length; i += 20) {
+            show(`Henter spor … ${num(i)} av ${num(plan.tracks.length)}`);
+            for (const [id, t] of await Store.ext.sharedTracks(x.from, plan.tracks.slice(i, i + 20))) kml.set(id, t);
+          }
+          await review();
+          if (auto) {
+            // Første gang: lagres uten gjennomgang. Knappen over kan brukes igjen, og turer som finnes, kobles bare.
+            const prefs = Store.LS.get('prefs', {});
+            await Store.LS.save('prefs', { ...prefs, sharedDone: { ...(prefs.sharedDone || {}), [shareKey(x)]: Date.now() } });
+            if ($('#flman')) await $('#flman').onclick();
+            if ($('#flimp')) { autoSave = true; $('#flimp').onclick(); } else toast('Turene er importert');
+          }
+        } catch (err) { res.innerHTML = `<div class="alert">Importen stoppet: ${esc(err?.message || String(err))}</div>`; }
+        finally { $$('#flold [data-share]').forEach((y) => { y.disabled = false; }); }
+      });
+      if (first != null && first >= 0) $(`#flold [data-share="${first}"]`).click();
+    }
+
     // Startsteder der du fløy med spor: bokmerket henter startstedssiden for året og lagrer de andre pilotene som fløy
     // der samme dag (også utenfor klubben). En dato sjekkes på nytt til 14 dager etter turen, fordi andre logger senere.
     async function startsToScan(items) {
@@ -4506,7 +4588,7 @@ Store.ready.then(function () {
       show('Kobler startsteder …');
       const st = await saveFlSites();
       const byId = new Map(list.map((x) => [String(x.tripId), x]));
-      const trackRows = plan.tracks.filter((id) => kml.has(id) && /<coordinates>/.test(kml.get(id))).map((id) => ({ x: byId.get(id), fill: plan.fill.get(id) || null }));
+      const trackRows = plan.tracks.filter((id) => kml.has(id) && /<coordinates>|<gx:coord>/.test(kml.get(id))).map((id) => ({ x: byId.get(id), fill: plan.fill.get(id) || null }));
       const fillN = trackRows.filter((r) => r.fill).length;
       const siteOf = (x) => (x.startId && st.smap[x.startId]) || '';
       res.innerHTML = `
@@ -4782,6 +4864,7 @@ Store.ready.then(function () {
     window.addEventListener('themechange', () => route()); // grafer og 3D leser fargene når de tegnes
     window.addEventListener('hashchange', route);
     route();
+    checkShared();
   }
 
   window.App = { fmtClock, num };

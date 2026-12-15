@@ -129,6 +129,8 @@
     ext: {
       // q: { stats: 1, year, cls } gir flere tall per pilot, for et år og en klasse
       pilots: (club, q = {}) => call('GET', '/ext/pilots?' + new URLSearchParams({ ...(club ? { club } : {}), ...q })), setHidden: (id, hidden) => (forget(), call('PUT', '/ext/pilots/' + id, { hidden })), remove: (id) => (forget(), call('DELETE', '/ext/pilots/' + id)), merge: (id, into) => (forget(), call('POST', '/ext/pilots/' + id + '/merge', { into })), unmerge: (id) => (forget(), call('POST', '/ext/pilots/' + id + '/unmerge', {})), refetch: (id) => call('POST', '/ext/pilots/' + id + '/refetch', {}), issues: () => call('GET', '/ext/issues'), days: () => cached('days', () => call('GET', '/ext/days')), times: (from, starts) => cached('times:' + from + ':' + (starts || []).join(','), () => call('GET', '/ext/times?from=' + encodeURIComponent(from || '') + '&starts=' + (starts || []).join(','))), retryEmpty: (trips) => call('POST', '/ext/issues/retry-empty', { trips }),
+      // Gi en klubbpilots turer til brukeren til piloten (kopi), og turene andre har gitt meg
+      link: (id, user) => (forget(), call('PUT', '/ext/pilots/' + id + '/link', { user })), shared: () => call('GET', '/ext/shared').then((x) => x.shares),
       import: (pilots, flights) => call('POST', '/ext/import', { pilots, flights }), missingTracks: () => call('GET', '/ext/missing-tracks'),
       missingSites: () => call('GET', '/ext/missing-sites').then((x) => x.sites), putSite: (s) => call('PUT', '/ext/sites/' + encodeURIComponent(s.startId), s),
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
@@ -139,6 +141,15 @@
       // Klubbene hos flightlog: alle kjente, med kortnavn og antall hentede piloter. setClub velger om en klubb hentes.
       clubs: () => call('GET', '/ext/clubs').then((x) => x.clubs), setClub: (id, harvest) => (forget(), call('PUT', '/ext/sync/clubs/' + encodeURIComponent(id), { harvest }).then((x) => x.clubs)),
       setClubs: (ids, harvest) => (forget(), call('PUT', '/ext/sync/clubs', { ids, harvest }).then((x) => x.clubs)),
+      // Sporene til turer andre har gitt meg (høyst 20 om gangen): Map(tur-id → KML)
+      async sharedTracks(from, tripIds) {
+        const out = new Map();
+        if (!tripIds.length) return out;
+        const r = await fetch('/api/ext/shared/tracks?' + new URLSearchParams({ from, ids: tripIds.join(',') }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
+        if (!r.ok) throw new Error('Sporene kunne ikke hentes (' + r.status + ')');
+        for (const part of (await r.text()).split('\0')) { const nl = part.indexOf('\n'); if (nl > 0) out.set(part.slice(0, nl), part.slice(nl + 1)); }
+        return out;
+      },
       async track(tripId) { const r = await fetch('/api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
       // Mange spor i samme forespørsel (høyst 20): Map(tur-id → KML). Spor som mangler, er ikke med.
       async tracks(tripIds) {

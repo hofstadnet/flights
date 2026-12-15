@@ -76,9 +76,8 @@ Eieren gir tilgang i appen under Innstillinger › Brukere › Tilgang: e-postad
 eventuelt klubb ([beslutning 0008](../docs/decisions/0008-tilgang-gis-i-appen.md)). Access slipper inn alle som
 logger inn med Google, og Workeren avviser adresser som ikke har fått tilgang.
 
-1. Så lenge Google-appen står i Testing: legg adressen inn som testbruker (Google Auth Platform → Audience → Test
-   users). Etter at appen er publisert, trengs ikke dette.
-2. Gi tilgang i appen. Personen kan logge inn med en gang.
+Google-appen er publisert, så nye brukere trenger ikke legges inn som testbrukere hos Google. Personen kan logge inn
+med en gang.
 
 Tilgang fjernes med «Fjern tilgang» på samme side. Dataene til brukeren ligger igjen i D1 og R2 til de slettes for hånd.
 

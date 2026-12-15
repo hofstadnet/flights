@@ -301,3 +301,64 @@ test('flystedene til klubbpilotene: per startsted, filtrert på klubb eller pilo
   assert.deepEqual(await stats({ club: '7', year: '2025' }), [['10', 2, 1, '2025-06-01', 68.1, false]]);
   assert.deepEqual(await stats({ year: '2024' }), []);
 });
+
+test('en klubbpilots turer kan gis til brukeren som kopi, og bare den brukeren ser dem', async () => {
+  const db = memD1(), store = new Map();
+  const env = { DB: db, TRACKS: { put: async (k, v) => { store.set(k, v); }, get: async (k) => (store.has(k) ? { text: async () => store.get(k) } : null) } };
+  await extSchema(db); await syncSchema(db);
+  db.raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER);
+    CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER);
+    CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER);
+    INSERT INTO users (id, full_name) VALUES ('eier', 'Eier Eiersen'), ('ny', 'Ny Pilot'), ('annen', 'Annen Bruker');
+    INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'flightlog', '1', 'Ny Pilot'), ('fl-2', 'eier', 'flightlog', '2', 'Kari Test');
+    INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, track_saved) VALUES
+      ('fl-11', 'eier', 'fl-1', '2026-06-01', '12:00', '{"tripId":"11","durationSec":600,"p0":[68,16]}', 1, 1),
+      ('fl-12', 'eier', 'fl-1', '2026-06-02', '13:00', '{"tripId":"12","durationSec":300}', 0, 0),
+      ('fl-21', 'eier', 'fl-2', '2026-06-01', '12:10', '{"tripId":"21"}', 1, 1);`);
+  store.set('x/eier/11', '<kml>11</kml>'); store.set('x/eier/21', '<kml>21</kml>');
+  const link = (who, owner, body) => extRoutes('/ext/pilots/fl-1/link', 'PUT', { body }, env, null, who, h, owner);
+  assert.equal((await link({ id: 'annen' }, false, { user: 'ny' })).status, 403); // bare eieren av siden
+  assert.equal((await link(me, true, { user: 'finnes-ikke' })).status, 400);
+  assert.equal((await link(me, true, { user: 'eier' })).status, 400);
+  assert.deepEqual(await link(me, true, { user: 'ny' }), { ok: true });
+
+  const shared = (who) => extRoutes('/ext/shared', 'GET', null, env, null, who, h);
+  const s = (await shared({ id: 'ny' })).shares;
+  assert.equal(s.length, 1);
+  assert.equal(s[0].fromName, 'Eier Eiersen');
+  assert.equal(s[0].pilotId, 'fl-1');
+  assert.deepEqual(s[0].flights.map((f) => [f.tripId, f.date, f.time, f.hasTrack, f.p0]), [['11', '2026-06-01', '12:00', true, undefined], ['12', '2026-06-02', '13:00', false, undefined]]);
+  assert.deepEqual((await shared({ id: 'annen' })).shares, []);
+
+  const tracks = async (who, ids) => (await (await extRoutes('/ext/shared/tracks', 'GET', null, env, new URL(`https://flylogg.test/api/ext/shared/tracks?from=eier&ids=${ids}`), who, h)).text());
+  assert.equal(await tracks({ id: 'ny' }, '11,21'), '11\n<kml>11</kml>\0'); // ikke sporet til en annen pilot
+  assert.equal(await tracks({ id: 'annen' }, '11'), '');
+
+  // Kopien endrer ikke eierens data, og kan tas tilbake
+  assert.equal(db.raw.prepare('SELECT count(*) n FROM ext_flights WHERE owner = ?').get('eier').n, 3);
+  await link(me, true, { user: null });
+  assert.deepEqual((await shared({ id: 'ny' })).shares, []);
+});
+
+test('turene kan gis til en tilgang før personen har logget inn, og følger med ved første innlogging', async () => {
+  const db = memD1(), env = { DB: db, TRACKS: { get: async () => null } };
+  await extSchema(db); await syncSchema(db);
+  const hash = 'a'.repeat(64);
+  db.raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER);
+    CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER);
+    CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER);
+    INSERT INTO users (id, full_name) VALUES ('eier', 'Eier Eiersen');
+    INSERT INTO access_invites (email_hash, name) VALUES ('${hash}', 'Ny Pilot');
+    INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'flightlog', '1', 'Ny Pilot');
+    INSERT INTO ext_flights (id, owner, pilot_id, date, data) VALUES ('fl-11', 'eier', 'fl-1', '2026-06-01', '{"tripId":"11"}');`);
+  const link = (user) => extRoutes('/ext/pilots/fl-1/link', 'PUT', { body: { user } }, env, null, me, h, true);
+  assert.equal((await link('inv:' + 'b'.repeat(64))).status, 400);
+  assert.deepEqual(await link('inv:' + hash), { ok: true });
+  const shared = async () => (await extRoutes('/ext/shared', 'GET', null, env, null, { id: 'ny' }, h)).shares;
+  assert.deepEqual(await shared(), []); // ikke logget inn ennå
+  db.raw.exec(`INSERT INTO users (id, full_name) VALUES ('ny', 'Ny Pilot'); INSERT INTO user_emails (email_hash, user_id) VALUES ('${hash}', 'ny');`);
+  assert.equal((await shared()).length, 1);
+  // Etter innloggingen lagres brukeren i stedet for tilgangen
+  await link('inv:' + hash);
+  assert.equal(db.raw.prepare('SELECT linked_user FROM ext_pilots WHERE id = ?').get('fl-1').linked_user, 'ny');
+});
