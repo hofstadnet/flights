@@ -1571,6 +1571,12 @@ Store.ready.then(function () {
       }
       rememberAirMany(air);
     }
+    // Piloter som verken tok av fra samme startsted eller var innen 30 km fra deg mens du fløy, tas ikke med.
+    // De fløy et annet sted i landet samme dag. Dine egne turer samme dag står alltid.
+    for (let i = out.length - 1; i >= 0; i--) {
+      const c = out[i];
+      if (!c.person && !c.sameStart && !(c.overlap && c.minDist < 30000)) out.splice(i, 1);
+    }
     // Samme tur logget to ganger (samme pilot, avgang og landing innen ett minutt) vises bare én gang
     for (let i = out.length - 1; i >= 0; i--) {
       const c = out[i], t0 = c.points[0].t, t1 = c.points[c.points.length - 1].t;
