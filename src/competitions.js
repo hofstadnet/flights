@@ -168,21 +168,25 @@ const words = (c) => new Set(`${c.name} ${c.place || ''}`.toLowerCase().normaliz
 const IOC2ISO = { GER: 'DEU', SUI: 'CHE', NED: 'NLD', POR: 'PRT', CRO: 'HRV', SLO: 'SVN', GRE: 'GRC', BUL: 'BGR', RSA: 'ZAF', CHI: 'CHL', DEN: 'DNK', LAT: 'LVA', INA: 'IDN', MAS: 'MYS', PHI: 'PHL', VIE: 'VNM', IRI: 'IRN', KSA: 'SAU', UAE: 'ARE', URU: 'URY', PAR: 'PRY', CRC: 'CRI', GUA: 'GTM', NEP: 'NPL', MGL: 'MNG', TPE: 'TWN', ALG: 'DZA', MAR: 'MAR', ZIM: 'ZWE', ZAM: 'ZMB', MRI: 'MUS', BAN: 'BGD', SRI: 'LKA', LIB: 'LBN', KUW: 'KWT', OMA: 'OMN', HAI: 'HTI', PUR: 'PRI', ANG: 'AGO', NGR: 'NGA', MON: 'MCO', ISV: 'VIR', BAH: 'BHS', BAR: 'BRB', GRN: 'GRD', ESA: 'SLV', HON: 'HND', NCA: 'NIC', CAM: 'KHM', MYA: 'MMR', TGA: 'TON', VAN: 'VUT', FIJ: 'FJI', SAM: 'WSM', SEY: 'SYC', MAD: 'MDG', TAN: 'TZA', BOT: 'BWA', LES: 'LSO', SUD: 'SDN', GAM: 'GMB', GUI: 'GIN', TOG: 'TGO', BUR: 'BFA', NIG: 'NER', CHA: 'TCD', ARU: 'ABW', ANT: 'ATG', SKN: 'KNA', VIN: 'VCT', LCA: 'LCA' };
 const iso3 = (c) => (c ? IOC2ISO[c] || c : null);
 
+// Konkurranser eieren har lagt inn for hånd, har id-en med, så de kan endres og slettes
+const link = (r) => (r.source === 'manual' ? { source: r.source, url: r.url, id: r.id } : { source: r.source, url: r.url });
+
 export function mergeCompetitions(rows) {
-  const sorted = [...rows].sort((a, b) => (a.source === 'civl' ? 0 : 1) - (b.source === 'civl' ? 0 : 1) || a.start.localeCompare(b.start));
+  const rank = { civl: 0, airtribune: 1, manual: 2 };
+  const sorted = [...rows].sort((a, b) => (rank[a.source] ?? 3) - (rank[b.source] ?? 3) || a.start.localeCompare(b.start));
   const groups = [];
   for (const r of sorted) {
     const w = words(r);
     const g = groups.find((x) => x.main.start === r.start && !x.links.some((l) => l.source === r.source)
       && (!r.country || !x.main.country || r.country === x.main.country) && [...w].some((v) => x.words.has(v)));
     if (g) {
-      g.links.push({ source: r.source, url: r.url });
+      g.links.push(link(r));
       for (const k of ['place', 'lat', 'lon', 'country', 'country_name', 'pilots']) if (g.main[k] == null && r[k] != null) g.main[k] = r[k];
       // CIVL har av og til posisjonen til et sted med samme navn i et annet land. Airtribune har posisjonen til arrangementet.
       if (r.source === 'airtribune' && r.lat != null && r.lon != null) { g.main.lat = r.lat; g.main.lon = r.lon; }
       g.main.first_seen = Math.min(g.main.first_seen, r.first_seen);
       g.main.initial = g.main.initial && r.initial;
-    } else groups.push({ main: { ...r }, words: w, links: [{ source: r.source, url: r.url }] });
+    } else groups.push({ main: { ...r }, words: w, links: [link(r)] });
   }
   return groups.map(({ main, links }) => ({
     id: main.id, name: main.name, start: main.start, end: main.end, place: main.place, country: main.country, countryName: main.country_name,
@@ -191,6 +195,23 @@ export function mergeCompetitions(rows) {
 }
 
 // ---------- API ----------
+// Sjekker en konkurranse lagt inn for hånd. Gir en feilmelding som tekst, ellers konkurransen.
+export function manualItem(b) {
+  if (!b || typeof b !== 'object') return 'Ugyldig konkurranse';
+  const name = text(b.name, 200), start = iso(b.start), end = iso(b.end || b.start), place = text(b.place, 100) || null;
+  if (!name) return 'Navnet mangler';
+  if (!start || !end || Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) return 'Ugyldig dato';
+  if (end < start) return 'Sluttdatoen er før startdatoen';
+  if (daysBetween(start, end) > 45) return 'En konkurranse kan vare høyst 45 dager';
+  let url;
+  try { url = new URL(String(b.url || '')); } catch { return 'Lenken må være en hel adresse som begynner med https://'; }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'Lenken må begynne med https://';
+  const country = /^[A-Z]{3}$/.test(String(b.country || '')) ? b.country : null;
+  const lat = coord(b.lat, 90), lon = coord(b.lon, 180);
+  return { name, start, end, place, country, lat: lat !== null && lon !== null ? lat : null, lon: lat !== null && lon !== null ? lon : null,
+    category: ['cat1', 'cat2', 'none'].includes(b.category) ? b.category : null, kind: b.kind === 'hf' ? 'hf' : 'xc', url: url.href.slice(0, 300) };
+}
+
 export async function compRoutes(path, m, req, env, me, isOwner, dev, h) {
   if (path !== '/competitions' && !path.startsWith('/competitions/')) return null;
   if (!me) return h.err(401, 'Ikke logget inn');
@@ -213,6 +234,27 @@ export async function compRoutes(path, m, req, env, me, isOwner, dev, h) {
     const last = await env.DB.prepare('SELECT MAX(last_try) AS t FROM comp_sources').first();
     if (last && last.t && Date.now() - last.t < REFRESH_GAP) return h.err(429, 'Konkurransene ble hentet for under 10 minutter siden');
     return h.json({ counts: await refreshCompetitions(env.DB) });
+  }
+  // Konkurranser som eieren legger inn for hånd (Norgescup-runder, Ekstremsportveko o.l.). Hentingen rører dem ikke.
+  if (path === '/competitions/manual' && m === 'POST' || /^\/competitions\/manual\/manual:[A-Za-z0-9_-]{1,40}$/.test(path) && (m === 'PUT' || m === 'DELETE')) {
+    if (!isOwner) return h.err(403, 'Bare for eieren av siden');
+    const id = m === 'POST' ? 'manual:' + crypto.randomUUID().replace(/-/g, '').slice(0, 16) : path.split('/').pop();
+    if (m === 'DELETE') {
+      await env.DB.prepare("DELETE FROM competitions WHERE id = ? AND source = 'manual'").bind(id).run();
+      return h.json({ ok: true });
+    }
+    const c = manualItem(await h.readBody(req, 4096));
+    if (typeof c === 'string') return h.err(400, c);
+    const now = Date.now();
+    if (m === 'PUT') {
+      const r = await env.DB.prepare(`UPDATE competitions SET name = ?2, start = ?3, end = ?4, place = ?5, country = ?6, lat = ?7, lon = ?8, category = ?9, kind = ?10,
+        url = ?11, seen_at = ?12 WHERE id = ?1 AND source = 'manual'`).bind(id, c.name, c.start, c.end, c.place, c.country, c.lat, c.lon, c.category, c.kind, c.url, now).run();
+      if (!r.meta || !r.meta.changes) return h.err(404, 'Fant ikke konkurransen');
+    } else {
+      await env.DB.prepare(`INSERT INTO competitions (id, source, name, start, end, place, country, country_name, lat, lon, category, kind, url, pilots, first_seen, initial, seen_at)
+        VALUES (?1, 'manual', ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11, NULL, ?12, 0, ?12)`).bind(id, c.name, c.start, c.end, c.place, c.country, c.lat, c.lon, c.category, c.kind, c.url, now).run();
+    }
+    return h.json({ id });
   }
   // Bare lokalt: oppdiktede konkurranser til nettlesertestene, siden Workeren ikke kan hente fra kildene der
   if (path === '/competitions/dev' && m === 'POST') {
