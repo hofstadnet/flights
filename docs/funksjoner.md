@@ -448,8 +448,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   ett av dem: der piloten du følger tok av, ellers ditt eget eller det med flest turer. Det står over 3D-kartet.
   Følger du en pilot et annet sted, bygges 3D der. Kartet viser alle, og zoomer til området når du følger en pilot.
 - Et klikk på en pilot som ikke er i lufta nå, hopper til avgangen og følger piloten.
-- Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Kilden
-  velges per kartflis, så hver flis hentes bare ett sted. Flyfoto (Esri) dekker hele verden.
+- Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Fliser
+  langt fra Norge hentes bare fra OpenStreetMap. Kartverkets fliser er gjennomsiktige utenfor Norge, så der en flis har
+  hull (Sverige, Finland, havet eller resten av verden når man zoomer ut), legges OpenStreetMap under. Inne i Norge
+  hentes hver flis bare fra Kartverket. Flyfoto (Esri) dekker hele verden.
 - I mørkt tema blir topokartet og OpenStreetMap mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.

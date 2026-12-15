@@ -266,20 +266,44 @@ Store.ready.then(function () {
 
   // Hold et punkt synlig på kartet: flytt bare når det nærmer seg kanten
   function keepInView(map, ll) { if (map && ll && !map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll, { animate: false }); }
-  // Topokartet: Kartverket i Norge og OpenStreetMap ellers, så steder utenfor Norge også får kart. Kilden velges per
-  // flis etter midtpunktet, så hver flis hentes bare ett sted.
+  // Topokartet: Kartverket i Norge og OpenStreetMap ellers, så steder utenfor Norge også får kart. Kartverkets fliser er
+  // gjennomsiktige utenfor Norge, så der en Kartverket-flis har hull (Sverige, Finland, havet, eller hele verden når man
+  // zoomer ut), legges OpenStreetMap under. Fliser langt fra Norge hentes bare fra OpenStreetMap.
   const KV_TILE = 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png';
   const OSM_TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const TopoLayer = L.TileLayer.extend({
-    getTileUrl(c) {
-      const n = 2 ** c.z, lon = ((c.x + 0.5) / n) * 360 - 180;
-      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (c.y + 0.5)) / n))) * 180) / Math.PI;
-      const norway = lat > 57.8 && lat < 71.3 && lon > 4.3 && lon < 31.3;
-      return L.Util.template(norway ? KV_TILE : OSM_TILE, { x: c.x, y: c.y, z: c.z });
+  const KV_BOX = L.latLngBounds([57.5, 4], [71.5, 31.5]);
+  // Har flisa gjennomsiktige områder? Sjekkes på en nedskalert kopi. Kan ikke flisa leses, svarer den ja.
+  const hasGaps = (img) => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 32, 32);
+      const d = g.getImageData(0, 0, 32, 32).data;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+      return false;
+    } catch { return true; }
+  };
+  const TopoLayer = L.GridLayer.extend({
+    createTile(c, done) {
+      const tile = document.createElement('div');
+      tile.className = 'topo-tile';
+      const img = (url, cors) => {
+        const i = document.createElement('img'); i.alt = ''; i.setAttribute('role', 'presentation');
+        if (cors) i.crossOrigin = 'anonymous';
+        i.src = L.Util.template(url, { x: c.x, y: c.y, z: c.z });
+        return i;
+      };
+      const osm = () => { const o = img(OSM_TILE); o.onload = () => done(null, tile); o.onerror = (e) => done(e, tile); tile.prepend(o); };
+      const n = 2 ** c.z, lon = (x) => (x / n) * 360 - 180, lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+      if (!KV_BOX.intersects(L.latLngBounds([lat(c.y + 1), lon(c.x)], [lat(c.y), lon(c.x + 1)]))) { osm(); return tile; }
+      const kv = img(KV_TILE, true);
+      kv.onload = () => (hasGaps(kv) ? osm() : done(null, tile));
+      kv.onerror = () => { kv.remove(); osm(); };
+      tile.append(kv);
+      return tile;
     },
   });
   // Kartene får klassen topo-tiles, så de blir mørke i mørkt tema (styles.css). Flyfoto beholder fargene.
-  const topoLayer = () => new TopoLayer(OSM_TILE, { maxZoom: 18, className: 'topo-tiles', attribution: '© Kartverket, © OpenStreetMap' });
+  const topoLayer = () => new TopoLayer({ maxZoom: 18, className: 'topo-tiles', attribution: '© Kartverket, © OpenStreetMap' });
   const TOPO_LABEL = 'Kart (Kartverket, OpenStreetMap)';
   const satLayer = (maxZoom = 18) => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom, attribution: '© Esri' });
 

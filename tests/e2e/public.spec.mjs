@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 
 // Alt som ikke går til den lokale serveren, svarer 404, så testene er uavhengige av nett.
 async function offline(p) {
-  await p.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await p.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' }));
 }
 // Feil i konsollen og ukjente unntak. 401 fra /api/me uten innlogging er ventet og telles ikke.
 function watch(p) {
