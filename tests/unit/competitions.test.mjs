@@ -1,0 +1,143 @@
+// Kommende konkurranser (src/competitions.js): tolking av kildene, lagring, avlyste konkurranser, tomme kilder og
+// sammenslåing av samme konkurranse fra begge kildene. Alle konkurranser, steder og lenker er oppdiktede.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { compSchema, compRoutes, parseCivl, parseAirtribune, refreshCompetitions, mergeCompetitions } from '../../src/competitions.js';
+
+function fakeD1() {
+  const db = new DatabaseSync(':memory:');
+  const run = (sql, a) => db.prepare(sql).run(...a);
+  const stmt = (sql, a = []) => ({
+    sql, a,
+    bind: (...b) => stmt(sql, b),
+    first: async () => db.prepare(sql).get(...a) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...a) }),
+    run: async () => run(sql, a),
+  });
+  return {
+    prepare: (sql) => stmt(sql),
+    batch: async (list) => { db.exec('BEGIN'); try { list.forEach((s) => run(s.sql, s.a)); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } },
+  };
+}
+
+const civlEvent = (slug, title, start, end, extra = {}) => ({
+  eventLink: `/event/${slug}`, eventTitle: title, start, end, cityTitle: 'Fjellby', countryIso3: 'ESP', countryTitle: 'Spain',
+  faiCategory: 2, participantsCount: 80, latitude: '42.1', longitude: '1.2', ...extra,
+});
+const atPage = (list) => `<html><script>
+window.ATDATA.eventLists = ${JSON.stringify({ 'current-events': { content: [] }, 'next-events': { content: list } })};
+</script></html>`;
+const atEvent = (slug, title, start, end, extra = {}) => ({
+  id: 1, url: `/${slug}`, title, start_date: start, end_date: end, sport: 0, status: 1, place: 'Fjellby, Spain',
+  country: { ioc_code: 'ESP', name: 'Spain' }, lat: 42.1, lon: 1.2, ...extra,
+});
+
+function fakeFetch(pages) {
+  const calls = [];
+  const fn = async (url) => {
+    calls.push(url);
+    const u = new URL(url);
+    if (u.hostname === 'civlcomps.org') {
+      const p = pages.civl;
+      if (p instanceof Error) throw p;
+      if (u.searchParams.get('search[pg]') !== 'paragliding-xc') return new Response(JSON.stringify({ events: [], pagesCount: 0 }));
+      const n = +u.searchParams.get('search[page]');
+      return new Response(JSON.stringify({ events: p[n] || [], pagesCount: p.length }), { headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u.hostname === 'airtribune.com') return new Response(pages.airtribune, { headers: { 'Content-Type': 'text/html' } });
+    throw new Error('Uventet adresse ' + url);
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test('CIVL: felter, kategori, hike & fly og andre grener som utelates', () => {
+  const list = parseCivl({ events: [
+    civlEvent('fjell-open-2027', 'Fjell Open 2027', '2027/05/01', '2027/05/07'),
+    civlEvent('topp-hike-fly', 'Topp Hike & Fly', '2027/06/01', '2027/06/03', { faiCategory: null, latitude: '' }),
+    civlEvent('bratt-race', 'Bratt Race', '2027/06/10', '2027/06/12', { primaryDiscipline: 'paragliding-hike-fly', countryIso3: 'zaf', countryTitle: 'RSA' }),
+    civlEvent('acro-cup', 'Testdal Acro Cup', '2027/06/01', '2027/06/03'),
+    civlEvent('liga', 'Testliga hele året', '2027/01/01', '2027/12/31'),
+    { eventLink: 'javascript:alert(1)', eventTitle: 'Uten id', start: '2027/01/01', end: '2027/01/02' },
+  ] });
+  assert.equal(list.length, 3);
+  assert.deepEqual([list[2].kind, list[2].country, list[2].country_name], ['hf', 'ZAF', null], 'grenen fra CIVL, og landkoden er ikke et navn');
+  assert.deepEqual(list[0], { id: 'civl:fjell-open-2027', source: 'civl', name: 'Fjell Open 2027', start: '2027-05-01', end: '2027-05-07', place: 'Fjellby',
+    country: 'ESP', country_name: 'Spain', lat: 42.1, lon: 1.2, category: 'cat2', kind: 'xc', url: 'https://civlcomps.org/event/fjell-open-2027', pilots: 80 });
+  assert.equal(list[1].kind, 'hf');
+  assert.equal(list[1].category, 'none');
+  assert.equal(list[1].lat, null);
+});
+
+test('Airtribune: listen i siden, landkoder fra OL og lenker bare med http', () => {
+  const list = parseAirtribune(atPage([
+    atEvent('dal-cup-2027', 'Dal Cup 2027', '2027-07-01', '2027-07-05', { country: { ioc_code: 'SUI', name: 'Switzerland' }, place: 'Testdal, Bygd, Switzerland' }),
+    atEvent('hg', 'Hang', '2027-07-01', '2027-07-05', { sport: 1 }),
+    atEvent('ekstern', 'Ekstern konkurranse', '2027-08-01', '2027-08-02', { status: -1, googleplus_url: 'javascript:alert(1)' }),
+  ]));
+  assert.equal(list.length, 1);
+  assert.equal(list[0].country, 'CHE');
+  assert.equal(list[0].place, 'Testdal, Bygd');
+  assert.equal(list[0].url, 'https://airtribune.com/dal-cup-2027');
+  assert.deepEqual(parseAirtribune('<html>endret side</html>'), []);
+});
+
+test('henting: lagrer, merker første kjøring, fjerner avlyste og lar tomme kilder stå', async () => {
+  const db = fakeD1();
+  await compSchema(db);
+  const now = Date.UTC(2027, 0, 10);
+  let f = fakeFetch({
+    civl: [[civlEvent('a', 'Fjell Open', '2027/05/01', '2027/05/03')], [civlEvent('b', 'Bre Trophy', '2027/06/01', '2027/06/03')]],
+    airtribune: atPage([atEvent('c', 'Dal Cup', '2027-07-01', '2027-07-03')]),
+  });
+  assert.deepEqual(await refreshCompetitions(db, f, now), { civl: 2, airtribune: 1 });
+  assert.equal(f.calls.filter((u) => u.includes('civlcomps')).length, 3, 'to sider XC og én side hike & fly fra CIVL');
+  let rows = (await db.prepare('SELECT id, initial FROM competitions ORDER BY id').all()).results;
+  assert.deepEqual(rows.map((r) => [r.id, r.initial]), [['airtribune:c', 1], ['civl:a', 1], ['civl:b', 1]]);
+
+  // Andre kjøring: b er avlyst, d er ny. Airtribune har endret siden og gir ingenting.
+  f = fakeFetch({ civl: [[civlEvent('a', 'Fjell Open', '2027/05/01', '2027/05/03'), civlEvent('d', 'Ny Open', '2027/08/01', '2027/08/03')]], airtribune: '<html></html>' });
+  await refreshCompetitions(db, f, now + 6 * 3600e3);
+  rows = (await db.prepare('SELECT id, initial FROM competitions ORDER BY id').all()).results;
+  assert.deepEqual(rows.map((r) => [r.id, r.initial]), [['airtribune:c', 1], ['civl:a', 1], ['civl:d', 0]]);
+  const src = (await db.prepare('SELECT * FROM comp_sources ORDER BY source').all()).results;
+  assert.equal(src[0].source, 'airtribune');
+  assert.equal(src[0].empty_runs, 1);
+  assert.equal(src[1].empty_runs, 0);
+
+  // En kilde som feiler, teller som tom og sletter ingenting
+  f = fakeFetch({ civl: new Error('nede'), airtribune: '' });
+  await refreshCompetitions(db, f, now + 12 * 3600e3);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM competitions').first()).n, 3);
+});
+
+test('sammenslåing: samme konkurranse fra begge kildene blir én, med CIVL først', () => {
+  const base = { place: null, lat: null, lon: null, category: null, kind: 'xc', pilots: null, first_seen: 1, initial: 0, country_name: null };
+  const merged = mergeCompetitions([
+    { ...base, id: 'airtribune:x', source: 'airtribune', name: 'Fjell Open 2027', start: '2027-05-01', end: '2027-05-07', country: 'ESP', url: 'https://airtribune.com/x', lat: 42, lon: 1 },
+    { ...base, id: 'civl:x', source: 'civl', name: 'Fjell Paragliding Open', start: '2027-05-01', end: '2027-05-07', country: 'ESP', url: 'https://civlcomps.org/event/x', category: 'cat2' },
+    { ...base, id: 'civl:y', source: 'civl', name: 'Fjell Open', start: '2027-05-01', end: '2027-05-07', country: 'FRA', url: 'https://civlcomps.org/event/y' },
+  ]);
+  assert.equal(merged.length, 2);
+  const x = merged.find((c) => c.id === 'civl:x');
+  assert.deepEqual(x.links.map((l) => l.source), ['civl', 'airtribune']);
+  assert.equal(x.lat, 42, 'koordinatene fra den andre kilden');
+  assert.equal(x.category, 'cat2');
+});
+
+test('API: innlogging kreves, bare eieren henter på nytt, og testdataene bare lokalt', async () => {
+  const db = fakeD1();
+  await compSchema(db);
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
+  const h = { json, err: (status, error) => json({ error }, status), readBody: async (r) => r.json() };
+  const env = { DB: db };
+  const post = () => new Request('https://x/api/competitions/dev', { method: 'POST', body: JSON.stringify({ competitions: [] }) });
+  assert.equal((await compRoutes('/competitions', 'GET', null, env, null, false, false, h)).status, 401);
+  const r = await compRoutes('/competitions', 'GET', null, env, { id: 'a' }, false, false, h);
+  assert.deepEqual((await r.json()).sources.map((s) => s.id), ['civl', 'airtribune']);
+  assert.equal((await compRoutes('/competitions/refresh', 'POST', null, env, { id: 'a' }, false, false, h)).status, 403);
+  assert.equal((await compRoutes('/competitions/dev', 'POST', post(), env, { id: 'a' }, true, false, h)).status, 404);
+  assert.equal((await compRoutes('/competitions/dev', 'POST', post(), env, { id: 'a' }, true, true, h)).status, 200);
+  assert.equal(await compRoutes('/annet', 'GET', null, env, { id: 'a' }, false, false, h), null);
+});

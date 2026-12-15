@@ -32,6 +32,8 @@
     // database_id fra «tofu output d1_database_id» i infra/
     { "binding": "DB", "database_name": "flights", "database_id": "4c82c0bb-f331-4ddd-84c6-f89c76f800ef" }
   ],
+  // Kommende konkurranser hentes hver 6. time (src/competitions.js, beslutning 0010)
+  "triggers": { "crons": ["17 */6 * * *"] },
   "r2_buckets": [{ "binding": "TRACKS", "bucket_name": "flights-tracks" }],
   // Logger uten IP, nettleserinfo og adresser (samme regel som hofstad.net, beslutning 0006 der).
   // invocation_logs og traces er av, fordi de tar med IP, nettleserinfo og hele adressen med spørrestreng.

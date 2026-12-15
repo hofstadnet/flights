@@ -880,3 +880,8 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 details.visbar { display: block; padding: 10px 18px; }
 details.visbar[open] { display: flex; }
 details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
+
+/* Konkurranser */
+.compmap { height: 340px; }
+.tbl.comps tr.mhead td { background: var(--surface-2); font-weight: 700; font-size: 12px; text-transform: capitalize; color: var(--soft); }
+.badge.new { background: #F28B3D; color: #fff; }

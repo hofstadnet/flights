@@ -262,6 +262,7 @@ test('kartfanen viser de andre pilotene', async () => {
 for (const [name, hash] of [
   ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['oversikt for alle år', '#/oversikt/alle'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
   ['dagsvisning', '#/dag/' + DATE], ['piloter', '#/piloter'], ['klubb', '#/klubb'], ['flysteder', '#/flysteder'], ['innstillinger', '#/innstillinger'],
+  ['konkurranser', '#/konkurranser'],
 ]) {
   test(`siden ${name} åpner uten feil`, async () => {
     await go(hash);
@@ -744,5 +745,45 @@ test('eksporten teller bare sporene som kom med i arkivet', async () => {
   await page.unroute('**/api/tracks/**');
   expect(bad).toMatch(/0 av [1-9]\d* spor ble med\./);
   expect(bad).toContain('kunne ikke hentes');
+  await noProblems();
+});
+
+test('konkurranser: samme konkurranse fra begge kildene blir én, utvalg, nye og varsel om en kilde som er tom', async () => {
+  // Oppdiktede konkurranser lagt inn lokalt, siden Workeren ikke henter fra kildene i testene
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const old = Date.now() - 30 * 864e5;
+  // Et besøk på siden er registrert når den forlates. Konkurransene legges inn etterpå, så de uten first_seen er nye.
+  await go('#/konkurranser');
+  await go('#/oversikt');
+  await page.evaluate(async (b) => {
+    const r = await fetch('/api/competitions/dev', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Flylogg': '1' }, body: JSON.stringify(b) });
+    if (!r.ok) throw new Error('kunne ikke legge inn konkurransene');
+  }, { emptyRuns: { airtribune: 3 }, competitions: [
+    { id: 'civl:fjell-open', source: 'civl', name: 'Fjell Open', start: day(20), end: day(25), place: 'Fjellby', country: 'ESP', country_name: 'Spain', lat: 42, lon: 1, category: 'cat2', kind: 'xc', url: 'https://civlcomps.org/event/fjell-open', pilots: 90, first_seen: old, initial: 1 },
+    { id: 'airtribune:fjell-open', source: 'airtribune', name: 'Fjell Open', start: day(20), end: day(25), place: 'Fjellby', country: 'ESP', kind: 'xc', url: 'https://airtribune.com/fjell-open', first_seen: old, initial: 1 },
+    { id: 'civl:topp-hike', source: 'civl', name: 'Topp Hike & Fly', start: day(40), end: day(42), place: 'Toppdal', country: 'NOR', country_name: 'Norway', lat: 61.5, lon: 9, category: 'none', kind: 'hf', url: 'https://civlcomps.org/event/topp-hike' },
+    { id: 'civl:langt-borte', source: 'civl', name: 'Langt Borte Cup', start: day(60), end: day(66), place: 'Sletteby', country: 'BRA', country_name: 'Brazil', kind: 'xc', url: 'https://civlcomps.org/event/langt-borte', first_seen: old },
+    { id: 'civl:ferdig', source: 'civl', name: 'Ferdig Open', start: day(-10), end: day(-5), country: 'FRA', kind: 'xc', url: 'https://civlcomps.org/event/ferdig' },
+  ] });
+  await go('#/konkurranser');
+  const rows = page.locator('#clist tr[data-comp]');
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('tr[data-comp="civl:fjell-open"] td').last()).toHaveText('CIVL · Airtribune');
+  await expect(page.locator('#view .insight.warn')).toContainText('Airtribune');
+  await expect(page.locator('#csum')).toContainText('1 ny siden sist');
+  await page.selectOption('#creg', 'norden');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('H&F');
+  await page.selectOption('#creg', 'verden');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Brasil');
+  await page.selectOption('#creg', '');
+  await page.check('#cnew');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Ny');
+  await page.uncheck('#cnew');
+  await page.fill('#cq', 'fjell');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#compmap .leaflet-interactive')).toHaveCount(1);
   await noProblems();
 });
