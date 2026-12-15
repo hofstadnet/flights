@@ -140,7 +140,8 @@ det egne startstedet eller pgpilot.
 ## Eksport
 
 Innstillinger › «Eksporter dataene dine»: ZIP med `flylogg.json` (turer med alle felter, vinger, egne startsteder,
-innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
+noen innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Kvitteringen teller sporene som faktisk kom med.
+Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet. Profil og øvrig utstyr er ikke med. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
 åpnes rett i Excel). Koblinger til pgpilot og flightlog.org tas med som ID-er, aldri tokener.
 
 ## API og MCP
@@ -308,6 +309,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   går da også forbi landingen (markert med en stiplet strek), så du kan dra videre i sporene til de andre.
 - «Følg» har bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
 - Pilotlista viser høyde over bakken for hver pilot i lufta («AGL», above ground level), regnet fra terrenget i 3D-kartet.
+  Mangler en høydeflis, er høyden der ukjent: tallboksen viser «–», pilotlista ingen AGL, bakken i høydegrafen får et
+  hull, og 3D-kartet sier hvor mange høydefliser som mangler. Før ble en manglende flis lest som −32 768 moh.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
@@ -426,6 +429,10 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Tilgang: eieren gir og fjerner tilgang under Innstillinger › Brukere med e-postadressen til Google-kontoen, navn og
   eventuelt klubb. Adressen lagres bare som SHA-256, med en forkortet adresse til visning (`access_invites`). Workeren
   avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)).
+  «Fjern tilgang» sletter også API-tokenene til brukeren, så tilgangen stenges i REST og MCP samtidig. En adresse som
+  også står i `ALLOWED_USERS`, har fortsatt tilgang derfra.
+  «Gå ut av klubben» tømmer klubben både på brukeren og i tilgangen fra appen, så utmeldingen gjelder også etter neste
+  innlogging. En klubb som står i `ALLOWED_USERS`, settes likevel ved hver innlogging.
   «Flytt til appen» kopierer adressene i `ALLOWED_USERS` inn som tilganger i appen, så lista kan fjernes. Eierens klubb står i
   `OWNER_CLUB` i `wrangler.jsonc`.
 - Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om

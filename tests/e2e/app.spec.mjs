@@ -182,6 +182,24 @@ test('høydegrafen kan dras forbi landingen mens en annen pilot er i lufta', asy
   await noProblems();
 });
 
+test('uten høydefliser viser 3D ingen høyde over bakken, og sier at terrengdata mangler', async () => {
+  // Før: en manglende høydeflis ble lest som −32 768 moh., og tallboksen viste over 33 000 m over bakken
+  const id = await page.evaluate(() => location.hash.split('/')[2]);
+  await page.route(/terrarium/, (route) => route.fulfill({ status: 404, body: '' }));
+  await go('#/statistikk');
+  await go('#/tur/' + id);
+  await page.waitForFunction(() => document.querySelector('#v3d canvas') && document.getElementById('live')?.textContent.includes('over bakken'), null, { timeout: 180_000, polling: 1000 });
+  const r = await page.evaluate(() => {
+    const cell = [...document.querySelectorAll('#live > div')].find((d) => d.textContent.includes('over bakken'));
+    return { agl: cell.querySelector('b').textContent, v3d: document.getElementById('v3d').textContent, others: document.querySelectorAll('#liveo .agl').length };
+  });
+  expect(r.agl, 'høyde over bakken er ukjent').toBe('–');
+  expect(r.v3d).toContain('Terrengdata mangler');
+  expect(r.others, 'ingen AGL for de andre pilotene heller').toBe(0);
+  await page.unroute(/terrarium/);
+  await noProblems();
+});
+
 test('fullskjerm uten menyer: liten avspiller med spoling, og menyene kan hentes fram igjen', async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.locator('.viz .fsbtn').click();
@@ -418,5 +436,24 @@ test('klubbnavnet kan endres på klubbsiden', async () => {
   await page.locator('#cform input[name="clubname"]').fill(before);
   await page.locator('#cform button[type="submit"], #cform button:not([type])').first().click();
   await expect.poll(() => page.evaluate(() => Store.club.get().then((c) => c.club.name)).catch(() => null)).toBe(before);
+  await noProblems();
+});
+
+test('eksporten teller bare sporene som kom med i arkivet', async () => {
+  // Før: kvitteringen sa «1 spor eksportert» selv om sporet ikke kunne hentes og manglet i ZIP-filen
+  await go('#/innstillinger');
+  const run = async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#exzip').click()]);
+    await dl.path();
+    await page.waitForFunction(() => /eksportert/.test(document.getElementById('exst').textContent), null, { timeout: 30_000 });
+    return page.locator('#exst').textContent();
+  };
+  const ok = await run();
+  expect(ok).toMatch(/(\d+) av \1 spor ble med\./);
+  await page.route('**/api/tracks/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Prøv igjen"}' }));
+  const bad = await run();
+  await page.unroute('**/api/tracks/**');
+  expect(bad).toMatch(/0 av [1-9]\d* spor ble med\./);
+  expect(bad).toContain('kunne ikke hentes');
   await noProblems();
 });

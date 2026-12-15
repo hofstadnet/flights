@@ -152,7 +152,7 @@ export async function extRoutes(path, m, req, env, url, me, h) {
       SUM(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS sec FROM ext_pilots p LEFT JOIN ext_flights f ON f.owner = p.owner AND f.pilot_id = p.id
       WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL${club ? ' AND p.fl_club = ?2' : ''} GROUP BY p.id ORDER BY n DESC`).bind(...(club ? [me.id, club] : [me.id])).all(), clubNames(db, me.id)]);
     const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
-    return h.json({ pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, club: r.club, hidden: !!r.hidden, linkedUser: r.linked_user,
+    return h.json({ pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: r.linked_user,
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0, club: clubOf(clubs, r.fl_club),
       url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${r.ext_id}` })) });
   }

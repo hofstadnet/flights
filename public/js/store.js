@@ -51,6 +51,13 @@
       if (SERVER_KEYS.includes(k)) { kv[k] = v; bg(call('PUT', '/kv/' + k, v)); return; }
       localStorage.setItem('flylogg.' + k, JSON.stringify(v));
     },
+    // Som set, men verdien gjelder først når serveren har bekreftet den. Brukes for valg der en feil ikke må
+    // gjelde videre i det stille, som synligheten for nye turer.
+    async save(k, v) {
+      if (!SERVER_KEYS.includes(k)) { LS.set(k, v); return; }
+      await call('PUT', '/kv/' + k, v);
+      kv[k] = v;
+    },
   };
 
   // Svar som er dyre for databasen (alle klubbturene), huskes i fem minutter i denne fanen

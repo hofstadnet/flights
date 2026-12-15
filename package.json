@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/vendor.mjs",
     "dev": "npm run build && wrangler dev --persist-to .state",
-    "test:unit": "node --test tests/unit/",
+    "test:unit": "node --test \"tests/unit/*.test.mjs\"",
     "check": "node scripts/check-csp.mjs",
     "test:e2e": "playwright test"
   },
