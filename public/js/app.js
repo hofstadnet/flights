@@ -3725,7 +3725,8 @@ Store.ready.then(function () {
   }
 
   async function pageFlightlog() {
-    const code = 'javascript:' + encodeURIComponent('(' + window.FLIGHTLOG_BOOKMARKLET.toString() + ')(' + JSON.stringify(location.origin) + ')');
+    // Bokmerket laster koden fra flyloggen hver gang (beslutning 0009). Reserven har hele koden i lenken.
+    const code = window.FLIGHTLOG_BOOKMARK(location.origin), full = window.FLIGHTLOG_BOOKMARK(location.origin, true);
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › flightlog.org</h1></header>
       <section class="card">
@@ -3736,6 +3737,9 @@ Store.ready.then(function () {
           <li>Trykk på bokmerket. Det åpner flyloggen i et nytt vindu og sender turene hit.</li>
         </ol>
         <p><a class="btn primary" id="flbm">Hent fra flightlog.org</a></p>
+        ${code !== full ? `<p class="muted small">Bokmerket henter siste versjon fra flyloggen hver gang du bruker det, så du må bare dra det én gang.
+          Får du en melding om at det ikke kunne lastes, kan du dra <a id="flbmfull">bokmerket med all koden</a> til bokmerkelinja i stedet.
+          Det må dras på nytt når bokmerket endres.</p>` : ''}
         <p><label>Flystedsdatabase <select id="fldb">${[['', 'Ikke hent'], ['mine', 'Landene jeg har fløyet i'], ['all', 'Alle land (tar lang tid)']].map(([k, v]) => `<option value="${k}" ${k === (Store.LS.get('prefs', {}).flDb ?? 'mine') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <span class="muted small" id="fldbn"></span></p>
         <h3>Klubbenes turer</h3>
@@ -3752,16 +3756,21 @@ Store.ready.then(function () {
       </section>
       <div id="flold"></div><div id="flres"></div>`;
     $('#flbm').setAttribute('href', code);
+    if ($('#flbmfull')) $('#flbmfull').setAttribute('href', full);
     Store.ext.clubs().then(renderFlClubs).catch(() => renderFlClubs([]));
     $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
     Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; }).catch(() => {});
-    $('#flbm').onclick = (e) => { e.preventDefault(); toast('Dra knappen til bokmerkelinja, og trykk på den på flightlog.org.'); };
+    $$('#flbm, #flbmfull').forEach((a) => { a.onclick = (e) => { e.preventDefault(); toast('Dra lenken til bokmerkelinja, og trykk på bokmerket på flightlog.org.'); }; });
     if (!window.opener) return;
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
     let list = [], plan = null, total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
     let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
-    const clubsDone = [];
+    const clubsDone = [], clubsPrev = [];
+    // Versjonen av meldingene fra bokmerket. Et eldre bokmerke virker, men henter tregere og må dras på nytt.
+    const BM_V = 6;
+    // Klubbens turliste for i fjor: hver gang i januar–mars (turer fra i fjor logges sent), ellers når den er eldre enn en uke
+    const needPrev = (x) => new Date().getMonth() < 3 || !x.prevRun || Date.now() - x.prevRun > 7 * 864e5;
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
     show('Venter på turene fra flightlog.org …');
     const onMsg = async (e) => {
@@ -3790,13 +3799,15 @@ Store.ready.then(function () {
           const picked = (c?.clubs || []).filter((x) => x.harvest);
           bmV = +d.v || 0;
           if (d.v >= 2) {
-            club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name })), countries: [...new Set(['160', ...picked.map((x) => x.countryId)])],
+            club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name, prevYear: needPrev(x) })), countries: [...new Set(['160', ...picked.map((x) => x.countryId)])],
               donePilots: c?.donePilots || [], starts: picked.length ? await startsToScan(list) : [] };
           } else if (picked.length) {
             $('#flold').innerHTML = '<div class="alert">Bokmerket ditt er fra før det kunne hente flere klubber, så klubbene hoppes over denne gangen. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
           }
           if (d.v === 2 && picked.length) {
             $('#flold').innerHTML = '<div class="alert">Bokmerket ditt slår ikke opp startstedene til klubbene. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
+          } else if (d.v >= 3 && d.v < BM_V) {
+            $('#flold').innerHTML = `<div class="alert">Bokmerket ditt er en eldre versjon som henter én side om gangen. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, slett det gamle, og bruk det nye neste gang.${code !== full ? ' Det nye henter alltid siste versjon, så da slipper du å dra det på nytt senere.' : ''}</div>`;
           }
         } catch { /* ingen klubber */ }
         clubOn = !!(club && (club.clubs.length || club.starts.length));
@@ -3824,9 +3835,10 @@ Store.ready.then(function () {
         clubN += r.saved || 0;
         window.opener.postMessage({ type: 'flylogg-club-ok', id: d.id, ...r }, FL);
         if (d.kind === 'clubs') Store.ext.clubs().then(renderFlClubs).catch(() => {});
-        show(`Klubbenes turer: ${num(clubN)} lagret …`);
+        show(`Klubbenes turer: ${num(clubN)} nye eller endrede …`);
       } else if (d.type === 'flylogg-club-done' && /^\d+$/.test(String(d.club))) {
         clubsDone.push(String(d.club));
+        if (d.prevYear === true) clubsPrev.push(String(d.club));
       } else if (d.type === 'flylogg-club-listed') {
         await clubQ;
         const miss = (await Store.ext.missingTracks()).trips;
@@ -3835,7 +3847,7 @@ Store.ready.then(function () {
         const sites = bmV >= 3 ? await Store.ext.missingSites().catch(() => []) : [];
         clubSites = new Map(sites.map((s) => [s.startId, s]));
         window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
-        show(`Klubbenes turer: ${num(clubN)} lagret. Slår opp ${num(sites.length)} startsteder og henter ${num(miss.length)} spor …`);
+        show(`Klubbenes turer: ${num(clubN)} nye eller endrede. Slår opp ${num(sites.length)} startsteder og henter ${num(miss.length)} spor …`);
       } else if (d.type === 'flylogg-club-site' && d.site && clubSites.has(String(d.site.startId))) {
         const s = clubSites.get(String(d.site.startId));
         const put = () => Store.ext.putSite({ startId: s.startId, countryId: s.countryId, name: s.name, lat: d.site.lat, lon: d.site.lon, ele: d.site.ele, description: d.site.description });
@@ -3860,7 +3872,7 @@ Store.ready.then(function () {
         if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
       else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
-      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone, clubsPrev).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
     };
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));
@@ -3891,7 +3903,7 @@ Store.ready.then(function () {
       const byTrip = new Map(own.filter((f) => f.flightlog?.tripId).map((f) => [String(f.flightlog.tripId), f]));
       const used = new Set(), keys = new Set(), smap = flSiteMap();
       const p = { tracks: [], fill: new Map(), manual: [], newTrack: [], twice: [], badDate: [], matched: 0, linked: 0, sitesNeeded: [] };
-      const needSite = new Map();
+      const needSite = new Map(), save = [];
       for (const x of items) {
         const date = flDate(x.date), t = flTime(x.date), dur = +x.durationSec || 0;
         const key = `${x.date}|${dur}|${x.starts}`;
@@ -3907,13 +3919,15 @@ Store.ready.then(function () {
             f.flightlog = { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null };
             if (w) { f.wingId = w.id; f.wingFrom = 'flightlog'; }
             f.category = cat;
-            await Store.putFlight(f); p.linked++;
+            save.push(f); p.linked++;
           }
           if (!f.track && x.hasTrack) { p.tracks.push(String(x.tripId)); p.fill.set(String(x.tripId), f.id); }
         } else if (x.hasTrack) { p.tracks.push(String(x.tripId)); p.newTrack.push(x); }
         else if (date) p.manual.push(x);
         else p.badDate.push(x);
       }
+      // Seks om gangen: første gang kobles hundrevis av turer, og én og én tok flere minutter
+      await Promise.all(Array.from({ length: 6 }, async () => { while (save.length) await Store.putFlight(save.pop()); }));
       p.sitesNeeded = [...needSite.values()];
       return p;
     }
@@ -3955,10 +3969,12 @@ Store.ready.then(function () {
       });
       for (const [sid, v] of votes) if (!smap[sid]) smap[sid] = [...v].sort((a, b) => b[1] - a[1])[0][0];
       Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightlogSites: smap });
+      const fill = [];
       for (const f of flights) {
         const sid = f.flightlog?.startId && smap[f.flightlog.startId];
-        if (isMine(f) && !f.siteId && sid) { f.siteId = sid; f.launchName = siteMain(sid)?.name || f.launchName; await Store.putFlight(f); filled++; }
+        if (isMine(f) && !f.siteId && sid) { f.siteId = sid; f.launchName = siteMain(sid)?.name || f.launchName; fill.push(f); filled++; }
       }
+      await Promise.all(Array.from({ length: 6 }, async () => { while (fill.length) await Store.putFlight(fill.pop()); }));
       return { created, linkedSites, fromPg, filled, smap };
     }
 

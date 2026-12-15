@@ -19,6 +19,9 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 - Endringer i Cloudflare gjøres i `infra/` eller `wrangler.jsonc`, aldri i dashbordet.
 - Ingen hemmeligheter, tokens, e-postadresser eller persondata i repoet: ikke i kode, tester, eksempler eller
   commit-meldinger. Lokale data (`.state/`, `testdata/`, eksporter) holdes utenfor git.
+- Commit-meldinger og PR-titler (de blir commit-meldinger ved sammenslåing) nevner ikke eksterne tjenester ved navn,
+  som flightlog.org og pgpilot, og beskriver ikke sårbarheter eller annen sensitiv informasjon. Skriv hva som er
+  endret, ikke hvordan det kunne misbrukes.
 - Content-Security-Policy tillater ikke innebygd kode eller style-attributter, og Trusted Types sender all HTML
   gjennom DOMPurify (`public/js/security.js`). Nye eksterne tjenester må legges inn i `public/_headers`.
 - Skript, stilark og skrifter lastes bare fra egen opprinnelse. Nye biblioteker legges til som npm-pakker og

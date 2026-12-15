@@ -12,3 +12,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0006](0006-apen-forside-og-personvern.md) | Åpen forside og personvernside, Access foran API-et | Vedtatt |
 | [0007](0007-valgfritt-design-fjord.md) | Valgfritt design «Fjord» ved siden av standarddesignet | Vedtatt |
 | [0008](0008-tilgang-gis-i-appen.md) | Tilgang gis i appen, og Workeren avgjør hvem som slipper inn | Vedtatt |
+| [0009](0009-bokmerket-laster-koden.md) | Bokmerket for flightlog.org laster koden fra flyloggen | Vedtatt |

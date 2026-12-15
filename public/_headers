@@ -7,6 +7,8 @@
 #  - img-src: kartfliser fra Kartverket, OpenStreetMap og Esri, og høydefliser fra AWS (3D-visningen).
 #  - Ingen Cross-Origin-Opener-Policy: bokmerket på flightlog.org åpner flyloggen i et nytt vindu og sender
 #    turene med postMessage, og det krever at vinduene kan nå hverandre.
+#  - Ingen Cross-Origin-Resource-Policy: bokmerket laster js/flightlog-bookmarklet.js inn på flightlog.org
+#    (beslutning 0009). Med «same-origin» stopper nettleseren det.
 #  - connect-src: Kartverkets stedsnavn, Open-Meteo (vær og høyde), Nominatim og Overpass hos FOSSGIS (stedsnavn og
 #    startsteder).
 /*
