@@ -406,14 +406,25 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   punktet i terrenget like ved (innen 300 m), og den høyeste av dem brukes. Svarer ikke Kartverket, brukes terrenget i
   kartet. Kartverket får bare punktene ved toppene, ikke sporet.
 
-## Statistikk
+## Oversikt, turer og statistikk
 
-- Rekorder: lengste tur, lengste XC, lengst fra start, største trekant, høyest, høyest over start, mest samlet
-  stigning, sterkeste stig, beste arbeidsstigning og glidetall.
-- Snitt: tid og XC per tur, turer og timer per år, turer per aktiv måned.
-- Fordeling: stablede søyler per år, eller per måned i et valgt år. Viser tid, antall eller XC km, delt på gren eller
+Statistikken har ingen egen side. Den er fordelt på tre sider, så hver side er kort og ingenting vises to steder.
+Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
+
+- **Oversikt** (`#/oversikt/<år>` eller `#/oversikt/alle`) viser ett år om gangen, som standard året med den siste
+  turen: nøkkeltall (turer, flytid, XC og XContest-poeng for de 6 beste, siste 90 dager), rekorder, fordeling, siste
+  tur med snitt, og sesongen med de 6 beste turene. «Alle år» viser i stedet en tabell over sesongene.
+- Rekorder: lengste tur, lengste XC, høyest, sterkeste stig, glidetall, Leonardo-poeng, arbeidsstigning, lengst fra
+  start, største trekant, høyest over start, mest samlet stigning og lengst gått opp. Første rad vises, resten under
+  «Vis alle rekorder».
+- Snitt: XC per tur med spor, turer per aktiv måned og hike & fly. For alle år også turer og timer per år.
+- Fordeling: stablede søyler per måned i året, eller per år. Viser tid, antall eller XC km, delt på gren eller
   vinge. Grafen har samme stil som de andre søylediagrammene: fast høyde, så tekst og søyler ikke skaleres med
   bredden, og PG (eller vingen med mest) i hovedfargen.
+- **Turer** har bryteren Turer / Per gren / Per vinge / Per flysted / Per år. Sammendraget gjelder turene som filtrene
+  viser, og et klikk på en rad filtrerer lista på den gruppen. `#/turer/aar/<år>` viser turene i ett år. Valget av
+  synlighet er foldet inn under «Hvem ser turene?».
+- **Utvikling** har grafene over tid (arbeidsstigning, glidetall, XC og tid i termikk) og termikktallene, se under.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -457,7 +468,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 ## Utvikling
 
 Siden «Utvikling» oppsummerer egne turer med spor over en periode (siste 12 måneder, i år, i fjor eller alle år) og gir
-råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde.
+råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde, og viser grafer over
+tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 
 - Grunnlaget er tallene som lagres per tur: termikk, stig, svingretning, hvor ofte du gikk ut av termikken mens det fortsatt steg,
   beste minutt, høyeste punkt over start, andel sirkling, glidetall gjennom lufta og distanse.

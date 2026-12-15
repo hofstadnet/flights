@@ -116,7 +116,7 @@ test('tursiden: 3D, mange piloter, dubletter og annet startsted', async () => {
 test('å forlate en tur mens 3D-kartet bygges, gir ingen feil', async () => {
   const id = await page.evaluate(() => location.hash.split('/')[2]);
   for (let i = 0; i < 3; i++) {
-    await page.evaluate((h) => { location.hash = h; }, '#/statistikk');
+    await page.evaluate((h) => { location.hash = h; }, '#/oversikt');
     await page.waitForTimeout(200);
     await page.evaluate((h) => { location.hash = h; }, '#/tur/' + id);
     await page.waitForTimeout(300);
@@ -253,7 +253,7 @@ test('kartfanen viser de andre pilotene', async () => {
 });
 
 for (const [name, hash] of [
-  ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['statistikk', '#/statistikk'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
+  ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['oversikt for alle år', '#/oversikt/alle'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
   ['dagsvisning', '#/dag/' + DATE], ['piloter', '#/piloter'], ['klubb', '#/klubb'], ['flysteder', '#/flysteder'], ['innstillinger', '#/innstillinger'],
 ]) {
   test(`siden ${name} åpner uten feil`, async () => {
@@ -263,6 +263,31 @@ for (const [name, hash] of [
     await noProblems();
   });
 }
+
+test('statistikken er fordelt på oversikten, turlista og utviklingen', async () => {
+  // Gamle lenker til statistikken går til oversikten for samme år
+  await go('#/statistikk/2025');
+  await page.waitForFunction(() => location.hash === '#/oversikt/2025');
+  await expect(page.locator('#ovp')).toHaveValue('2025');
+  await expect(page.locator('#recs .rec').first()).toBeVisible();
+  await expect(page.locator('#dist svg')).toBeVisible();
+  // Rekordene vises på én rad til de foldes ut
+  const before = await page.locator('#recs').evaluate((e) => e.offsetHeight);
+  await page.locator('#recall').click();
+  expect(await page.locator('#recs').evaluate((e) => e.offsetHeight)).toBeGreaterThanOrEqual(before);
+  // Turlista: sammendrag per år, og et klikk på året viser turene det året
+  await go('#/turer');
+  await page.locator('#grp button[data-v="aar"]').click();
+  await expect(page.locator('#list tr[data-gv="2025"]')).toBeVisible();
+  await page.locator('#list tr[data-gv="2025"]').click();
+  await expect(page.locator('#fy')).toHaveValue('2025');
+  await expect(page.locator('#list tr[data-href]').first()).toBeVisible();
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightGroup: 'tur' }));
+  // Utviklingen har grafene over tid
+  await go('#/utvikling/all');
+  await expect(page.locator('.trends')).toBeVisible();
+  await noProblems();
+});
 
 test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
   await go('#/dag/' + DATE);
