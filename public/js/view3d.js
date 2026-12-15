@@ -172,7 +172,6 @@
     const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
     const padM = Math.max(8000, extM * 0.3);
     const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
-    const track = { minLat, maxLat, minLon, maxLon };
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
 
     let z = 13, x0, y0, x1, y1;
@@ -181,13 +180,19 @@
       [x1, y1] = tileOf(minLat, maxLon, z);
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 48) break;
     }
-    // Flyfotoet: én tekstur per høydeflis. Flisene under og nær sporene får det skarpeste bildet, og de ytterste er
-    // grovere. Da blir bildet skarpt der man ser, uten at hele området må lastes i høyeste oppløsning.
+    // Flyfotoet: én tekstur per høydeflis. Flisene som sporene går gjennom, får det skarpeste bildet, raden rundt dem
+    // nesten like skarpt, og de ytterste er grovere. Avstanden regnes til selve sporene, ikke til et rektangel rundt
+    // dem, så en lang tur på skrå ikke bruker bildene på områder langt fra sporet.
     const maxTex = Math.min(8192, maxTextureSize());
-    const [tx0, ty0] = tileOf(track.maxLat, track.minLon, z), [tx1, ty1] = tileOf(track.minLat, track.maxLon, z);
+    const onTrack = new Set();
+    for (const line of [pts, ...others.map((o) => o.points)]) {
+      const step = Math.max(1, Math.floor(line.length / 2000));
+      for (let i = 0; i < line.length; i += step) onTrack.add(tileOf(line[i].lat, line[i].lon, z).join());
+    }
+    const hit = [...onTrack].map((k) => k.split(',').map(Number));
     const chunks = [];
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-      chunks.push({ x, y, d: Math.max(0, tx0 - x, x - tx1, ty0 - y, y - ty1) });
+      chunks.push({ x, y, d: hit.reduce((m, [a, b]) => Math.min(m, Math.max(Math.abs(a - x), Math.abs(b - y))), 99) });
     }
     // Høyst 400 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
     // nærmest sporene, ett nivå om gangen.
@@ -200,7 +205,7 @@
       let best = null;
       for (const c of chunks) {
         if (c.dz >= maxDz || used + 3 * 4 ** c.dz > BUDGET) continue;
-        const score = c.dz + 1.5 * c.d;
+        const score = c.dz + c.d;
         if (!best || score < best.score) best = { c, score };
       }
       if (!best) break;
@@ -743,15 +748,21 @@
         if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: TH + 4 }); thShown++; }
       });
       // Stedsnavn etter pilotene: viktigste og nærmeste først, høyst 30 samtidig
-      const pl = places.map((q) => { q.sp.getWorldPosition(tmpV); return { q, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
+      // Lappene er 22 px høye langt unna og vokser til 36 px når du zoomer inn (litt mindre på smale skjermer)
+      const pl = places.map((q) => {
+        q.sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV);
+        q.px = (20 + 16 * Math.max(0, Math.min(1, (12000 - d) / 10000))) * (W < 600 ? 0.85 : 1);
+        return { q, d, p: tmpV.clone() };
+      })
         .sort((a, b) => a.q.pri - b.q.pri || a.d - b.d);
       let shown = 0;
       for (const { q, p } of pl) {
         scr.copy(p).project(camera);
-        const w = PH * q.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - PH;
-        const free = placesOn && shown < 30 && scr.z < 1 && inView(x, y, w, PH) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + PH);
+        const ph = q.px * 0.6; // teksten fyller den øverste delen av lappen, prikken under overlapper gjerne
+        const w = q.px * q.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - q.px;
+        const free = placesOn && shown < 30 && scr.z < 1 && inView(x, y, w, ph) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + ph);
         q.sp.visible = free;
-        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: PH + 4 }); shown++; }
+        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: ph + 4 }); shown++; }
       }
     }
     (function loop() {
@@ -770,7 +781,7 @@
       const t = now / 1000;
       fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
       otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
-      places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, 16); });
+      places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, q.px || 22); });
       thermLabels.forEach((tl) => { if (tl.group.visible) fitLabel(tl.sp, 15); });
       declutter();
       renderer.render(scene, camera);

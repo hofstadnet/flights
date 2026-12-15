@@ -1150,7 +1150,7 @@ Store.ready.then(function () {
       <section class="card flush viz">
         <div class="viz-tabs"><button class="tab active" data-v="3d">3D</button><button class="tab" data-v="map">Kart</button>
           <span class="sp"></span>
-          <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option><option value="main">Følg ${esc(isMine(f) ? 'meg' : f.pilot?.name || 'piloten')}</option>${comps.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
+          <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option><option value="main">Følg ${esc(isMine(f) ? 'meg' : f.pilot?.name || 'piloten')}</option>${followOpts(comps)}</select>
           <label class="chk" title="Når kameraet følger en pilot, går det sakte rundt piloten under avspilling"><input type="checkbox" id="orbit3" checked> Sving</label>
           <label class="chk"><input type="checkbox" id="curt" checked> Gardin</label>
           <label class="chk"><input type="checkbox" id="therm3" checked> Termikk</label>
@@ -1386,6 +1386,11 @@ Store.ready.then(function () {
     };
     $('#wxbtn').onclick = () => loadWeather(an, f);
     const refreshComps = () => {
+      // «Følg» har bare pilotene som vises. Er den som ble fulgt, tatt bort, følger kameraet hovedturen.
+      const fs = $('#follow'), fv = fs.value;
+      const mainOpt = fs.querySelector('[value="main"]').outerHTML;
+      fs.innerHTML = '<option value="">Fritt kamera</option>' + mainOpt + followOpts(comps);
+      fs.value = !fv || fv === 'main' || comps.some((c) => c.on && c.f.id === fv) ? fv : 'main';
       baro.setDefs(baroDefs());
       if (map) { map.remove(); map = null; mapOthers = {}; if (!$('#map').hidden) { ({ map, mapMarker, mapOthers } = buildMap($('#map'), an, comps.filter((c) => c.on))); } }
       build3d(); setIdx(cur);
@@ -1408,8 +1413,14 @@ Store.ready.then(function () {
   // Høyde over bakken for en pilot i lufta, fra terrenget i 3D-kartet. Tom før kartet er bygget.
   const aglSpan = (v3d, q) => {
     const g = v3d ? v3d.groundAt(q.lat, q.lon) : null;
-    return g != null && Number.isFinite(g) ? `<span class="agl" title="Over bakken">${num(Math.max(0, q.alt - g))} m o.b.</span>` : '';
+    return g != null && Number.isFinite(g) ? `<span class="agl" title="Høyde over bakken (above ground level)">${num(Math.max(0, q.alt - g))} m AGL</span>` : '';
   };
+  // Valgene i «Følg»: bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
+  function followOpts(comps) {
+    const on = comps.filter((c) => c.on), n = {};
+    on.forEach((c) => { n[c.name] = (n[c.name] || 0) + 1; });
+    return on.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}${n[c.name] > 1 ? ' · ' + fmtClock(c.points[0].t) : ''}</option>`).join('');
+  }
   function liveOthersHtml(items, fw, t) {
     const groups = new Map();
     for (const it of items) { const k = it.c.person || it.c.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
@@ -1559,6 +1570,12 @@ Store.ready.then(function () {
         out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
       rememberAirMany(air);
+    }
+    // Piloter som verken tok av fra samme startsted eller var innen 30 km fra deg mens du fløy, tas ikke med.
+    // De fløy et annet sted i landet samme dag. Dine egne turer samme dag står alltid.
+    for (let i = out.length - 1; i >= 0; i--) {
+      const c = out[i];
+      if (!c.person && !c.sameStart && !(c.overlap && c.minDist < 30000)) out.splice(i, 1);
     }
     // Samme tur logget to ganger (samme pilot, avgang og landing innen ett minutt) vises bare én gang
     for (let i = out.length - 1; i >= 0; i--) {

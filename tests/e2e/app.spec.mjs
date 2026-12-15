@@ -176,6 +176,9 @@ test('høydegrafen kan dras forbi landingen mens en annen pilot er i lufta', asy
   const r = await page.evaluate(() => ({ live: document.getElementById('live').textContent, agl: document.querySelectorAll('#liveo .agl').length }));
   expect(r.live, 'klokka står etter landingen').toContain('landet');
   expect(r.agl, 'piloten i lufta har høyde over bakken').toBeGreaterThan(0);
+  // «Følg» har bare pilotene som vises: fritt kamera, meg og Testpilot 1
+  const follow = await page.evaluate(() => [...document.querySelectorAll('#follow option')].map((o) => o.textContent));
+  expect(follow, 'bare de viste pilotene kan følges').toEqual(['Fritt kamera', expect.stringMatching(/^Følg /), 'Følg Testpilot 1']);
   await noProblems();
 });
 

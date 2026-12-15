@@ -284,6 +284,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Spor som er startet lenge før avgang, kuttes ved avgangen, som finnes på farten (over 3,5 m/s i 30 sekunder).
 - Tellingen i turlista bygger på klokkeslett og flytid fra flightlog.org. Når et klubbspor er åpnet én gang, husker
   nettleseren tidsvinduet fra sporet (`extAir` i localStorage), og tellingen bruker det i stedet.
+- Piloter som verken tok av innen 1,5 km fra din avgang eller var innen 30 km fra deg mens du fløy, tas ikke med i
+  lista. De fløy et annet sted i landet samme dag. Dine egne turer samme dag står alltid.
 - «Bare samme startsted» (på som standard) skjuler piloter som tok av mer enn 1,5 km fra din avgang. Bryteren vises
   bare når noen tok av fra et annet sted.
 - Hvem som er valgt automatisk: på en lokal tur (under 5 km fra start) alle som var i lufta samtidig. På en distansetur
@@ -304,7 +306,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   som følges, løftes kameraet til det ser fri linje. Avspillingen på en tur slutter når den siste av de viste
   pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre. Høydegrafen nederst
   går da også forbi landingen (markert med en stiplet strek), så du kan dra videre i sporene til de andre.
-- Pilotlista viser høyde over bakken for hver pilot i lufta («o.b.»), regnet fra terrenget i 3D-kartet.
+- «Følg» har bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
+- Pilotlista viser høyde over bakken for hver pilot i lufta («AGL», above ground level), regnet fra terrenget i 3D-kartet.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
@@ -331,10 +334,11 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   en annen pilot, blir sporet hans tydeligere og de andre tones ned.
 - Visningen følger vindushøyden (72 vh, 420–900 px). Terrenget går minst 8 km utenfor flyturene (fra avgang til landing), og 30 % av
   utstrekningen for lange turer, med opptil 48 høydefliser. Flyfotoet har én tekstur per høydeflis: skarpest
-  under og nær sporene (opptil zoomnivå 17), grovere utover, høyst 400 bildefliser til sammen. Først vises ett grovt bilde per høydeflis, så kommer de
+  der sporene går (opptil zoomnivå 17), nesten like skarpt i raden rundt, grovere utover, høyst 400 bildefliser til
+  sammen. Avstanden regnes til selve sporene, ikke til et rektangel rundt turen. Først vises ett grovt bilde per høydeflis, så kommer de
   skarpe bildene inn etter hvert, nærmest sporet først.
 - «Steder» viser stedsnavn fra Kartverket i 3D (bare Norge): byer og tettsteder først, så fjell og topper, vann, fjorder
-  og bygder. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
+  og bygder. Navnene er 22 px høye på avstand og vokser til 36 px når du zoomer inn. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
   midtpunktene for området som vises, ikke sporet.
 - Fjell og topper får høyden etter navnet. Den hentes fra Kartverkets høydemodell der navnet står og på det høyeste
   punktet i terrenget like ved (innen 300 m), og den høyeste av dem brukes. Svarer ikke Kartverket, brukes terrenget i
