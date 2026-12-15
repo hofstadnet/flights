@@ -532,15 +532,19 @@
     // Lappene ligger på bakken og skjules når de overlapper (se declutter).
     const placeGroup = new THREE.Group(); world.add(placeGroup);
     const places = [];
-    const placeLabel = (text, pri) => {
+    // sub: høyden på en topp, i mindre skrift etter navnet
+    const placeLabel = (text, pri, sub) => {
       const cv = document.createElement('canvas'), c = cv.getContext('2d');
-      const font = `${pri <= 1 ? 700 : 600} ${pri <= 1 ? 24 : 21}px system-ui, sans-serif`;
-      c.font = font;
-      const w = Math.ceil(c.measureText(text).width) + 12, h = 40;
+      const font = `${pri <= 1 ? 700 : 600} ${pri <= 1 ? 24 : 21}px system-ui, sans-serif`, subFont = '600 17px system-ui, sans-serif';
+      c.font = font; const tw = c.measureText(text).width;
+      c.font = subFont; const sw = sub ? c.measureText(' ' + sub).width : 0;
+      const w = Math.ceil(tw + sw) + 12, h = 40, x0 = (w - tw - sw) / 2;
       cv.width = w; cv.height = h;
-      c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-      c.lineWidth = 5; c.strokeStyle = 'rgba(15, 35, 48, 0.85)'; c.strokeText(text, w / 2, 14);
-      c.fillStyle = pri <= 2 ? '#fff' : '#d6ecff'; c.fillText(text, w / 2, 14);
+      c.textBaseline = 'middle'; c.lineJoin = 'round'; c.textAlign = 'left';
+      c.lineWidth = 5; c.strokeStyle = 'rgba(15, 35, 48, 0.85)';
+      c.font = font; c.strokeText(text, x0, 14);
+      c.fillStyle = pri <= 2 ? '#fff' : '#d6ecff'; c.fillText(text, x0, 14);
+      if (sub) { c.font = subFont; c.strokeText(' ' + sub, x0 + tw, 15); c.fillStyle = '#ffe2a8'; c.fillText(' ' + sub, x0 + tw, 15); }
       c.fillStyle = '#fff'; c.strokeStyle = 'rgba(15, 35, 48, 0.85)'; c.lineWidth = 2;
       c.beginPath(); c.arc(w / 2, 33, 4, 0, Math.PI * 2); c.fill(); c.stroke();
       const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
@@ -568,12 +572,38 @@
           const lat = pt.nord, lon = pt['øst'];
           if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
           const key = name + Math.round(lat * 50) + Math.round(lon * 25);
-          if (!seen.has(key)) { seen.add(key); found.push({ name, lat, lon, pri }); }
+          if (!seen.has(key)) { seen.add(key); found.push({ name, lat, lon, pri, peak: n.navneobjekttype === 'Topp' || n.navneobjekttype === 'Fjell' }); }
         }
       }).catch(() => {})));
       if (!alive) return;
-      found.sort((a, b) => a.pri - b.pri).slice(0, 150).forEach((f) => {
-        const [x, zz] = toLocal(f.lat, f.lon), sp = placeLabel(f.name, f.pri);
+      const list = found.sort((a, b) => a.pri - b.pri).slice(0, 150);
+      // Høyde på toppene: Kartverkets høydemodell der navnet står og på det høyeste punktet i terrengmodellen like ved.
+      // Det høyeste av de to brukes, og lappen flyttes dit. Uten svar brukes terrengmodellen i kartet.
+      const peaks = list.filter((f) => f.peak).slice(0, 60), cosL = Math.cos((lat0 * Math.PI) / 180);
+      for (const f of peaks) {
+        let best = { lat: f.lat, lon: f.lon, g: -Infinity };
+        for (let dy = -300; dy <= 300; dy += 30) for (let dx = -300; dx <= 300; dx += 30) {
+          const la = f.lat + dy / 111320, lo = f.lon + dx / (111320 * cosL), [x, zz] = toLocal(la, lo), g = groundAt(x, zz);
+          if (g > best.g) best = { lat: la, lon: lo, g };
+        }
+        f.top = best; f.h = best.g;
+      }
+      const pairs = peaks.flatMap((f) => [[f, f.lat, f.lon], [f, f.top.lat, f.top.lon]]);
+      await Promise.all(Array.from({ length: Math.ceil(pairs.length / 50) }, (_, i) => pairs.slice(i * 50, i * 50 + 50)).map((chunk) => {
+        const pts = JSON.stringify(chunk.map(([, la, lo]) => [+lo.toFixed(5), +la.toFixed(5)]));
+        return fetch(`https://ws.geonorge.no/hoydedata/v1/punkt?koordsys=4258&geojson=false&punkter=${encodeURIComponent(pts)}`)
+          .then((r) => (r.ok ? r.json() : null)).then((j) => {
+            (j?.punkter || []).forEach((p, k) => {
+              const [f, la, lo] = chunk[k];
+              if (p && Number.isFinite(p.z) && (f.dtm == null || p.z > f.dtm)) { f.dtm = p.z; f.lat = la; f.lon = lo; }
+            });
+          }).catch(() => {});
+      }));
+      if (!alive) return;
+      list.forEach((f) => {
+        if (f.peak && f.dtm == null && f.top) { f.lat = f.top.lat; f.lon = f.top.lon; }
+        const hgt = f.peak ? f.dtm ?? f.h : null;
+        const [x, zz] = toLocal(f.lat, f.lon), sp = placeLabel(f.name, f.pri, hgt != null && Number.isFinite(hgt) && hgt > 0 ? `${Math.round(hgt)} m` : '');
         sp.position.set(x, Math.max(0, groundAt(x, zz)) + 15, zz);
         placeGroup.add(sp); places.push({ sp, pri: f.pri });
       });

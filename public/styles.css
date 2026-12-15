@@ -165,8 +165,6 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink); }
 .chip.ok { background: #E3F0D3; color: #3E6213; }
-.chip.warn { background: #FFF1B8; color: #7A5B00; }
-.chip.late { background: #FBE3DA; color: #8A2A0A; }
 .player { align-items: stretch; }
 .player-ctl { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .graphs { display: block; width: 100%; height: 380px; cursor: crosshair; touch-action: none; padding: 0 12px 6px; }
@@ -204,7 +202,6 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .scoretbl td.best { background: var(--lime-soft); font-weight: 700; }
 .arrow-dir { display: inline-block; font-weight: 700; color: var(--ink); }
 .wx td.wxc { text-align: right; white-space: nowrap; }
-.suburl { width: 100%; padding: 4px 6px; font-size: 13px; }
 
 /* Flere piloter */
 .companions { padding: 0 18px 10px; }
@@ -491,7 +488,6 @@ a { color: var(--link); }
 .rec em { color: var(--rec-text); opacity: .85; }
 .cat-PG { background: var(--badge-pg); color: var(--badge-pg-t); }
 .cat-SPG { background: var(--badge-spg); color: var(--badge-spg-t); }
-.chip.warn { background: var(--demo-bg); color: var(--demo-t); }
 .alert { background: var(--warn-bg); color: var(--warn-t); }
 .bars rect { fill: var(--bar); }
 .viz-body { background: var(--sky); }
@@ -507,8 +503,7 @@ a { color: var(--link); }
 :root[data-theme="dark"] .top h3 { color: #F5A469; }
 :root[data-theme="dark"] .chip { background: var(--surface-3); color: var(--text); }
 :root[data-theme="dark"] .chip.ok { background: #1F3315; color: #A8D77A; }
-:root[data-theme="dark"] .chip.late, :root[data-theme="dark"] .facts dd.bad { background: transparent; color: #FF9B7A; }
-:root[data-theme="dark"] .chip.late { background: #3A1C14; }
+:root[data-theme="dark"] .facts dd.bad { background: transparent; color: #FF9B7A; }
 :root[data-theme="dark"] .note { color: #F5B47E; }
 :root[data-theme="dark"] .tbl th { color: #7F94A1; }
 :root[data-theme="dark"] .leaflet-container { background: #1E2D38; }
