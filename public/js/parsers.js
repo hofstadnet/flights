@@ -142,21 +142,37 @@
     return { points, meta, format: 'KML' };
   }
 
+  // Bytene i en sporfil som tekst. UTF-8 hvis bytene er gyldig UTF-8, ellers Latin-1 (ett tegn per byte), som noen
+  // instrumenter skriver. Tegnsettet følger sporet til serveren, så nedlastingen blir lik originalen (src/tracktext.js).
+  function decode(bytes) {
+    try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), enc: 'utf-8' }; } catch { /* ikke UTF-8 */ }
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { text, enc: 'latin1' };
+  }
+  // Motsatt vei, til nedlasting og eksport
+  function encode(text, enc) {
+    if (enc !== 'latin1') return new TextEncoder().encode(text);
+    const b = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) b[i] = text.charCodeAt(i);
+    return b;
+  }
+
   async function readFile(file) {
     const name = file.name.toLowerCase();
+    const buf = new Uint8Array(await file.arrayBuffer());
     if (name.endsWith('.zip')) {
-      const buf = new Uint8Array(await file.arrayBuffer());
       const entries = fflate.unzipSync(buf);
       const out = [];
       for (const [path, data] of Object.entries(entries)) {
         if (/\.(igc|kml|gpx)$/i.test(path) && !path.startsWith('__MACOSX')) {
           const base = path.split('/').pop();
-          out.push({ name: base, text: new TextDecoder().decode(data), fromZip: file.name });
+          out.push({ name: base, ...decode(data), fromZip: file.name });
         }
       }
       return out;
     }
-    return [{ name: file.name, text: await file.text() }];
+    return [{ name: file.name, ...decode(buf) }];
   }
 
   function parse(name, text) {
@@ -167,5 +183,5 @@
     throw new Error('Ukjent filtype: ' + ext);
   }
 
-  window.Parsers = { parse, readFile, parseIGC, parseGPX, parseKML };
+  window.Parsers = { parse, readFile, decode, encode, parseIGC, parseGPX, parseKML };
 })();

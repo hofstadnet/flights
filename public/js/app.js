@@ -434,7 +434,7 @@ Store.ready.then(function () {
       c.f = { ...c.f, id: o.id, visibility: o.visibility || c.f.visibility, notes: o.notes || c.f.notes, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
         wingId: c.f.wingId || o.wingId, pgpilot: o.pgpilot || c.f.pgpilot, flightlog: o.flightlog || c.f.flightlog, replacedTrack: o.track ? { file: o.track.file, path: o.track.path } : null };
     }
-    await Store.putTrack({ id: c.f.id, name: c.name, text: c.text });
+    await Store.putTrack({ id: c.f.id, name: c.name, text: c.text, ...(c.enc === 'latin1' ? { enc: 'latin1' } : {}) });
     await Store.putFlight(c.f);
   }
 
@@ -853,6 +853,7 @@ Store.ready.then(function () {
         if (await breathe()) progress('Analyserer turer', i, best.length, en.relPath);
         try {
           const c = await buildCandidate(en.name, en.text, en.fromZip, hints, tr);
+          c.enc = en.enc;
           const samePilot = (f) => (f.pilot?.name || null) === (c.f.pilot.name || null) || (isMine(f) && c.f.pilot.me);
           const dupe = existing.find((f) => f.track && (f.track.hash === c.f.track.hash || (samePilot(f) && f.start && c.f.start && Math.abs(f.start - c.f.start) < 120000)));
           const twin = cands.find((o) => o.sel && (o.f.pilot.me === c.f.pilot.me && (o.f.pilot.me || o.f.pilot.name === c.f.pilot.name)) && o.f.start && c.f.start && Math.abs(o.f.start - c.f.start) < 120000);
@@ -1774,7 +1775,7 @@ Store.ready.then(function () {
     };
     const del = $('#del');
     if (del) del.onclick = async () => { if (confirm('Slette turen?')) { await Store.deleteFlight(f.id); location.hash = '#/turer'; } };
-    const dl = $('#dl'); if (dl) dl.onclick = () => download(tr.name, tr.text, 'text/plain');
+    const dl = $('#dl'); if (dl) dl.onclick = () => download(tr.name, Parsers.encode(tr.text, tr.enc), 'application/octet-stream');
     const eb = $('#editbtn'); if (eb && lb) eb.onclick = () => { lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };
   }
 
@@ -3664,9 +3665,9 @@ Store.ready.then(function () {
             while (k < ids.length) {
               const id = ids[k++], p = pgl.find((x) => x.id === id);
               try {
-                const text = await (await pgApi('/igc/' + id)).text();
+                const bytes = await (await pgApi('/igc/' + id)).arrayBuffer();
                 const name = `${p.start_time.slice(0, 16).replace('T', '_').replace(':', '-')}${p.takeoff_site_name ? ' - ' + p.takeoff_site_name.replace(/[\\/:*?"<>|]/g, '') : ''}.igc`;
-                const file = new File([text], name); file.relPath = 'pgpilot/' + name; files.push(file);
+                const file = new File([bytes], name); file.relPath = 'pgpilot/' + name; files.push(file);
               } catch (e) { toast(e.message); }
               imp.textContent = `Henter ${++done} av ${ids.length} …`;
             }
@@ -4415,7 +4416,7 @@ Store.ready.then(function () {
       if (!tr || typeof tr.text !== 'string') { missing.push(f); continue; }
       k++;
       let name = `spor/${f.date}_${String(tr.name || f.id).replace(/[\\/:*?"<>|]/g, '_')}`; while (used.has(name)) name = name.replace(/(\.\w+)?$/, '_' + f.id + '$1'); used.add(name);
-      files[name] = enc.encode(tr.text); f._file = name;
+      files[name] = Parsers.encode(tr.text, tr.enc); f._file = name;
     }
     const strip = (f) => { const { _file, ...x } = f; return { ...x, trackFile: _file || null }; };
     const pr = Store.LS.get('prefs', {});

@@ -40,7 +40,8 @@ function fakeR2() {
     async head(k) { const o = m.get(k); return o ? { key: k, customMetadata: o.customMetadata, httpMetadata: o.httpMetadata } : null; },
     async get(k) {
       const o = m.get(k);
-      return o ? { key: k, body: o.value, customMetadata: o.customMetadata, httpMetadata: o.httpMetadata, text: async () => (typeof o.value === 'string' ? o.value : new TextDecoder().decode(o.value)) } : null;
+      return o ? { key: k, body: o.value, customMetadata: o.customMetadata, httpMetadata: o.httpMetadata, text: async () => (typeof o.value === 'string' ? o.value : new TextDecoder().decode(o.value)),
+        arrayBuffer: async () => (typeof o.value === 'string' ? new TextEncoder().encode(o.value) : o.value).slice().buffer } : null;
     },
     async put(k, value, opts = {}) { m.set(k, { value: typeof value === 'string' ? value : new Uint8Array(value), customMetadata: opts.customMetadata || {}, httpMetadata: opts.httpMetadata || {} }); },
     async delete(k) { if (this.failDelete) throw new Error('Simulert brudd i R2'); for (const x of [].concat(k)) m.delete(x); },
@@ -109,6 +110,22 @@ test('sletting: feiler R2, står både tur og spor igjen, og et nytt forsøk sle
   assert.deepEqual([inD1('slett1'), inR2('slett1')], [true, true], 'begge står igjen');
   assert.equal((await call(EIER, '/flights/slett1', { method: 'DELETE' })).status, 200);
   assert.deepEqual([inD1('slett1'), inR2('slett1')], [false, false], 'begge er borte');
+});
+
+test('spor: Latin-1-filer lagres byte for byte og kommer tilbake som de var', async () => {
+  const text = 'HFPLTPILOT:Test Æøå\r\nB1200006000000N01000000EA0010000100\r\n';
+  assert.equal((await call(EIER, '/tracks/latin1', { method: 'PUT', body: { id: 'latin1', name: 'a.igc', text, enc: 'latin1' } })).status, 200);
+  const lagret = env.TRACKS.m.get('t/latin1');
+  assert.deepEqual([...lagret.value], [...Buffer.from(text, 'latin1')], 'R2 har de opprinnelige bytene');
+  assert.equal(lagret.customMetadata.enc, 'latin1');
+  assert.equal((await call(EIER, '/flights/latin1', { method: 'PUT', body: flight('latin1') })).status, 200);
+  const j = (await call(EIER, '/tracks/latin1')).json;
+  assert.deepEqual([j.text, j.enc], [text, 'latin1']);
+  assert.equal((await call(EIER, '/tracks/latin2', { method: 'PUT', body: { id: 'latin2', name: 'a.igc', text: 'A€', enc: 'latin1' } })).status, 400, 'tegn utenfor Latin-1 avvises');
+  assert.equal((await call(EIER, '/tracks/utf8', { method: 'PUT', body: { id: 'utf8', name: 'a.igc', text: 'AØ' } })).status, 200);
+  assert.equal((await call(EIER, '/flights/utf8', { method: 'PUT', body: flight('utf8') })).status, 200);
+  const u = (await call(EIER, '/tracks/utf8')).json;
+  assert.deepEqual([u.text, u.enc], ['AØ', 'utf-8']);
 });
 
 test('sletting: et spor uten tur ryddes bare når det er merket med samme eier', async () => {

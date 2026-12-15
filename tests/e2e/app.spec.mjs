@@ -80,12 +80,18 @@ test.beforeAll(async ({ browser }) => {
 
 test.beforeEach(() => { problems = []; });
 
-test('importerer en lang tur fra en IGC-fil', async () => {
+test('importerer en lang tur fra en IGC-fil i Latin-1, og «Last ned spor» gir de samme bytene tilbake', async () => {
+  // Noen instrumenter skriver Latin-1 (æøå i vingenavnet). Filen skal komme tilbake byte for byte, ellers stemmer ikke
+  // signaturen i en signert IGC lenger.
+  const original = Buffer.from(igc(S.mine, { glider: 'Testvinge Ø' }), 'latin1');
   await go('#/logg');
-  await page.setInputFiles('#files', { name: '2025-07-15-test.igc', mimeType: 'application/octet-stream', buffer: Buffer.from(igc(S.mine)) });
+  await page.setInputFiles('#files', { name: '2025-07-15-test.igc', mimeType: 'application/octet-stream', buffer: original });
   await page.locator('#saveAll').click();
   await page.waitForFunction(() => location.hash.startsWith('#/tur/'));
   await expect(page.locator('#view h1')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#dl').click()]);
+  const chunks = []; for await (const c of await dl.createReadStream()) chunks.push(c);
+  expect(Buffer.concat(chunks).equals(original), 'samme bytene som ble lastet opp').toBe(true);
   await noProblems();
 });
 

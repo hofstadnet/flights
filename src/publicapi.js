@@ -7,6 +7,8 @@
 //   kommer uten notater og private felt.
 // - Loggene får aldri token, spørrestreng eller innhold fra forespørselen.
 
+import { latin1Encode, readTrack } from './tracktext.js';
+
 const PREFIX = 'fll_';
 const MAX_TOKENS = 20;
 const MCP_VERSION = '2025-06-18';
@@ -112,7 +114,7 @@ async function trackText(me, env, id) {
   const row = await env.DB.prepare('SELECT f.owner, f.visibility, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
   if (!row || !(row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && me.club && row.owner_club === me.club))) return null;
   const obj = await env.TRACKS.get('t/' + id);
-  return obj ? { name: obj.customMetadata?.name || id, text: await obj.text() } : null;
+  return obj ? { name: obj.customMetadata?.name || id, ...(await readTrack(obj)) } : null;
 }
 
 // ---------- REST ----------
@@ -136,7 +138,8 @@ async function rest(path, url, me, env, h) {
   if (r) {
     const t = await trackText(me, env, r[1]);
     if (!t) return h.err(404, 'Fant ikke sporet');
-    return new Response(t.text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${t.name.replace(/[^\w.\- ]/g, '_')}"`, 'Cache-Control': 'no-store', ...cors } });
+    const latin1 = t.enc === 'latin1';
+    return new Response(latin1 ? latin1Encode(t.text) : t.text, { headers: { 'Content-Type': `text/plain; charset=${latin1 ? 'iso-8859-1' : 'utf-8'}`, 'Content-Disposition': `attachment; filename="${t.name.replace(/[^\w.\- ]/g, '_')}"`, 'Cache-Control': 'no-store', ...cors } });
   }
   if (path === '/v1/wings') return h.json({ wings: ((await kvOf(env, me.id, 'wings')) || []).map(({ id, name, category, cls, type, since, active }) => ({ id, name, category, class: cls || null, type: type || null, since, active })) });
   if (path === '/v1/takeoffs') return h.json({ takeoffs: ((await kvOf(env, me.id, 'sites')) || []).filter((s) => s.kind !== 'landing').map(({ site, siteName, lat, lon, ele, source, url: u }) => ({ id: site, name: siteName, lat, lon, eleM: ele ?? null, source: source || null, url: u || null })), note: 'Egne startsteder. Flystedene fra flysteder.hpgt.com finnes i flysteder.hpgt.com/flysteder.geojson.' });
