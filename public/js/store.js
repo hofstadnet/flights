@@ -134,7 +134,7 @@
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
-      page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = []) => call('POST', '/ext/sync/done', { clubs }),
+      page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = [], prevYear = []) => call('POST', '/ext/sync/done', { clubs, prevYear }),
       // Klubbene hos flightlog: alle kjente, med kortnavn og antall hentede piloter. setClub velger om en klubb hentes.
       clubs: () => call('GET', '/ext/clubs').then((x) => x.clubs), setClub: (id, harvest) => (forget(), call('PUT', '/ext/sync/clubs/' + encodeURIComponent(id), { harvest }).then((x) => x.clubs)),
       setClubs: (ids, harvest) => (forget(), call('PUT', '/ext/sync/clubs', { ids, harvest }).then((x) => x.clubs)),

@@ -1,0 +1,231 @@
+// Bokmerket for flightlog.org mot et oppdiktet flightlog.org: Playwright svarer på alle forespørslene dit, med sider i
+// samme form som kilden. Sjekker at hele hentingen går gjennom (egne turer, klubber, piloter, startsteder og spor), at
+// høyst tre forespørsler mot flightlog.org går samtidig, at hver pilot hentes én gang, at neste kjøring bare henter det
+// som er nytt, og at bokmerket på bokmerkelinja laster koden fra flyloggen. Alle piloter, klubber, steder og spor er
+// oppdiktede.
+import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { zipSync, strToU8 } from 'fflate';
+import { track, kml } from './fixtures.mjs';
+
+const YY = new Date().getFullYear();
+const ME = '7001'; // brukeren hos flightlog
+const DAY = `${YY - 1}-06-15`; // turen min med spor, og andre piloter samme dag
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Eksporten «Export all flights to excel»: en xlsx med én rad per tur
+const OWN = [
+  { id: '60001', tripdate: DAY, triptime: '12:00:00', duration_minutes: '60', cnt: '1', userbrandmodel_name: 'Testvinge 2', class: 'PG', start_id: '5001', country_id: '160',
+    start_name: 'Testheia', description: 'Oppdiktet tur', private: '', url: '', maxaltitude: '1500', distance_km: '5.2', track_stats: '1', multiplace: 'n' },
+  { id: '60002', tripdate: `${YY - 1}-06-16`, triptime: '00:00:00', duration_minutes: '15', cnt: '2', userbrandmodel_name: 'Testvinge 2', class: 'PG', start_id: '5001', country_id: '160',
+    start_name: 'Testheia', description: '', private: '', url: '', maxaltitude: '', distance_km: '0', track_stats: '', multiplace: 'n' },
+];
+function xlsx(rows) {
+  const cols = Object.keys(rows[0]), col = (i) => String.fromCharCode(65 + i);
+  const line = (vals, r) => `<row r="${r}">${vals.map((v, i) => `<c r="${col(i)}${r}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${
+    [cols, ...rows.map((r) => cols.map((k) => r[k]))].map((v, i) => line(v, i + 1)).join('')}</sheetData></worksheet>`;
+  return Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'xl/worksheets/sheet1.xml': strToU8(xml) }));
+}
+const OWN_KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Testtur</name>
+<LineString><coordinates>10.40,61.20,900 10.41,61.21,1100 10.42,61.22,1000</coordinates></LineString></Placemark></Document></kml>`;
+
+// To klubber. Testpilot En er med i begge, og jeg (ME) er med i den første.
+const CLUBS = { 901: ['Testdal Paragliderklubb', [[ME, 'Meg Selv'], ['9101', 'Testpilot En'], ['9102', 'Testpilot To'], ['9103', 'Testpilot Tre'], ['9104', 'Testpilot Fire'], ['9105', 'Testpilot Fem']]],
+  902: ['Prøvefjell Hangklubb', [['9101', 'Testpilot En'], ['9201', 'Testpilot Seks']]] };
+const CATALOGUE = `<html><head><title>International Flightlog - Pilots/Clubs - Norway</title></head><body><table>
+  ${Object.entries(CLUBS).map(([id, [name, p]]) => `<tr><td bgcolor='white'><a href='https://flightlog.org/fl.html?l=1&country_id=160&a=26&club_id=${id}'>${name}</a></td><td bgcolor='white'>${p.length}</td></tr>`).join('')}
+  </table></body></html>`;
+const clubPage = (id) => `<html><head><title>International Flightlog - Pilots/Clubs - Norway - ${CLUBS[id][0]}</title></head><body><table>
+  ${CLUBS[id][1].map(([u, n]) => `<tr><td><a href='?l=1&a=28&user_id=${u}'>${n}</a></td></tr>`).join('')}</table></body></html>`;
+
+// Turlistene. Ikonet k9r betyr spor. Startstedrader står foran turene fra det startstedet.
+const icon = (track) => `${track ? '<img src="yi.html?h7=k9r">' : ''}<img src="yi.html?h7=e3u">`;
+const startRow = (sid, name) => `<tr><td colspan="6"><a href="?l=1&a=47&country_id=160">Norway</a> - <a href="?l=1&a=22&country_id=160&start_id=${sid}">${name}</a></td></tr>`;
+const listRow = ([uid, trip, track], club = '') => `<tr><td>12:00<br></td><td><a href="?l=1&a=34&user_id=${uid}&trip_id=${trip}">${icon(track)}</a></td>
+  <td><a href="?l=1&a=28&user_id=${uid}">Pilot ${uid}</a>${club}<br>Testvinge 3</td><td>01:10</td><td>5.0 km</td><td>kommentar</td></tr>`;
+const list = (title, days) => `<html><head><title>${title}</title></head><body><table>${days.map(([date, start, rows, club]) =>
+  `<tr><td colspan="6"><b>${date}</b></td></tr>${start ? startRow(...start) : ''}${rows.map((r) => listRow(r, club)).join('')}`).join('')}</table></body></html>`;
+const LISTS = {
+  [`901:${YY}`]: [[`${YY}-01-01`, ['5002', 'Testtoppen'], [['9101', '82001', true], ['9102', '82002', false]]]],
+  [`901:${YY - 1}`]: [[DAY, ['5001', 'Testheia'], [['9103', '83001', true]]]],
+  [`902:${YY}`]: [[`${YY}-01-01`, ['5002', 'Testtoppen'], [['9201', '82101', true]]]],
+  [`902:${YY - 1}`]: [],
+};
+// Pilotens egen turliste: én tur med spor for hver pilot
+const pilotPage = (uid, i) => `<html><body><table><tr><td><a href="?l=1&a=34&user_id=${uid}&trip_id=${81000 + i}">${icon(true)}</a></td>
+  <td>${YY - 2}-08-0${(i % 9) + 1} 12:00 <a href="?l=1&a=47&country_id=160">Norway</a> : <a href="?l=1&a=22&country_id=160&start_id=5002">Testtoppen</a></td>
+  <td>Testvinge 3</td><td>01:10</td><td>5.0 km</td><td>4.0 km</td><td>kommentar</td></tr></table></body></html>`;
+const PILOTS = ['9101', '9102', '9103', '9104', '9105', '9201'];
+// Startstedssiden for Testheia: en pilot fra en annen klubb samme dag som meg, og turen min (hoppes over)
+const START_PAGE = list('International Flightlog - Takeoffs - Norway - Testheia - Flights', [[DAY, null,
+  [['9301', '84001', true], ['9103', '83001', true], [ME, '60001', true]], ' - <a href="?l=1&a=43&country_id=160&club_id=950">Annen testklubb</a>']]);
+const SITES = { 5001: ['Testheia', 61.2, 10.4], 5002: ['Testtoppen', 61.25, 10.5] };
+const sitePage = (sid) => `<html><body><table><tr><td>Altitude</td><td>900 meters asl. Top to bottom 600</td></tr>
+  <tr><td>Description</td><td>Oppdiktet startsted</td></tr></table>
+  <a href="https://earth.google.com/web/search/${SITES[sid][1]},${SITES[sid][2]}">Google Earth</a></body></html>`;
+const WINGS = `<html><body><table><tr><td><input value="Testvinge 2"></td><td><input value="2024-01-01"></td><td><input value=""></td></tr></table></body></html>`;
+const TRACKS = new Set(['82001', '83001', '82101', '84001', ...PILOTS.map((_, i) => String(81000 + i))]);
+
+let ctx, app, fl, problems = [], hits = [], active = 0, peak = 0, loaderFails = false, loaderHits = 0;
+const BM = readFileSync(new URL('../../public/js/flightlog-bookmarklet.js', import.meta.url), 'utf8');
+
+// Det oppdiktede flightlog.org. Hvert svar tar litt tid, så samtidige forespørsler kan telles.
+async function flightlog(route) {
+  const req = route.request(), u = new URL(req.url()), q = u.searchParams, a = q.get('a');
+  const html = (body) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+  if (req.resourceType() !== 'fetch') {
+    // Eget ikon, så nettleseren ikke spør det ekte flightlog.org etter favicon.ico (det går utenom route)
+    return html(`<html><head><link rel="icon" href="data:,"></head><body><p>Oppdiktet flightlog.org</p><a href="?l=1&a=30&user_id=${ME}">Min side</a></body></html>`);
+  }
+  hits.push(u.search);
+  active++; peak = Math.max(peak, active);
+  await new Promise((r) => setTimeout(r, 120));
+  active--;
+  if (q.get('rqtid') === '19') {
+    const id = q.get('trip_id');
+    if (id === '60001') return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', body: OWN_KML });
+    if (TRACKS.has(id)) return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', body: kml(track({ minutes: 5, seed: +id })) });
+    return route.fulfill({ status: 404, body: '' });
+  }
+  if (a === '214' && q.get('user_id') === ME) return route.fulfill({ status: 200, contentType: 'application/vnd.ms-excel', body: xlsx(OWN) });
+  if (a === '95') return html(WINGS);
+  if (a === '22' && SITES[q.get('start_id')]) return html(sitePage(q.get('start_id')));
+  if (a === '25') return html(CATALOGUE);
+  if (a === '26' && CLUBS[q.get('club_id')]) return html(clubPage(q.get('club_id')));
+  if (a === '28' && PILOTS.includes(q.get('user_id'))) return html(pilotPage(q.get('user_id'), PILOTS.indexOf(q.get('user_id'))));
+  if (a === '43' && LISTS[`${q.get('club_id')}:${q.get('year')}`]) return html(list(`International Flightlog - ${CLUBS[q.get('club_id')][0]}`, LISTS[`${q.get('club_id')}:${q.get('year')}`]));
+  if (a === '42' && q.get('start_id') === '5001') return html(START_PAGE);
+  return route.fulfill({ status: 404, body: '' });
+}
+
+// Kjører bokmerket på det oppdiktede flightlog.org og venter til det er ferdig. Gir vinduet med flyloggen.
+async function run(href) {
+  hits = []; peak = 0;
+  await fl.goto('https://flightlog.org/fl.html?l=1&a=1');
+  await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
+  watch(popup);
+  await fl.waitForFunction(() => /Flylogg: (Ferdig|Feil)/.test(document.body.innerText), null, { timeout: 120_000 });
+  expect(await fl.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
+  await expect(popup.locator('#flres')).toContainText('Turer på flightlog.org', { timeout: 60_000 });
+  return popup;
+}
+function watch(p) {
+  p.on('pageerror', (e) => problems.push(`pageerror (${new URL(p.url()).host}): ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
+  p.on('dialog', (d) => { problems.push('dialog: ' + d.message()); d.dismiss().catch(() => {}); });
+}
+const count = (re) => hits.filter((h) => re.test(h)).length;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ browser }) => {
+  ctx = await browser.newContext();
+  // Bokmerket lastet fra flyloggen i produksjon er den lokale fila. Alt annet utenfor den lokale serveren svarer 404.
+  await ctx.route((url) => url.hostname !== 'localhost', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'flightlog.org') return flightlog(route);
+    if (u.hostname === 'flights.hofstad.net' && u.pathname === '/js/flightlog-bookmarklet.js') {
+      loaderHits++;
+      return loaderFails ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ status: 200, contentType: 'text/javascript', body: BM });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+  app = await ctx.newPage();
+  watch(app);
+  await app.goto('/');
+  await app.waitForFunction(() => window.Store);
+  await Promise.all([app.waitForEvent('load'), app.evaluate(() => Store.login('klubbvenn', 'Test'))]);
+  await app.waitForFunction(() => window.Store && Store.me);
+  // Klubbene er kjent og valgt fra før, og flystedsdatabasen hentes ikke
+  await app.evaluate(async (catalogue) => {
+    await Store.ext.page({ kind: 'clubs', countryId: '160', html: catalogue });
+    await Store.ext.setClubs(['901', '902'], true);
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: '' });
+    await Store.flush();
+  }, CATALOGUE);
+  fl = await ctx.newPage();
+  watch(fl);
+});
+test.afterAll(async () => { await ctx?.close(); });
+test.beforeEach(() => { problems = []; });
+
+test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre forespørsler om gangen', async () => {
+  await app.goto('/#/flightlog');
+  const href = await app.locator('#flbm').getAttribute('href');
+  expect(href).toMatch(/^javascript:/);
+  // Lokalt (http) ligger hele koden i lenken, og det er ingen reservelenke
+  await expect(app.locator('#flbmfull')).toHaveCount(0);
+  const popup = await run(href);
+
+  // Egne turer: én med spor, én uten
+  await expect(popup.locator('#flimp')).toHaveText('Importer 1 med spor');
+  await expect(popup.locator('#flman')).toHaveText('Lagre 1 uten spor');
+
+  // Hver pilot hentes én gang, også den som er med i begge klubbene, og min egen turliste hentes aldri
+  for (const u of PILOTS) expect(count(new RegExp(`a=28&user_id=${u}(&|$)`)), `pilot ${u}`).toBe(1);
+  expect(count(new RegExp(`user_id=${ME}&a=28|a=28&user_id=${ME}`))).toBe(0);
+  // Første gang: turlistene for i år og i fjor for begge klubbene, og startstedssiden for dagen min
+  expect(count(/a=43&year=/)).toBe(4);
+  expect(count(/a=42&/)).toBe(1);
+  // Alle sporene til klubbene og piloten på startstedet, og sporet mitt
+  expect(count(/rqtid=19/)).toBe(TRACKS.size + 1);
+  expect(peak, 'samtidige forespørsler mot flightlog.org').toBeLessThanOrEqual(3);
+  expect(peak).toBeGreaterThanOrEqual(2);
+
+  const st = await popup.evaluate(async () => {
+    const s = await Store.ext.sync();
+    return { clubs: s.clubs.filter((c) => c.harvest).map((c) => ({ id: c.id, last: !!c.lastRun, prev: !!c.prevRun })),
+      flights: (await Store.ext.flights({ all: '1' })).flights.length, missing: (await Store.ext.missingTracks()).trips.length };
+  });
+  expect(st.clubs.sort((x, y) => x.id.localeCompare(y.id))).toEqual([{ id: '901', last: true, prev: true }, { id: '902', last: true, prev: true }]);
+  expect(st.flights).toBe(TRACKS.size + 1); // også turen uten spor i klubbens liste
+  expect(st.missing).toBe(0);
+  await expect(popup.locator('#toast')).toContainText(`${TRACKS.size + 1} nye eller endrede turer og ${TRACKS.size} spor lagret`);
+  expect(problems).toEqual([]);
+  await popup.close();
+});
+
+test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt', async () => {
+  await app.goto('/#/flightlog');
+  const popup = await run(await app.locator('#flbm').getAttribute('href'));
+  expect(count(/a=28&/)).toBe(0);
+  expect(count(/a=42&/)).toBe(0);
+  expect(count(/rqtid=19/)).toBe(1); // bare sporet mitt, som ikke er importert ennå
+  // Fjorårets turliste hentes hver gang i januar–mars, ellers når den er eldre enn en uke
+  expect(count(new RegExp(`a=43&year=${YY}(&|$)`))).toBe(2);
+  expect(count(new RegExp(`a=43&year=${YY - 1}(&|$)`))).toBe(new Date().getMonth() < 3 ? 2 : 0);
+  await expect(popup.locator('#toast')).toContainText('0 nye eller endrede turer og 0 spor lagret');
+  expect(problems).toEqual([]);
+  await popup.close();
+});
+
+test('bokmerket på bokmerkelinja laster koden fra flyloggen, og sier fra når det ikke går', async () => {
+  // I produksjon (https) er lenken en liten laster. Vinduet stoppes her, så det er bare lastingen som testes.
+  const href = await app.evaluate(() => window.FLIGHTLOG_BOOKMARK('https://flights.hofstad.net'));
+  expect(href.length).toBeLessThan(2000);
+  expect(href).not.toContain('readXlsx');
+  await fl.goto('https://flightlog.org/fl.html?l=1&a=1');
+  await fl.evaluate((h) => {
+    window.open = (u, n) => { window.opened = [u, n]; return null; };
+    const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a);
+  }, href);
+  loaderHits = 0;
+  await fl.click('#flylogg-bm');
+  // Vinduet åpnes med en gang (mens trykket gjelder), og koden lastes etterpå
+  await expect(fl.locator('body')).toContainText('Nettleseren stoppet vinduet');
+  const [u, n] = await fl.evaluate(() => window.opened);
+  expect(u).toMatch(/^https:\/\/flights\.hofstad\.net\/\?fl=\d+#\/flightlog$/);
+  expect(n).toBe('flylogg');
+  expect(loaderHits).toBe(1);
+
+  // Kan ikke koden lastes, kommer en melding som viser til bokmerket med all koden
+  loaderFails = true;
+  fl.removeAllListeners('dialog');
+  const msg = new Promise((res) => fl.once('dialog', (d) => { res(d.message()); d.dismiss().catch(() => {}); }));
+  await fl.click('#flylogg-bm');
+  expect(await msg).toContain('bokmerket med all koden');
+  loaderFails = false;
+  expect(problems.filter((p) => !p.startsWith('dialog'))).toEqual([]);
+});

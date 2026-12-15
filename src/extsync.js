@@ -24,6 +24,8 @@ export async function syncSchema(db) {
   // Klubbene i landet hos flightlog (navn og antall piloter), og om eieren henter turene deres (harvest)
   await db.prepare(`CREATE TABLE IF NOT EXISTS ext_clubs (owner TEXT NOT NULL, id TEXT NOT NULL, country_id TEXT NOT NULL, name TEXT, members INTEGER,
     harvest INTEGER DEFAULT 0, last_run INTEGER, updated_at INTEGER, PRIMARY KEY (owner, id))`).run();
+  // prev_run: når klubbens turliste for i fjor sist ble hentet (den hentes ikke hver gang, se bokmerket)
+  try { await db.prepare('ALTER TABLE ext_clubs ADD COLUMN prev_run INTEGER').run(); } catch { /* finnes */ }
   // Fra én klubb til flere, én gang per eier (så lenge eieren ikke har noen klubber i ext_clubs): klubbpilotene hører til
   // klubben i ext_sync, og den klubben blir den første valgte klubben. Sjekken først, så pilottabellen bare leses når det trengs.
   const legacy = await db.prepare(`SELECT 1 AS x FROM ext_sync s WHERE s.club_id != ''
@@ -228,14 +230,17 @@ export async function syncRoutes(path, m, req, env, me, h) {
     const { results } = await db.prepare('SELECT start_id, date, scanned_at FROM ext_start_scans WHERE owner = ?').bind(me.id).all();
     return h.json({ scans: results.map((x) => ({ key: `${x.start_id}:${x.date}`, at: x.scanned_at })) });
   }
-  // Kjøringen er ferdig: tidspunktet for hele kjøringen og for hver klubb som ble hentet
+  // Kjøringen er ferdig: tidspunktet for hele kjøringen, for hver klubb som ble hentet, og for klubbene der også
+  // fjorårets turliste ble hentet (prevYear)
   if (path === '/ext/sync/done' && m === 'POST') {
     const b = await h.readBody(req, 20000), now = Date.now();
-    const ids = (Array.isArray(b.clubs) ? b.clubs : []).map(String).filter((x) => DIGITS.test(x)).slice(0, 500);
+    const list = (x) => (Array.isArray(x) ? x : []).map(String).filter((id) => DIGITS.test(id)).slice(0, 500);
+    const ids = list(b.clubs), prev = list(b.prevYear);
     await db.batch([
       db.prepare(`INSERT INTO ext_sync (owner, club_id, country_id, last_run, updated_at) VALUES (?1, '', '', ?2, ?2)
         ON CONFLICT(owner) DO UPDATE SET last_run = ?2`).bind(me.id, now),
       ...ids.map((id) => db.prepare('UPDATE ext_clubs SET last_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
+      ...prev.map((id) => db.prepare('UPDATE ext_clubs SET prev_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
     ]);
     return h.json({ ok: true });
   }

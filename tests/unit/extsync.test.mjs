@@ -81,6 +81,45 @@ test('piloter utenfor klubben får scope start, og blir klubbpiloter hvis de duk
   assert.equal(p('222').scope, null);
 });
 
+// Hver kjøring sender årets og fjorårets turlister på nytt. Bare nye og endrede turer skrives, og første punkt i sporet
+// (p0) blir med, så det ikke må leses fra R2 igjen.
+test('samme side to ganger skriver ingenting, og første punkt i sporet blir med når turen endres', async () => {
+  const db = fakeD1();
+  const r = parseClubList(html);
+  assert.equal(await importExt(db, 'eier', r.pilots, r.flights), 4);
+  const row = (id) => ({ ...db.raw.prepare('SELECT date, time, data, updated_at FROM ext_flights WHERE id = ?').get('fl-' + id) });
+  const pilot = () => ({ ...db.raw.prepare(`SELECT name, club, updated_at FROM ext_pilots WHERE id = 'fl-101'`).get() });
+  // Sporet er lagret, med første punkt
+  db.raw.exec(`UPDATE ext_flights SET track_saved = 1, data = json_set(data, '$.p0', json('[68.5,16.5]')), updated_at = 1 WHERE id = 'fl-9003'`);
+  db.raw.exec(`UPDATE ext_pilots SET updated_at = 1`);
+  const before = row('9003');
+  assert.equal(await importExt(db, 'eier', r.pilots, r.flights), 0);
+  assert.deepEqual(row('9003'), before);
+  assert.equal(pilot().updated_at, 1); // piloten er heller ikke skrevet på nytt
+
+  // Turen endres hos flightlog (ny vinge): data erstattes, men første punkt beholdes
+  const changed = r.flights.map((f) => (f.tripId === '9003' ? { ...f, glider: 'Ny vinge' } : f));
+  assert.equal(await importExt(db, 'eier', r.pilots, changed), 1);
+  const d = JSON.parse(row('9003').data);
+  assert.equal(d.glider, 'Ny vinge');
+  assert.deepEqual(d.p0, [68.5, 16.5]);
+  assert.equal(await importExt(db, 'eier', r.pilots, changed), 0);
+
+  // Dato hentet fra sporet beholdes når flightlog fortsatt mangler dagen, og da er turen uendret
+  db.raw.exec(`UPDATE ext_flights SET date = '2026-07-10', time = '16:29', data = json_set(data, '$.date', '2026-07-10', '$.flDate', '2026-07-00', '$.dateFrom', 'spor') WHERE id = 'fl-9004'`);
+  const noDay = changed.map((f) => (f.tripId === '9004' ? { ...f, date: '2026-07-00', time: '' } : f));
+  assert.equal(await importExt(db, 'eier', r.pilots, noDay), 0);
+  assert.equal(row('9004').date, '2026-07-10');
+  // Får turen dato hos flightlog, gjelder den
+  assert.equal(await importExt(db, 'eier', r.pilots, noDay.map((f) => (f.tripId === '9004' ? { ...f, date: '2026-07-11' } : f))), 1);
+  assert.equal(row('9004').date, '2026-07-11');
+
+  // Ny klubb på piloten gjelder fortsatt
+  assert.equal(await importExt(db, 'eier', [{ extId: '101', name: 'Ola Nordmann', club: 'Klubb Ny' }], []), 0);
+  assert.equal(pilot().club, 'Klubb Ny');
+  assert.ok(pilot().updated_at > 1);
+});
+
 // ---------- Flere klubber ----------
 import { syncSchema, syncRoutes, parseClubCatalogue } from '../../src/extsync.js';
 import { extSchema, extRoutes } from '../../src/ext.js';

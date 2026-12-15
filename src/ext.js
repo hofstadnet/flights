@@ -35,11 +35,11 @@ function cleanFlight(f) {
 
 // Klubbene eieren kjenner fra flightlog: id → navn, klubben i NLF-lista og kortnavn (HPGT, BHPGK …)
 export async function clubNames(db, owner) {
-  const { results } = await db.prepare('SELECT id, country_id, name, members, harvest, last_run FROM ext_clubs WHERE owner = ?').bind(owner).all();
+  const { results } = await db.prepare('SELECT id, country_id, name, members, harvest, last_run, prev_run FROM ext_clubs WHERE owner = ?').bind(owner).all();
   const names = results.map((r) => r.name || '');
   return new Map(results.map((r) => {
     const nlf = r.name ? nlfMatch(r.name, names) : null;
-    return [r.id, { id: r.id, countryId: r.country_id, name: r.name, members: r.members, harvest: !!r.harvest, lastRun: r.last_run,
+    return [r.id, { id: r.id, countryId: r.country_id, name: r.name, members: r.members, harvest: !!r.harvest, lastRun: r.last_run, prevRun: r.prev_run ?? null,
       nlf: nlf ? nlf.id : null, short: nlf ? nlfShort(nlf) : shortFor(r.name || 'Klubb') }];
   }));
 }
@@ -56,32 +56,43 @@ const clubOf = (clubs, id) => { const c = id ? clubs.get(id) : null; return c ? 
 // Lagrer piloter og turer for en eier. Brukes av API-et og av bakgrunnsjobben.
 // scope: null for klubbpiloter, 'start' for piloter utenfor klubbene. En startpilot som senere dukker opp i en klubb, blir klubbpilot.
 // flClub på piloten: klubben hos flightlog. En klubbpilot beholder klubben sin når piloten dukker opp på et startsted.
+// Hver kjøring av bokmerket sender klubbenes turlister for i år og i fjor på nytt. Rader der ingenting er endret, skrives
+// ikke (WHERE i DO UPDATE), og første punkt i sporet (data.p0) følger med når turen endres, så det ikke må leses fra R2
+// igjen. Svaret er antall turer som er nye eller endret.
 export async function importExt(db, owner, pilots, flights, scope = null) {
-  const now = Date.now(), st = [];
+  const now = Date.now(), st = [], fl = [];
   const blocked = new Set((await db.prepare('SELECT id FROM ext_blocked WHERE owner = ?').bind(owner).all()).results.map((x) => x.id));
   // Sammenslåtte piloter: turene havner på piloten de er slått sammen med
   const alias = new Map((await db.prepare('SELECT id, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(owner).all()).results.map((x) => [x.id, x.merged_into]));
   for (const p of (pilots || []).slice(0, 2000)) {
     if (!/^\d{1,9}$/.test(String(p.extId)) || !p.name || blocked.has('fl-' + p.extId)) continue;
     const flClub = /^\d{1,6}$/.test(String(p.flClub || '')) ? String(p.flClub) : null;
+    // Uttrykkene for klubb, klubb-ID og scope står både i SET og i WHERE, så en uendret pilot ikke skrives
+    const club = 'CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?5, club) ELSE club END';
+    const flc = 'CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?8, fl_club) ELSE fl_club END';
+    const sc = 'CASE WHEN ?7 IS NULL THEN NULL ELSE scope END';
     st.push(db.prepare(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, first_seen, updated_at, scope, fl_club) VALUES (?1, ?2, 'flightlog', ?3, ?4, ?5, ?6, ?6, ?7, ?8)
-      ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?5, club) ELSE club END,
-        fl_club = CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?8, fl_club) ELSE fl_club END,
-        scope = CASE WHEN ?7 IS NULL THEN NULL ELSE scope END, updated_at = ?6`).bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now, scope, flClub));
+      ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = ${club}, fl_club = ${flc}, scope = ${sc}, updated_at = ?6
+      WHERE name IS NOT ?4 OR club IS NOT (${club}) OR fl_club IS NOT (${flc}) OR scope IS NOT (${sc})`)
+      .bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now, scope, flClub));
   }
+  // Dato hentet fra sporet beholdes når flightlog fortsatt mangler dato. Ellers erstattes data, med p0 fra før.
+  const keep = `?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor'`;
+  const merged = `CASE WHEN json_type(data, '$.p0') IS NULL THEN ?6 ELSE json_set(?6, '$.p0', json(json_extract(data, '$.p0'))) END`;
   for (const f0 of (flights || []).slice(0, 5000)) {
     if (!/^\d{1,9}$/.test(String(f0.tripId)) || !/^\d{1,9}$/.test(String(f0.pilotExtId)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(f0.date)) || blocked.has('fl-' + f0.pilotExtId)) continue;
     const f = cleanFlight(f0);
-    st.push(db.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    fl.push(db.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT(owner, id) DO UPDATE SET pilot_id = ?3, has_track = ?7, updated_at = ?8,
-        -- dato hentet fra sporet beholdes når flightlog fortsatt mangler dato
-        date = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN date ELSE ?4 END,
-        time = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN time ELSE ?5 END,
-        data = CASE WHEN ?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor' THEN data ELSE ?6 END`)
+        date = CASE WHEN ${keep} THEN date ELSE ?4 END, time = CASE WHEN ${keep} THEN time ELSE ?5 END, data = CASE WHEN ${keep} THEN data ELSE ${merged} END
+      WHERE pilot_id IS NOT ?3 OR has_track IS NOT ?7 OR (NOT (${keep}) AND (date IS NOT ?4 OR time IS NOT ?5 OR data IS NOT (${merged})))`)
       .bind('fl-' + f.tripId, owner, alias.get('fl-' + f0.pilotExtId) || 'fl-' + f0.pilotExtId, f.date, f.time, JSON.stringify(f), f.hasTrack ? 1 : 0, now));
   }
   for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
-  return st.length;
+  // D1 svarer med meta.changes per setning: 1 for en ny eller endret tur, 0 når den var lik
+  let changed = 0;
+  for (let i = 0; i < fl.length; i += 100) for (const r of await db.batch(fl.slice(i, i + 100))) changed += (r && (r.meta ? r.meta.changes : r.changes)) || 0;
+  return changed;
 }
 // Første punkt i et KML-spor: [lat, lon], eller null. <coordinates> har «lon,lat,høyde», <gx:coord> har «lon lat høyde».
 export function firstPoint(kml) {
