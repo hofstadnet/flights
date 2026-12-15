@@ -863,3 +863,16 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .card.flush:not(.viz), .card:has(> .tbl) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .tbl .badge { font-size: 10.5px; padding: 1px 6px; }
 }
+
+/* Oversikten: rekordene på én rad til de foldes ut, sammendraget i turlista og synligheten som kan foldes inn */
+.records.one-row { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; margin-bottom: 4px; }
+.records.one-row > .rec { min-height: 0; }
+.recmore { text-align: right; margin: 0 0 16px; font-size: var(--fs-sm, 13px); }
+.records:not(.one-row) { margin-bottom: 4px; }
+.subh { font: 600 13px var(--body); color: var(--soft); margin: 18px 0 8px; }
+.sumrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 10px; }
+.sumrow .sumline { margin: 0; }
+.sumrow .sp { flex: 1; }
+details.visbar { display: block; padding: 10px 18px; }
+details.visbar[open] { display: flex; }
+details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
