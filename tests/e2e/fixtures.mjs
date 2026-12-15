@@ -105,3 +105,23 @@ export function scenario() {
   add(28, track({ minutes: 40, legs, seed: 500, t0: T0 + 5 * 3600000 }));
   return { mine, pilots, flights, tracks };
 }
+
+// En dag med turer to steder langt fra hverandre: tre piloter ved START og to midt i Atlanterhavet (oppdiktet sted)
+// fem timer senere. Ett 3D-kart kan ikke dekke begge, så dagsvisningen viser ett område om gangen.
+export const FAR_DATE = '2025-07-20';
+export const FAR_START = { lat: -10, lon: -20, alt: 900 };
+export function farDay() {
+  const t0 = Date.UTC(2025, 6, 20, 10, 0, 0);
+  const pilots = [], flights = [], tracks = {};
+  const add = (no, start, t, takeoff) => {
+    const extId = String(810000 + no), tripId = String(910000 + no);
+    const pts = track({ start, t0: t, minutes: 40, seed: 600 + no });
+    pilots.push({ extId, name: `Testpilot ${no}`, club: 'Testklubb' });
+    flights.push({ tripId, pilotExtId: extId, date: FAR_DATE, time: new Date(t).toISOString().slice(11, 16), durationSec: Math.round((pts.at(-1).t - pts[0].t) / 1000),
+      starts: 1, distanceKm: 5, glider: 'Testvinge 2', cls: 'PG', takeoff, hasTrack: true });
+    tracks[tripId] = kml(pts);
+  };
+  for (let i = 0; i < 3; i++) add(31 + i, START, t0 + i * 60000, 'Teststart');
+  for (let i = 0; i < 2; i++) add(34 + i, FAR_START, t0 + 5 * 3600000 + i * 60000, 'Fjern teststart');
+  return { pilots, flights, tracks };
+}

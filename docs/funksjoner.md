@@ -374,6 +374,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   der sporene går (opptil zoomnivå 17), nesten like skarpt i raden rundt, grovere utover, høyst 400 bildefliser til
   sammen. Avstanden regnes til selve sporene, ikke til et rektangel rundt turen. Først vises ett grovt bilde per høydeflis, så kommer de
   skarpe bildene inn etter hvert, nærmest sporet først.
+- Terrenget går mellom ±85° og ikke over datolinja. Får utsnittet ikke plass i 48 høydefliser på zoomnivå 6 (f.eks. et
+  spor med et punkt langt utenfor), sier 3D at området er for stort, i stedet for å bygge et kart som ikke virker.
 - «Steder» viser stedsnavn fra Kartverket i 3D (bare Norge): byer og tettsteder først, så fjell og topper, vann, fjorder
   og bygder. Navnene er 22 px høye på avstand og vokser til 36 px når du zoomer inn. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
   midtpunktene for området som vises, ikke sporet.
@@ -415,8 +417,14 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   fra flightlog.org med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
 - Utvalg i dagsvisningen: område, klubb, pilot og flysted. Et område er turer som tok av innen 40 km fra hverandre,
   og heter etter flystedet med flest turer der. Som standard vises området der du fløy, ellers det med flest turer.
-  «Alle områder» viser hele landet. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot
+  «Alle områder» viser alle stedene. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot
   følger med når du går til neste eller forrige dag.
+- Ligger områdene mer enn 300 km fra hverandre (f.eks. i forskjellige land), viser 3D bare områdene innen 150 km fra
+  ett av dem: der piloten du følger tok av, ellers ditt eget eller det med flest turer. Det står over 3D-kartet.
+  Følger du en pilot et annet sted, bygges 3D der. Kartet viser alle, og zoomer til området når du følger en pilot.
+- Et klikk på en pilot som ikke er i lufta nå, hopper til avgangen og følger piloten.
+- Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Kilden
+  velges per kartflis, så hver flis hentes bare ett sted. Flyfoto (Esri) dekker hele verden.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
 ## Utvikling

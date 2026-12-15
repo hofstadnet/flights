@@ -375,6 +375,7 @@ input[type=checkbox] { accent-color: var(--marine); width: 15px; height: 15px; }
 .viz-tabs { padding: 10px 14px; border-bottom: 1px solid var(--line); gap: 6px; }
 .viz-tabs .tab { padding: 6px 14px; background: var(--surface-3); }
 .viz-tabs .tab.active { background: var(--marine); color: #fff; box-shadow: none; }
+.viz-note { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 
 /* Tabeller */
 .tbl th { background: transparent; color: #8596A2; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 10px 12px; border-bottom: 1px solid var(--line); }

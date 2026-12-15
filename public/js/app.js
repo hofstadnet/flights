@@ -266,6 +266,21 @@ Store.ready.then(function () {
 
   // Hold et punkt synlig på kartet: flytt bare når det nærmer seg kanten
   function keepInView(map, ll) { if (map && ll && !map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll, { animate: false }); }
+  // Topokartet: Kartverket i Norge og OpenStreetMap ellers, så steder utenfor Norge også får kart. Kilden velges per
+  // flis etter midtpunktet, så hver flis hentes bare ett sted.
+  const KV_TILE = 'https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png';
+  const OSM_TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const TopoLayer = L.TileLayer.extend({
+    getTileUrl(c) {
+      const n = 2 ** c.z, lon = ((c.x + 0.5) / n) * 360 - 180;
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (c.y + 0.5)) / n))) * 180) / Math.PI;
+      const norway = lat > 57.8 && lat < 71.3 && lon > 4.3 && lon < 31.3;
+      return L.Util.template(norway ? KV_TILE : OSM_TILE, { x: c.x, y: c.y, z: c.z });
+    },
+  });
+  const topoLayer = () => new TopoLayer(OSM_TILE, { maxZoom: 18, attribution: '© Kartverket, © OpenStreetMap' });
+  const TOPO_LABEL = 'Kart (Kartverket, OpenStreetMap)';
+  const satLayer = (maxZoom = 18) => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom, attribution: '© Esri' });
 
   // ---------- Import ----------
   // Opplysninger fra nettjenester per fil (relPath): notater, vinge og startsted fra flightlog.org
@@ -1647,8 +1662,7 @@ Store.ready.then(function () {
   function buildMap(el, an, others = []) {
     el.hidden = false;
     const map = L.map(el, { zoomControl: true });
-    const topo = L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
-    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '© Esri' });
+    const topo = topoLayer().addTo(map), sat = satLayer();
     const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
     map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon])), { padding: [20, 20] });
     // Del sporet i biter med samme farge
@@ -1676,7 +1690,7 @@ Store.ready.then(function () {
     L.marker([an.takeoff.lat, an.takeoff.lon], { title: 'Start' }).addTo(map);
     const asLayer = L.layerGroup();
     airspaceFor(bboxOf(an.points)).then((fs) => airspaceLayer(fs).addTo(asLayer));
-    L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Termikk: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
+    L.control.layers({ [TOPO_LABEL]: topo, 'Flyfoto (Esri)': sat }, { Termikk: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
     const mapOthers = {};
     const og = L.layerGroup().addTo(map);
     others.forEach((c) => {
@@ -1957,6 +1971,7 @@ Store.ready.then(function () {
           <select id="exag"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
           <select id="tex"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
           <button class="btn sm" id="reset3d">Nullstill</button></div>
+        <p class="muted small viz-note" id="area3d" hidden></p>
         <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
           <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
         <div class="player">
@@ -1979,6 +1994,28 @@ Store.ready.then(function () {
     let cur = 0, v3d = null, map = null, markers = {}, playing = false, raf = 0;
     const dayAc = new AbortController();
     const on = () => tracks.filter((c) => c.on);
+    // 3D tegner ett terrengkart. Ligger turene langt fra hverandre (f.eks. i forskjellige land), blir det for grovt eller
+    // for stort. Da viser 3D bare områdene innen 150 km fra ett område: der piloten du følger tok av, ellers ditt eget
+    // eller det med flest turer. Følger du en pilot et annet sted, bygges 3D for det området. Kartet viser alle.
+    const NEAR = 150000;
+    const areaAt = (id) => areas.find((a) => a.id === id).at;
+    const near = (c, id) => Analysis.dist(areaAt(c.area), areaAt(id)) <= NEAR;
+    let focus = null; // området 3D viser, eller null når alle får plass
+    function pickFocus() {
+      const list = on(), ids = [...new Set(list.map((c) => c.area))];
+      if (!ids.some((a) => ids.some((b) => Analysis.dist(areaAt(a), areaAt(b)) > 2 * NEAR))) return null;
+      const fw = list.find((c) => c.f.id === $('#follow').value);
+      if (fw) return focus && near(fw, focus) ? focus : fw.area;
+      if (focus && list.some((c) => near(c, focus))) return focus;
+      const mine = list.find((c) => c.me);
+      return mine ? mine.area : areas.find((a) => ids.includes(a.id)).id;
+    }
+    const inFocus = () => (focus ? on().filter((c) => near(c, focus)) : on());
+    // Klokka står ved den første avgangen blant pilotene i 3D, så terrenget bare dekker dem
+    const clockFor = (list) => {
+      const s = (list[0] || tracks[0]).points[0];
+      return { ...clock, points: clockPts.map((q) => ({ ...q, lat: s.lat, lon: s.lon })) };
+    };
     const defs = () => [{ label: 'Høyde', height: 1, unit: 'm', series: on().length ? on().map((c) => ({ get: (p) => (atTime(c.points, p.t) || {}).alt, color: c.color, width: c.me ? 1.8 : 1.2 })) : [{ get: () => null }] }];
     const baro = Charts.panels($('#baro'), clock, defs(), { onHover: (i) => setIdx(i) });
 
@@ -2001,13 +2038,22 @@ Store.ready.then(function () {
       $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
         info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
     }
+    let buildAc = null;
     async function build3d() {
-      if (v3d) v3d.dispose();
+      // Et nytt bygg stopper det forrige, så bare ett 3D-kart lever
+      buildAc?.abort();
+      const ac = buildAc = new AbortController();
+      dayAc.signal.addEventListener('abort', () => ac.abort(), { once: true });
+      if (v3d) { v3d.dispose(); v3d = null; }
+      focus = pickFocus();
+      const shown = inFocus();
+      $('#area3d').hidden = !focus;
+      if (focus) $('#area3d').textContent = `Turene ligger langt fra hverandre, så 3D viser bare området rundt ${areas.find((a) => a.id === focus).name}. Velg en pilot for å se et annet sted. Kartet viser alle.`;
       // Luftrommet hentes først. Er dagen forlatt imens, finnes ikke bryterne lenger.
-      const airspace = await airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0))));
-      if (dayAc.signal.aborted) return;
-      const v = await View3D.create($('#v3d'), clock, { signal: dayAc.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: on().map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
-      if (dayAc.signal.aborted || !v) { v?.dispose(); return; }
+      const airspace = await airspaceFor(bboxOf(shown.flatMap((c) => c.points.filter((_, i) => i % 50 === 0))));
+      if (ac.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
       v3d.setExaggeration(+$('#exag').value);
@@ -2016,10 +2062,8 @@ Store.ready.then(function () {
     function buildMapDay() {
       $('#map').hidden = false;
       map = L.map('map');
-      const topo = L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
-      const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '© Esri' });
-      const all = on().flatMap((c) => c.points.filter((_, i) => i % 20 === 0).map((p) => [p.lat, p.lon]));
-      map.fitBounds(L.latLngBounds(all.length ? all : [[lat0, lon0]]), { padding: [20, 20] });
+      const topo = topoLayer().addTo(map), sat = satLayer();
+      fitDayMap(!!$('#follow').value);
       markers = {};
       on().forEach((c) => {
         L.polyline(c.points.filter((_, i) => i % 3 === 0).map((p) => [p.lat, p.lon]), { color: c.color, weight: c.me ? 3.5 : 2.5, opacity: 0.9 }).addTo(map);
@@ -2028,7 +2072,28 @@ Store.ready.then(function () {
       });
       const asLayer = L.layerGroup();
       airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))).then((fs) => airspaceLayer(fs).addTo(asLayer));
-      L.control.layers({ 'Topokart (Kartverket)': topo, 'Flyfoto (Esri)': sat }, { Luftrom: asLayer }).addTo(map);
+      L.control.layers({ [TOPO_LABEL]: topo, 'Flyfoto (Esri)': sat }, { Luftrom: asLayer }).addTo(map);
+    }
+    // Kartet viser alle. Ligger turene spredt og du følger en pilot, viser det området 3D viser.
+    function fitDayMap(region) {
+      const all = (region && focus ? inFocus() : on()).flatMap((c) => c.points.filter((_, i) => i % 20 === 0).map((p) => [p.lat, p.lon]));
+      map.fitBounds(L.latLngBounds(all.length ? all : [[lat0, lon0]]), { padding: [20, 20] });
+    }
+    // Følg en pilot (id), eller ingen (''). Er piloten ikke i lufta nå, hopper klokka til avgangen (eller til jumpTo).
+    // Tok piloten av utenfor området 3D viser, bygges 3D for området til piloten.
+    function followPilot(id, jumpTo) {
+      $('#follow').value = id;
+      const c = id ? tracks.find((x) => x.f.id === id) : null;
+      if (c && jumpTo == null) {
+        const t = clockPts[cur].t;
+        if (t < c.points[0].t || t > c.points[c.points.length - 1].t) jumpTo = c.points[0].t;
+      }
+      if (jumpTo != null) cur = firstIdxAt(clockPts, jumpTo);
+      const moved = pickFocus() !== focus;
+      if (moved) build3d(); else if (v3d) v3d.setFollow(id);
+      // Kartet zoomer til området når det byttes, eller når det viser mye mer enn området (f.eks. hele verden)
+      if (map && c && focus && (moved || map.distance(map.getBounds().getSouthWest(), map.getBounds().getNorthEast()) > 4 * NEAR)) fitDayMap(true);
+      setIdx(cur);
     }
     build3d();
     setIdx(0);
@@ -2036,15 +2101,15 @@ Store.ready.then(function () {
 
     const refresh = () => {
       baro.setDefs(defs());
+      build3d(); // velger også området 3D viser, som kartet bruker
       if (map) { map.remove(); map = null; markers = {}; if (!$('#map').hidden) buildMapDay(); }
-      build3d();
     };
     $$('[data-d]').forEach((el) => el.onchange = () => { tracks[+el.dataset.d].on = el.checked; $('#dall').checked = tracks.every((c) => c.on); refresh(); });
     $('#dall').onchange = (e) => { tracks.forEach((c, i) => { c.on = e.target.checked; $(`[data-d="${i}"]`).checked = c.on; }); refresh(); };
     $('#exag').onchange = (e) => v3d && v3d.setExaggeration(+e.target.value);
     $('#tex').onchange = build3d;
     $('#reset3d').onclick = () => v3d && v3d.resetView();
-    $('#follow').onchange = (e) => { v3d && v3d.setFollow(e.target.value); setIdx(cur); };
+    $('#follow').onchange = (e) => followPilot(e.target.value);
     $('#orbit3').onchange = (e) => v3d && v3d.setOrbit(e.target.checked);
     $('#asp').onchange = (e) => v3d && v3d.setAirspace(e.target.checked);
     if ($('#names3')) $('#names3').onchange = (e) => v3d && v3d.setLabels(e.target.checked);
@@ -2055,9 +2120,9 @@ Store.ready.then(function () {
       seek: (fr) => setIdx(fr * (clockPts.length - 1)),
     }));
     $('#liveo').addEventListener('click', (e) => {
-      const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');
-      if (d.dataset.jump) { s.value = d.dataset.follow; s.onchange({ target: s }); setIdx(firstIdxAt(clock.points, +d.dataset.jump)); return; }
-      s.value = s.value === d.dataset.follow ? '' : d.dataset.follow; s.onchange({ target: s });
+      const d = e.target.closest('[data-follow]'); if (!d) return;
+      if (d.dataset.jump) { followPilot(d.dataset.follow, +d.dataset.jump); return; }
+      followPilot($('#follow').value === d.dataset.follow ? '' : d.dataset.follow);
     });
     $$('.viz-tabs [data-v]').forEach((b) => b.onclick = () => {
       $$('.viz-tabs [data-v]').forEach((x) => x.classList.toggle('active', x === b));
@@ -2351,7 +2416,7 @@ Store.ready.then(function () {
     }).catch(() => {});
     bindClubEdit(cl); bindJoin();
     const map = L.map('cmap', { scrollWheelZoom: false });
-    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket' }).addTo(map);
+    topoLayer().addTo(map);
     const pts = topSites.map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${m.siteName}: ${n} flyturer`).addTo(map); return [m.lat, m.lon]; });
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10 }); else map.setView([68.6, 16.5], 8);
     cleanup.push(() => map.remove());
@@ -2859,8 +2924,7 @@ Store.ready.then(function () {
         </form></dialog>`;
       // Kart over forslagene
       const map = L.map('tmap');
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-      L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+      topoLayer().addTo(map);
       cleanup.push(() => map.remove());
       const mk = props.map((p) => L.circleMarker([p.lat, p.lon], { radius: 5 + Math.min(10, p.fl.length), color: p.sel ? '#2E7DAF' : '#8A939C', weight: 2, fillOpacity: 0.35 })
         .bindTooltip(`${esc(p.name || 'Uten navn')} · ${p.fl.length} turer`).addTo(map));
@@ -3180,9 +3244,7 @@ Store.ready.then(function () {
         (© OpenStreetMap-bidragsytere, ODbL), ellers brukes navnet i filnavnet eller nærmeste stedsnavn fra Kartverket. De lagres som dine egne steder.
         Land, fylke og kommune slås opp hos Kartverket og OpenStreetMap.</p>`;
     const map = L.map('smap');
-    // OpenStreetMap under, så steder utenfor Norge også får kart. Kartverket over i Norge.
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+    topoLayer().addTo(map);
     const layer = L.layerGroup().addTo(map);
     let alive = true;
     cleanup.push(() => { alive = false; map.remove(); });
@@ -3331,8 +3393,7 @@ Store.ready.then(function () {
     $('#strows').innerHTML = rowsHtml(l);
     $$('#stf [data-f]').forEach((b) => b.onclick = () => { $$('#stf button').forEach((x) => x.classList.toggle('on', x === b)); $('#strows').innerHTML = rowsHtml(b.dataset.f ? mine : l); });
     const map = L.map('stmap');
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-    L.tileLayer('https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png', { maxZoom: 18, attribution: '© Kartverket', bounds: [[57.8, 4.3], [71.3, 31.3]] }).addTo(map);
+    topoLayer().addTo(map);
     cleanup.push(() => map.remove());
     const pts = [];
     LAUNCHES.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 8, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.95 }).bindTooltip(esc(x.name || x.siteName) + ' (start)').addTo(map); });

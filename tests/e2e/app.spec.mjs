@@ -3,7 +3,7 @@
 // Alle data er oppdiktede (fixtures.mjs). Kart- og høydefliser fra internett erstattes av ensfargede bilder.
 import { test, expect } from '@playwright/test';
 import { deflateSync, crc32 } from 'node:zlib';
-import { DATE, scenario, igc } from './fixtures.mjs';
+import { DATE, FAR_DATE, scenario, farDay, igc } from './fixtures.mjs';
 
 // Ensfarget 256×256 PNG. Høydeflisene (terrarium) leser høyden fra fargen: rgb(131, 0, 0) gir 768 moh.
 function png(r, g, b) {
@@ -279,6 +279,58 @@ test('dagsvisningen kan vise én pilot, og utvalget står i adressen', async () 
   const names = await page.locator('.daytbl tbody tr td:nth-child(2) b').allTextContents();
   expect(names.length, 'færre turer enn før').toBeLessThan(before);
   expect(new Set(names), 'bare den valgte piloten').toEqual(new Set(['Testpilot 1']));
+  await noProblems();
+});
+
+test('dagsvisningen med turer langt fra hverandre viser ett område om gangen i 3D', async () => {
+  // Før: 3D prøvde å dekke flere verdensdeler med ett terrengkart og viste ingenting, et klikk på en pilot et annet
+  // sted gjorde ingenting, og kartet var blankt utenfor Norge.
+  await page.evaluate(async ({ pilots, flights, tracks }) => {
+    await Store.ext.import(pilots, flights);
+    for (const [id, k] of Object.entries(tracks)) await Store.ext.putTrack(id, k);
+  }, farDay());
+  await page.reload(); // siden husker klubbdataene en stund
+  await page.waitForFunction(() => window.Store);
+  await go(`#/dag/${FAR_DATE}?omr=alle`);
+  const built = () => page.waitForFunction(() => document.querySelectorAll('#v3d canvas').length === 1 && !document.querySelector('#v3d .v3d-status'), null, { timeout: 180_000, polling: 500 });
+  await built();
+  // Området med flest turer først. Navnet kan være et eget startsted fra en tidligere test, så sjekk det andre stedet.
+  const note = page.locator('#area3d');
+  await expect(note).toContainText('3D viser bare området rundt');
+  await expect(note).not.toContainText('Fjern teststart');
+  // Piloten på det andre stedet flyr fem timer senere: klokka hopper til avgangen, og 3D bygges der
+  await page.locator('#liveo [data-follow]', { hasText: 'Testpilot 35' }).first().click();
+  await expect(note).toContainText('området rundt Fjern teststart');
+  await built();
+  await expect(page.locator('#liveo .lo.following')).toContainText('Testpilot 35');
+  // Begge pilotene der er i lufta, de tre i Norge har landet
+  await expect(page.locator('#live')).toContainText('2 av 5');
+  // Kartet zoomer til piloten, og topokartet har fliser fra OpenStreetMap der Kartverket ikke har kart
+  const hosts = () => page.evaluate(() => [...document.querySelectorAll('#map img.leaflet-tile')].map((i) => new URL(i.src).hostname));
+  await page.locator('.viz-tabs [data-v="map"]').click();
+  await expect.poll(hosts, { timeout: 20_000 }).toContain('tile.openstreetmap.org');
+  expect(await hosts()).not.toContain('cache.kartverket.no');
+  // Tilbake til en pilot i Norge: Kartverket, og 3D bygges der igjen
+  await page.locator('#liveo [data-follow]', { hasText: 'Testpilot 31' }).first().click();
+  await expect(note).not.toContainText('Fjern teststart');
+  await expect.poll(hosts, { timeout: 20_000 }).toContain('cache.kartverket.no');
+  await page.locator('.viz-tabs [data-v="3d"]').click();
+  await built();
+  await noProblems();
+});
+
+test('3D sier fra i stedet for å henge når området er for stort', async () => {
+  const r = await page.evaluate(async () => {
+    const div = document.createElement('div');
+    document.body.append(div);
+    const points = [{ t: 0, lat: 60, lon: 10, alt: 1000 }, { t: 1000, lat: -40, lon: -70, alt: 1000 }];
+    const v = await View3D.create(div, { points, takeoffIdx: 0, landingIdx: 1, thermals: [] }, { lite: true });
+    const msg = div.textContent;
+    div.remove();
+    return { none: v === null, msg };
+  });
+  expect(r.none).toBe(true);
+  expect(r.msg).toContain('for stort');
   await noProblems();
 });
 

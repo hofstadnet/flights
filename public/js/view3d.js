@@ -153,6 +153,8 @@
   async function create(container, an, opts = {}) {
     const L = loader();
     opts.signal?.addEventListener('abort', () => L.cancel());
+    // En melding fra et tidligere 3D-kart i samme ramme (f.eks. «for stort område») fjernes
+    container.querySelectorAll('.v3d-status').forEach((e) => e.remove());
     const status = document.createElement('div');
     status.className = 'v3d-status';
     status.textContent = 'Henter terreng …';
@@ -173,13 +175,19 @@
     const padM = Math.max(8000, extM * 0.3);
     const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
     minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
+    // Kartflisene finnes bare mellom ±85° (Web Mercator), og terrenget går ikke over datolinja
+    minLat = Math.max(-85, minLat); maxLat = Math.min(85, maxLat); minLon = Math.max(-180, minLon); maxLon = Math.min(179.999, maxLon);
 
+    // Den største zoomen der høydeflisene dekker utsnittet med høyst 48 fliser. Holder ikke zoom 6, er utsnittet for
+    // stort for ett terrengkart (f.eks. turer i flere verdensdeler, eller et spor med et punkt langt utenfor).
     let z = 13, x0, y0, x1, y1;
-    for (; z >= 6; z--) {
-      [x0, y0] = tileOf(maxLat, minLon, z);
-      [x1, y1] = tileOf(minLat, maxLon, z);
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 48) break;
-    }
+    const fitsAt = (zz) => {
+      [x0, y0] = tileOf(maxLat, minLon, zz);
+      [x1, y1] = tileOf(minLat, maxLon, zz);
+      return (x1 - x0 + 1) * (y1 - y0 + 1) <= 48;
+    };
+    while (z >= 6 && !fitsAt(z)) z--;
+    if (z < 6) { status.textContent = 'Området er for stort for 3D. Bruk kartet.'; return null; }
     // Flyfotoet: én tekstur per høydeflis. Flisene som sporene går gjennom, får det skarpeste bildet, raden rundt dem
     // nesten like skarpt, og de ytterste er grovere. Avstanden regnes til selve sporene, ikke til et rektangel rundt
     // dem, så en lang tur på skrå ikke bruker bildene på områder langt fra sporet.
@@ -218,7 +226,7 @@
       // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (refine nedenfor).
       Promise.all(chunks.map((c) => mosaic(L, IMG[kind], z, c.x, c.y, c.x, c.y))),
     ]);
-    if (L.dead) return null; // siden ble forlatt mens kartet ble hentet
+    if (L.dead) { status.remove(); return null; } // siden ble forlatt eller kartet bygges på nytt
     const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
 
     // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
