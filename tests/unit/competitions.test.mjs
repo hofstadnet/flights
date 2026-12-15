@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { compSchema, compRoutes, parseCivl, parseAirtribune, refreshCompetitions, mergeCompetitions } from '../../src/competitions.js';
+import { compSchema, compRoutes, manualItem, parseCivl, parseAirtribune, refreshCompetitions, mergeCompetitions } from '../../src/competitions.js';
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -140,4 +140,42 @@ test('API: innlogging kreves, bare eieren henter på nytt, og testdataene bare l
   assert.equal((await compRoutes('/competitions/dev', 'POST', post(), env, { id: 'a' }, true, false, h)).status, 404);
   assert.equal((await compRoutes('/competitions/dev', 'POST', post(), env, { id: 'a' }, true, true, h)).status, 200);
   assert.equal(await compRoutes('/annet', 'GET', null, env, { id: 'a' }, false, false, h), null);
+});
+
+test('for hånd: sjekk av feltene, og bare eieren kan legge inn, endre og slette', async () => {
+  const ok = { name: ' Testcup  runde 1 ', start: '2027-06-01', end: '2027-06-02', place: 'Testdal', country: 'NOR', kind: 'hf', url: 'https://example.com/cup', lat: 61.5, lon: 9.1 };
+  assert.deepEqual(manualItem(ok), { name: 'Testcup runde 1', start: '2027-06-01', end: '2027-06-02', place: 'Testdal', country: 'NOR', lat: 61.5, lon: 9.1, category: null, kind: 'hf', url: 'https://example.com/cup' });
+  assert.equal(manualItem({ ...ok, url: 'javascript:alert(1)' }), 'Lenken må begynne med https://');
+  assert.equal(manualItem({ ...ok, end: '2027-05-01' }), 'Sluttdatoen er før startdatoen');
+  assert.equal(manualItem({ ...ok, name: ' ' }), 'Navnet mangler');
+  assert.equal(manualItem({ ...ok, lon: null }).lat, null, 'posisjon bare med begge koordinatene');
+
+  const db = fakeD1();
+  await compSchema(db);
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
+  const h = { json, err: (status, error) => json({ error }, status), readBody: async (r) => r.json() };
+  const env = { DB: db }, me = { id: 'a' };
+  const req = (m, b) => new Request('https://x/api', { method: m, body: b ? JSON.stringify(b) : undefined });
+  assert.equal((await compRoutes('/competitions/manual', 'POST', req('POST', ok), env, me, false, false, h)).status, 403);
+  const { id } = await (await compRoutes('/competitions/manual', 'POST', req('POST', ok), env, me, true, false, h)).json();
+  assert.match(id, /^manual:[a-f0-9]{16}$/);
+  await compRoutes('/competitions/manual/' + id, 'PUT', req('PUT', { ...ok, name: 'Testcup finale' }), env, me, true, false, h);
+  let list = (await (await compRoutes('/competitions', 'GET', null, env, me, false, false, h)).json()).competitions;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'Testcup finale');
+  assert.deepEqual(list[0].links, [{ source: 'manual', url: 'https://example.com/cup', id }]);
+  assert.equal((await compRoutes('/competitions/manual/manual:finnesikke', 'PUT', req('PUT', ok), env, me, true, false, h)).status, 404);
+  assert.equal((await compRoutes('/competitions/manual/' + id, 'DELETE', null, env, me, false, false, h)).status, 403);
+  await compRoutes('/competitions/manual/' + id, 'DELETE', null, env, me, true, false, h);
+  list = (await (await compRoutes('/competitions', 'GET', null, env, me, false, false, h)).json()).competitions;
+  assert.equal(list.length, 0);
+});
+
+test('for hånd: hentingen rører ikke konkurranser som er lagt inn for hånd', async () => {
+  const db = fakeD1();
+  await compSchema(db);
+  await db.prepare(`INSERT INTO competitions (id, source, name, start, end, kind, url, first_seen, initial, seen_at) VALUES ('manual:x', 'manual', 'Testcup', '2027-06-01', '2027-06-02', 'xc', 'https://example.com', 1, 0, 1)`).run();
+  const f = fakeFetch({ civl: [[civlEvent('a', 'Fjell Open', '2027/05/01', '2027/05/03')]], airtribune: atPage([atEvent('c', 'Dal Cup', '2027-07-01', '2027-07-03')]) });
+  await refreshCompetitions(db, f, Date.UTC(2027, 0, 10));
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM competitions WHERE source = 'manual'").first()).n, 1);
 });

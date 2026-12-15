@@ -3434,22 +3434,39 @@ Store.ready.then(function () {
     const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
     const ago = (t) => { if (!t) return 'aldri'; const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `for ${Math.round(h / 24)} dager siden`; };
     const broken = data.sources.filter((s) => s.emptyRuns >= 3);
+    const owner = !!Store.me?.owner;
+    const srcName = (id) => (id === 'manual' ? 'Arrangør' : (data.sources.find((s) => s.id === id) || {}).name || id);
+    // Alle land med norsk navn, til skjemaet for konkurranser som legges inn for hånd
+    const allCountries = owner ? [...ISO3.keys()].map((k) => [k, countryLabel({ country: k })]).sort((a, b) => a[1].localeCompare(b[1], 'nb')) : [];
     view.innerHTML = `
-      <header class="page-head"><h1>Konkurranser</h1><div class="actions">${Store.me?.owner ? '<button class="btn" id="crefresh">Hent nå</button>' : ''}</div></header>
+      <header class="page-head"><h1>Konkurranser</h1><div class="actions">${owner ? '<button class="btn" id="cadd">Legg inn konkurranse</button><button class="btn" id="crefresh">Hent nå</button>' : ''}</div></header>
+      ${owner ? `<section class="card" id="cformcard" hidden><h2 id="cformh">Legg inn konkurranse</h2>
+        <p class="muted small">For konkurranser som ikke står hos kildene, som Norgescup-runder og arrangementer på Ekstremsportveko. Kommer konkurransen senere hos en kilde, slås de sammen.</p>
+        <form id="cform" class="fgrid">
+          <label class="wide">Navn<input name="cname" required maxlength="200"></label>
+          <label>Fra<input name="start" type="date" required></label><label>Til<input name="end" type="date" required></label>
+          <label>Sted<input name="place" maxlength="100"></label>
+          <label>Land<select name="country"><option value="">Ukjent</option>${allCountries.map(([k, v]) => `<option value="${esc(k)}" ${k === 'NOR' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+          <label>Type<select name="kind">${opt(COMP_KINDS, 'xc')}</select></label>
+          <label>Kategori<select name="category"><option value="">Ukjent</option>${opt(COMP_CATS, '')}</select></label>
+          <label class="wide">Lenke til arrangøren<input name="url" type="url" required maxlength="300" placeholder="https://"></label>
+          <label class="wide">Posisjon (valgfri)<input name="pos" maxlength="60" placeholder="61.5, 9.1"></label>
+          <div class="wide row-actions"><button type="button" class="btn" id="cdel" hidden>Slett</button><span class="sp"></span><button type="button" class="btn" id="ccancel">Avbryt</button><button class="btn primary">Lagre</button></div>
+        </form></section>` : ''}
       ${broken.map((s) => `<div class="insight warn"><b>${esc(s.name)} har ikke gitt noen konkurranser de siste ${s.emptyRuns} gangene.</b> Siden deres er trolig endret, så hentingen må rettes. Det som ble hentet ${esc(ago(s.lastOk))}, vises fortsatt.</div>`).join('')}
       <div class="filters">
         <input type="search" id="cq" placeholder="Søk i navn, sted og land …" value="${esc(f.q)}">
         <select id="creg"><option value="">Hele verden</option>${opt(COMP_REGIONS, f.region)}${countries.length ? `<optgroup label="Land">${countries.map(([k, v]) => `<option value="land:${esc(k)}" ${f.region === 'land:' + k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</optgroup>` : ''}</select>
         <select id="ckind"><option value="">XC og hike & fly</option>${opt(COMP_KINDS, f.kind)}</select>
         <select id="ccat"><option value="">Alle kategorier</option>${opt(COMP_CATS, f.cat)}</select>
-        <select id="csrc"><option value="">Alle kilder</option>${data.sources.map((s) => `<option value="${esc(s.id)}" ${f.src === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <select id="csrc"><option value="">Alle kilder</option>${data.sources.map((s) => `<option value="${esc(s.id)}" ${f.src === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}<option value="manual" ${f.src === 'manual' ? 'selected' : ''}>Lagt inn for hånd</option></select>
         <label class="chk"><input type="checkbox" id="cnew" ${f.nye ? 'checked' : ''}> Bare nye</label>
       </div>
       <section class="card flush"><div id="compmap" class="compmap"></div></section>
       <div id="csum" class="sumline"></div>
       <section class="card flush" id="clist"></section>
       <p class="muted small">Konkurransene hentes hver 6. time fra ${data.sources.map((s) => `${esc(s.name)} (${s.lastOk ? `${num(s.count)} hentet ${esc(ago(s.lastOk))}` : 'ikke hentet ennå'})`).join(' og ')}.
-        Samme konkurranse hos begge slås sammen. Sjekk alltid datoene og påmeldingen hos arrangøren.</p>`;
+        Samme konkurranse hos begge slås sammen. Eieren av siden kan også legge inn konkurranser for hånd. Sjekk alltid datoene og påmeldingen hos arrangøren.</p>`;
     const map = L.map('compmap', { scrollWheelZoom: false, worldCopyJump: true });
     topoLayer().addTo(map);
     const layer = L.layerGroup().addTo(map);
@@ -3469,11 +3486,12 @@ Store.ready.then(function () {
         const m = c.start.slice(0, 7), head = m !== month ? `<tr class="mhead"><td colspan="6">${esc(MONTHS[+m.slice(5) - 1])} ${m.slice(0, 4)}</td></tr>` : '';
         month = m;
         return `${head}<tr data-comp="${esc(c.id)}"><td class="nowrap">${esc(fmtRange(c.start, c.end))}</td>
-          <td><a href="${esc(link(c))}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>${c.kind === 'hf' ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : ''}${isNew(c) ? ' <span class="badge new">Ny</span>' : ''}</td>
+          <td><a href="${esc(link(c))}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>${c.kind === 'hf' ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : ''}${isNew(c) ? ' <span class="badge new">Ny</span>' : ''}${owner && c.links.some((l) => l.id) ? ` <button class="btn sm" data-cedit="${esc(c.links.find((l) => l.id).id)}">Endre</button>` : ''}</td>
           <td>${esc([c.place, countryLabel(c)].filter(Boolean).join(', ')) || '<span class="muted">–</span>'}</td>
           <td class="muted">${c.category ? esc(COMP_CATS[c.category] || '') : '–'}</td><td class="r">${c.pilots ? num(c.pilots) : '<span class="muted">–</span>'}</td>
-          <td class="nowrap">${c.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc((data.sources.find((s) => s.id === l.source) || {}).name || l.source)}</a>`).join(' · ')}</td></tr>`;
+          <td class="nowrap">${c.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(srcName(l.source))}</a>`).join(' · ')}</td></tr>`;
       }).join('')}</tbody></table>` : `<p class="muted pad">${all.length ? 'Ingen konkurranser passer med utvalget.' : 'Ingen konkurranser er hentet ennå. De hentes hver 6. time.'}</p>`;
+      $$('[data-cedit]').forEach((b) => b.onclick = () => openForm(b.dataset.cedit));
       layer.clearLayers();
       const pts = list.filter((c) => c.lat != null && c.lon != null).map((c) => {
         L.circleMarker([c.lat, c.lon], { radius: 7, color: '#12354A', weight: 1.5, fillColor: c.kind === 'hf' ? '#7BB33A' : '#F28B3D', fillOpacity: 0.9 })
@@ -3491,6 +3509,47 @@ Store.ready.then(function () {
       try { const r = await Store.comps.refresh(); toast(`Hentet ${Object.entries(r.counts).map(([k, n]) => `${num(n)} fra ${(data.sources.find((s) => s.id === k) || {}).name || k}`).join(' og ')}`); if (!stale()) pageComps(); }
       catch (x) { toast(x.message); e.target.disabled = false; }
     };
+    // Skjemaet for konkurranser som legges inn for hånd. editing er null for en ny konkurranse.
+    let editing = null;
+    function openForm(id) {
+      const fm = $('#cform'), card = $('#cformcard');
+      if (!fm) return;
+      editing = id;
+      const c = id ? all.find((x) => x.links.some((l) => l.id === id)) : null;
+      const raw = c ? { ...c, url: c.links.find((l) => l.id === id).url } : {};
+      fm.reset();
+      // Feltet heter cname: DOMPurify fjerner name="name" og name="title", som skygger for egenskaper på skjemaet
+      for (const [k, v] of [['cname', 'name'], ['start', 'start'], ['end', 'end'], ['place', 'place'], ['url', 'url']]) fm.elements[k].value = raw[v] || '';
+      fm.elements.country.value = c ? c.country || '' : 'NOR';
+      fm.elements.kind.value = raw.kind || 'xc';
+      fm.elements.category.value = raw.category || '';
+      fm.elements.pos.value = c && c.lat != null ? `${c.lat}, ${c.lon}` : '';
+      $('#cformh').textContent = id ? 'Endre konkurranse' : 'Legg inn konkurranse';
+      $('#cdel').hidden = !id;
+      card.hidden = false;
+      card.scrollIntoView({ block: 'start' });
+      fm.elements.cname.focus();
+    }
+    if (owner) {
+      const fm = $('#cform');
+      $('#cadd').onclick = () => openForm(null);
+      $('#ccancel').onclick = () => { $('#cformcard').hidden = true; };
+      fm.elements.start.onchange = (e) => { const en = fm.elements.end; if (!en.value || en.value < e.target.value) en.value = e.target.value; };
+      fm.onsubmit = async (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(fm));
+        const pm = /^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)\s*$/.exec(d.pos || '');
+        if (d.pos && d.pos.trim() && !pm) { toast('Posisjonen skrives som breddegrad, lengdegrad, for eksempel 61.5, 9.1'); return; }
+        const body = { name: d.cname, start: d.start, end: d.end, place: d.place, country: d.country || null, kind: d.kind, category: d.category || null, url: d.url,
+          lat: pm ? +pm[1].replace(',', '.') : null, lon: pm ? +pm[2].replace(',', '.') : null };
+        try { await (editing ? Store.comps.update(editing, body) : Store.comps.add(body)); toast(editing ? 'Konkurransen er endret' : 'Konkurransen er lagt inn'); if (!stale()) pageComps(); }
+        catch (x) { toast(x.message); }
+      };
+      $('#cdel').onclick = async () => {
+        if (!editing || !confirm('Slette konkurransen?')) return;
+        try { await Store.comps.remove(editing); toast('Konkurransen er slettet'); if (!stale()) pageComps(); } catch (x) { toast(x.message); }
+      };
+    }
     draw();
   }
 
