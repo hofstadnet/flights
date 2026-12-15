@@ -1408,7 +1408,7 @@ Store.ready.then(function () {
   // Høyde over bakken for en pilot i lufta, fra terrenget i 3D-kartet. Tom før kartet er bygget.
   const aglSpan = (v3d, q) => {
     const g = v3d ? v3d.groundAt(q.lat, q.lon) : null;
-    return g != null && Number.isFinite(g) ? `<span class="agl" title="Over bakken">${num(Math.max(0, q.alt - g))} m o.b.</span>` : '';
+    return g != null && Number.isFinite(g) ? `<span class="agl" title="Høyde over bakken (above ground level)">${num(Math.max(0, q.alt - g))} m AGL</span>` : '';
   };
   function liveOthersHtml(items, fw, t) {
     const groups = new Map();
