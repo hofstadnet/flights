@@ -533,8 +533,10 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   synlig for alle. Bildet beskjæres og skaleres ned til
   256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
 - Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Logoen kan også ha en egen
-  versjon for mørkt tema (`PUT /api/club/logo/dark`, lagret som `img/club-dark/<klubb>` i R2). Uten den vises den vanlige
-  logoen på en lys flate i mørkt tema. Kortnavnet står under navnet
+  versjon for mørkt tema (`PUT /api/club/logo/dark`, lagret som `img/club-dark/<klubb>` i R2). Uten den lager nettleseren en
+  (`public/js/logodark.js`): hvit bakgrunn som henger sammen med kanten, blir gjennomsiktig, og mørk, grå skrift og mørke
+  ringer som ligger mot bakgrunnen, blir lyse. Mørke detaljer inne i fargede flater beholdes. Logoer uten hvit eller
+  gjennomsiktig bakgrunn vises som før på en lys flate i mørkt tema. Kortnavnet står under navnet
   i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det krever godkjenning: brukeren
   ber om å bli med på klubbsiden, og eieren godkjenner under Innstillinger › Brukere (`src/members.js`). Der setter
   eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i

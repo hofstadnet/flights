@@ -717,7 +717,8 @@ img.avatar { object-fit: cover; padding: 0; }
 .avcell { width: 36px; }
 .club-id { display: flex; gap: 14px; align-items: center; }
 .club-logo { max-height: 56px; max-width: 120px; object-fit: contain; }
-/* Logoen for mørkt tema vises bare i mørkt tema. Uten den får den vanlige logoen en lys flate i mørkt tema. */
+/* Logoen for mørkt tema vises bare i mørkt tema. Den er lastet opp, eller laget i nettleseren (logodark.js). Til den
+   laget er klar, eller hvis det ikke går, får den vanlige logoen en lys flate i mørkt tema. */
 :root:not([data-theme="dark"]) .club-logo.logo-dark, :root[data-theme="dark"] .club-logo.logo-light.has-dark { display: none; }
 :root[data-theme="dark"] .club-logo.logo-light:not(.has-dark) { background: #f3f6f8; padding: 5px 8px; border-radius: 8px; }
 

@@ -6,10 +6,14 @@ import { deflateSync, crc32 } from 'node:zlib';
 import { DATE, FAR_DATE, scenario, farDay, igc } from './fixtures.mjs';
 
 // Ensfarget 256×256 PNG. Høydeflisene (terrarium) leser høyden fra fargen: rgb(131, 0, 0) gir 768 moh.
+// Ensfarget PNG, eller med en funksjon (x, y) → [r, g, b] for hver piksel
 function png(r, g, b) {
-  const row = Buffer.alloc(1 + 256 * 3);
-  for (let x = 0; x < 256; x++) row.set([r, g, b], 1 + x * 3);
-  const raw = Buffer.concat(Array(256).fill(row));
+  const at = typeof r === 'function' ? r : () => [r, g, b];
+  const raw = Buffer.concat(Array.from({ length: 256 }, (_, y) => {
+    const row = Buffer.alloc(1 + 256 * 3);
+    for (let x = 0; x < 256; x++) row.set(at(x, y), 1 + x * 3);
+    return row;
+  }));
   const chunk = (type, data) => {
     const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
     const td = Buffer.concat([Buffer.from(type), data]);
@@ -700,7 +704,7 @@ test('klubb: statistikk fra klubbpilotene, og mørke kart i mørkt tema', async 
   await noProblems();
 });
 
-test('klubb: kartet kan vises i fullskjerm, og logoen har en egen versjon for mørkt tema', async () => {
+test('klubb: kartet kan vises i fullskjerm, og logoen har en egen versjon for mørkt tema, opplastet eller laget', async () => {
   const theme = await page.evaluate(() => Theme.pref());
   await go('#/klubb');
   // Kartet fyller skjermen i fullskjerm, og knappen lukker det igjen
@@ -733,6 +737,27 @@ test('klubb: kartet kan vises i fullskjerm, og logoen har en egen versjon for m�
   await expect(dark).toHaveCount(0);
   await expect(light).toBeVisible();
   expect(await light.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  // En logo med hvit bakgrunn og mørk ring får en laget versjon for mørkt tema: gjennomsiktig bakgrunn og lys ring
+  await page.locator('#cedit').click();
+  await page.locator('#clogo').setInputFiles({ name: 'ring.png', mimeType: 'image/png', buffer: png((x, y) => {
+    const r = Math.hypot(x - 128, y - 128);
+    return r < 60 ? [30, 140, 220] : r < 90 ? [25, 25, 25] : [255, 255, 255];
+  }) });
+  await expect(page.locator('.club-id .club-logo.logo-dark.auto')).toBeVisible();
+  await expect(light).toBeHidden();
+  const px = await page.locator('.club-id .club-logo.logo-dark.auto').evaluate(async (e) => {
+    await e.decode();
+    const c = document.createElement('canvas'); c.width = e.naturalWidth; c.height = e.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(e, 0, 0);
+    const at = (f) => [...g.getImageData(Math.round(c.width * f), Math.round(c.height / 2), 1, 1).data];
+    return { bg: at(0.02), ring: at(0.2), inside: at(0.5) };
+  });
+  expect(px.bg[3]).toBe(0);
+  expect(Math.min(...px.ring.slice(0, 3))).toBeGreaterThan(200);
+  expect(px.inside.slice(0, 3)).toEqual([30, 140, 220]);
+  await page.evaluate(() => Theme.set('light'));
+  await expect(light).toBeVisible();
+  await page.evaluate(() => Theme.set('dark'));
   await page.locator('#cedit').click();
   await page.locator('#clogodel').click();
   await expect(page.locator('.club-id .club-logo')).toHaveCount(0);
