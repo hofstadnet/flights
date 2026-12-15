@@ -79,6 +79,8 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 .tbl tr.best td { background: var(--lime-soft); }
 .tbl tr.off td { opacity: .5; }
 .r { text-align: right; white-space: nowrap; }
+/* Tallkolonner: overskriften står over tallene (.tbl th setter ellers venstre) */
+.tbl th.r { text-align: right; }
 .scroll { max-height: 320px; overflow: auto; }
 .scroll.tall { max-height: 560px; }
 
@@ -206,7 +208,7 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 
 /* Flere piloter */
 .companions { padding: 0 18px 10px; }
-.card-head.flushhead { padding: 14px 0 8px; }
+.card-head.flushhead { padding: 14px 0 8px; flex-wrap: wrap; }
 .comp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
 .comp { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule); border-left: 4px solid var(--c); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
 .comp a { margin-left: auto; }
@@ -249,6 +251,10 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .recent span { font-size: 12px; color: var(--soft); } .recent em { font-style: normal; font-size: 12.5px; }
 .clubtbl tr.mine td { background: var(--lime-soft); }
 .sortable { cursor: pointer; user-select: none; } .sortable:hover { text-decoration: underline; }
+/* Sorterbare kolonner med knapper i overskriften: ser ut som overskriften ellers */
+.tbl th .sorthead { color: inherit; font-weight: inherit; text-transform: inherit; letter-spacing: inherit; text-decoration: none; white-space: nowrap; }
+.tbl th .sorthead:hover, .tbl th .sorthead:focus-visible { text-decoration: underline; }
+.page-head .actions { flex-wrap: wrap; align-items: center; }
 .nowrap { white-space: nowrap; }
 .card-head.pad { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -375,6 +381,7 @@ input[type=checkbox] { accent-color: var(--marine); width: 15px; height: 15px; }
 .viz-tabs { padding: 10px 14px; border-bottom: 1px solid var(--line); gap: 6px; }
 .viz-tabs .tab { padding: 6px 14px; background: var(--surface-3); }
 .viz-tabs .tab.active { background: var(--marine); color: #fff; box-shadow: none; }
+.viz-note { margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 
 /* Tabeller */
 .tbl th { background: transparent; color: #8596A2; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -523,7 +530,9 @@ a { color: var(--link); }
 :root[data-theme="dark"] .note { color: #F5B47E; }
 :root[data-theme="dark"] .tbl th { color: #7F94A1; }
 :root[data-theme="dark"] .leaflet-container { background: #1E2D38; }
-:root[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.82) contrast(1.05) saturate(.9); }
+/* Mørkt tema: kartene snus til mørke farger (lys tekst, mørkt vann og skog). Flyfoto og relieff dempes bare litt. */
+:root[data-theme="dark"] .leaflet-tile-pane > .leaflet-layer { filter: brightness(.82) contrast(1.05) saturate(.9); }
+:root[data-theme="dark"] .leaflet-tile-pane > .topo-tiles { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.75); }
 :root[data-theme="dark"] .leaflet-bar a, :root[data-theme="dark"] .leaflet-control-layers { background: var(--surface); color: var(--ink); border-color: var(--rule); }
 :root[data-theme="dark"] .leaflet-control-attribution { background: rgb(18 30 39 / .75); color: var(--soft); }
 :root[data-theme="dark"] .leaflet-control-attribution a { color: var(--link); }
@@ -684,8 +693,12 @@ body.has-pseudo-fs { overflow: hidden; }
 .v3d-legend-lab { display: flex; justify-content: space-between; margin-top: 3px; }
 .badge.hike { background: #e6f4ea; color: #1e6b34; }
 :root[data-theme=dark] .badge.hike { background: #1f3a28; color: #9fe0b0; }
-.distsvg { width: 100%; height: auto; display: block; }
-.distsvg .ax { font-size: 11px; fill: var(--muted, #6b7780); }
+/* Stablede søyler (Fordeling på Statistikk): samme skrift og farger som de andre søylediagrammene (.bars) */
+.stackbars { display: block; }
+.stackbars text { font: 11px var(--body); fill: var(--chart-text); }
+.stackbars text.v { fill: var(--chart-label); font-weight: 600; }
+.stackbars rect.main { fill: var(--bar); }
+.stackbars rect { transition: opacity .15s; } .stackbars g:hover rect { opacity: .8; }
 .season.avg6 { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 700px) { .season.avg6 { grid-template-columns: repeat(2, 1fr); } }
 .inl { width: auto; display: inline-block; padding: 2px 6px; font-size: 12px; }

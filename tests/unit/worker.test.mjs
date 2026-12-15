@@ -185,3 +185,44 @@ test('pgpilot: koblingen må fullføres i nettleseren og av brukeren som startet
   // Et brukt state kan ikke brukes igjen
   assert.equal(back(await call(GJEST, `/pgpilot/callback?code=kode&state=${c.state}`, { headers: { Cookie: c.cookie } })), '#/pgpilot?feil=ukjent-forespørsel');
 });
+
+test('klubbpiloter: tall per pilot for et år og en klasse', async () => {
+  const pilots = [{ extId: 7101, name: 'Testpilot Alfa', flClub: 9901 }, { extId: 7102, name: 'Testpilot Beta', flClub: 9901 }];
+  const tur = (tripId, pilotExtId, date, durationSec, distanceKm, takeoff, cls = 'PG', starts = 1) => ({ tripId, pilotExtId, date, durationSec, distanceKm, takeoff, cls, starts });
+  const flights = [
+    tur(71001, 7101, '2024-06-01', 3600, 10, 'Testheia'),
+    tur(71002, 7101, '2025-06-01', 1800, 5, 'Testheia'),
+    tur(71003, 7101, '2025-06-01', 600, 0, 'Testtoppen', 'PG', 2),
+    tur(71004, 7101, '2025-00-00', 1200, 2.5, 'Testheia', 'SPG'), // ukjent måned og dag hører til året
+    tur(71005, 7102, '2024-07-01', 900, 1, 'Testtoppen'),
+  ];
+  assert.equal((await call(EIER, '/ext/import', { method: 'POST', body: { pilots, flights } })).status, 200);
+  const get = async (q) => {
+    const r = await call(EIER, '/ext/pilots' + q);
+    assert.equal(r.status, 200);
+    return { years: r.json.years, by: Object.fromEntries(r.json.pilots.map((p) => [p.extId, p])) };
+  };
+  const pick = (p) => ({ n: p.n, starts: p.starts, sec: p.sec, km: p.km, maxSec: p.maxSec, maxKm: p.maxKm, sites: p.sites, days: p.days });
+
+  // Uten stats: som før, uten de nye tallene og uten årene
+  const base = await get('?club=9901');
+  assert.equal(base.by['7101'].n, 4);
+  assert.equal(base.years, undefined);
+  assert.equal('km' in base.by['7101'], false);
+
+  const all = await get('?club=9901&stats=1');
+  assert.deepEqual(all.years, ['2025', '2024']);
+  assert.deepEqual(pick(all.by['7101']), { n: 4, starts: 5, sec: 7200, km: 17.5, maxSec: 3600, maxKm: 10, sites: 2, days: 2 });
+
+  // Et år: turene det året, også den uten måned og dag. Piloter uten turer er med, med 0.
+  const y = await get('?club=9901&stats=1&year=2025');
+  assert.deepEqual(pick(y.by['7101']), { n: 3, starts: 4, sec: 3600, km: 7.5, maxSec: 1800, maxKm: 5, sites: 2, days: 1 });
+  assert.deepEqual(pick(y.by['7102']), { n: 0, starts: 0, sec: 0, km: 0, maxSec: 0, maxKm: 0, sites: 0, days: 0 });
+
+  // År og klasse
+  const spg = await get('?club=9901&stats=1&year=2025&cls=SPG');
+  assert.deepEqual(pick(spg.by['7101']), { n: 1, starts: 1, sec: 1200, km: 2.5, maxSec: 1200, maxKm: 2.5, sites: 1, days: 0 });
+
+  // Ugyldige verdier i år og klasse overses
+  assert.deepEqual(pick((await get('?club=9901&stats=1&year=20x5&cls=FLY')).by['7101']), pick(all.by['7101']));
+});

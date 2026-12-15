@@ -157,14 +157,29 @@ export async function extRoutes(path, m, req, env, url, me, h) {
   const db = env.DB;
   if (path === '/ext/clubs' && m === 'GET') return h.json({ clubs: await clubList(db, me.id) });
   if (path === '/ext/pilots' && m === 'GET') {
-    // ?club=<id>: bare pilotene i én klubb
-    const club = /^\d{1,6}$/.test(url.searchParams.get('club') || '') ? url.searchParams.get('club') : null;
-    const [{ results }, clubs] = await Promise.all([db.prepare(`SELECT p.*, COUNT(f.id) AS n, SUM(f.has_track) AS tracks, SUM(f.track_saved = 1) AS saved, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first, MAX(f.date) AS last,
-      SUM(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS sec FROM ext_pilots p LEFT JOIN ext_flights f ON f.owner = p.owner AND f.pilot_id = p.id
-      WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL${club ? ' AND p.fl_club = ?2' : ''} GROUP BY p.id ORDER BY n DESC`).bind(...(club ? [me.id, club] : [me.id])).all(), clubNames(db, me.id)]);
+    // ?club=<id>: bare pilotene i én klubb. ?stats=1: også starter, km, lengste tur, startsteder og flydager per pilot,
+    // og årene som har turer. Med ?year= og ?cls= gjelder tallene bare turene det året og i den klassen. Piloter uten
+    // slike turer er med, med 0 turer.
+    const q = url.searchParams, club = /^\d{1,6}$/.test(q.get('club') || '') ? q.get('club') : null, stats = q.get('stats') === '1';
+    const year = stats && /^\d{4}$/.test(q.get('year') || '') ? q.get('year') : null;
+    const cls = stats && CLS.includes(q.get('cls')) ? q.get('cls') : null;
+    const args = [me.id], arg = (v) => { args.push(v); return '?' + args.length; };
+    // «2024-00-00» (ukjent måned og dag) hører også til 2024
+    let on = 'f.owner = p.owner AND f.pilot_id = p.id';
+    if (year) on += ` AND f.date >= ${arg(year + '-')} AND f.date < ${arg(+year + 1 + '-')}`;
+    if (cls) on += ` AND json_extract(f.data, '$.cls') = ${arg(cls)}`;
+    const where = club ? ` AND p.fl_club = ${arg(club)}` : '';
+    const more = !stats ? '' : `, SUM(CAST(json_extract(f.data, '$.starts') AS INTEGER)) AS starts, SUM(json_extract(f.data, '$.distanceKm')) AS km,
+      MAX(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS max_sec, MAX(json_extract(f.data, '$.distanceKm')) AS max_km,
+      COUNT(DISTINCT json_extract(f.data, '$.takeoff')) AS sites, COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS days`;
+    const [{ results }, clubs, years] = await Promise.all([db.prepare(`SELECT p.*, COUNT(f.id) AS n, SUM(f.has_track) AS tracks, SUM(f.track_saved = 1) AS saved, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first, MAX(f.date) AS last,
+      SUM(CAST(json_extract(f.data, '$.durationSec') AS INTEGER)) AS sec${more} FROM ext_pilots p LEFT JOIN ext_flights f ON ${on}
+      WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL${where} GROUP BY p.id ORDER BY n DESC`).bind(...args).all(), clubNames(db, me.id),
+      stats ? db.prepare(`SELECT DISTINCT substr(date, 1, 4) AS y FROM ext_flights WHERE owner = ? AND date NOT LIKE '0000%' ORDER BY y DESC`).bind(me.id).all().then((x) => x.results.map((r) => r.y)) : null]);
     const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
-    return h.json({ pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: r.linked_user,
+    return h.json({ ...(years ? { years } : {}), pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${a.ext_id}` })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: r.linked_user,
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0, club: clubOf(clubs, r.fl_club),
+      ...(stats ? { starts: r.starts || 0, km: Math.round((r.km || 0) * 10) / 10, maxSec: r.max_sec || 0, maxKm: r.max_km || 0, sites: r.sites || 0, days: r.days || 0 } : {}),
       url: `https://flightlog.org/fl.html?l=1&a=28&user_id=${r.ext_id}` })) });
   }
   // Avvik mot flightlog: det som mangler eller er usikkert, slik at det kan hentes på nytt
@@ -316,6 +331,9 @@ export async function extRoutes(path, m, req, env, url, me, h) {
     if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.fl_club = ?${args.length}`; }
     else if (ID.test(url.searchParams.get('pilot') || '')) { args.push(url.searchParams.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
     else where += ' AND p.hidden = 0 AND p.scope IS NULL';
+    // ?year=: bare turene det året («2024-00-00», ukjent måned og dag, hører også til 2024)
+    const yr = url.searchParams.get('year');
+    if (/^\d{4}$/.test(yr || '')) { args.push(yr + '-', +yr + 1 + '-'); where += ` AND f.date >= ?${args.length - 1} AND f.date < ?${args.length}`; }
     const { results } = await db.prepare(`SELECT CAST(json_extract(f.data, '$.startId') AS TEXT) AS sid, MAX(CAST(json_extract(f.data, '$.countryId') AS TEXT)) AS cid,
       MAX(json_extract(f.data, '$.takeoff')) AS name, COUNT(*) AS n, SUM(COALESCE(CAST(json_extract(f.data, '$.starts') AS INTEGER), 1)) AS starts,
       COUNT(DISTINCT f.pilot_id) AS pilots, SUM(COALESCE(CAST(json_extract(f.data, '$.durationSec') AS INTEGER), 0)) AS sec,

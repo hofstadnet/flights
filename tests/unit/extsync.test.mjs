@@ -296,4 +296,8 @@ test('flystedene til klubbpilotene: per startsted, filtrert på klubb eller pilo
   assert.deepEqual(await stats({ club: '7' }), [['10', 2, 1, '2025-06-01', 68.1, false], ['20', 1, 1, '2026-08-01', 68.2, true]]);
   // Én pilot vises også når piloten er skjult
   assert.deepEqual(await stats({ pilot: 'fl-3' }), [['10', 1, 1, '2026-09-01', 68.1, false]]);
+  // Ett år for én klubb: bare turene det året
+  assert.deepEqual(await stats({ club: '7', year: '2026' }), [['20', 1, 1, '2026-08-01', 68.2, true]]);
+  assert.deepEqual(await stats({ club: '7', year: '2025' }), [['10', 2, 1, '2025-06-01', 68.1, false]]);
+  assert.deepEqual(await stats({ year: '2024' }), []);
 });

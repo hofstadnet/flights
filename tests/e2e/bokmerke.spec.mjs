@@ -1,8 +1,8 @@
 // Bokmerket for flightlog.org mot et oppdiktet flightlog.org: Playwright svarer på alle forespørslene dit, med sider i
 // samme form som kilden. Sjekker at hele hentingen går gjennom (egne turer, klubber, piloter, startsteder og spor), at
 // høyst tre forespørsler mot flightlog.org går samtidig, at hver pilot hentes én gang, at neste kjøring bare henter det
-// som er nytt, og at bokmerket på bokmerkelinja laster koden fra flyloggen. Alle piloter, klubber, steder og spor er
-// oppdiktede.
+// som er nytt, at hentingen ikke venter på tidtakere (som i en fane i bakgrunnen), og at bokmerket på bokmerkelinja
+// laster koden fra flyloggen. Alle piloter, klubber, steder og spor er oppdiktede.
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
@@ -99,15 +99,15 @@ async function flightlog(route) {
   return route.fulfill({ status: 404, body: '' });
 }
 
-// Kjører bokmerket på det oppdiktede flightlog.org og venter til det er ferdig. Gir vinduet med flyloggen.
-async function run(href) {
+// Kjører bokmerket på det oppdiktede flightlog.org (i fanen page) og venter til det er ferdig. Gir vinduet med flyloggen.
+async function run(href, page = fl, timeout = 120_000) {
   hits = []; peak = 0;
-  await fl.goto('https://flightlog.org/fl.html?l=1&a=1');
-  await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
-  const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
+  await page.goto('https://flightlog.org/fl.html?l=1&a=1');
+  await page.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), page.click('#flylogg-bm')]);
   watch(popup);
-  await fl.waitForFunction(() => /Flylogg: (Ferdig|Feil)/.test(document.body.innerText), null, { timeout: 120_000 });
-  expect(await fl.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
+  await expect(page.locator('body')).toContainText(/Flylogg: (Ferdig|Feil)/, { timeout });
+  expect(await page.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
   await expect(popup.locator('#flres')).toContainText('Turer på flightlog.org', { timeout: 60_000 });
   return popup;
 }
@@ -199,6 +199,51 @@ test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt'
   await expect(popup.locator('#toast')).toContainText('0 nye eller endrede turer og 0 spor lagret');
   expect(problems).toEqual([]);
   await popup.close();
+});
+
+test('hentingen venter ikke på tidtakere, så den går like fort med fanen i bakgrunnen', async () => {
+  // 30 nye turer med spor i klubbens turliste for i år: flere enn de 12 sporene bokmerket kan ligge foran flyloggen
+  const ids = Array.from({ length: 30 }, (_, i) => String(85001 + i));
+  ids.forEach((id) => TRACKS.add(id));
+  LISTS[`901:${YY}`].push([`${YY}-01-01`, ['5002', 'Testtoppen'], ids.map((id) => ['9102', id, true])]);
+  const fetched = () => count(/rqtid=19&trip_id=85\d{3}(&|$)/);
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Flyloggen lagrer sporene tregere enn bokmerket henter dem, så bokmerket må vente på kvitteringene flere ganger.
+  // Det første sporet lagres først når bokmerket har sluttet å hente (ingenting nytt på et halvt sekund).
+  let first = null;
+  const settled = async () => {
+    for (let last = -1, t0 = Date.now(); fetched() !== last && Date.now() - t0 < 10_000;) { last = fetched(); await pause(500); }
+    return fetched();
+  };
+  const tracksApi = /\/api\/ext\/tracks\/\d+$/;
+  const slow = async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await (first ??= settled());
+    await pause(300);
+    return route.continue();
+  };
+  await ctx.route(tracksApi, slow);
+  // En fane i bakgrunnen: der kan nettleseren vente opptil et minutt med tidtakere. Her venter alle 30 sekunder.
+  const bg = await ctx.newPage();
+  watch(bg);
+  await bg.addInitScript(() => {
+    const st = window.setTimeout, si = window.setInterval;
+    window.setTimeout = (fn, ms, ...a) => st(fn, ms > 0 ? 30_000 : ms, ...a);
+    window.setInterval = (fn, ms, ...a) => si(fn, ms > 0 ? 30_000 : ms, ...a);
+  });
+  await app.goto('/#/flightlog');
+  // Ferdig før noen tidtaker har gått av: ventingen våkner av meldingene fra flyloggen
+  const popup = await run(await app.locator('#flbm').getAttribute('href'), bg, 25_000);
+  expect(fetched()).toBe(30);
+  // Før det første sporet var lagret, lå bokmerket 12 spor foran (pluss de som var på vei), og ventet
+  const ahead = await first;
+  expect(ahead).toBeGreaterThanOrEqual(12);
+  expect(ahead).toBeLessThanOrEqual(15);
+  await expect(popup.locator('#toast')).toContainText('30 nye eller endrede turer og 30 spor lagret');
+  expect(problems).toEqual([]);
+  await ctx.unroute(tracksApi, slow);
+  await popup.close();
+  await bg.close();
 });
 
 test('bokmerket på bokmerkelinja laster koden fra flyloggen, og sier fra når det ikke går', async () => {
