@@ -376,6 +376,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   turer sterkt, bare klubbturer svakere), og « » hopper til forrige eller neste måned med turer. ← → går mellom dager
   med turer, også dager med bare klubbspor. Den viser også klubbpiloter
   fra flightlog.org med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
+- Utvalg i dagsvisningen: område, klubb, pilot og flysted. Et område er turer som tok av innen 40 km fra hverandre,
+  og heter etter flystedet med flest turer der. Som standard vises området der du fløy, ellers det med flest turer.
+  «Alle områder» viser hele landet. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot
+  følger med når du går til neste eller forrige dag.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
 ## Utvikling

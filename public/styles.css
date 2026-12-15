@@ -46,6 +46,7 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .actions { display: flex; gap: 8px; }
+.dayfilt { flex-wrap: wrap; margin: -8px 0 14px; }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: var(--r); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .btn:hover { border-color: var(--blue); }
 .btn.primary { background: var(--marine); color: #fff; border-color: var(--marine); }
