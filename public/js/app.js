@@ -1902,8 +1902,7 @@ Store.ready.then(function () {
     // Nytt utvalg: område nullstiller flysted og pilot, klubb nullstiller pilot
     const bindFilters = () => {
       const go = (o) => {
-        const q = new URLSearchParams([['omr', omr], ['klubb', klubb], ['pilot', pilot], ...Object.entries(o)].filter(([, v]) => v != null));
-        [...q.keys()].forEach((k) => { if (!q.get(k)) q.delete(k); });
+        const q = new URLSearchParams(Object.entries({ omr, klubb, pilot, ...o }).filter(([, v]) => v));
         const keepSite = !('omr' in o) && site;
         location.hash = `#/dag/${date}${keepSite ? '/' + site : ''}${q.toString() ? '?' + q : ''}`;
       };
