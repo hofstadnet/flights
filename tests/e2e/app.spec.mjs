@@ -839,3 +839,36 @@ test('konkurranser: samme konkurranse fra begge kildene blir én, utvalg, nye og
   await expect(page.locator('#compmap .leaflet-interactive')).toHaveCount(1);
   await noProblems();
 });
+
+test('konkurranser: eieren legger inn, endrer og sletter en konkurranse for hånd', async () => {
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  await go('#/konkurranser');
+  await page.fill('#cq', '');
+  await page.selectOption('#creg', '');
+  await page.click('#cadd');
+  await expect(page.locator('#cformcard')).toBeVisible();
+  await page.fill('#cform [name=cname]', 'Testcup runde 1');
+  await page.fill('#cform [name=start]', day(100));
+  await page.fill('#cform [name=end]', day(101));
+  await page.fill('#cform [name=place]', 'Testdal');
+  await page.selectOption('#cform [name=kind]', 'hf');
+  await page.fill('#cform [name=url]', 'https://example.com/testcup');
+  await page.fill('#cform [name=pos]', '61,5 9,1');
+  await page.click('#cform button.primary');
+  const row = page.locator('#clist tr[data-comp]', { hasText: 'Testcup runde 1' });
+  await expect(row).toContainText('Norge');
+  await expect(row).toContainText('Arrangør');
+  await page.selectOption('#csrc', 'manual');
+  await expect(page.locator('#clist tr[data-comp]')).toHaveCount(1);
+  await row.locator('[data-cedit]').click();
+  await expect(page.locator('#cform [name=cname]')).toHaveValue('Testcup runde 1');
+  await page.fill('#cform [name=cname]', 'Testcup finale');
+  await page.click('#cform button.primary');
+  await expect(page.locator('#clist tr[data-comp]', { hasText: 'Testcup finale' })).toHaveCount(1);
+  await page.locator('#clist [data-cedit]').first().click();
+  page.once('dialog', (d) => d.accept());
+  await page.click('#cdel');
+  await expect(page.locator('#clist tr[data-comp]')).toHaveCount(0);
+  await page.selectOption('#csrc', '');
+  await noProblems();
+});

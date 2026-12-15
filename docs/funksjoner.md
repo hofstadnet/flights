@@ -504,6 +504,11 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   konkurranser slettes 30 dager etter at de er ferdige.
 - «Ny» er det som er kommet til siden forrige besøk (`compSeen` i `prefs`). Det som kom med den første hentingen fra
   en kilde, merkes ikke.
+- Eieren kan legge inn konkurranser for hånd med «Legg inn konkurranse» (navn, datoer, sted, land, type, kategori,
+  lenke og eventuelt posisjon), og endre og slette dem med «Endre». Det er for konkurranser som ikke står hos kildene,
+  som Norgescup-runder og arrangementer på Ekstremsportveko. De lagres med kilden `manual`
+  (`POST /api/competitions/manual`, `PUT` og `DELETE /api/competitions/manual/<id>`), hentingen rører dem ikke, og de
+  slås sammen med samme konkurranse når den dukker opp hos en kilde.
 - Eieren kan hente på nytt med «Hent nå» (`POST /api/competitions/refresh`, høyst hvert 10. minutt). Lokalt legger
   `POST /api/competitions/dev` inn oppdiktede konkurranser til nettlesertestene.
 
