@@ -535,6 +535,15 @@ Store.ready.then(function () {
         <div class="seg" id="ds">${[['gren', 'Gren'], ['vinge', 'Vinge']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div></div>
         <div id="dist"></div></section>
       <div class="grid2">
+        <section class="card"><h2>Siste tur</h2>
+          ${last ? `<a class="last" href="#/tur/${last.id}">
+            <div class="last-title">${catBadge(last.category)} ${flightTitle(last)} <span class="muted">${fmtDate(last.date)}</span></div>
+            <div class="last-stats"><div><b>${fmtDur(last.duration)}</b><span>flytid</span></div>
+              <div><b>${last.stats && last.stats.score ? num(last.stats.score.km, 1) + ' km' : '–'}</b><span>${last.stats && last.stats.score ? last.stats.score.type : 'distanse'}</span></div>
+              <div><b>${last.stats ? num(last.stats.maxAlt) + ' m' : '–'}</b><span>maks høyde</span></div></div>
+            ${last.track ? '<div class="muted">Åpne for 3D, barogram og termikk →</div>' : ''}</a>` : '<p>Ingen turer ennå.</p>'}
+          <h3 class="subh">Snitt, ${label}</h3>${averagesHtml(list, isAll)}
+        </section>
         ${isAll ? `<section class="card"><h2>Sesongene</h2>
           <table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r" title="Summen av de 6 beste turene">XContest</th><th class="r" title="Summen av de 6 beste turene">Leonardo</th></tr></thead><tbody>
             ${years.map((y) => { const l = all.filter((f) => f.date.startsWith(y)), a = totals(l); return `<tr data-href="#/oversikt/${y}"><td>${y}</td><td class="r">${a.n}</td><td class="r">${hours(a.sec)}</td><td class="r">${num(a.km, 1)}</td><td class="r"><b>${num(sum6(l, 'points'), 1)}</b></td><td class="r">${num(sum6(l, 'leonardo'), 1)}</td></tr>`; }).join('')}
@@ -546,15 +555,6 @@ Store.ready.then(function () {
             ${best6(list, 'points').map((f, i) => `<tr data-href="#/tur/${f.id}"><td>${i + 1}</td><td class="nowrap">${fmtDate(f.date)}</td><td>${flightTitle(f)}</td><td class="r">${num(f.stats.score.km, 1)}</td><td class="r"><b>${num(f.stats.score.points, 1)}</b></td></tr>`).join('')}
           </tbody></table>` : '<p class="muted">Ingen turer med spor dette året.</p>'}
           <p class="muted small">XContest teller de 6 beste turene i året. Poengene er omtrentlige.</p></section>`}
-        <section class="card"><h2>Siste tur</h2>
-          ${last ? `<a class="last" href="#/tur/${last.id}">
-            <div class="last-title">${catBadge(last.category)} ${flightTitle(last)} <span class="muted">${fmtDate(last.date)}</span></div>
-            <div class="last-stats"><div><b>${fmtDur(last.duration)}</b><span>flytid</span></div>
-              <div><b>${last.stats && last.stats.score ? num(last.stats.score.km, 1) + ' km' : '–'}</b><span>${last.stats && last.stats.score ? last.stats.score.type : 'distanse'}</span></div>
-              <div><b>${last.stats ? num(last.stats.maxAlt) + ' m' : '–'}</b><span>maks høyde</span></div></div>
-            ${last.track ? '<div class="muted">Åpne for 3D, barogram og termikk →</div>' : ''}</a>` : '<p>Ingen turer ennå.</p>'}
-          <h3 class="subh">Snitt, ${label}</h3>${averagesHtml(list, isAll)}
-        </section>
       </div>`;
     $('#ovp').onchange = (e) => { location.hash = '#/oversikt/' + e.target.value; };
     if ($('#recall')) $('#recall').onclick = (e) => { const open = $('#recs').classList.toggle('one-row'); e.target.textContent = open ? `Vis alle rekorder${isAll ? '' : ' i ' + period}` : 'Vis færre'; };
