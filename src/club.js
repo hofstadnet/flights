@@ -5,6 +5,7 @@
 // eieren fra OWNER_CLUB (src/access.js).
 // Profilen (sertifikater, «om meg», om den vises for klubben) ligger i kv under nøkkelen «profile».
 // Bildene ligger i R2 under img/, høyst 256 KB, og bare JPEG, PNG og WebP godtas (sjekkes på innholdet, ikke på hodet).
+// Klubben kan ha en egen logo for mørkt tema (img/club-dark/), ved siden av den vanlige (img/club/).
 
 import { NLF_HPS, NLF_SHORT } from './nlf-clubs.js';
 
@@ -18,6 +19,7 @@ export async function clubSchema(db) {
   ]);
   // Klubbens id i NLF sin klubboversikt (src/nlf-clubs.js), når klubben finnes der
   try { await db.prepare('ALTER TABLE clubs ADD COLUMN nlf INTEGER').run(); } catch { /* finnes */ }
+  try { await db.prepare('ALTER TABLE clubs ADD COLUMN logo_dark INTEGER DEFAULT 0').run(); } catch { /* finnes */ }
 }
 
 // Klubben i NLF-lista som har samme navn (store og små bokstaver, bindestreker og mellomrom teller ikke)
@@ -148,7 +150,8 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
       return { id: u.id, name: u.full_name || u.name, me: u.id === me.id, pub: !!p.pub,
         ratings: show ? p.ratings || {} : {}, bio: show ? p.bio || '' : '', avatar: show ? u.avatar || null : null };
     });
-    return json({ club: { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, nlf: nlfInfo(nlfById(c.nlf) || nlfByName(c.name)) }, members, canEdit: isAdmin });
+    return json({ club: { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, logoDark: c.logo_dark ? c.updated_at : null,
+      nlf: nlfInfo(nlfById(c.nlf) || nlfByName(c.name)) }, members, canEdit: isAdmin });
   }
   if (path === '/club' && m === 'PUT') {
     if (!me.club || !isAdmin) return err(403, 'Bare eieren av siden kan endre klubben');
@@ -159,18 +162,22 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
     await env.DB.prepare('UPDATE clubs SET name = ?2, short = ?3, updated_at = ?4 WHERE id = ?1').bind(me.club, name, short, Date.now()).run();
     return json({ ok: true });
   }
-  if (path === '/club/logo' && (m === 'PUT' || m === 'DELETE')) {
+  // Den vanlige logoen (/club/logo) og logoen for mørkt tema (/club/logo/dark)
+  r = path.match(/^\/club\/logo(\/dark)?$/);
+  if (r && (m === 'PUT' || m === 'DELETE')) {
     if (!me.club || !isAdmin) return err(403, 'Bare eieren av siden kan endre klubben');
     await ensureClub(env.DB, me.club);
-    if (m === 'PUT') { const { buf, type } = await readImage(req); await env.TRACKS.put('img/club/' + me.club, buf, { httpMetadata: { contentType: type } }); }
-    else await env.TRACKS.delete('img/club/' + me.club);
-    await env.DB.prepare('UPDATE clubs SET logo = ?2, updated_at = ?3 WHERE id = ?1').bind(me.club, m === 'PUT' ? 1 : 0, Date.now()).run();
+    const key = (r[1] ? 'img/club-dark/' : 'img/club/') + me.club;
+    if (m === 'PUT') { const { buf, type } = await readImage(req); await env.TRACKS.put(key, buf, { httpMetadata: { contentType: type } }); }
+    else await env.TRACKS.delete(key);
+    await env.DB.prepare(r[1] ? 'UPDATE clubs SET logo_dark = ?2, updated_at = ?3 WHERE id = ?1' : 'UPDATE clubs SET logo = ?2, updated_at = ?3 WHERE id = ?1')
+      .bind(me.club, m === 'PUT' ? 1 : 0, Date.now()).run();
     return json({ ok: true });
   }
-  r = path.match(/^\/img\/club\/([a-z0-9-]{2,20})$/);
+  r = path.match(/^\/img\/club\/([a-z0-9-]{2,20})(\/dark)?$/);
   if (r && m === 'GET') {
     if (r[1] !== me.club) return err(404, 'Finnes ikke');
-    const obj = await env.TRACKS.get('img/club/' + r[1]);
+    const obj = await env.TRACKS.get((r[2] ? 'img/club-dark/' : 'img/club/') + r[1]);
     return obj ? imgResponse(obj) : err(404, 'Finnes ikke');
   }
   return null;

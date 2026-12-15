@@ -226,3 +226,25 @@ test('klubbpiloter: tall per pilot for et år og en klasse', async () => {
   // Ugyldige verdier i år og klasse overses
   assert.deepEqual(pick((await get('?club=9901&stats=1&year=20x5&cls=FLY')).by['7101']), pick(all.by['7101']));
 });
+
+test('klubblogo: egen logo for mørkt tema, som bare klubben ser og bare eieren endrer', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const put = (who, path) => call(who, path, { method: 'PUT', raw: png, headers: { 'Content-Type': 'image/png' } });
+  assert.equal((await put(EIER, '/club/logo')).status, 200);
+  assert.equal((await put(EIER, '/club/logo/dark')).status, 200);
+  assert.equal((await put(MEDLEM, '/club/logo/dark')).status, 403, 'bare eieren');
+  let c = (await call(MEDLEM, '/club')).json.club;
+  assert.ok(c.logo && c.logoDark, 'begge logoene er med');
+  assert.equal((await call(MEDLEM, '/img/club/testklubb')).status, 200);
+  assert.equal((await call(MEDLEM, '/img/club/testklubb/dark')).status, 200);
+  assert.equal((await call(GJEST, '/img/club/testklubb/dark')).status, 404, 'utenfor klubben');
+  assert.ok(env.TRACKS.m.has('img/club-dark/testklubb'));
+  // Fjernes logoen for mørkt tema, står den vanlige igjen
+  assert.equal((await call(EIER, '/club/logo/dark', { method: 'DELETE' })).status, 200);
+  c = (await call(EIER, '/club')).json.club;
+  assert.equal(c.logoDark, null);
+  assert.ok(c.logo, 'den vanlige logoen står');
+  assert.equal(env.TRACKS.m.has('img/club-dark/testklubb'), false);
+  assert.equal((await call(MEDLEM, '/img/club/testklubb/dark')).status, 404);
+  assert.equal((await call(EIER, '/club/logo', { method: 'DELETE' })).status, 200);
+});
