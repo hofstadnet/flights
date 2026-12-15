@@ -490,7 +490,9 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til
   256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
-- Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Kortnavnet står under navnet
+- Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Logoen kan også ha en egen
+  versjon for mørkt tema (`PUT /api/club/logo/dark`, lagret som `img/club-dark/<klubb>` i R2). Uten den vises den vanlige
+  logoen på en lys flate i mørkt tema. Kortnavnet står under navnet
   i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det krever godkjenning: brukeren
   ber om å bli med på klubbsiden, og eieren godkjenner under Innstillinger › Brukere (`src/members.js`). Der setter
   eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i
@@ -518,7 +520,8 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
   Lisensnummer og fødselsdato lagres ikke.
 - Klubbsiden viser de lengste delte turene siste 7 dager. Er det ingen, vises de siste 30 dager, 90 dager eller året.
 - Kartet på klubbsiden viser startstedene som ble brukt det året (oransje, større jo flere turer) og de andre kjente
-  flystedene (grå, fra HPGT og dine egne), med lenke til flystedet.
+  flystedene (grå, fra HPGT og dine egne), med lenke til flystedet. Kartet kan vises i fullskjerm. Er det ikke flyttet,
+  tilpasses det startstedene på nytt når størrelsen endres, så de fyller skjermen.
 - Har du hentet klubbpiloter fra flightlog.org, kan klubbsiden vise dem i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
   på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
