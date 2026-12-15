@@ -75,11 +75,11 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   // Klubbene, og om du har bedt om å bli med i en
   // Klubbene i flyloggen, og HPS-klubbene i NLF som ikke er her ennå (src/nlf-clubs.js)
   if (path === '/clubs' && m === 'GET') {
-    const { results } = await db.prepare('SELECT c.id, c.name, c.short, c.logo, c.nlf, c.updated_at, (SELECT COUNT(*) FROM users u WHERE u.club = c.id) AS members FROM clubs c ORDER BY c.name').all();
+    const { results } = await db.prepare('SELECT c.id, c.name, c.short, c.logo, c.logo_dark, c.nlf, c.updated_at, (SELECT COUNT(*) FROM users u WHERE u.club = c.id) AS members FROM clubs c ORDER BY c.name').all();
     const rq = await db.prepare('SELECT club_id, created_at FROM club_requests WHERE user_id = ?').bind(me.id).first();
     const clubs = results.map((c) => {
       const n = nlfById(c.nlf) || nlfByName(c.name);
-      return { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, members: c.members, nlf: nlfInfo(n) };
+      return { id: c.id, name: c.name, short: c.short, logo: c.logo ? c.updated_at : null, logoDark: c.logo_dark ? c.updated_at : null, members: c.members, nlf: nlfInfo(n) };
     });
     const taken = new Set(clubs.map((c) => c.nlf?.id).filter(Boolean));
     return json({ clubs, nlf: NLF_HPS.filter((c) => !taken.has(c.id)).map((c) => ({ id: c.id, name: c.name, short: nlfShort(c), city: c.city, training: c.training })),

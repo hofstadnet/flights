@@ -665,6 +665,46 @@ test('klubb: statistikk fra klubbpilotene, og mørke kart i mørkt tema', async 
   await noProblems();
 });
 
+test('klubb: kartet kan vises i fullskjerm, og logoen har en egen versjon for mørkt tema', async () => {
+  const theme = await page.evaluate(() => Theme.pref());
+  await go('#/klubb');
+  // Kartet fyller skjermen i fullskjerm, og knappen lukker det igjen
+  const box = page.locator('#cmapbox');
+  const mapShare = () => page.evaluate(() => document.getElementById('cmap').getBoundingClientRect().height / innerHeight);
+  await box.locator('.fsbtn').click();
+  await page.waitForFunction(() => { const b = document.getElementById('cmapbox'); return document.fullscreenElement === b || b.classList.contains('pseudo-fs'); });
+  await expect.poll(mapShare).toBeGreaterThan(0.9);
+  await box.locator('.fsbtn').click();
+  await page.waitForFunction(() => !document.fullscreenElement && !document.getElementById('cmapbox').classList.contains('pseudo-fs'));
+  await expect.poll(mapShare).toBeLessThan(0.5);
+
+  // Den vanlige logoen i lyst tema, logoen for mørkt tema i mørkt tema
+  const light = page.locator('.club-id .club-logo.logo-light'), dark = page.locator('.club-id .club-logo.logo-dark');
+  await page.evaluate(() => Theme.set('light'));
+  await page.locator('#cedit').click();
+  await page.locator('#clogo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png(20, 40, 60) });
+  await expect(light).toBeVisible();
+  await page.locator('#cedit').click();
+  await page.locator('#clogodark').setInputFiles({ name: 'logo-mork.png', mimeType: 'image/png', buffer: png(230, 235, 240) });
+  await expect(dark).toHaveCount(1);
+  await expect(light).toBeVisible();
+  await expect(dark).toBeHidden();
+  await page.evaluate(() => Theme.set('dark'));
+  await expect(dark).toBeVisible();
+  await expect(light).toBeHidden();
+  // Uten logo for mørkt tema vises den vanlige på en lys flate
+  await page.locator('#cedit').click();
+  await page.locator('#clogodarkdel').click();
+  await expect(dark).toHaveCount(0);
+  await expect(light).toBeVisible();
+  expect(await light.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  await page.locator('#cedit').click();
+  await page.locator('#clogodel').click();
+  await expect(page.locator('.club-id .club-logo')).toHaveCount(0);
+  await page.evaluate((t) => Theme.set(t), theme);
+  await noProblems();
+});
+
 // Feltet het «name», og DOMPurify fjerner name="name" i skjemaer, så klubbnavnet kom aldri med når klubben ble lagret
 test('klubbnavnet kan endres på klubbsiden', async () => {
   await go('#/klubb');

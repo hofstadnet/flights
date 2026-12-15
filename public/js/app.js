@@ -2355,8 +2355,11 @@ Store.ready.then(function () {
         <label>Navn<input name="clubname" maxlength="80" required value="${esc(cl.club.name)}"></label>
         <label>Kortnavn<input name="short" maxlength="12" required value="${esc(cl.club.short)}"></label>
         <div class="wide row-actions"><label class="btn sm">Velg logo<input type="file" id="clogo" accept="image/jpeg,image/png,image/webp" hidden></label>
-          ${cl.club.logo ? '<button type="button" class="btn sm ghost" id="clogodel">Fjern logoen</button>' : ''}<span class="sp"></span>
-          <button class="btn primary sm">Lagre</button></div></form>` : ''}
+          ${cl.club.logo ? '<button type="button" class="btn sm ghost" id="clogodel">Fjern logoen</button>' : ''}
+          <label class="btn sm">Logo for mørkt tema<input type="file" id="clogodark" accept="image/jpeg,image/png,image/webp" hidden></label>
+          ${cl.club.logoDark ? '<button type="button" class="btn sm ghost" id="clogodarkdel">Fjern logoen for mørkt tema</button>' : ''}<span class="sp"></span>
+          <button class="btn primary sm">Lagre</button></div>
+        <p class="wide muted small">Logoen for mørkt tema er valgfri. Uten den vises den vanlige logoen på en lys flate i mørkt tema.</p></form>` : ''}
       <table class="tbl small"><thead><tr><th></th><th>Pilot</th><th>Sertifikater</th><th>Om</th></tr></thead><tbody>
         ${rows.map((m) => `<tr class="${m.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(m.id, m.avatar, m.name, 'sm')}</td><td>${esc(m.name)}${m.me && !m.pub ? ' <span class="muted">(bare synlig for deg)</span>' : ''}</td>
           <td>${esc(rat(m.ratings)) || '<span class="muted">–</span>'}</td><td class="muted">${esc(m.bio)}</td></tr>`).join('')}
@@ -2376,10 +2379,19 @@ Store.ready.then(function () {
       try { await Store.club.logo(await shrinkImage(f, 200, false)); toast('Logoen er lagret'); route(); } catch (x) { toast(x.message); }
     };
     if ($('#clogodel')) $('#clogodel').onclick = async () => { try { await Store.club.removeLogo(); route(); } catch (x) { toast(x.message); } };
+    $('#clogodark').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { await Store.club.logoDark(await shrinkImage(f, 200, false)); toast('Logoen for mørkt tema er lagret'); route(); } catch (x) { toast(x.message); }
+    };
+    if ($('#clogodarkdel')) $('#clogodarkdel').onclick = async () => { try { await Store.club.removeLogoDark(); route(); } catch (x) { toast(x.message); } };
   }
 
+  // Klubblogoen: den vanlige i lyst tema og logoen for mørkt tema i mørkt tema. Uten den siste vises den vanlige på en
+  // lys flate i mørkt tema (styles.css).
+  const clubLogo = (c) => (c?.logo ? `<img class="club-logo logo-light${c.logoDark ? ' has-dark' : ''}" src="/api/img/club/${esc(c.id)}?v=${+c.logo}" alt="">` : '')
+    + (c?.logoDark ? `<img class="club-logo logo-dark" src="/api/img/club/${esc(c.id)}/dark?v=${+c.logoDark}" alt="">` : '');
   // Toppen av Klubb: logo, navn og opplysninger fra NLF, med valgene til høyre
-  const clubHead = (cl, actions) => `<header class="page-head"><div class="club-id">${cl.club?.logo ? `<img class="club-logo" src="/api/img/club/${cl.club.id}?v=${cl.club.logo}" alt="">` : ''}
+  const clubHead = (cl, actions) => `<header class="page-head"><div class="club-id">${clubLogo(cl.club)}
         <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1>
           ${cl.club?.nlf ? `<div class="muted small">${esc(cl.club.nlf.city)}${cl.club.nlf.training ? ' · har opplæring' : ''}${cl.club.nlf.web ? ` · <a href="${esc(cl.club.nlf.web)}" target="_blank" rel="noopener">Nettsiden</a>` : ''} · <a href="https://klubber.nlf.no/klubber/HPS" target="_blank" rel="noopener">NLF</a></div>` : ''}</div></div>
         <div class="actions">${actions}</div></header>`;
@@ -2404,6 +2416,24 @@ Store.ready.then(function () {
 
   // Klubb med klubbpilotene fra flightlog.org: tallene for én klubb og ett år, bare for den som har hentet pilotene.
   // Turene derfra har ikke XC-poeng eller høyde, så topplistene bygger på timer, turer og distanse.
+  // Klubbkartet tilpasses startstedene og kan vises i fullskjerm. Er kartet ikke flyttet, tilpasses det på nytt når
+  // størrelsen endres, så startstedene fyller skjermen. Musehjulet zoomer med Ctrl (⌘) eller i fullskjerm, som på de andre kartene.
+  function clubMapFit(map, pts) {
+    let fitted = null;
+    const fit = () => {
+      if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10, animate: false }); else map.setView([68.6, 16.5], 8, { animate: false });
+      fitted = { c: map.getCenter(), z: map.getZoom() };
+    };
+    fit();
+    const box = $('#cmapbox');
+    box.append(fullscreenButton(box, () => setTimeout(() => {
+      const same = fitted && map.getZoom() === fitted.z && map.project(map.getCenter()).distanceTo(map.project(fitted.c)) < 3;
+      map.invalidateSize({ animate: false });
+      if (same) fit();
+    })));
+    cleanup.push(() => map.remove());
+  }
+
   async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     const prefs = Store.LS.get('prefs', {});
     const mine = cl.club?.nlf?.id ? xclubs.find((c) => c.nlf === cl.club.nlf.id) : null;
@@ -2450,7 +2480,7 @@ Store.ready.then(function () {
       <div class="grid2">
         <section class="card"><h2>Flyturer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0 })}
           <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra flightlog.org. Bare du ser dem.</p></section>
-        <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div id="cmap" class="cmap"></div>
+        <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
           <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${esc(u.name || '')}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'flytur', 'flyturer')}</td></tr>`).join('')}</table>
           <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
       </div>
@@ -2472,7 +2502,7 @@ Store.ready.then(function () {
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
     const xs = $('#xclub');
     if (xs) xs.onchange = () => { const c = xclubs.find((v) => String(v.id) === xs.value); Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: c ? String(c.id) : '' }); route(); };
-    const map = L.map('cmap', { scrollWheelZoom: false });
+    const map = L.map('cmap');
     topoLayer().addTo(map);
     addKnownSites(map);
     const pts = used.filter((u) => u.lat != null).map((u) => {
@@ -2480,8 +2510,7 @@ Store.ready.then(function () {
         .bindTooltip(esc(`${u.name || ''}: ${nOf(u.n, 'flytur', 'flyturer')}, ${nOf(u.pilots, 'pilot', 'piloter')}`)).addTo(map);
       return [u.lat, u.lon];
     });
-    if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10 }); else map.setView([68.6, 16.5], 8);
-    cleanup.push(() => map.remove());
+    clubMapFit(map, pts);
   }
 
   async function pageClub(yearArg) {
@@ -2546,7 +2575,7 @@ Store.ready.then(function () {
       <div class="grid2">
         <section class="card"><h2>Flyturer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0 })}
           <p class="muted small">Bare turer som er delt med klubben eller offentlig, telles.${minePrivate ? ` ${minePrivate} av dine turer er private og er ikke med. Synligheten endrer du på hver tur.` : ''}</p></section>
-        <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div id="cmap" class="cmap"></div>
+        <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
           <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${esc(siteName(s))}</td><td class="r muted">${siteMain(s).ele != null ? siteMain(s).ele + ' m' : ''}</td><td class="r">${n} flyturer</td></tr>`).join('')}</table>
           <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
       </div>
@@ -2572,12 +2601,11 @@ Store.ready.then(function () {
 
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
     bindClubSrc(); bindClubEdit(cl); bindJoin();
-    const map = L.map('cmap', { scrollWheelZoom: false });
+    const map = L.map('cmap');
     topoLayer().addTo(map);
     addKnownSites(map);
     const pts = topSites.map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${m.siteName}: ${n} flyturer`).addTo(map); return [m.lat, m.lon]; });
-    if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10 }); else map.setView([68.6, 16.5], 8);
-    cleanup.push(() => map.remove());
+    clubMapFit(map, pts);
 
     const COLS = [['date', 'Start'], ['pilot', 'Pilot'], ['site', 'Startsted'], ['type', 'Type'], ['km', 'Distanse', 'r'], ['points', 'Poeng', 'r'], ['dur', 'Flytid', 'r'], ['glider', 'Vinge']];
     const val = {
