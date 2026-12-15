@@ -25,12 +25,13 @@ const S = scenario();
 let page, problems = [];
 const trackGets = []; // GET-forespørsler etter klubbspor, til testen av tursiden
 
-// Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404.
+// Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404. Flisene kan leses av siden
+// (CORS), slik Kartverkets fliser kan.
 // Da er testene uavhengige av nett, og siden må tåle at stedsnavn, luftrom o.l. mangler.
 async function offline(p) {
   await p.route((url) => url.hostname !== 'localhost', (route) => {
     const u = route.request().url();
-    if (route.request().resourceType() === 'image' || /\.png|tile\//.test(u)) return route.fulfill({ status: 200, contentType: 'image/png', body: /terrarium/.test(u) ? ELEV : IMG });
+    if (route.request().resourceType() === 'image' || /\.png|tile\//.test(u)) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: /terrarium/.test(u) ? ELEV : IMG });
     return route.fulfill({ status: 404, body: '' });
   });
 }
@@ -80,12 +81,18 @@ test.beforeAll(async ({ browser }) => {
 
 test.beforeEach(() => { problems = []; });
 
-test('importerer en lang tur fra en IGC-fil', async () => {
+test('importerer en lang tur fra en IGC-fil i Latin-1, og «Last ned spor» gir de samme bytene tilbake', async () => {
+  // Noen instrumenter skriver Latin-1 (æøå i vingenavnet). Filen skal komme tilbake byte for byte, ellers stemmer ikke
+  // signaturen i en signert IGC lenger.
+  const original = Buffer.from(igc(S.mine, { glider: 'Testvinge Ø' }), 'latin1');
   await go('#/logg');
-  await page.setInputFiles('#files', { name: '2025-07-15-test.igc', mimeType: 'application/octet-stream', buffer: Buffer.from(igc(S.mine)) });
+  await page.setInputFiles('#files', { name: '2025-07-15-test.igc', mimeType: 'application/octet-stream', buffer: original });
   await page.locator('#saveAll').click();
   await page.waitForFunction(() => location.hash.startsWith('#/tur/'));
   await expect(page.locator('#view h1')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#dl').click()]);
+  const chunks = []; for await (const c of await dl.createReadStream()) chunks.push(c);
+  expect(Buffer.concat(chunks).equals(original), 'samme bytene som ble lastet opp').toBe(true);
   await noProblems();
 });
 
@@ -116,7 +123,7 @@ test('tursiden: 3D, mange piloter, dubletter og annet startsted', async () => {
 test('å forlate en tur mens 3D-kartet bygges, gir ingen feil', async () => {
   const id = await page.evaluate(() => location.hash.split('/')[2]);
   for (let i = 0; i < 3; i++) {
-    await page.evaluate((h) => { location.hash = h; }, '#/statistikk');
+    await page.evaluate((h) => { location.hash = h; }, '#/oversikt');
     await page.waitForTimeout(200);
     await page.evaluate((h) => { location.hash = h; }, '#/tur/' + id);
     await page.waitForTimeout(300);
@@ -253,7 +260,7 @@ test('kartfanen viser de andre pilotene', async () => {
 });
 
 for (const [name, hash] of [
-  ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['statistikk', '#/statistikk'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
+  ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['oversikt for alle år', '#/oversikt/alle'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
   ['dagsvisning', '#/dag/' + DATE], ['piloter', '#/piloter'], ['klubb', '#/klubb'], ['flysteder', '#/flysteder'], ['innstillinger', '#/innstillinger'],
   ['konkurranser', '#/konkurranser'],
 ]) {
@@ -264,6 +271,31 @@ for (const [name, hash] of [
     await noProblems();
   });
 }
+
+test('statistikken er fordelt på oversikten, turlista og utviklingen', async () => {
+  // Gamle lenker til statistikken går til oversikten for samme år
+  await go('#/statistikk/2025');
+  await page.waitForFunction(() => location.hash === '#/oversikt/2025');
+  await expect(page.locator('#ovp')).toHaveValue('2025');
+  await expect(page.locator('#recs .rec').first()).toBeVisible();
+  await expect(page.locator('#dist svg')).toBeVisible();
+  // Rekordene vises på én rad til de foldes ut
+  const before = await page.locator('#recs').evaluate((e) => e.offsetHeight);
+  await page.locator('#recall').click();
+  expect(await page.locator('#recs').evaluate((e) => e.offsetHeight)).toBeGreaterThanOrEqual(before);
+  // Turlista: sammendrag per år, og et klikk på året viser turene det året
+  await go('#/turer');
+  await page.locator('#grp button[data-v="aar"]').click();
+  await expect(page.locator('#list tr[data-gv="2025"]')).toBeVisible();
+  await page.locator('#list tr[data-gv="2025"]').click();
+  await expect(page.locator('#fy')).toHaveValue('2025');
+  await expect(page.locator('#list tr[data-href]').first()).toBeVisible();
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightGroup: 'tur' }));
+  // Utviklingen har grafene over tid
+  await go('#/utvikling/all');
+  await expect(page.locator('.trends')).toBeVisible();
+  await noProblems();
+});
 
 test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
   await go('#/dag/' + DATE);
@@ -309,7 +341,7 @@ test('dagsvisningen med turer langt fra hverandre viser ett område om gangen i 
   // Begge pilotene der er i lufta, de tre i Norge har landet
   await expect(page.locator('#live')).toContainText('2 av 5');
   // Kartet zoomer til piloten, og topokartet har fliser fra OpenStreetMap der Kartverket ikke har kart
-  const hosts = () => page.evaluate(() => [...document.querySelectorAll('#map img.leaflet-tile')].map((i) => new URL(i.src).hostname));
+  const hosts = () => page.evaluate(() => [...document.querySelectorAll('#map .leaflet-tile img, #map img.leaflet-tile')].map((i) => new URL(i.src).hostname));
   await page.locator('.viz-tabs [data-v="map"]').click();
   await expect.poll(hosts, { timeout: 20_000 }).toContain('tile.openstreetmap.org');
   expect(await hosts()).not.toContain('cache.kartverket.no');

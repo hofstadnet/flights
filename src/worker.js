@@ -18,6 +18,7 @@ import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
 import { compSchema, compRoutes, refreshCompetitions } from './competitions.js';
+import { latin1Encode, readTrack } from './tracktext.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', owner: true },
@@ -262,7 +263,7 @@ async function api(req, env, url) {
       if (!row || !canSee(me, row, row.owner_club)) return err(404, 'Fant ikke sporet');
       const obj = await env.TRACKS.get(key);
       if (!obj) return err(404, 'Fant ikke sporet');
-      return json({ id, name: obj.customMetadata?.name || id, text: await obj.text() });
+      return json({ id, name: obj.customMetadata?.name || id, ...(await readTrack(obj)) });
     }
     if (m === 'PUT') {
       const row = await env.DB.prepare('SELECT owner FROM flights WHERE id = ?').bind(id).first();
@@ -271,7 +272,11 @@ async function api(req, env, url) {
       if (head && head.customMetadata?.owner !== me.id) return err(403, 'Sporet tilhører en annen bruker');
       const b = await readBody(req, MAX_TRACK);
       if (b.id !== id || typeof b.text !== 'string') return err(400, 'Ugyldig spor');
-      await env.TRACKS.put(key, b.text, { httpMetadata: { contentType: 'text/plain; charset=utf-8' }, customMetadata: { owner: me.id, name: String(b.name || '').slice(0, 200) } });
+      // Latin-1-filer lagres byte for byte, så nedlastingen blir lik originalen (src/tracktext.js)
+      const latin1 = b.enc === 'latin1' ? latin1Encode(b.text) : null;
+      if (b.enc === 'latin1' && !latin1) return err(400, 'Ugyldig spor');
+      const meta = { owner: me.id, name: String(b.name || '').slice(0, 200), ...(latin1 ? { enc: 'latin1' } : {}) };
+      await env.TRACKS.put(key, latin1 || b.text, { httpMetadata: { contentType: `text/plain; charset=${latin1 ? 'iso-8859-1' : 'utf-8'}` }, customMetadata: meta });
       return json({ ok: true });
     }
   }

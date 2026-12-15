@@ -13,7 +13,7 @@ serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstar
 | Hva | Hvor |
 |---|---|
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
-| Sporfiler (IGC, GPX, KML som tekst) | R2, nøkkel `t/<tur-id>`, med eieren i metadata |
+| Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
 | Tema (lyst, mørkt, som systemet) og design (Flylogg eller Fjord) | localStorage i nettleseren |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 
@@ -406,14 +406,25 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   punktet i terrenget like ved (innen 300 m), og den høyeste av dem brukes. Svarer ikke Kartverket, brukes terrenget i
   kartet. Kartverket får bare punktene ved toppene, ikke sporet.
 
-## Statistikk
+## Oversikt, turer og statistikk
 
-- Rekorder: lengste tur, lengste XC, lengst fra start, største trekant, høyest, høyest over start, mest samlet
-  stigning, sterkeste stig, beste arbeidsstigning og glidetall.
-- Snitt: tid og XC per tur, turer og timer per år, turer per aktiv måned.
-- Fordeling: stablede søyler per år, eller per måned i et valgt år. Viser tid, antall eller XC km, delt på gren eller
+Statistikken har ingen egen side. Den er fordelt på tre sider, så hver side er kort og ingenting vises to steder.
+Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
+
+- **Oversikt** (`#/oversikt/<år>` eller `#/oversikt/alle`) viser ett år om gangen, som standard året med den siste
+  turen: nøkkeltall (turer, flytid, XC og XContest-poeng for de 6 beste, siste 90 dager), rekorder, fordeling, siste
+  tur med snitt, og sesongen med de 6 beste turene. «Alle år» viser i stedet en tabell over sesongene.
+- Rekorder: lengste tur, lengste XC, høyest, sterkeste stig, glidetall, Leonardo-poeng, arbeidsstigning, lengst fra
+  start, største trekant, høyest over start, mest samlet stigning og lengst gått opp. Første rad vises, resten under
+  «Vis alle rekorder».
+- Snitt: XC per tur med spor, turer per aktiv måned og hike & fly. For alle år også turer og timer per år.
+- Fordeling: stablede søyler per måned i året, eller per år. Viser tid, antall eller XC km, delt på gren eller
   vinge. Grafen har samme stil som de andre søylediagrammene: fast høyde, så tekst og søyler ikke skaleres med
   bredden, og PG (eller vingen med mest) i hovedfargen.
+- **Turer** har bryteren Turer / Per gren / Per vinge / Per flysted / Per år. Sammendraget gjelder turene som filtrene
+  viser, og et klikk på en rad filtrerer lista på den gruppen. `#/turer/aar/<år>` viser turene i ett år. Valget av
+  synlighet er foldet inn under «Hvem ser turene?».
+- **Utvikling** har grafene over tid (arbeidsstigning, glidetall, XC og tid i termikk) og termikktallene, se under.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -448,8 +459,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   ett av dem: der piloten du følger tok av, ellers ditt eget eller det med flest turer. Det står over 3D-kartet.
   Følger du en pilot et annet sted, bygges 3D der. Kartet viser alle, og zoomer til området når du følger en pilot.
 - Et klikk på en pilot som ikke er i lufta nå, hopper til avgangen og følger piloten.
-- Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Kilden
-  velges per kartflis, så hver flis hentes bare ett sted. Flyfoto (Esri) dekker hele verden.
+- Topokartet i 2D (turen, dagsvisningen, klubben og flystedene) er Kartverket i Norge og OpenStreetMap ellers. Fliser
+  langt fra Norge hentes bare fra OpenStreetMap. Kartverkets fliser er gjennomsiktige utenfor Norge, så der en flis har
+  hull (Sverige, Finland, havet eller resten av verden når man zoomer ut), legges OpenStreetMap under. Inne i Norge
+  hentes hver flis bare fra Kartverket. Flyfoto (Esri) dekker hele verden.
 - I mørkt tema blir topokartet og OpenStreetMap mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
@@ -478,7 +491,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 ## Utvikling
 
 Siden «Utvikling» oppsummerer egne turer med spor over en periode (siste 12 måneder, i år, i fjor eller alle år) og gir
-råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde.
+råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden før av samme lengde, og viser grafer over
+tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 
 - Grunnlaget er tallene som lagres per tur: termikk, stig, svingretning, hvor ofte du gikk ut av termikken mens det fortsatt steg,
   beste minutt, høyeste punkt over start, andel sirkling, glidetall gjennom lufta og distanse.
