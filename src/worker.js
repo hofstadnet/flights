@@ -232,10 +232,16 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (m === 'DELETE') {
-      if (!row) return json({ ok: true });
+      // Sporet slettes før turen. Feiler R2, står begge igjen og et nytt forsøk fullfører (ASVS V2.3.3). Uten tur
+      // ryddes et spor som er blitt liggende etter et avbrutt forsøk, men bare når sporet er merket med samme eier.
+      if (!row) {
+        const head = await env.TRACKS.head('t/' + id);
+        if (head && head.customMetadata?.owner === me.id) await env.TRACKS.delete('t/' + id);
+        return json({ ok: true });
+      }
       if (row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
-      await env.DB.prepare('DELETE FROM flights WHERE id = ?').bind(id).run();
       await env.TRACKS.delete('t/' + id);
+      await env.DB.prepare('DELETE FROM flights WHERE id = ?').bind(id).run();
       return json({ ok: true });
     }
     if (m === 'GET') {

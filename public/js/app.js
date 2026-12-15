@@ -611,7 +611,7 @@ Store.ready.then(function () {
         <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
       </div>
       <section class="card visbar">
-        <div><b>Hvem ser turene?</b> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, vinge og hendelser vises aldri til andre.</span></div>
+        <div><b>Hvem ser turene?</b> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporfilen kan lastes ned slik du lastet den opp, med navn og vinge fra fila og posisjoner før avgang og etter landing.</span></div>
         <div class="visctl">
           <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
           <label>De <b id="vn">0</b> turene som vises <select id="vbulk">${visOpts('')}</select></label>
@@ -3406,6 +3406,14 @@ Store.ready.then(function () {
       <p class="muted small pad2">${sc && p.xcType ? `Flyloggen: ${esc(sc.type)}. pgpilot: ${esc(XT[p.xcType] || p.xcType)}. ` : ''}Forskjeller kommer av høydekilde (GPS eller baro), hvor start og landing settes, og glatting. pgpilot bruker 30 s snitt for stig, vi 60 s.</p></section>`;
   }
 
+  // Svar fra pgpilot-koblingen (src/pgpilot.js), som tekst
+  const PG_ERRORS = {
+    'annen-nettleser': 'Den ble startet i en annen nettleser eller av en annen bruker. Start koblingen på nytt her.',
+    'utløpt': 'Det tok for lang tid. Start koblingen på nytt.',
+    'ukjent-forespørsel': 'Forespørselen er ukjent eller allerede brukt. Start koblingen på nytt.',
+    'mangler-kode': 'pgpilot sendte ikke noe svar. Start koblingen på nytt.',
+    access_denied: 'Du avslo tilgangen hos pgpilot.',
+  };
   async function pagePgpilot() {
     const stale = pageToken();
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -3414,7 +3422,7 @@ Store.ready.then(function () {
     if (stale()) return;
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › pgpilot</h1></header>
-      ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget (${esc(q.get('feil'))}).</div>` : ''}
+      ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget. ${esc(PG_ERRORS[q.get('feil')] || `(${q.get('feil')})`)}</div>` : ''}
       <section class="card">
         <h2>Kobling</h2>
         ${st.connected ? `<p>Koblet til <b>${esc(st.name || 'pgpilot')}</b>. Tilgangen varer til ${fmtDate(new Date(st.expiresAt).toISOString().slice(0, 10))}${st.scope ? ` (${esc(st.scope)})` : ''}.</p>
@@ -4114,6 +4122,11 @@ Store.ready.then(function () {
       <section class="card"><h2>Konto</h2>
         <p>${esc(me.fullName || me.name || 'Pilot')}</p>
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
+        <div class="acct-look">
+          <div><span class="muted small">Tema</span> <div class="design" role="group" aria-label="Tema">${[['light', 'Lyst'], ['auto', 'Som systemet'], ['dark', 'Mørkt']].map(([v, t]) => `<button type="button" data-theme-pick="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>
+          <div><span class="muted small">Design</span> <div class="design" role="group" aria-label="Design"><button type="button" data-design-set="flylogg" aria-pressed="false">Flylogg</button><button type="button" data-design-set="fjord" aria-pressed="false">Fjord</button></div></div>
+        </div>
+        <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="/personvern" target="_blank" rel="noopener">Personvern</a></p>
       </section>
       ${profileCard(pr)}
       ${me.owner ? '<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p><a class="btn" href="#/brukere">Åpne brukere</a></section>' : ''}
@@ -4181,6 +4194,11 @@ Store.ready.then(function () {
     };
     if ($('#avdel')) $('#avdel').onclick = async () => { try { await Store.profile.removeAvatar(); setSidebarAvatar(null); route(); } catch (x) { toast(x.message); } };
     $('#setvis').onchange = (e) => saveDefaultVis(e.target, () => toast('Lagret'));
+    // Tema og design: de samme valgene som i sidemenyen, som er skjult på smal skjerm
+    const markTheme = () => $$('[data-theme-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === Theme.pref())));
+    $$('[data-theme-pick]').forEach((b) => b.onclick = () => { Theme.set(b.dataset.themePick); markTheme(); });
+    markTheme(); Theme.apply();
+    $('#setlogout').onclick = () => Store.logout();
   }
 
   function setSidebarAvatar(stamp) {

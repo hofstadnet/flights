@@ -87,6 +87,8 @@ test('designet kan byttes til Fjord og tilbake, og valget huskes på tvers av si
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('gjest', 'Test'))]);
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator('.side')).toHaveCSS('background-color', 'rgb(11, 35, 64)');
+  // Velgeren i sidemenyen vises på brede skjermer. På smale ligger den under Innstillinger › Konto.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.side-design [data-design-set="flylogg"]').click();
   await expect(html).toHaveAttribute('data-design', 'flylogg');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('flylogg.design')))).toBe('flylogg');
@@ -94,5 +96,57 @@ test('designet kan byttes til Fjord og tilbake, og valget huskes på tvers av si
   await page.evaluate(() => localStorage.setItem('flylogg.design', JSON.stringify('ukjent')));
   await page.reload();
   await expect(html).toHaveAttribute('data-design', 'flylogg');
+  expect(problems).toEqual([]);
+});
+
+test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det lokale om brukeren', async ({ page }) => {
+  // Før: kontoen og utloggingen var skjult på skjermer opp til 1000 px (ASVS V7.4.4), og tidene for andre piloter
+  // (extAir) ble liggende i nettleseren etter utlogging (ASVS V14.3.1)
+  const problems = watch(page);
+  await offline(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('gjest', 'Test'))]);
+  await expect(page.locator('#app')).toBeVisible();
+  for (const design of ['flylogg', 'fjord']) {
+    await page.evaluate((d) => Theme.setDesign(d), design);
+    for (const width of [320, 390, 768, 1000, 1001, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const sel of ['#logout', '.me .setlink']) {
+        await expect(page.locator(sel), `${sel} ved ${width} px i ${design}`).toBeVisible();
+        const box = await page.locator(sel).boundingBox();
+        expect(box.x + box.width, `${sel} innenfor skjermen ved ${width} px`).toBeLessThanOrEqual(width);
+        expect(Math.min(box.width, box.height), `trykkflaten til ${sel}`).toBeGreaterThanOrEqual(32);
+      }
+      const side = await page.locator('.side').evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
+      expect(side.scroll, `menylinja går ikke utenfor ved ${width} px`).toBeLessThanOrEqual(side.client);
+    }
+  }
+  await expect(page.locator('#logout')).toHaveAccessibleName('Logg ut');
+
+  // Tema, design og Logg ut finnes også under Innstillinger, som er veien til dem på smal skjerm
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('.me .setlink').click();
+  await expect(page.locator('#setlogout')).toBeVisible();
+  await page.locator('[data-theme-pick="dark"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('[data-theme-pick="dark"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#view [data-design-set="flylogg"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'flylogg');
+  await expect(page.locator('#view [data-design-set="flylogg"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-theme-pick="auto"]').click();
+
+  // En annen bruker i samme nettleser ser ikke tidene den forrige lagret
+  await page.evaluate(() => Store.LS.set('extAir', { demo: [1000, 2000] }));
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await expect(page.locator('#app')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('flylogg.extAir'))).toBeNull();
+
+  // Utlogging sletter dem, mens tema og design blir liggende
+  await page.evaluate(() => Store.LS.set('extAir', { demo: [1000, 2000] }));
+  await Promise.all([page.waitForEvent('load'), page.locator('#logout').click()]);
+  await expect(page.locator('#login')).toBeVisible();
+  expect(await page.evaluate(() => [localStorage.getItem('flylogg.extAir'), JSON.parse(localStorage.getItem('flylogg.design'))])).toEqual([null, 'flylogg']);
+  expect((await page.request.get('/api/me')).status()).toBe(401);
   expect(problems).toEqual([]);
 });

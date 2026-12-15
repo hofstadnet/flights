@@ -7,6 +7,21 @@
 
   let me = null, denied = false, kv = {}, flights = null, sharedSites = [];
   const pending = new Set();
+  // Satt når siden lastes på nytt fordi brukeren logger ut eller innloggingen er borte. Svar som kommer etterpå, gis
+  // ikke videre, så det ikke dukker opp feilmeldinger mens siden lastes.
+  let leaving = false;
+  const never = () => new Promise(() => {});
+
+  // Det som lagres om brukeren i nettleseren (ikke tema, design og fullskjermvalget). Ryddes ved utlogging, når
+  // innloggingen er borte og når en annen bruker logger inn i samme nettleser (ASVS V14.3.1).
+  const USER_LOCAL = ['extAir'];
+  const LOCAL_OWNER = 'flylogg.localOwner';
+  function clearLocal() {
+    try { USER_LOCAL.forEach((k) => localStorage.removeItem('flylogg.' + k)); localStorage.removeItem(LOCAL_OWNER); } catch { /* lagring av */ }
+  }
+  function claimLocal(id) {
+    try { if (localStorage.getItem(LOCAL_OWNER) !== id) { clearLocal(); localStorage.setItem(LOCAL_OWNER, id); } } catch { /* lagring av */ }
+  }
 
   // opts.timeout: avbryt etter så mange ms. opts.noReload: kast en feil i stedet for å laste siden på nytt når
   // innloggingen er utløpt, slik at en lang henting kan si fra i stedet for å forsvinne.
@@ -20,8 +35,10 @@
     // Cloudflare Access sender en videresending til innloggingen når økten er utløpt. Da lastes siden på nytt, og
     // forsiden ber om ny innlogging.
     if ((r.type === 'opaqueredirect' || r.status === 401) && opts.noReload) throw Object.assign(new Error('Innloggingen er utløpt'), { status: 401 });
-    if (r.type === 'opaqueredirect' && me) { me = null; location.reload(); }
-    if (r.status === 401 && me) { me = null; location.reload(); }
+    if ((r.type === 'opaqueredirect' || r.status === 401) && (me || leaving)) {
+      if (!leaving) { leaving = true; me = null; location.reload(); }
+      return never();
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || 'Serveren svarte ' + r.status), { status: r.status });
     return j;
@@ -80,7 +97,11 @@
   // videresending (status 0 med redirect: 'manual'), og lokalt svarer Workeren 401. Da vises forsiden.
   const ready = (async () => {
     // 403: innlogget med Google, men kontoen har ikke tilgang (beslutning 0008). Forsiden sier det.
-    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; await load(); } catch (e) { if (e.status === 403) denied = true; else if (e.status !== 401 && e.status !== 0) console.error(e); }
+    try { const j = await call('GET', '/me'); me = j.user; kv = j.kv || {}; claimLocal(me.id); await load(); } catch (e) {
+      // 401, 403 og videresending til innloggingen: ingen gyldig innlogging, så det lokale om brukeren ryddes
+      if (e.status === 401 || e.status === 403 || e.status === 0) clearLocal();
+      if (e.status === 403) denied = true; else if (e.status !== 401 && e.status !== 0) console.error(e);
+    }
   })();
 
   window.Store = {
@@ -91,6 +112,7 @@
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
     async logout() {
+      clearLocal(); leaving = true;
       if (!this.local) { location.href = '/cdn-cgi/access/logout'; return; }
       await call('POST', '/logout'); location.reload();
     },
