@@ -259,6 +259,33 @@ test('kartfanen viser de andre pilotene', async () => {
   await noProblems();
 });
 
+test('Ctrl holdt inne over kartet zoomer kartet, ikke siden, også når hjulet kommer uten Ctrl', async () => {
+  // Noen mus sender hjulet uten Ctrl selv om tasten holdes, eller gjør Ctrl+hjul om til Ctrl+minus
+  await page.evaluate(() => document.getElementById('map').scrollIntoView({ block: 'center' }));
+  const b = await page.locator('#map').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  const zoom = () => page.evaluate(() => document.querySelector('#map .leaflet-proxy')?.style.transform);
+  const z0 = await zoom();
+  await page.keyboard.down('Control');
+  const r = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    const w = new WheelEvent('wheel', { deltaY: -300, clientX: x, clientY: y, bubbles: true, cancelable: true });
+    el.dispatchEvent(w);
+    const k = new KeyboardEvent('keydown', { key: '-', ctrlKey: true, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(k);
+    return { wheel: w.defaultPrevented, key: k.defaultPrevented, hint: !!document.querySelector('#map .wheel-hint.on, .viz-body > .wheel-hint.on') };
+  }, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  await page.keyboard.up('Control');
+  expect(r.wheel, 'siden zoomer ikke').toBe(true);
+  expect(r.key, 'Ctrl+minus zoomer ikke siden').toBe(true);
+  expect(r.hint, 'ingen beskjed om å holde Ctrl').toBe(false);
+  await expect.poll(zoom, { message: 'kartet zoomet' }).not.toBe(z0);
+  // Zoomanimasjonen ferdig før neste test bytter side
+  await page.waitForFunction(() => !document.querySelector('#map.leaflet-zoom-anim'));
+  await page.waitForTimeout(500);
+  await noProblems();
+});
+
 for (const [name, hash] of [
   ['oversikt', '#/oversikt'], ['turer', '#/turer'], ['oversikt for alle år', '#/oversikt/alle'], ['utvikling', '#/utvikling'], ['utstyr', '#/utstyr'],
   ['dagsvisning', '#/dag/' + DATE], ['piloter', '#/piloter'], ['klubb', '#/klubb'], ['flysteder', '#/flysteder'], ['innstillinger', '#/innstillinger'],

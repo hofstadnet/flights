@@ -364,7 +364,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
   som lukkes av et lite drag nedover. I fullskjerm er grafen nederst lavere og forklaringen skjult. Musehjulet over et
-  kart eller 3D ruller siden. Med Ctrl (⌘ på Mac) eller i fullskjerm zoomer det.
+  kart eller 3D ruller siden. Med Ctrl (⌘ på Mac) eller i fullskjerm zoomer det. At Ctrl er holdt inne, følges også fra
+  tastene, så kartet zoomer og siden står stille selv om musa eller et musprogram sender hjulet uten Ctrl. Ctrl+pluss og
+  Ctrl+minus med pekeren over kartet zoomer ikke siden.
 - **Fullskjerm uten menyer.** I fullskjerm skjuler «Skjul menyene» menylinja, grafen og forklaringen. Da vises bare
   kartet, med en liten avspiller nederst: spill av, spol, klokkeslett, fart, ☰ for menyene og ✕ for å lukke. Mens turen
   spilles av, tones avspilleren og pilotlista ut etter 3 sekunder uten bevegelse. Mellomrom spiller av og pauser, og
