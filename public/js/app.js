@@ -3829,7 +3829,7 @@ Store.ready.then(function () {
     let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
     const clubsDone = [], clubsPrev = [];
     // Versjonen av meldingene fra bokmerket. Et eldre bokmerke virker, men henter tregere og må dras på nytt.
-    const BM_V = 6;
+    const BM_V = 7;
     // Klubbens turliste for i fjor: hver gang i januar–mars (turer fra i fjor logges sent), ellers når den er eldre enn en uke
     const needPrev = (x) => new Date().getMonth() < 3 || !x.prevRun || Date.now() - x.prevRun > 7 * 864e5;
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
@@ -3868,7 +3868,7 @@ Store.ready.then(function () {
           if (d.v === 2 && picked.length) {
             $('#flold').innerHTML = '<div class="alert">Bokmerket ditt slår ikke opp startstedene til klubbene. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>';
           } else if (d.v >= 3 && d.v < BM_V) {
-            $('#flold').innerHTML = `<div class="alert">Bokmerket ditt er en eldre versjon som henter én side om gangen. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, slett det gamle, og bruk det nye neste gang.${code !== full ? ' Det nye henter alltid siste versjon, så da slipper du å dra det på nytt senere.' : ''}</div>`;
+            $('#flold').innerHTML = `<div class="alert">Bokmerket ditt er en eldre versjon, som henter tregere. Dra knappen «Hent fra flightlog.org» til bokmerkelinja på nytt, slett det gamle, og bruk det nye neste gang.${code !== full ? ' Det nye henter alltid siste versjon, så da slipper du å dra det på nytt senere.' : ''}</div>`;
           }
         } catch { /* ingen klubber */ }
         clubOn = !!(club && (club.clubs.length || club.starts.length));

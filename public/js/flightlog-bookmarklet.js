@@ -5,6 +5,8 @@
 // 4. Klubbene og startstedene der du har fløyet: sidene sendes til flyloggen, som tolker og lagrer dem.
 // Høyst tre forespørsler mot flightlog.org går samtidig, så hentingen går raskere uten å belaste flightlog.org mer enn en
 // person som blar. Svarer flightlog.org med en feil, venter bokmerket og prøver igjen.
+// Bokmerket venter på svarene fra flyloggen med meldinger, ikke med tidtakere, så hentingen går like fort når fanen
+// ligger i bakgrunnen (der kan nettleseren vente opptil et minutt før en tidtaker går av).
 // Flyloggen lagrer aldri innloggingen til flightlog.org. Koden må være selvstendig: den blir lagt i en javascript:-lenke,
 // eller lastet fra flyloggen av bokmerket som dras til bokmerkelinja (FLIGHTLOG_BOOKMARK nederst).
 // opened: vinduet med flyloggen, når bokmerket har åpnet det selv (null hvis nettleseren stoppet det)
@@ -35,6 +37,13 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
   var hello = setInterval(ping, 2000);
   setTimeout(ping, 0); // flyloggen kan ha lastet før bokmerket (koden lastes etter at vinduet er åpnet)
   var sleep = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
+  // Venter til flyloggen sender noe, eller høyst ms. Meldinger kommer fram med en gang også i en fane i bakgrunnen.
+  // Tidtakeren er bare en reserve, så en lukket fane eller en flylogg som har stoppet, også blir oppdaget.
+  var bell = null, ring = null;
+  var nap = function (ms) {
+    if (!bell) bell = new Promise(function (res) { ring = res; });
+    return Promise.race([bell, sleep(ms)]);
+  };
   // Høyst tre forespørsler mot flightlog.org om gangen, uansett hvor mange deler av hentingen som går samtidig
   var free = 3, queue = [];
   var slot = function () { return new Promise(function (res) { if (free > 0) { free--; res(); } else queue.push(res); }); };
@@ -68,6 +77,8 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
   var check = function () { if (!alive()) throw stopped; };
   window.addEventListener('message', function (e) {
     if (e.origin !== origin || e.source !== w || !e.data) return;
+    // Det som venter, ser etter på nytt når denne meldingen er lest
+    if (bell) { bell = null; ring(); }
     if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
     if (e.data.type === 'flylogg-busy') { busyAt = Date.now(); return; }
     if (e.data.type === 'flylogg-club-saved') { acked = Math.max(acked, +e.data.n || 0); ackAt = Date.now(); return; }
@@ -162,11 +173,11 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
         if (c.length >= 3 && name && !/^\d+$/.test(name) && /^\d{4}(-\d\d){0,2}$/.test(from)) owned.push({ name: name.slice(0, 120), from: from, to: /^\d{4}(-\d\d){0,2}$/.test(to) ? to : '' });
       });
     } catch (err) { owned = null; }
-    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 6 });
+    send({ type: 'flylogg-list', flights: list, user: uid, wings: owned, v: 7 });
     say('Flyloggen sammenligner ' + list.length + ' turer …');
     // Venter så lenge flyloggen sier at den jobber (hvert 5. sekund), ellers høyst 2 minutter
     busyAt = Date.now();
-    while (!want && alive() && Date.now() - busyAt < 120000) await sleep(100);
+    while (!want && alive() && Date.now() - busyAt < 120000) await nap(1000);
     check();
     if (!want) throw new Error('Flyloggen svarte ikke. Se vinduet med flyloggen.');
     // Startsteder flyloggen ikke kjenner: koordinater, høyde, høydeforskjell, region og beskrivelse
@@ -304,7 +315,8 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
       check();
       if (clubs.length || starts.length) {
         send({ type: 'flylogg-club-listed', total: total });
-        for (var k2 = 0; k2 < 3000 && !clubWant && alive(); k2++) await sleep(100);
+        var t2 = Date.now();
+        while (!clubWant && alive() && Date.now() - t2 < 300000) await nap(1000);
         check();
         // Startstedene klubbturene bruker, som flyloggen ikke har: ett og ett, to om gangen
         var cs = clubWant && Array.isArray(clubWant.sites) ? clubWant.sites.filter(function (s) { return s && ok(s.startId) && ok(s.countryId); }) : [], csd = 0;
@@ -314,15 +326,16 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
           csd++; say('Slår opp startstedene til klubbene … ' + csd + ' av ' + cs.length);
         });
         check();
-        // Flyloggen kvitterer for hvert spor som er lagret. Bokmerket ligger høyst 12 spor foran, og stopper hvis
-        // flyloggen ikke har lagret noe på 2 minutter, i stedet for å telle videre uten at noe blir lagret.
+        // Flyloggen kvitterer for hvert spor som er lagret, og kvitteringen vekker bokmerket. Bokmerket ligger høyst 12
+        // spor foran, og stopper hvis flyloggen ikke har lagret noe på 2 minutter, i stedet for å telle videre uten at noe
+        // blir lagret.
         var ct = clubWant ? clubWant.tracks.map(String).filter(ok) : [], cdone = 0, sent = 0;
         ackAt = Date.now();
         await each(ct, 3, async function (tid) {
           while (sent - acked >= 12) {
             check();
             if (Date.now() - ackAt > 120000) { stopped = new Error('Flyloggen lagrer ikke sporene. Se vinduet med flyloggen, og trykk på bokmerket igjen.'); throw stopped; }
-            await sleep(200);
+            await nap(1000);
           }
           check();
           var kml = null;

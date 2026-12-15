@@ -92,13 +92,17 @@ flightlog.org ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hov
   åpner flyloggen i et nytt vindu med en gang (mens trykket gjelder, ellers kan nettleseren stoppe vinduet) og laster
   koden fra `/js/flightlog-bookmarklet.js` hver gang. Det må derfor bare dras én gang. Lokalt (http) og som reserve
   («bokmerket med all koden») ligger hele koden i lenken, og da må det dras på nytt etter en endring. Bokmerket sender
-  versjonen sin (`v`, nå 6), og et eldre bokmerke virker, men siden ber deg bytte det.
+  versjonen sin (`v`, nå 7), og et eldre bokmerke virker, men siden ber deg bytte det.
 - Høyst tre forespørsler mot flightlog.org går samtidig, uansett hvor mange deler av hentingen som går parallelt.
   Eksporten og vingelista hentes samtidig. Bokmerket prøver igjen etter 3, 10 og 30 s når flightlog.org svarer 5xx eller
   429, eller nettverket feiler.
 - Bokmerket stopper med en melding i stedet for å vente for alltid: når vinduet med flyloggen er lukket eller koblet fra
   (f.eks. etter en innlogging som går via en annen side), når flyloggen har meldt en feil, og når en side ikke er
   besvart på 3 minutter. Det kan ikke startes to ganger i samme fane.
+- Bokmerket venter på svarene fra flyloggen (sammenligningen av turlista, lista over spor og kvitteringene for lagrede
+  spor) med meldinger, ikke med tidtakere. Derfor går hentingen like fort når fanen ligger i bakgrunnen, der nettleseren
+  kan vente opptil et minutt før en tidtaker går av. Tidtakerne er bare en reserve, så et lukket vindu og en flylogg som
+  har stoppet, også blir oppdaget. Før versjon 7 gikk hentingen av spor ned til rundt 12 i minuttet i bakgrunnen.
 - Bokmerket laster ned eksporten med alle turene. Den har alle turene tilbake til første tur
   på ett kall, med vinge, klasse (PG/SPG), tandem, startsted-ID, notater og om turen har spor. Turene sendes til
   flyloggen, som kobler dem til turene her (lagret kobling, starttid innen 15 min, eller samme dag og lik flytid) og
@@ -252,8 +256,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Dine egne turer hoppes over (flightlog-ID-en din kommer fra bokmerket). Noen gamle turer har dato `0000-00-00` eller
   `2000-00-00` og vises som «ukjent dato» eller bare året.
 - Sporene hentes som KML for turer som har spor og ikke er lagret fra før, tre om gangen. Bokmerket ligger høyst 12 spor
-  foran det flyloggen har lagret. Har flightlog likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke
-  igjen.
+  foran det flyloggen har lagret, og kvitteringen for hvert lagret spor vekker det med en gang. De nyeste turene hentes
+  først, høyst 20 000 spor per kjøring (`GET /api/ext/missing-tracks`). Resten hentes ved neste kjøring. Har flightlog
+  likevel ikke noe spor, merkes turen (`track_saved = -1`) og hentes ikke igjen.
 - Alt er knyttet til en pilot: `ext_pilots` (id `fl-<user_id>`, navn, klubb, `fl_club`, skjult, `full_at`, `linked_user`) →
   `ext_flights` (id `fl-<trip_id>`, `pilot_id`, data som JSON) → spor i R2 under `x/<eier>/<trip_id>`. Flightlog-ID-en din
   og tidspunktet for siste kjøring ligger i `ext_sync`, klubbene i `ext_clubs`. `linked_user` er satt av til den dagen
