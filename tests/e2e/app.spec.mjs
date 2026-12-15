@@ -168,6 +168,17 @@ test('avspillingen går til den siste viste piloten har landet', async () => {
   await noProblems();
 });
 
+test('høydegrafen kan dras forbi landingen mens en annen pilot er i lufta', async () => {
+  // Fortsetter fra testen over: Testpilot 1 er valgt og lander etter turen min
+  const box = await page.locator('#baro').boundingBox();
+  await page.mouse.move(box.x + box.width - 14, box.y + box.height / 2);
+  await page.mouse.down(); await page.mouse.up();
+  const r = await page.evaluate(() => ({ live: document.getElementById('live').textContent, agl: document.querySelectorAll('#liveo .agl').length }));
+  expect(r.live, 'klokka står etter landingen').toContain('landet');
+  expect(r.agl, 'piloten i lufta har høyde over bakken').toBeGreaterThan(0);
+  await noProblems();
+});
+
 test('fullskjerm uten menyer: liten avspiller med spoling, og menyene kan hentes fram igjen', async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.locator('.viz .fsbtn').click();

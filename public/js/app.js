@@ -1043,13 +1043,6 @@ Store.ready.then(function () {
   const PHASE_ICON = { termikk: '⟳', soaring: '〰', glid: '↘', 'forsøk': '○' };
   const compass = (d) => ['N', 'NØ', 'Ø', 'SØ', 'S', 'SV', 'V', 'NV'][Math.round(d / 45) % 8];
   const signed = (v, d = 0) => (v > 0 ? '+' : '') + num(v, d);
-  // Frister for innsending. XContest: 14 dager (som pgpilot viser). De andre har ingen frist her.
-  const TARGETS = [
-    { key: 'xcontest', name: 'XContest', days: 14, url: 'https://www.xcontest.org/world/en/flights/' },
-    { key: 'leonardo', name: 'Leonardo', days: null, url: 'https://www.paraglidingforum.com/leonardo/' },
-    { key: 'flightlog', name: 'flightlog.org', days: null, url: 'https://flightlog.org/' },
-  ];
-
   // En klubbpilots tur fra flightlog.org (#/tur/x-<trip_id>), gjort om til samme form som en tur i loggen. Bare for eieren.
   async function extFlight(tripId) {
     const x = ((await Store.ext.flights({ trip: tripId, hidden: '1', all: '1' })).flights || [])[0];
@@ -1087,13 +1080,12 @@ Store.ready.then(function () {
         <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Klubbpiloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : '<a href="#/turer">Turer</a> /'}</div>
           <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
           <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
-            ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
-          <div class="chips" id="subchips"></div></div>
+            ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div></div>
         <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">flightlog.org ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
       </header>`;
     if (!f.track) {
       view.innerHTML = head + `<section class="kpis">${kpi('Flytid', fmtDur(f.duration), '')}${kpi('Starter', f.starts || 1, '')}${kpi('Gren', f.ext ? EXT_CLS[f.cls] || f.cls : CATS[f.category], '')}</section>` + (f.ext ? extInfoCard(f) : logbookCard(f));
-      bindCommon(f); renderChips(f); return;
+      bindCommon(f); return;
     }
     // Analysen huskes i side-økten (nøkkelen endres når turen endres), så turen åpnes raskere neste gang
     const anKey = [f.id, f.updatedAt || '', f.altSource || '', f.baroOffset || 0].join(':');
@@ -1243,26 +1235,27 @@ Store.ready.then(function () {
           </dl>
           <p class="muted small">Tjenestene viser ulik makshøyde fordi de bruker ulik kilde: flightlog.org bruker GPS (${num(an.altSources.gps)} m), andre bruker baro eller korrigerer den.</p>
         </section>
-        ${f.ext ? extInfoCard(f) : `<section class="card"><h2>Innsending</h2>
-          <div id="subs"></div>
-          <p class="muted small">En ekte versjon kan sende IGC-fila videre der tjenesten tillater det, og ellers minne deg på fristen.</p>
-        </section>`}
+        ${f.ext ? extInfoCard(f) : ''}
       </div>
       ${pgCompareCard(f, an)}
       ${f.ext ? '' : logbookCard(f)}`;
     bindCommon(f, tr);
-    renderChips(f); if (!f.ext) renderSubs(f);
 
     // Synkronisert avspilling: 3D, kart, grafer og direkteverdier
     let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0, gone = false;
     const ac = new AbortController(); // stopper nedlasting av kartfliser når siden forlates
     const otherAlt = an.altSource === 'baro' ? (p) => p.gps : (p) => (p.baro != null ? p.baro + (f.baroOffset || 0) : null);
+    // Avspillingen slutter når den siste av de viste pilotene har landet, ikke når hovedturen lander
+    let late = null;
+    const endT = () => comps.reduce((m, c) => c.on && c.points.length ? Math.max(m, c.points[c.points.length - 1].t) : m, an.points[an.landingIdx].t);
     const baroDefs = () => [
       { label: 'Høyde', height: 1, unit: 'm', phases: true, ground: true, series: [{ get: (p) => p.alt, color: '#12354A', width: 1.6 },
-        ...comps.filter((c) => c.on).map((c) => ({ get: (p) => (atTime(c.points, p.t) || {}).alt, color: c.color, width: 1.1 })),
+        // De andre pilotene tegnes etter klokka, så sporene deres fortsetter etter at hovedturen har landet
+        ...comps.filter((c) => c.on).map((c) => ({ at: (t) => (atTime(c.points, t) || {}).alt, color: c.color, width: 1.1 })),
         ...(an.hasBaro && !comps.some((c) => c.on) ? [{ get: otherAlt, color: '#73AABD', width: 1, dash: [3, 3] }] : [])] },
     ];
-    const baro = Charts.panels($('#baro'), an, baroDefs(), { onHover: (i) => setIdx(i) });
+    // tl: klokka når man drar forbi landingen, mens andre viste piloter fortsatt er i lufta
+    const baro = Charts.panels($('#baro'), an, baroDefs(), { onHover: (i, tl) => setIdx(i, tl), tEnd: () => endT() });
     const graphDefs = (vk) => [
       { label: 'Stig (m/s)', height: 1, zero: true, series: [{ get: (p) => p[vk], color: '#B4380B', width: 1.2 }] },
       { label: 'Fart over bakken og nettoforflytning, snitt 60 s (km/t)', height: 1, minZero: true, series: [{ get: (p) => p.speed60 != null ? p.speed60 * 3.6 : null, color: '#12354A' }, { get: (p) => p.drift60 != null ? p.drift60 * 3.6 : null, color: '#F28B3D' }] },
@@ -1272,9 +1265,6 @@ Store.ready.then(function () {
     $('#vwin').onchange = (e) => graphs.setDefs(graphDefs(e.target.value));
 
     // Turen som vises, øverst i lista ved 3D-kartet, så et klikk følger den igjen. Egne turer samme dag havner under samme navn.
-    // Avspillingen slutter når den siste av de viste pilotene har landet, ikke når hovedturen lander
-    let late = null;
-    const endT = () => comps.reduce((m, c) => c.on && c.points.length ? Math.max(m, c.points[c.points.length - 1].t) : m, an.points[an.landingIdx].t);
     const mainC = { f: { id: 'main' }, person: isMine(f) ? 'Meg' : null, name: isMine(f) ? 'Meg' : f.pilot?.name || 'Piloten', color: '#12354A',
       points: an.points.slice(A, an.landingIdx + 1) };
     // tl: klokka etter at hovedturen har landet, mens andre viste piloter fortsatt er i lufta. Hovedturen står da på landingen.
@@ -1282,7 +1272,7 @@ Store.ready.then(function () {
       cur = i; late = tl ?? null;
       const p = an.points[i], T = late ?? p.t;
       const g = v3d ? v3d.setIndex(i, T) : null;
-      baro.setCursor(i); graphs.setCursor(i);
+      baro.setCursor(i, late); graphs.setCursor(i);
       if (mapMarker) mapMarker.setLatLng([p.lat, p.lon]);
       const fw = $('#follow').value;
       if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], T); if (q) keepInView(map, [q.lat, q.lon]); }
@@ -1291,7 +1281,7 @@ Store.ready.then(function () {
       $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
         const q = atTime(c.points, T);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
-        return { c, q, info: q ? `<span>${num(q.alt)} m</span><span class="${q.alt >= p.alt ? 'up' : 'dn'}">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
+        return { c, q, info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.alt >= p.alt ? 'up' : 'dn'} far">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
       })], fw, T);
       const ph = late == null ? an.phases.find((x) => A + x.s <= i && i <= A + x.e) : null;
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(T) : '–'}</b><span>${late != null ? 'landet' : ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
@@ -1415,6 +1405,11 @@ Store.ready.then(function () {
 
   // Lista til høyre i 3D: én rad per person. Har personen flere turer samme dag, står turene under navnet, og et klikk
   // på en tur følger den og hopper til avgangen. Et klikk på navnet følger turen som er i lufta (eller den første).
+  // Høyde over bakken for en pilot i lufta, fra terrenget i 3D-kartet. Tom før kartet er bygget.
+  const aglSpan = (v3d, q) => {
+    const g = v3d ? v3d.groundAt(q.lat, q.lon) : null;
+    return g != null && Number.isFinite(g) ? `<span class="agl" title="Over bakken">${num(Math.max(0, q.alt - g))} m o.b.</span>` : '';
+  };
   function liveOthersHtml(items, fw, t) {
     const groups = new Map();
     for (const it of items) { const k = it.c.person || it.c.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
@@ -1623,35 +1618,6 @@ Store.ready.then(function () {
   }
   const windBg = (ms) => ms < 4 ? '#E6F4D7' : ms < 7 ? '#FFF1B8' : ms < 10 ? '#FDD9B5' : '#F6B3A8';
 
-  function renderChips(f) {
-    const el = $('#subchips'); if (!el || f.ext) return;
-    const subs = f.submissions || {};
-    const days = Math.floor((Date.now() - Date.parse(f.date)) / 864e5);
-    el.innerHTML = TARGETS.map((t) => {
-      const s = subs[t.key];
-      if (s && s.done) return `<span class="chip ok">✓ ${t.name}</span>`;
-      if (!f.track) return '';
-      if (t.days && days > t.days) return `<span class="chip late">${t.name}: ikke sendt, fristen på ${t.days} dager er ute</span>`;
-      if (t.days) return `<span class="chip warn">${t.name}: ${t.days - days} dager igjen</span>`;
-      return `<span class="chip">${t.name}: ikke sendt</span>`;
-    }).join('');
-  }
-  function renderSubs(f) {
-    const subs = f.submissions || {};
-    $('#subs').innerHTML = `<table class="tbl small"><tbody>${TARGETS.map((t) => {
-      const s = subs[t.key] || {};
-      return `<tr><td><b>${t.name}</b>${t.days ? `<div class="muted small">frist ${t.days} dager</div>` : ''}</td>
-        <td><input class="suburl" data-k="${t.key}" placeholder="Lenke til turen der" value="${esc(s.url || '')}"></td>
-        <td><label class="chk"><input type="checkbox" data-done="${t.key}" ${s.done ? 'checked' : ''}> Sendt</label></td>
-        <td>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Åpne ↗</a>` : `<a href="${t.url}" target="_blank" rel="noopener">Gå til ↗</a>`}</td></tr>`;
-    }).join('')}</tbody></table>`;
-    const save = async () => {
-      f.submissions = {};
-      TARGETS.forEach((t) => { f.submissions[t.key] = { url: $(`.suburl[data-k="${t.key}"]`).value.trim(), done: $(`[data-done="${t.key}"]`).checked }; });
-      await Store.putFlight(f); renderChips(f); toast('Lagret');
-    };
-    $$('#subs input').forEach((i) => i.addEventListener('change', save));
-  }
 
   function buildMap(el, an, others = []) {
     el.hidden = false;
@@ -1958,7 +1924,7 @@ Store.ready.then(function () {
       const fw = $('#follow').value;
       if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
       $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
-        info: q ? `<span>${num(q.alt)} m</span><span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
+        info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
     }
     async function build3d() {
       if (v3d) v3d.dispose();
@@ -2476,9 +2442,6 @@ Store.ready.then(function () {
       sideNote = `Du sirkler oftest ${usual} (${num((Math.max(L.n, Rt.n) / (L.n + Rt.n)) * 100)} %). ${usual === better ? 'Det er også den retningen som stiger best.' : `Men ${better} stiger ${num(Math.abs(L.avg - Rt.avg), 1)} m/s bedre i snitt.`}`;
     }
 
-    // Innsending til XContest (frist 14 dager)
-    const notSent = tracked.filter((f) => !(f.submissions?.xcontest?.done));
-    const late = notSent.filter((f) => Date.now() - Date.parse(f.date) > 14 * 864e5);
 
     view.innerHTML = `
       <header class="page-head"><h1>Statistikk</h1><span class="muted">${all.length} turer, ${tracked.length} med spor</span></header>
@@ -2550,20 +2513,11 @@ Store.ready.then(function () {
         </div>
       </section>
 
-      <div class="grid2">
         <section class="card"><div class="card-head flushhead"><h2>Fordeling</h2><span class="sp"></span>
           <div class="seg" id="dm">${[['tid', 'Tid'], ['antall', 'Antall'], ['km', 'XC km']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div>
           <div class="seg" id="ds">${[['gren', 'Gren'], ['vinge', 'Vinge']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div>
           <select id="dp"><option value="">Alle år</option>${years.slice().reverse().map((y) => `<option>${y}</option>`).join('')}</select></div>
           <div id="dist"></div></section>
-        <section class="card"><h2>Innsending</h2>
-          <dl class="facts">
-            <dt>Ikke sendt til XContest</dt><dd>${notSent.length} av ${tracked.length} turer med spor</dd>
-            <dt>Fristen på 14 dager er ute</dt><dd class="${late.length ? 'bad' : ''}">${late.length}</dd>
-          </dl>
-          ${notSent.length - late.length > 0 ? `<p>Rekker fortsatt: ${notSent.filter((f) => !late.includes(f)).map((f) => `<a href="#/tur/${f.id}">${fmtDate(f.date)}</a>`).join(', ')}</p>` : ''}
-        </section>
-      </div>
       <section class="card flush"><h2 class="pad">Per gren</h2>${tbl(group((f) => f.category, (k) => catBadge(k) + ' ' + CATS[k]), 'Gren')}</section>
       <section class="card flush"><h2 class="pad">Per vinge</h2>${tbl(group((f) => f.wingId || '-', (k) => esc((wingById(k) || {}).name || 'Ukjent')), 'Vinge')}</section>
       <section class="card flush"><h2 class="pad">Per flysted</h2>${tbl(group((f) => f.siteId || '-', (k) => (k !== '-' ? `<a href="${esc(siteMain(k).url)}" target="_blank" rel="noopener">${esc(siteName(k))}</a>` : 'Annet')), 'Flysted')}</section>

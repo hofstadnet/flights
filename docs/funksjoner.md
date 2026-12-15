@@ -302,7 +302,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Når du begynner å følge en pilot, rykker kameraet inn til 1,5 km fra piloten, i samme vinkel. Zoomer du selv
   etterpå, beholdes det. Avspillingen går som standard i 20× på turen og 60× i dagsvisningen. Står terrenget mellom kameraet og piloten
   som følges, løftes kameraet til det ser fri linje. Avspillingen på en tur slutter når den siste av de viste
-  pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre.
+  pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre. Høydegrafen nederst
+  går da også forbi landingen (markert med en stiplet strek), så du kan dra videre i sporene til de andre.
+- Pilotlista viser høyde over bakken for hver pilot i lufta («o.b.»), regnet fra terrenget i 3D-kartet.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
@@ -334,6 +336,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - «Steder» viser stedsnavn fra Kartverket i 3D (bare Norge): byer og tettsteder først, så fjell og topper, vann, fjorder
   og bygder. Høyst 30 navn vises samtidig, og navn som overlapper hverandre eller pilotene, skjules. Kartverket får bare
   midtpunktene for området som vises, ikke sporet.
+- Fjell og topper får høyden etter navnet. Den hentes fra Kartverkets høydemodell der navnet står og på det høyeste
+  punktet i terrenget like ved (innen 300 m), og den høyeste av dem brukes. Svarer ikke Kartverket, brukes terrenget i
+  kartet. Kartverket får bare punktene ved toppene, ikke sporet.
 
 ## Statistikk
 
