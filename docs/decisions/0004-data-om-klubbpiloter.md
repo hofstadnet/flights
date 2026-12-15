@@ -22,6 +22,11 @@ fra klubbsidene på flightlog.org.
   De samme reglene gjelder: dataene vises bare for eieren, er aldri i API-et eller MCP, kommentarer lagres ikke, og en
   pilot kan slettes og sperres.
 
+- Tillegg desember 2026: eieren av siden kan gi en klubbpilots turer til piloten, når piloten har fått egen bruker
+  (`linked_user`). Brukeren ser bare turene til piloter som er knyttet til brukeren, og de importeres i brukerens logg ved første innlogging.
+  Det er en kopi: eierens data endres ikke. Andre brukere ser fortsatt ingenting, og dataene er fortsatt aldri i API-et
+  eller MCP.
+
 ## Konsekvenser
 - Klubbpiloter vises uten å ha bruker, men bare for eieren.
 - Eieren er ansvarlig for å bruke dataene i tråd med vilkårene på flightlog.org og personvernet til pilotene.

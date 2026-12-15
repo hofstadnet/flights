@@ -18,7 +18,7 @@ serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstar
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 
 Synlighet per tur: **privat** (bare eieren), **klubb** (medlemmer av samme klubb) eller **offentlig** (alle innloggede).
-Standard for nye turer er privat, og kan endres på Turer-siden, der også mange turer kan endres samtidig.
+Standard for nye turer er offentlig (alle innloggede, og bare de eieren har gitt tilgang, kan logge inn), og kan endres på Turer-siden, der også mange turer kan endres samtidig.
 
 Serveren:
 
@@ -116,6 +116,23 @@ flightlog.org ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hov
   innen 400 m går foran, så et startsted fra pgpilot. Først når ingen finnes, opprettes et eget. Høyden regnes ut fra
   koordinatene (Copernicus DEM via Open-Meteo), ikke tatt fra flightlog.org. Turer får startstedet når det blir kjent.
 - Vario-fila vinner også her: et spor fra flightlog.org erstattes av en vario-fil av samme tur som importeres senere.
+
+### Turer gitt til en ny bruker
+
+Når en klubbpilot får egen bruker, kan eieren av siden gi pilotens turer til brukeren uten at piloten må kjøre bokmerket
+(Klubbpiloter › piloten › Kontoer › «Gi turene til brukeren»). Det setter `linked_user` på piloten
+(`PUT /api/ext/pilots/:id/link`, bare eieren av siden). Brukeren kan ha logget inn, eller bare ha fått tilgang i appen:
+da lagres `inv:` og sjekksummen av adressen, som blir til brukeren ved første innlogging (`user_emails`).
+
+- Det er en kopi. Eierens klubbpiloter, turer og spor blir liggende, også om brukeren slettes senere.
+- Brukeren ser turene under Innstillinger › flightlog.org («Turer gitt til deg», `GET /api/ext/shared`) og sporene med
+  `GET /api/ext/shared/tracks`. Begge gir bare turene til piloter som er knyttet til den innloggede brukeren.
+- Første gang brukeren åpner Flylogg etter at turene er gitt, importeres de av seg selv (`checkShared` i `app.js`):
+  samme kobling som bokmerket, så turer som finnes fra før, kobles, turer uten spor lagres som manuelle, og turer med spor
+  går gjennom importen og lagres uten gjennomgang. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
+  `prefs.sharedDone`. Knappen «Se over og importer» under Innstillinger › flightlog.org kan brukes igjen senere.
+- Bare de offentlige turene, uten kommentarer, private turer og vingeliste. Bokmerket kan fylle inn resten senere.
+- «Ingen» i samme valg tar det tilbake. Turer brukeren allerede har importert, er brukerens egne.
 
 ## Glidetall
 

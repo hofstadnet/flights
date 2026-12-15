@@ -28,7 +28,7 @@ hele lista på nytt og godkjenne en kjøring av Infrastructure. Det var ønske o
   forespørsler uten bruker.
 - Alle med Google-konto kommer forbi innloggingen hos Cloudflare, så de teller med i Access sine brukere og
   innloggingslogger, men ser ingen data.
-- Står Google-appen i testmodus, må nye adresser fortsatt legges inn som testbrukere hos Google.
+- Google-appen er publisert, så nye adresser trenger ikke stå som testbrukere hos Google.
 
 ## Alternativer som ble vurdert
 - **Beholde lista i GitHub og bare vise en veiledning i appen:** tryggest, men løser ikke ønsket.

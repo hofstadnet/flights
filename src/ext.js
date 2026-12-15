@@ -151,7 +151,7 @@ export async function fixDateFromTrack(db, owner, tripId, kml) {
 
 const MAX_BATCH = 20;
 
-export async function extRoutes(path, m, req, env, url, me, h) {
+export async function extRoutes(path, m, req, env, url, me, h, isOwner = false) {
   if (!path.startsWith('/ext/')) return null;
   if (!me) return h.err(401, 'Ikke logget inn'); // bare innlogget eier, aldri API-token
   const db = env.DB;
@@ -237,6 +237,52 @@ export async function extRoutes(path, m, req, env, url, me, h) {
       db.prepare('UPDATE ext_flights SET pilot_id = ?1, updated_at = ?2 WHERE owner = ?3 AND pilot_id = ?4').bind(into.id, now, me.id, from.id),
     ]);
     return h.json({ ok: true });
+  }
+  // Eieren av siden kan gi en klubbpilots turer til brukeren til piloten (linked_user). Det er en kopi: eieren beholder
+  // sine, og brukeren importerer selv de turene han vil ha (GET /ext/shared). user: null tar det tilbake.
+  r = path.match(/^\/ext\/pilots\/(fl-\d{1,9})\/link$/);
+  if (r && m === 'PUT') {
+    if (!isOwner) return h.err(403, 'Bare eieren av siden');
+    const b = await h.readBody(req, 1000);
+    // En bruker som har logget inn, eller en tilgang gitt i appen før personen har logget inn («inv:» + sjekksummen av
+    // adressen). Den kobles til brukeren ved første innlogging (user_emails), og en brukt tilgang lagres som brukeren.
+    let user = b.user == null || b.user === '' ? null : String(b.user);
+    const inv = user && /^inv:([0-9a-f]{64})$/.exec(user);
+    if (inv) {
+      const i = await db.prepare('SELECT e.user_id FROM access_invites i LEFT JOIN user_emails e ON e.email_hash = i.email_hash WHERE i.email_hash = ?').bind(inv[1]).first();
+      if (!i) return h.err(400, 'Ukjent bruker');
+      if (i.user_id) user = i.user_id;
+    }
+    if (user && !user.startsWith('inv:') && (user === me.id || !(await db.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(user).first()))) return h.err(400, 'Ukjent bruker');
+    const u = await db.prepare('UPDATE ext_pilots SET linked_user = ?1, updated_at = ?2 WHERE owner = ?3 AND id = ?4 AND merged_into IS NULL').bind(user, Date.now(), me.id, r[1]).run();
+    if (!u.meta?.changes && !u.changes) return h.err(404, 'Ukjent pilot');
+    return h.json({ ok: true });
+  }
+  // Turene andre har hentet fra flightlog.org og gitt til meg: bare pilotene som er knyttet til meg, og bare det som
+  // er lagret om turene (ingen kommentarer). Sporene hentes med /ext/shared/tracks.
+  if (path === '/ext/shared' && m === 'GET') {
+    const { results } = await db.prepare(`SELECT p.owner, p.id, p.name, u.full_name, u.name AS owner_name FROM ext_pilots p LEFT JOIN users u ON u.id = p.owner
+      WHERE (p.linked_user = ?1 OR p.linked_user IN (SELECT 'inv:' || email_hash FROM user_emails WHERE user_id = ?1)) AND p.merged_into IS NULL AND p.owner != ?1 ORDER BY p.updated_at`).bind(me.id).all();
+    const shares = [];
+    for (const p of results) {
+      const fl = (await db.prepare('SELECT date, time, data, track_saved FROM ext_flights WHERE owner = ? AND pilot_id = ? ORDER BY date, time').bind(p.owner, p.id).all()).results;
+      shares.push({ from: p.owner, pilotId: p.id, fromName: p.full_name || p.owner_name || 'Ukjent', pilot: p.name,
+        flights: fl.map((x) => { const d = JSON.parse(x.data); delete d.p0; return { ...d, date: x.date, time: x.time, hasTrack: x.track_saved === 1 }; }) });
+    }
+    return h.json({ shares });
+  }
+  // Sporene til turer som er gitt til meg, i samme form som /ext/tracks
+  if (path === '/ext/shared/tracks' && m === 'GET') {
+    const from = String(url.searchParams.get('from') || '');
+    const ids = [...new Set((url.searchParams.get('ids') || '').split(','))].filter((x) => /^\d{1,9}$/.test(x));
+    if (!ids.length || ids.length > MAX_BATCH) return h.err(400, `Mellom 1 og ${MAX_BATCH} turer`);
+    const { results } = await db.prepare(`SELECT f.id FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE f.owner = ?1 AND (p.linked_user = ?2 OR p.linked_user IN (SELECT 'inv:' || email_hash FROM user_emails WHERE user_id = ?2)) AND p.owner != ?2 AND f.track_saved = 1 AND f.id IN (SELECT value FROM json_each(?3))`)
+      .bind(from, me.id, JSON.stringify(ids.map((x) => 'fl-' + x))).all();
+    const ok = results.map((x) => x.id.slice(3));
+    const texts = await Promise.all(ok.map(async (id) => { const o = await env.TRACKS.get(`x/${from}/${id}`); return o ? o.text() : null; }));
+    const body = ok.map((id, i) => (texts[i] == null ? '' : `${id}\n${texts[i].replaceAll('\0', '')}\0`)).join('');
+    return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
   }
   r = path.match(/^\/ext\/pilots\/(fl-\d{1,9})$/);
   if (r && m === 'PUT') {

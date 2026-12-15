@@ -191,14 +191,14 @@ async function api(req, env, url) {
   if (flr) return flr;
   const syr = await syncRoutes(path, m, req, env, me, h);
   if (syr) return syr;
-  const exr = await extRoutes(path, m, req, env, url, me, h);
+  // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo, og gi en klubbpilots turer til en bruker
+  const isOwner = !!me && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner));
+  const exr = await extRoutes(path, m, req, env, url, me, h, isOwner);
   if (exr) return exr;
   const pgr = await pgpilotRoutes(path, m, req, env, url, me, { json, err });
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
 
-  // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo
-  const isOwner = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner);
   const isAdmin = !!me.club && isOwner;
   const clr = await clubRoutes(path, m, req, env, me, isAdmin, { json, err, readBody });
   if (clr) return clr;
