@@ -41,6 +41,7 @@ function fakeFetch(pages) {
     if (u.hostname === 'civlcomps.org') {
       const p = pages.civl;
       if (p instanceof Error) throw p;
+      if (u.searchParams.get('search[pg]') !== 'paragliding-xc') return new Response(JSON.stringify({ events: [], pagesCount: 0 }));
       const n = +u.searchParams.get('search[page]');
       return new Response(JSON.stringify({ events: p[n] || [], pagesCount: p.length }), { headers: { 'Content-Type': 'application/json' } });
     }
@@ -55,11 +56,13 @@ test('CIVL: felter, kategori, hike & fly og andre grener som utelates', () => {
   const list = parseCivl({ events: [
     civlEvent('fjell-open-2027', 'Fjell Open 2027', '2027/05/01', '2027/05/07'),
     civlEvent('topp-hike-fly', 'Topp Hike & Fly', '2027/06/01', '2027/06/03', { faiCategory: null, latitude: '' }),
+    civlEvent('bratt-race', 'Bratt Race', '2027/06/10', '2027/06/12', { primaryDiscipline: 'paragliding-hike-fly', countryIso3: 'zaf', countryTitle: 'RSA' }),
     civlEvent('acro-cup', 'Testdal Acro Cup', '2027/06/01', '2027/06/03'),
     civlEvent('liga', 'Testliga hele året', '2027/01/01', '2027/12/31'),
     { eventLink: 'javascript:alert(1)', eventTitle: 'Uten id', start: '2027/01/01', end: '2027/01/02' },
   ] });
-  assert.equal(list.length, 2);
+  assert.equal(list.length, 3);
+  assert.deepEqual([list[2].kind, list[2].country, list[2].country_name], ['hf', 'ZAF', null], 'grenen fra CIVL, og landkoden er ikke et navn');
   assert.deepEqual(list[0], { id: 'civl:fjell-open-2027', source: 'civl', name: 'Fjell Open 2027', start: '2027-05-01', end: '2027-05-07', place: 'Fjellby',
     country: 'ESP', country_name: 'Spain', lat: 42.1, lon: 1.2, category: 'cat2', kind: 'xc', url: 'https://civlcomps.org/event/fjell-open-2027', pilots: 80 });
   assert.equal(list[1].kind, 'hf');
@@ -89,7 +92,7 @@ test('henting: lagrer, merker første kjøring, fjerner avlyste og lar tomme kil
     airtribune: atPage([atEvent('c', 'Dal Cup', '2027-07-01', '2027-07-03')]),
   });
   assert.deepEqual(await refreshCompetitions(db, f, now), { civl: 2, airtribune: 1 });
-  assert.equal(f.calls.filter((u) => u.includes('civlcomps')).length, 2, 'to sider fra CIVL');
+  assert.equal(f.calls.filter((u) => u.includes('civlcomps')).length, 3, 'to sider XC og én side hike & fly fra CIVL');
   let rows = (await db.prepare('SELECT id, initial FROM competitions ORDER BY id').all()).results;
   assert.deepEqual(rows.map((r) => [r.id, r.initial]), [['airtribune:c', 1], ['civl:a', 1], ['civl:b', 1]]);
 

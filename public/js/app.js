@@ -3357,6 +3357,10 @@ Store.ready.then(function () {
   const COMP_REGIONS = { norden: 'Norden', europa: 'Europa', verden: 'Utenfor Europa' };
   const COMP_CATS = { cat1: 'FAI Cat 1', cat2: 'FAI Cat 2', none: 'Uten sanksjon' };
   const COMP_KINDS = { xc: 'XC', hf: 'Hike & fly' };
+  // ISO 3166 alpha-3 til alpha-2, så landnavnet kan vises på norsk med Intl.DisplayNames
+  const ISO3 = new Map('ABWAW AFGAF AGOAO AIAAI ALAAX ALBAL ANDAD AREAE ARGAR ARMAM ASMAS ATAAQ ATFTF ATGAG AUSAU AUTAT AZEAZ BDIBI BELBE BENBJ BESBQ BFABF BGDBD BGRBG BHRBH BHSBS BIHBA BLMBL BLRBY BLZBZ BMUBM BOLBO BRABR BRBBB BRNBN BTNBT BVTBV BWABW CAFCF CANCA CCKCC CHECH CHLCL CHNCN CIVCI CMRCM CODCD COGCG COKCK COLCO COMKM CPVCV CRICR CUBCU CUWCW CXRCX CYMKY CYPCY CZECZ DEUDE DJIDJ DMADM DNKDK DOMDO DZADZ ECUEC EGYEG ERIER ESHEH ESPES ESTEE ETHET FINFI FJIFJ FLKFK FRAFR FROFO FSMFM GABGA GBRGB GEOGE GGYGG GHAGH GIBGI GINGN GLPGP GMBGM GNBGW GNQGQ GRCGR GRDGD GRLGL GTMGT GUFGF GUMGU GUYGY HKGHK HMDHM HNDHN HRVHR HTIHT HUNHU IDNID IMNIM INDIN IOTIO IRLIE IRNIR IRQIQ ISLIS ISRIL ITAIT JAMJM JEYJE JORJO JPNJP KAZKZ KENKE KGZKG KHMKH KIRKI KNAKN KORKR KWTKW LAOLA LBNLB LBRLR LBYLY LCALC LIELI LKALK LSOLS LTULT LUXLU LVALV MACMO MAFMF MARMA MCOMC MDAMD MDGMG MDVMV MEXMX MHLMH MKDMK MLIML MLTMT MMRMM MNEME MNGMN MNPMP MOZMZ MRTMR MSRMS MTQMQ MUSMU MWIMW MYSMY MYTYT NAMNA NCLNC NERNE NFKNF NGANG NICNI NIUNU NLDNL NORNO NPLNP NRUNR NZLNZ OMNOM PAKPK PANPA PCNPN PERPE PHLPH PLWPW PNGPG POLPL PRIPR PRKKP PRTPT PRYPY PSEPS PYFPF QATQA REURE ROURO RUSRU RWARW SAUSA SDNSD SENSN SGPSG SGSGS SHNSH SJMSJ SLBSB SLESL SLVSV SMRSM SOMSO SPMPM SRBRS SSDSS STPST SURSR SVKSK SVNSI SWESE SWZSZ SXMSX SYCSC SYRSY TCATC TCDTD TGOTG THATH TJKTJ TKLTK TKMTM TLSTL TONTO TTOTT TUNTN TURTR TUVTV TWNTW TZATZ UGAUG UKRUA UMIUM URYUY USAUS UZBUZ VATVA VCTVC VENVE VGBVG VIRVI VNMVN VUTVU WLFWF WSMWS YEMYE ZAFZA ZMBZM ZWEZW XKXXK'.split(' ').map((x) => [x.slice(0, 3), x.slice(3)]));
+  const regionNames = (() => { try { return new Intl.DisplayNames(['nb'], { type: 'region' }); } catch { return null; } })();
+  const countryLabel = (c) => { const a2 = ISO3.get(c.country); let n = null; try { n = a2 && regionNames ? regionNames.of(a2) : null; } catch { /* ukjent kode */ } return n && n !== a2 ? n : c.countryName || c.country || ''; };
   const inRegion = (c, r) => !r || (r === 'norden' ? NORDEN.includes(c.country) : r === 'europa' ? EUROPA.includes(c.country) : !!c.country && !EUROPA.includes(c.country));
   function fmtRange(a, b) {
     const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
@@ -3376,7 +3380,7 @@ Store.ready.then(function () {
     const isNew = (c) => !c.initial && c.firstSeen > seenBefore;
     const all = data.competitions;
     const f = { q: '', region: '', kind: '', cat: '', src: '', nye: false, ...(prefs.compFilter || {}) };
-    const countries = [...new Map(all.filter((c) => c.country).map((c) => [c.country, c.countryName || c.country])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'nb'));
+    const countries = [...new Map(all.filter((c) => c.country).map((c) => [c.country, countryLabel(c)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'nb'));
     const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
     const ago = (t) => { if (!t) return 'aldri'; const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `for ${Math.round(h / 24)} dager siden`; };
     const broken = data.sources.filter((s) => s.emptyRuns >= 3);
@@ -3405,7 +3409,7 @@ Store.ready.then(function () {
     const link = (c) => c.links[0].url;
     function draw() {
       const q = f.q.trim().toLowerCase();
-      const list = all.filter((c) => (!q || `${c.name} ${c.place || ''} ${c.countryName || ''}`.toLowerCase().includes(q))
+      const list = all.filter((c) => (!q || `${c.name} ${c.place || ''} ${countryLabel(c)}`.toLowerCase().includes(q))
         && (f.region.startsWith('land:') ? c.country === f.region.slice(5) : inRegion(c, f.region))
         && (!f.kind || c.kind === f.kind) && (!f.cat || c.category === f.cat) && (!f.src || c.links.some((l) => l.source === f.src)) && (!f.nye || isNew(c)));
       const nNew = list.filter(isNew).length;
@@ -3416,7 +3420,7 @@ Store.ready.then(function () {
         month = m;
         return `${head}<tr data-comp="${esc(c.id)}"><td class="nowrap">${esc(fmtRange(c.start, c.end))}</td>
           <td><a href="${esc(link(c))}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>${c.kind === 'hf' ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : ''}${isNew(c) ? ' <span class="badge new">Ny</span>' : ''}</td>
-          <td>${esc([c.place, c.countryName || c.country].filter(Boolean).join(', ')) || '<span class="muted">–</span>'}</td>
+          <td>${esc([c.place, countryLabel(c)].filter(Boolean).join(', ')) || '<span class="muted">–</span>'}</td>
           <td class="muted">${c.category ? esc(COMP_CATS[c.category] || '') : '–'}</td><td class="r">${c.pilots ? num(c.pilots) : '<span class="muted">–</span>'}</td>
           <td class="nowrap">${c.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc((data.sources.find((s) => s.id === l.source) || {}).name || l.source)}</a>`).join(' · ')}</td></tr>`;
       }).join('')}</tbody></table>` : `<p class="muted pad">${all.length ? 'Ingen konkurranser passer med utvalget.' : 'Ingen konkurranser er hentet ennå. De hentes hver 6. time.'}</p>`;

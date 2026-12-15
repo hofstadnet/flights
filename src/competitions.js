@@ -11,7 +11,7 @@
 const UA = 'flights.hofstad.net konkurranseoversikt (+https://flights.hofstad.net/personvern)';
 const CIVL = 'https://civlcomps.org';
 const AIRTRIBUNE = 'https://airtribune.com';
-const CIVL_DISCIPLINES = { 'paragliding-xc': 'xc' };
+const CIVL_DISCIPLINES = { 'paragliding-xc': 'xc', 'paragliding-hike-fly': 'hf' };
 const CIVL_MAX_PAGES = 15;
 const KEEP_DAYS = 30; // ferdige konkurranser blir liggende så lenge
 const REFRESH_GAP = 10 * 60 * 1000;
@@ -58,11 +58,13 @@ export function parseCivl(json, base = 'xc') {
     if (!s) continue;
     const name = text(e.eventTitle);
     const cat = +e.faiCategory;
+    // countryTitle er landkoden fra OL, ikke navnet. Appen viser navnet på norsk ut fra ISO-koden.
+    const cname = text(e.countryTitle, 60);
     const o = item({
       id: 'civl:' + s, source: 'civl', name, start: iso(e.start), end: iso(e.end), place: text(e.cityTitle, 100) || null,
-      country: text(e.countryIso3, 3).toUpperCase() || null, country_name: text(e.countryTitle, 60) || null,
+      country: text(e.countryIso3, 3).toUpperCase() || null, country_name: /^[A-Z]{2,3}$/.test(cname) ? null : cname || null,
       lat: coord(e.latitude, 90), lon: coord(e.longitude, 180), category: cat === 1 || cat === 2 ? 'cat' + cat : 'none',
-      kind: kindOf(name, base), url: `${CIVL}/event/${s}`, pilots: num(e.participantsCount),
+      kind: e.primaryDiscipline === 'paragliding-hike-fly' ? 'hf' : kindOf(name, base), url: `${CIVL}/event/${s}`, pilots: num(e.participantsCount),
     });
     if (o) out.push(o);
   }
@@ -176,6 +178,8 @@ export function mergeCompetitions(rows) {
     if (g) {
       g.links.push({ source: r.source, url: r.url });
       for (const k of ['place', 'lat', 'lon', 'country', 'country_name', 'pilots']) if (g.main[k] == null && r[k] != null) g.main[k] = r[k];
+      // CIVL har av og til posisjonen til et sted med samme navn i et annet land. Airtribune har posisjonen til arrangementet.
+      if (r.source === 'airtribune' && r.lat != null && r.lon != null) { g.main.lat = r.lat; g.main.lon = r.lon; }
       g.main.first_seen = Math.min(g.main.first_seen, r.first_seen);
       g.main.initial = g.main.initial && r.initial;
     } else groups.push({ main: { ...r }, words: w, links: [{ source: r.source, url: r.url }] });

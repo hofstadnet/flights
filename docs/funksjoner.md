@@ -459,12 +459,14 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - `#/konkurranser` viser kommende paraglidingkonkurranser i hele verden, XC og hike & fly, i liste og på kart, med
   utvalg på region (Norden, Europa, utenfor Europa eller ett land), type, FAI-kategori og kilde, og søk.
 - Workeren henter dem hver 6. time (cron i `wrangler.jsonc`, `src/competitions.js`) fra CIVL (JSON-svaret til
-  søkesiden, `paragliding-xc`) og Airtribune (listen som ligger i `window.ATDATA` på `/events/next`). Kildene har
+  søkesiden, grenene `paragliding-xc` og `paragliding-hike-fly`) og Airtribune (listen som ligger i `window.ATDATA` på `/events/next`). Kildene har
   ingen offisielle API-er ([beslutning 0010](decisions/0010-konkurranser-fra-uoffisielle-kilder.md)).
 - Acro, presisjon, speedflying, hang og «konkurranser» som varer over 45 dager (ligaer, medlemskap) tas ikke med.
-  Navn med hike, bivouac o.l. merkes som hike & fly.
+  Konkurranser i grenen hike & fly hos CIVL, og navn med hike, bivouac o.l., merkes som hike & fly. Landnavnene vises
+  på norsk ut fra ISO-koden.
 - Samme konkurranse hos begge kildene (samme startdato, samme land og et felles ord i navn eller sted) vises én gang,
-  med lenker til begge og opplysningene fra CIVL først.
+  med lenker til begge og opplysningene fra CIVL først, men posisjonen fra Airtribune (CIVL har av og til et sted med
+  samme navn i et annet land).
 - En kilde som feiler eller kommer tom, rører ikke det som er lagret. Etter tre tomme kjøringer på rad sier siden fra
   at hentingen må rettes. Kommende konkurranser som forsvinner fra en kilde (avlyst eller flyttet), slettes, og
   konkurranser slettes 30 dager etter at de er ferdige.

@@ -744,7 +744,7 @@ test('konkurranser: samme konkurranse fra begge kildene blir én, utvalg, nye og
   await expect(rows.first()).toContainText('H&F');
   await page.selectOption('#creg', 'verden');
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('Brazil');
+  await expect(rows.first()).toContainText('Brasil');
   await page.selectOption('#creg', '');
   await page.check('#cnew');
   await expect(rows).toHaveCount(1);
