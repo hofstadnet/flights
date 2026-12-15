@@ -174,7 +174,8 @@ export async function pgpilotRoutes(path, m, req, env, url, me, h) {
   let r = sub.match(/^\/igc\/([0-9a-f-]{36})$/i);
   if (r && m === 'GET' && UUID.test(r[1])) {
     const res = await pg(env, me, `/api/flights/${r[1]}/igc`, redirectUri);
-    return new Response(await res.text(), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    // Bytene sendes videre uendret. Nettleseren finner tegnsettet selv (Parsers.decode).
+    return new Response(await res.arrayBuffer(), { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   }
 
   // Åpne data: krever innlogging i flyloggen, men ikke kobling til pgpilot

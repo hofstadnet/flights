@@ -13,7 +13,7 @@ serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstar
 | Hva | Hvor |
 |---|---|
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
-| Sporfiler (IGC, GPX, KML som tekst) | R2, nøkkel `t/<tur-id>`, med eieren i metadata |
+| Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
 | Tema (lyst, mørkt, som systemet) og design (Flylogg eller Fjord) | localStorage i nettleseren |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 
