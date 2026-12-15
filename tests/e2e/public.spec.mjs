@@ -150,3 +150,39 @@ test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det
   expect((await page.request.get('/api/me')).status()).toBe(401);
   expect(problems).toEqual([]);
 });
+
+// I drift ble flyfotoet i 3D grovere på deler av sporet: høydeflisene langs sporet fikk ulik skarphet, og noen fliser
+// nær sporet ble grove. Kvadtreet skal gi samme skarphet langs hele sporet, innenfor budsjettet. Fordelingen er ren
+// regning og testes her uten å tegne 3D, som er for tregt uten skjermkort.
+test('3D: flyfotoet blir like skarpt langs hele sporet, også på lange turer', async ({ page }) => {
+  await offline(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.View3D && window.View3D.planImagery);
+  const plan = (o) => page.evaluate(({ nx, ny, budget }) => {
+    const ORIGIN = 20037508.342789244, z = 11, x0 = 1100, y0 = 560, x1 = x0 + nx - 1, y1 = y0 + ny - 1;
+    const merc = (x, y, zz) => { const s = (2 * ORIGIN) / 2 ** zz; return [-ORIGIN + x * s, ORIGIN - y * s]; };
+    const rect = (zl, x, y) => { const [ax, ay] = merc(x, y, zl), [bx, by] = merc(x + 1, y + 1, zl); return [ax, bx, -ay, -by]; };
+    const res = (iz) => 156543.03 / 2 ** iz;
+    // Et oppdiktet spor på skrå over hele området, fra hjørne til hjørne
+    const [ax, ay] = merc(x0, y0, z), [bx, by] = merc(x1 + 1, y1 + 1, z), samples = [];
+    for (let i = 0; i <= 2000; i++) { const t = 0.02 + (0.96 * i) / 2000; samples.push([ax + (bx - ax) * t, -(ay + (by - ay) * (0.1 + 0.8 * t)), 1]); }
+    const p = View3D.planImagery({ z, x0, y0, x1, y1, zlMax: z + 4, rect, res, samples, budget, texLog: 4, izMax: 17 });
+    const inside = (s, r) => s[0] >= r[0] && s[0] <= r[1] && s[1] >= r[2] && s[1] <= r[3];
+    const zs = samples.map((s) => Math.max(...p.leaves.filter((l) => inside(s, l.r)).map((l) => l.iz)));
+    return {
+      used: p.used, tiles: p.leaves.reduce((a, l) => a + 4 ** (l.iz - l.zl), 0),
+      cells: p.leaves.reduce((a, l) => a + 4 ** (z + 4 - l.zl), 0), allCells: nx * ny * 4 ** 4,
+      min: Math.min(...zs), max: Math.max(...zs), sharpest: Math.max(...p.leaves.map((l) => l.iz)),
+    };
+  }, o);
+  // Et lite område (48 km spor) og et stort (175 km spor), med budsjettet for PC og for mobil
+  for (const o of [{ nx: 2, ny: 2, budget: 400, min: 15 }, { nx: 8, ny: 6, budget: 400, min: 13 }, { nx: 8, ny: 6, budget: 250, min: 12 }]) {
+    const r = await plan(o);
+    expect(r.used, 'innenfor budsjettet').toBeLessThanOrEqual(o.budget);
+    expect(r.tiles, 'regnskapet stemmer med rutene').toBe(r.used);
+    expect(r.cells, 'rutene dekker hele området uten hull eller overlapp').toBe(r.allCells);
+    expect(r.max - r.min, 'samme skarphet langs sporet, høyst ett zoomnivå forskjell').toBeLessThanOrEqual(1);
+    expect(r.max, 'ingen rute er skarpere enn sporet').toBe(r.sharpest);
+    expect(r.min, 'sporet får mye skarpere bilder enn høydeflisene (zoom 11)').toBeGreaterThanOrEqual(o.min);
+  }
+});

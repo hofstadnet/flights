@@ -186,16 +186,18 @@ test('uten høydefliser viser 3D ingen høyde over bakken, og sier at terrengdat
   // Før: en manglende høydeflis ble lest som −32 768 moh., og tallboksen viste over 33 000 m over bakken
   const id = await page.evaluate(() => location.hash.split('/')[2]);
   await page.route(/terrarium/, (route) => route.fulfill({ status: 404, body: '' }));
-  await go('#/statistikk');
+  // Ny side: ellers kan nettleseren bruke høydeflisene fra de forrige testene uten å spørre nettet (bilder som er lastet
+  // i samme side, gjenbrukes til de blir ryddet bort), og da kommer ikke 404-svarene fram
+  await page.reload();
+  await page.waitForFunction(() => window.Store);
   await go('#/tur/' + id);
-  await page.waitForFunction(() => document.querySelector('#v3d canvas') && document.getElementById('live')?.textContent.includes('over bakken'), null, { timeout: 180_000, polling: 1000 });
-  const r = await page.evaluate(() => {
+  // Siden kan bygge 3D på nytt når de andre pilotene er hentet, så tallboksen leses til den har svaret
+  const read = () => page.evaluate(() => {
     const cell = [...document.querySelectorAll('#live > div')].find((d) => d.textContent.includes('over bakken'));
-    return { agl: cell.querySelector('b').textContent, v3d: document.getElementById('v3d').textContent, others: document.querySelectorAll('#liveo .agl').length };
+    return cell ? { agl: cell.querySelector('b').textContent, v3d: document.getElementById('v3d').textContent, others: document.querySelectorAll('#liveo .agl').length } : null;
   });
-  expect(r.agl, 'høyde over bakken er ukjent').toBe('–');
-  expect(r.v3d).toContain('Terrengdata mangler');
-  expect(r.others, 'ingen AGL for de andre pilotene heller').toBe(0);
+  // Høyde over bakken er ukjent, 3D sier at terrengdata mangler, og de andre pilotene får ingen høyde over bakken heller
+  await expect.poll(read, { timeout: 180_000, intervals: [1000] }).toEqual({ agl: '–', v3d: expect.stringContaining('Terrengdata mangler'), others: 0 });
   await page.unroute(/terrarium/);
   await noProblems();
 });

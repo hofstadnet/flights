@@ -59,11 +59,14 @@
     return maxTex;
   };
 
-  async function mosaic(L, urlFn, z, x0, y0, x1, y1) {
+  // Flisene x0–x1, y0–y1 i zoom z satt sammen til ett lerret. under(ctx, W, H) tegner først et grovere bilde av samme
+  // område, så fliser som ikke kommer, ikke blir svarte. read: lerretet skal leses (høydedataene).
+  async function mosaic(L, urlFn, z, x0, y0, x1, y1, { under, read } = {}) {
     const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const ctx = cv.getContext('2d', read ? { willReadFrequently: true } : undefined);
+    if (under) under(ctx, W, H);
     const jobs = [];
     let ok = 0;
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
@@ -150,6 +153,41 @@
   }
   const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 
+  // Flyfotoet som et kvadtre av ruter oppå terrenget (se create). Hver høydeflis (zoom z, x0–x1, y0–y1) begynner som én
+  // rute med ett grovt bilde. Ruta der bildet er grovest i forhold til avstanden til sporene, får et skarpere bilde først,
+  // og en rute med mer enn 4 × 4 bildefliser deles i fire (ned til zoom zlMax), så bare delene nær sporene blir skarpere.
+  // Slik blir hele sporet like skarpt, også på lange turer, innenfor budget bildefliser. rect(zl, x, y) gir ruta som
+  // [vest, øst, nord, sør] i lokale meter, res(iz) meter per bildepunkt i zoom iz, og samples er [x, z, vekt] langs
+  // sporene (vekt 2: teller som dobbelt så langt unna). Bare regning, uten WebGL, så den kan testes for seg.
+  const QUAD = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  function planImagery({ z, x0, y0, x1, y1, zlMax, rect, res, samples, budget, texLog, izMax }) {
+    const trackDist = (r) => {
+      let m = Infinity;
+      for (const [px, pz, w] of samples) {
+        const dx = Math.max(0, r[0] - px, px - r[1]), dz = Math.max(0, r[2] - pz, pz - r[3]), d = (dx * dx + dz * dz) * w * w;
+        if (d < m) m = d;
+      }
+      return Math.sqrt(m);
+    };
+    const node = (zl, x, y, iz) => { const r = rect(zl, x, y); return { zl, x, y, iz, r, d: trackDist(r), key: `${zl}/${x}/${y}` }; };
+    const chunks = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) chunks.push(node(z, x, y, z));
+    // Godt nok: under 1 m på bakken per bildepunkt sett fra 1 km (kameraet følger piloten på 1,5 km)
+    const leaves = [...chunks];
+    let used = chunks.length;
+    for (;;) {
+      let bi = -1, be = 0.001;
+      leaves.forEach((l, i) => { if (!l.done && l.iz < izMax) { const e = res(l.iz) / Math.hypot(1000, l.d); if (e > be) { be = e; bi = i; } } });
+      if (bi < 0) break;
+      const b = leaves[bi];
+      if (b.iz - b.zl >= 2 && b.zl < zlMax) { leaves.splice(bi, 1, ...QUAD.map(([i, j]) => node(b.zl + 1, 2 * b.x + i, 2 * b.y + j, b.iz))); continue; }
+      const extra = 3 * 4 ** (b.iz - b.zl);
+      if (b.iz - b.zl >= texLog || used + extra > budget) { b.done = true; continue; }
+      used += extra; b.iz++;
+    }
+    return { chunks, leaves, used };
+  }
+
   async function create(container, an, opts = {}) {
     const L = loader();
     opts.signal?.addEventListener('abort', () => L.cancel());
@@ -188,47 +226,6 @@
     };
     while (z >= 6 && !fitsAt(z)) z--;
     if (z < 6) { status.textContent = 'Området er for stort for 3D. Bruk kartet.'; return null; }
-    // Flyfotoet: én tekstur per høydeflis. Flisene som sporene går gjennom, får det skarpeste bildet, raden rundt dem
-    // nesten like skarpt, og de ytterste er grovere. Avstanden regnes til selve sporene, ikke til et rektangel rundt
-    // dem, så en lang tur på skrå ikke bruker bildene på områder langt fra sporet.
-    const maxTex = Math.min(8192, maxTextureSize());
-    const onTrack = new Set();
-    for (const line of [pts, ...others.map((o) => o.points)]) {
-      const step = Math.max(1, Math.floor(line.length / 2000));
-      for (let i = 0; i < line.length; i += step) onTrack.add(tileOf(line[i].lat, line[i].lon, z).join());
-    }
-    const hit = [...onTrack].map((k) => k.split(',').map(Number));
-    const chunks = [];
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-      chunks.push({ x, y, d: hit.reduce((m, [a, b]) => Math.min(m, Math.max(Math.abs(a - x), Math.abs(b - y))), 99) });
-    }
-    // Høyst 400 bildefliser til sammen. Alle høydeflisene får først ett nivå skarpere bilde, så går resten til flisene
-    // nærmest sporene, ett nivå om gangen.
-    // lite: grovt kart og lav oppløsning, for maskiner uten skjermkort (nettlesertestene i CI)
-    const lite = !!opts.lite;
-    const BUDGET = lite ? 0 : 400, maxDz = Math.max(0, Math.min(17 - z, Math.floor(Math.log2(maxTex / 256))));
-    let used = 0;
-    chunks.forEach((c) => { c.dz = 0; used++; });
-    for (;;) {
-      let best = null;
-      for (const c of chunks) {
-        if (c.dz >= maxDz || used + 3 * 4 ** c.dz > BUDGET) continue;
-        const score = c.dz + c.d;
-        if (!best || score < best.score) best = { c, score };
-      }
-      if (!best) break;
-      used += 3 * 4 ** best.c.dz; best.c.dz++;
-    }
-
-    const kind = opts.texture || 'sat';
-    const [elev, imgs] = await Promise.all([
-      mosaic(L, ELEV, z, x0, y0, x1, y1),
-      // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (refine nedenfor).
-      Promise.all(chunks.map((c) => mosaic(L, IMG[kind], z, c.x, c.y, c.x, c.y))),
-    ]);
-    if (L.dead) { status.remove(); return null; } // siden ble forlatt eller kartet bygges på nytt
-    const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
-
     // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
     const k = Math.cos((lat0 * Math.PI) / 180);
     const [mx0, my0] = tileMerc(x0, y0, z);
@@ -236,6 +233,38 @@
     const cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2;
     const toLocal = (lat, lon) => { const [x, y] = merc(lat, lon); return [(x - cx) * k, -(y - cy) * k]; };
     const Wm = (mx1 - mx0) * k, Hm = (my0 - my1) * k;
+    // En flis (zoom zl, x, y) som rektangel i lokale meter: [vest, øst, nord, sør]
+    const rectOf = (zl, x, y) => { const [ax, ay] = tileMerc(x, y, zl), [bx, by] = tileMerc(x + 1, y + 1, zl); return [(ax - cx) * k, (bx - cx) * k, -(ay - cy) * k, -(by - cy) * k]; };
+    // Meter på bakken per bildepunkt i et bilde med zoom iz
+    const res = (iz) => (156543.03 * k) / 2 ** iz;
+
+    // Flyfotoet er et kvadtre av ruter oppå terrenget (planImagery). Andre piloters spor teller som dobbelt så langt
+    // unna, så hovedturen blir skarpest. Rundt kameraet hentes i tillegg enda skarpere bilder når du ser på nært hold
+    // (se detail nedenfor).
+    const maxTex = Math.min(8192, maxTextureSize()), texLog = Math.max(0, Math.floor(Math.log2(maxTex / 256)));
+    // lite: grovt kart og lav oppløsning, for maskiner uten skjermkort (nettlesertestene i CI)
+    const lite = !!opts.lite;
+    // Hver bildeflis tar ca. 0,3 MB grafikkminne. Små skjermer og maskiner med lite minne får færre.
+    const small = Math.min(screen.width, screen.height) < 700 || (navigator.deviceMemory || 8) <= 4;
+    const BUDGET = lite ? 0 : small ? 250 : 400, DETAIL = lite ? 0 : small ? 120 : 240, IZMAX = 17;
+    // Terrenget er ett rutenett med S ruter per høydeflis (en toerpotens), så rutene i kvadtreet følger rutenettet
+    const nx = x1 - x0 + 1, ny = y1 - y0 + 1;
+    const S = 2 ** Math.max(4, Math.min(6, Math.round(Math.log2(256 / Math.max(nx, ny))))), zlMax = z + Math.log2(S);
+    // Punkter langs sporene i lokale meter, med vekt for avstanden
+    const samples = [];
+    const sampleLine = (line, w, max) => { const st = Math.max(1, Math.ceil(line.length / max)); for (let i = 0; i < line.length; i += st) samples.push([...toLocal(line[i].lat, line[i].lon), w]); };
+    if (!opts.hideMain) sampleLine(pts, 1, 2000);
+    others.forEach((o) => sampleLine(o.points, opts.hideMain ? 1 : 2, Math.max(50, 2000 / others.length)));
+    const { chunks, leaves } = planImagery({ z, x0, y0, x1, y1, zlMax, rect: rectOf, res, samples, budget: BUDGET, texLog, izMax: IZMAX });
+
+    const kind = opts.texture || 'sat';
+    const [elev, imgs] = await Promise.all([
+      mosaic(L, ELEV, z, x0, y0, x1, y1, { read: true }),
+      // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (se refine).
+      Promise.all(chunks.map((c) => mosaic(L, IMG[kind], z, c.x, c.y, c.x, c.y))),
+    ]);
+    if (L.dead) { status.remove(); return null; } // siden ble forlatt eller kartet bygges på nytt
+    const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
 
     const ew = elev.canvas.width, eh = elev.canvas.height;
     const ed = elev.canvas.getContext('2d').getImageData(0, 0, ew, eh).data;
@@ -248,18 +277,30 @@
     };
     const groundAt = (x, zz) => elevPx(((x + Wm / 2) / Wm) * ew, ((zz + Hm / 2) / Hm) * eh);
 
-    // Terrengnettet bygges per høydeflis. Kantene deler punkter (samme høydeoppslag), så det blir ingen sømmer.
-    const S = Math.max(16, Math.min(64, Math.round(256 / Math.max(x1 - x0 + 1, y1 - y0 + 1))));
-    const geos = chunks.map((c) => {
-      const [ax, ay] = tileMerc(c.x, c.y, z), [bx, by] = tileMerc(c.x + 1, c.y + 1, z);
-      const g = new THREE.PlaneGeometry((bx - ax) * k, (ay - by) * k, S, S);
-      g.rotateX(-Math.PI / 2);
-      g.translate(((ax + bx) / 2 - cx) * k, 0, -((ay + by) / 2 - cy) * k);
-      const ps = g.attributes.position;
-      for (let i = 0; i < ps.count; i++) ps.setY(i, Math.max(0, groundAt(ps.getX(i), ps.getZ(i))));
-      g.computeVertexNormals();
+    // Terrenget er ett felles rutenett. Høydeflisene og rutene i kvadtreet tar punktene herfra, så det blir ingen sømmer,
+    // og en rute ligger nøyaktig oppå det som er under den.
+    const NX = nx * S, NY = ny * S, gstep = (2 * ORIGIN) / 2 ** z / S, GP = new Float32Array((NX + 1) * (NY + 1) * 3);
+    let hMax = 0;
+    for (let gy = 0; gy <= NY; gy++) for (let gx = 0; gx <= NX; gx++) {
+      const lx = (mx0 + gx * gstep - cx) * k, lz = -(my0 - gy * gstep - cy) * k, o = (gy * (NX + 1) + gx) * 3;
+      GP[o] = lx; GP[o + 1] = Math.max(0, groundAt(lx, lz)); GP[o + 2] = lz;
+      if (GP[o + 1] > hMax) hMax = GP[o + 1];
+    }
+    // Ruta for en flis i kvadtreet, med bildet strukket over hele ruta. Trekantene deles likt i alle rutene.
+    const geoFor = (n, normals) => {
+      const f = 2 ** (n.zl - z), s = S / f, gx0 = (n.x - x0 * f) * s, gy0 = (n.y - y0 * f) * s;
+      const pos = new Float32Array((s + 1) * (s + 1) * 3), uv = new Float32Array((s + 1) * (s + 1) * 2), idx = [];
+      for (let j = 0; j <= s; j++) for (let i = 0; i <= s; i++) {
+        const v = j * (s + 1) + i, o = ((gy0 + j) * (NX + 1) + gx0 + i) * 3;
+        pos[v * 3] = GP[o]; pos[v * 3 + 1] = GP[o + 1]; pos[v * 3 + 2] = GP[o + 2];
+        uv[v * 2] = i / s; uv[v * 2 + 1] = 1 - j / s;
+      }
+      for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const a = j * (s + 1) + i, b = a + s + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+      if (normals) g.computeVertexNormals();
       return g;
-    });
+    };
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(lite ? 0.5 : Math.min(2, window.devicePixelRatio));
@@ -274,18 +315,18 @@
     renderer.outputEncoding = THREE.sRGBEncoding;
     const plain = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
     const aniso = renderer.capabilities.getMaxAnisotropy();
-    const matFor = (m) => {
+    const matFor = (m, lift = 0) => {
       if (!m.ok) return plain;
       const tex = new THREE.CanvasTexture(m.canvas);
       tex.anisotropy = aniso; tex.encoding = THREE.sRGBEncoding;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      return new THREE.MeshBasicMaterial({ map: tex });
+      return new THREE.MeshBasicMaterial({ map: tex, ...(lift ? { polygonOffset: true, polygonOffsetUnits: -lift } : {}) });
     };
-    const mats = imgs.map(matFor);
+    const mats = imgs.map((m) => matFor(m));
     // Lys: gir terrenget uten flyfoto og gliderne skygge. Flyfotoet (MeshBasicMaterial) påvirkes ikke.
     scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 0.85));
     const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
-    const meshes = geos.map((g, i) => { const m = new THREE.Mesh(g, mats[i]); world.add(m); return m; });
+    const meshes = chunks.map((c, i) => { const m = new THREE.Mesh(geoFor(c, true), mats[i]); world.add(m); return m; });
 
     // Sporet
     const step = Math.max(1, Math.ceil(pts.length / 5000));
@@ -547,22 +588,31 @@
     // Lappene ligger på bakken og skjules når de overlapper (se declutter).
     const placeGroup = new THREE.Group(); world.add(placeGroup);
     const places = [];
-    // sub: høyden på en topp, i mindre skrift etter navnet
+    // sub: høyden på en topp, i mindre skrift etter navnet. Lys grå tekst med en myk, mørk skygge rundt i stedet for en
+    // skarp kant, så navnene glir inn i terrenget. Tegnet i dobbel oppløsning på skjermer med høy oppløsning.
     const placeLabel = (text, pri, sub) => {
+      const R = Math.min(2, window.devicePixelRatio || 1);
       const cv = document.createElement('canvas'), c = cv.getContext('2d');
       const font = `${pri <= 1 ? 700 : 600} ${pri <= 1 ? 24 : 21}px system-ui, sans-serif`, subFont = '600 17px system-ui, sans-serif';
       c.font = font; const tw = c.measureText(text).width;
       c.font = subFont; const sw = sub ? c.measureText(' ' + sub).width : 0;
-      const w = Math.ceil(tw + sw) + 12, h = 40, x0 = (w - tw - sw) / 2;
-      cv.width = w; cv.height = h;
-      c.textBaseline = 'middle'; c.lineJoin = 'round'; c.textAlign = 'left';
-      c.lineWidth = 5; c.strokeStyle = 'rgba(15, 35, 48, 0.85)';
-      c.font = font; c.strokeText(text, x0, 14);
-      c.fillStyle = pri <= 2 ? '#fff' : '#d6ecff'; c.fillText(text, x0, 14);
-      if (sub) { c.font = subFont; c.strokeText(' ' + sub, x0 + tw, 15); c.fillStyle = '#ffe2a8'; c.fillText(' ' + sub, x0 + tw, 15); }
-      c.fillStyle = '#fff'; c.strokeStyle = 'rgba(15, 35, 48, 0.85)'; c.lineWidth = 2;
-      c.beginPath(); c.arc(w / 2, 33, 4, 0, Math.PI * 2); c.fill(); c.stroke();
-      const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+      const w = Math.ceil(tw + sw) + 16, h = 44, x0 = (w - tw - sw) / 2;
+      cv.width = Math.ceil(w * R); cv.height = h * R;
+      c.scale(R, R);
+      c.textBaseline = 'middle'; c.textAlign = 'left';
+      // Skyggen tegnes to ganger, så den er tydelig nok på snø og lyse flyfoto. shadowBlur skaleres ikke med c.scale.
+      const soft = (f, txt, x, y) => {
+        c.font = f; c.shadowColor = 'rgba(6, 18, 28, 0.95)'; c.shadowBlur = 5 * R; c.fillStyle = 'rgba(6, 18, 28, 0.6)';
+        c.fillText(txt, x, y); c.fillText(txt, x, y);
+        c.shadowColor = 'transparent'; c.shadowBlur = 0;
+      };
+      soft(font, text, x0, 16);
+      if (sub) soft(subFont, ' ' + sub, x0 + tw, 17);
+      c.font = font; c.fillStyle = pri <= 2 ? '#e3e9ed' : '#cfe1ee'; c.fillText(text, x0, 16);
+      if (sub) { c.font = subFont; c.fillStyle = '#ead7ad'; c.fillText(' ' + sub, x0 + tw, 17); }
+      c.shadowColor = 'rgba(6, 18, 28, 0.8)'; c.shadowBlur = 4 * R; c.fillStyle = 'rgba(227, 233, 237, 0.95)';
+      c.beginPath(); c.arc(w / 2, 36, 3.5, 0, Math.PI * 2); c.fill();
+      const tex = new THREE.CanvasTexture(cv);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
       sp.center.set(0.5, 0.1); sp.renderOrder = 9; sp.visible = false;
       sp.userData.aspect = w / h;
@@ -758,10 +808,12 @@
         if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: TH + 4 }); thShown++; }
       });
       // Stedsnavn etter pilotene: viktigste og nærmeste først, høyst 30 samtidig
-      // Lappene er 22 px høye langt unna og vokser til 36 px når du zoomer inn (litt mindre på smale skjermer)
+      // Lappene er 20 px høye langt unna og vokser til 29 px når du zoomer inn (litt mindre på smale skjermer).
+      // Navn langt unna er litt gjennomsiktige, så de nære skiller seg ut.
       const pl = places.map((q) => {
-        q.sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV);
-        q.px = (20 + 16 * Math.max(0, Math.min(1, (12000 - d) / 10000))) * (W < 600 ? 0.85 : 1);
+        q.sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV), near = Math.max(0, Math.min(1, (12000 - d) / 10000));
+        q.px = (20 + 9 * near) * (W < 600 ? 0.9 : 1);
+        q.sp.material.opacity = 0.6 + 0.4 * near;
         return { q, d, p: tmpV.clone() };
       })
         .sort((a, b) => a.q.pri - b.q.pri || a.d - b.d);
@@ -775,6 +827,111 @@
         if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: ph + 4 }); shown++; }
       }
     }
+    // Skarpere flyfoto: rutene i kvadtreet, nærmest sporene først, fire om gangen. Hver rute legges oppå når bildet er
+    // klart, og når alle rutene i en høydeflis er på plass, skjules det grove bildet under.
+    const ready = new Map(); // zl/x/y → lerretet til en rute som er hentet, så finere bilder kan starte fra det
+    chunks.forEach((c, i) => { if (imgs[i].ok) ready.set(c.key, imgs[i].canvas); });
+    const chunkOf = (n) => ((n.x >> (n.zl - z)) - x0) * ny + ((n.y >> (n.zl - z)) - y0);
+    // Det beste bildet som finnes av ruta, skalert opp
+    const underFor = (n) => (ctx, W, H) => {
+      for (let l = n.zl; l >= z; l--) {
+        const ax = n.x >> (n.zl - l), ay = n.y >> (n.zl - l), cv = ready.get(`${l}/${ax}/${ay}`);
+        if (!cv) continue;
+        const f = 2 ** (n.zl - l), sw = cv.width / f;
+        ctx.drawImage(cv, (n.x - ax * f) * sw, (n.y - ay * f) * sw, sw, sw, 0, 0, W, H);
+        return;
+      }
+    };
+    const fetchLeaf = (n) => { const t = 2 ** (n.iz - n.zl); return mosaic(L, IMG[kind], n.iz, n.x * t, n.y * t, (n.x + 1) * t - 1, (n.y + 1) * t - 1, { under: underFor(n) }); };
+    const layer = (n, m, order, lift) => { const mesh = new THREE.Mesh(geoFor(n, false), matFor(m, lift)); mesh.renderOrder = order; world.add(mesh); return mesh; };
+    const drop = (mesh) => { world.remove(mesh); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); };
+    (async () => {
+      const queue = leaves.filter((n) => n.iz > z).sort((a, b) => a.d - b.d || b.iz - a.iz);
+      const left = new Map(), failed = new Set();
+      queue.forEach((n) => left.set(chunkOf(n), (left.get(chunkOf(n)) || 0) + 1));
+      const work = async () => {
+        for (let n = queue.shift(); n && alive; n = queue.shift()) {
+          const m = await fetchLeaf(n);
+          if (!alive) return;
+          const i = chunkOf(n);
+          if (m.ok) { layer(n, m, 1, 1); ready.set(n.key, m.canvas); } else failed.add(i);
+          left.set(i, left.get(i) - 1);
+          if (!left.get(i) && !failed.has(i)) {
+            const base = meshes[i];
+            base.visible = false;
+            if (base.material !== plain) { base.material.map?.dispose(); base.material.dispose(); base.material = plain; }
+          }
+        }
+      };
+      await Promise.all([work(), work(), work(), work()]);
+    })();
+
+    // Detaljer rundt kameraet: ruter i synsfeltet som ses på nært hold, får bilder med omtrent ett bildepunkt per
+    // skjermpunkt (1,2 mm per meter avstand), høyst DETAIL bildefliser til sammen. Ruter som ikke trengs lenger, blir
+    // liggende til de nye er hentet, så bildet ikke blinker når kameraet flytter seg.
+    const detail = new Map(); // zl/x/y/iz → { n, tiles, mesh, busy, stale }
+    let detailQ = [], detailActive = 0, detailAt = 0;
+    const camKey = new THREE.Matrix4(), frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), nodeBox = new THREE.Box3();
+    function wantDetail() {
+      const cam = camera.position, sy = world.scale.y, want = [];
+      pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv);
+      const visit = (zl, x, y, have) => {
+        const r = rectOf(zl, x, y);
+        nodeBox.min.set(r[0], -10, r[2]); nodeBox.max.set(r[1], (hMax + 10) * sy, r[3]);
+        if (!frustum.intersectsBox(nodeBox)) return;
+        const px = Math.max(r[0], Math.min(r[1], cam.x)), pz = Math.max(r[2], Math.min(r[3], cam.z));
+        const d = Math.max(50, Math.hypot(px - cam.x, pz - cam.z, cam.y - Math.max(0, groundAt(px, pz) ?? 0) * sy));
+        const iz = Math.min(IZMAX, zl + texLog, Math.ceil(Math.log2((156543.03 * k) / (0.0012 * d))));
+        if (iz <= have) return;
+        if (iz - zl > 2 && zl < zlMax) { QUAD.forEach(([i, j]) => visit(zl + 1, 2 * x + i, 2 * y + j, have)); return; }
+        want.push({ zl, x, y, iz, e: res(have) / d, key: `${zl}/${x}/${y}/${iz}` });
+      };
+      leaves.forEach((n) => visit(n.zl, n.x, n.y, n.iz));
+      // De grovest i forhold til avstanden først, innenfor budsjettet
+      const keep = new Set();
+      let tiles = 0;
+      for (const w of want.sort((a, b) => b.e - a.e)) {
+        const t = 4 ** (w.iz - w.zl);
+        if (tiles + t > DETAIL) continue;
+        tiles += t; keep.add(w.key);
+        const it = detail.get(w.key);
+        if (it) { it.stale = false; it.n.e = w.e; } else { const nw = { n: w, tiles: t, mesh: null, busy: true, stale: false }; detail.set(w.key, nw); detailQ.push(nw); }
+      }
+      for (const [key, it] of detail) {
+        if (keep.has(key)) continue;
+        if (it.mesh) it.stale = true; else { detail.delete(key); it.gone = true; }
+      }
+      // For mange gamle ruter igjen: de fjernes med en gang
+      let total = 0;
+      for (const it of detail.values()) total += it.tiles;
+      for (const [key, it] of detail) { if (total <= DETAIL * 1.5) break; if (it.stale) { drop(it.mesh); detail.delete(key); total -= it.tiles; } }
+      detailQ = detailQ.filter((it) => !it.gone).sort((a, b) => b.n.e - a.n.e);
+      pumpDetail();
+    }
+    function pumpDetail() {
+      while (alive && detailActive < 3 && detailQ.length) {
+        const it = detailQ.shift();
+        detailActive++;
+        fetchLeaf(it.n).then((m) => {
+          if (alive && !it.gone && m.ok) { it.mesh = layer(it.n, m, 2 + it.n.iz / 100, 2); it.busy = false; } else detail.delete(it.n.key);
+        }).finally(() => {
+          detailActive--;
+          // Alt er hentet: rutene som ikke trengs lenger, fjernes
+          if (!detailQ.length && !detailActive) for (const [key, it2] of detail) if (it2.stale) { drop(it2.mesh); detail.delete(key); }
+          pumpDetail();
+        });
+      }
+    }
+    // Hvert 0,4 sekund, når kameraet har flyttet seg
+    function updateDetail(now) {
+      if (!DETAIL || now - detailAt < 400) return;
+      detailAt = now;
+      camera.updateMatrixWorld();
+      if (camKey.equals(camera.matrixWorld) && camKey.elements[15] === 1 + world.scale.y) return;
+      camKey.copy(camera.matrixWorld); camKey.elements[15] = 1 + world.scale.y;
+      wantDetail();
+    }
+
     (function loop() {
       if (!alive) return;
       const now = performance.now(), dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
@@ -794,6 +951,7 @@
       places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, q.px || 22); });
       thermLabels.forEach((tl) => { if (tl.group.visible) fitLabel(tl.sp, 15); });
       declutter();
+      updateDetail(now);
       renderer.render(scene, camera);
       // Tar et bilde lang tid (svak maskin, ingen skjermkort), venter neste like lenge, så siden ellers ikke låser seg
       const cost = performance.now() - t * 1000;
@@ -807,21 +965,6 @@
     ].filter(Boolean).join(' · ');
     if (!status.textContent) status.remove();
 
-    // Skarpere flyfoto, nærmest sporet først, fire høydefliser om gangen. Hver flis byttes når bildet er klart.
-    (async () => {
-      const queue = chunks.map((c, i) => ({ c, i })).filter((q) => q.c.dz > 0).sort((a, b) => a.c.d - b.c.d || b.c.dz - a.c.dz);
-      const work = async () => {
-        for (let q = queue.shift(); q && alive; q = queue.shift()) {
-          const f = 2 ** q.c.dz;
-          const m = await mosaic(L, IMG[kind], z + q.c.dz, q.c.x * f, q.c.y * f, (q.c.x + 1) * f - 1, (q.c.y + 1) * f - 1);
-          if (!alive || !m.ok) continue;
-          const old = meshes[q.i].material;
-          meshes[q.i].material = matFor(m);
-          if (old !== plain) { old.map?.dispose(); old.dispose(); }
-        }
-      };
-      await Promise.all([work(), work(), work(), work()]);
-    })();
 
     return {
       setIndex: placeMarker,
@@ -841,9 +984,9 @@
         controls.target.copy(tgt).multiply(world.scale);
         camera.position.set(tgt.x - span * 0.25, tgt.y * exag + span * 0.42, tgt.z + span * 0.4);
       },
-      dispose() { alive = false; L.cancel(); ro.disconnect(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove(); },
+      dispose() { alive = false; L.cancel(); ro.disconnect(); renderer.forceContextLoss(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove(); },
     };
   }
 
-  window.View3D = { create, colorFor };
+  window.View3D = { create, colorFor, planImagery };
 })();
