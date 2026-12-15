@@ -1853,18 +1853,68 @@ Store.ready.then(function () {
     }
     let tracks = await dayTracks(date);
     if (stale()) return;
+    // Utvalg i adressen: ?omr= (område), ?klubb= og ?pilot=. Klubb og pilot følger med til neste og forrige dag.
+    const hp = new URLSearchParams(location.hash.split('?')[1] || '');
+    tracks.forEach((c) => { if (c.me && !c.club) c.club = Store.me?.clubShort || ''; });
+    // Områder: turer som tok av innen 40 km fra hverandre. Navnet er flystedet med flest turer i området.
+    const areas = [];
+    for (const c of [...tracks].sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0))) {
+      const p0 = c.points[0];
+      let a = areas.find((x) => Analysis.dist(x.at, p0) < 40000);
+      if (!a) { a = { at: p0, list: [], id: `${p0.lat.toFixed(2)}_${p0.lon.toFixed(2)}` }; areas.push(a); }
+      a.list.push(c); c.area = a.id;
+    }
+    areas.forEach((a) => {
+      const n = {};
+      a.list.forEach((c) => { const k = c.f.siteId ? siteName(c.f.siteId) : c.f.launchName || ''; if (k) n[k] = (n[k] || 0) + 1; });
+      a.name = Object.entries(n).sort((x, y) => y[1] - x[1])[0]?.[0] || 'Ukjent sted';
+    });
+    areas.sort((a, b) => b.list.length - a.list.length);
+    // Standard: området der du fløy, ellers det med flest turer. «Alle» viser hele landet.
+    const myArea = tracks.find((c) => c.me)?.area;
+    let omr = hp.get('omr') || (areas.length > 1 ? myArea || areas[0].id : 'alle');
+    if (omr !== 'alle' && !areas.some((a) => a.id === omr)) omr = 'alle';
+    if (omr !== 'alle') tracks = tracks.filter((c) => c.area === omr);
+    const clubs = [...new Set(tracks.map((c) => c.club).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nb'));
+    const klubb = clubs.includes(hp.get('klubb')) ? hp.get('klubb') : '';
+    if (klubb) tracks = tracks.filter((c) => c.club === klubb);
+    const names = [...new Set(tracks.map((c) => c.name))].sort((a, b) => (a === 'Meg' ? -1 : b === 'Meg' ? 1 : a.localeCompare(b, 'nb')));
+    const pilot = names.includes(hp.get('pilot')) ? hp.get('pilot') : '';
+    if (pilot) tracks = tracks.filter((c) => c.name === pilot);
     const sites = [...new Set(tracks.map((c) => c.f.siteId).filter(Boolean))];
     if (site) tracks = tracks.filter((c) => c.f.siteId === site);
+    const keep = new URLSearchParams([['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString();
+    const dayHref = (d) => `#/dag/${d}${keep ? '?' + keep : ''}`;
     const di = days.indexOf(date);
     const prev = days[di - 1], next = days[di + 1];
+    const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
+    const filters = areas.length || clubs.length ? `<div class="actions dayfilt">
+        ${areas.length > 1 ? `<select id="darea" title="Turer som tok av innen 40 km fra hverandre">${opt('alle', 'Alle områder', omr)}${areas.map((a) => opt(a.id, `${a.name} (${a.list.length})`, omr)).join('')}</select>` : ''}
+        ${clubs.length ? `<select id="dclub">${opt('', 'Alle klubber', klubb)}${clubs.map((c) => opt(c, c, klubb)).join('')}</select>` : ''}
+        <select id="dpilot">${opt('', 'Alle piloter', pilot)}${names.map((n) => opt(n, n, pilot)).join('')}</select></div>` : '';
     const nav = `<div class="actions">
-        ${prev ? `<a class="btn" href="#/dag/${prev}">← ${fmtDate(prev)}</a>` : ''}
+        ${prev ? `<a class="btn" href="${dayHref(prev)}">← ${fmtDate(prev)}</a>` : ''}
         <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
         <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato">
         <select id="dsite"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${s}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
-        ${next ? `<a class="btn" href="#/dag/${next}">${fmtDate(next)} →</a>` : ''}</div>`;
-    const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>`;
-    if (!tracks.length) { view.innerHTML = title + '<p>Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.</p>'; bindDayNav(date, act); return; }
+        ${next ? `<a class="btn" href="${dayHref(next)}">${fmtDate(next)} →</a>` : ''}</div>`;
+    const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>${filters}`;
+    // Nytt utvalg: område nullstiller flysted og pilot, klubb nullstiller pilot
+    const bindFilters = () => {
+      const go = (o) => {
+        const q = new URLSearchParams(Object.entries({ omr, klubb, pilot, ...o }).filter(([, v]) => v));
+        const keepSite = !('omr' in o) && site;
+        location.hash = `#/dag/${date}${keepSite ? '/' + site : ''}${q.toString() ? '?' + q : ''}`;
+      };
+      const a = $('#darea'); if (a) a.onchange = () => go({ omr: a.value, pilot: '' });
+      const c = $('#dclub'); if (c) c.onchange = () => go({ klubb: c.value, pilot: '' });
+      const pl = $('#dpilot'); if (pl) pl.onchange = () => go({ pilot: pl.value });
+      const s = $('#dsite'); if (s) s.onchange = () => { const q = new URLSearchParams([['omr', omr], ['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString(); location.hash = `#/dag/${date}${s.value ? '/' + s.value : ''}${q ? '?' + q : ''}`; };
+    };
+    if (!tracks.length) {
+      view.innerHTML = title + `<p>${klubb || pilot || site ? 'Ingen turer med spor med dette utvalget.' : 'Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.'}</p>`;
+      bindDayNav(date, act); bindFilters(); return;
+    }
 
     const best = (fn) => tracks.reduce((b, c) => (fn(c) > fn(b) ? c : b), tracks[0]);
     const xcOf = (c) => c.f.stats?.score?.km || 0;
@@ -1908,7 +1958,7 @@ Store.ready.then(function () {
         </div>
         <p class="muted small pad2">Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.</p>
       </section>`;
-    bindDayNav(date, act);
+    bindDayNav(date, act); bindFilters();
 
     // Felles klokke: et «spor» med ett punkt hvert 2. sekund
     const T0 = Math.min(...tracks.map((c) => c.points[0].t)), T1 = Math.max(...tracks.map((c) => c.points[c.points.length - 1].t));

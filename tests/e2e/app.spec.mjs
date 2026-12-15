@@ -251,6 +251,19 @@ test('dagsvisningen tegner 3D med alle pilotene samme dag', async () => {
   await noProblems();
 });
 
+test('dagsvisningen kan vise én pilot, og utvalget står i adressen', async () => {
+  const before = await page.locator('.daytbl tbody tr').count();
+  await page.selectOption('#dpilot', 'Testpilot 1');
+  await page.waitForFunction(() => {
+    const b = [...document.querySelectorAll('.daytbl tbody tr td:nth-child(2) b')];
+    return location.hash.includes('pilot=') && b.length > 0 && b.every((x) => x.textContent === 'Testpilot 1');
+  }, null, { timeout: 120_000, polling: 500 });
+  const names = await page.locator('.daytbl tbody tr td:nth-child(2) b').allTextContents();
+  expect(names.length, 'færre turer enn før').toBeLessThan(before);
+  expect(new Set(names), 'bare den valgte piloten').toEqual(new Set(['Testpilot 1']));
+  await noProblems();
+});
+
 // Svarer først etter en pause, så siden kan forlates mens den venter
 const slowly = (ms, body) => async (route) => { await new Promise((r) => setTimeout(r, ms)); await route.fulfill({ status: 200, contentType: 'application/json', body }).catch(() => {}); };
 
