@@ -128,9 +128,9 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   if (path === '/admin/users' && m === 'GET') {
     if (!isOwner) return err(403, 'Bare eieren av siden');
     const { results } = await db.prepare(
-      `SELECT u.id, u.full_name, u.name, u.club, u.created_at, r.club_id AS request, r.created_at AS request_at FROM users u
+      `SELECT u.id, u.full_name, u.name, u.club, u.created_at, u.last_seen, r.club_id AS request, r.created_at AS request_at FROM users u
         LEFT JOIN club_requests r ON r.user_id = u.id ORDER BY (r.club_id IS NULL), u.full_name`).all();
-    return json({ users: results.map((u) => ({ id: u.id, name: u.full_name || u.name, club: u.club, since: u.created_at, request: u.request, requestAt: u.request_at, me: u.id === me.id })) });
+    return json({ users: results.map((u) => ({ id: u.id, name: u.full_name || u.name, club: u.club, since: u.created_at, lastSeen: u.last_seen || null, request: u.request, requestAt: u.request_at, me: u.id === me.id })) });
   }
   const r = path.match(/^\/admin\/users\/([A-Za-z0-9_-]{1,40})$/);
   if (r && m === 'PUT') {

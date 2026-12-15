@@ -340,6 +340,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   uansett klubb. Klubben deres lagres når den står på siden. Disse pilotene (`scope = 'start'`) er med i «I lufta samtidig», i 3D og i «Samtidig», men ikke i
   klubbsidene eller klubbstatistikken. `ext_start_scans` husker hva som er sjekket. `GET /api/ext/flights` gir bare
   klubbpiloter, `all=1` gir alle.
+- «Sist aktiv» under Innstillinger › Brukere er kolonnen `users.last_seen`: ett tidspunkt som skrives over når
+  brukeren gjør en forespørsel til API-et, høyst én gang i timen. Det er ingen logg over innlogginger.
 - Det finnes ingen sletting av kontoen i appen. Fjernes tilgangen til en bruker, ligger klubbpilotene, turene,
   sporene og innstillingen igjen til eieren sletter dem ([beslutning 0005](decisions/0005-flere-brukere-med-tilgangsliste.md)).
 - Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra flightlog.org.

@@ -44,7 +44,7 @@ function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
-  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).then(() => compSchema(db)).catch((e) => { schemaReady = null; throw e; });
+  ]).then(() => lastSeenSchema(db)).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).then(() => compSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -71,7 +71,24 @@ function setCookie(url, value, maxAge) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
 }
 
+// Sist aktiv: ett tidspunkt per bruker som skrives over, ingen logg. Det oppdateres høyst én gang i timen, så det ikke
+// blir en skriving per forespørsel. Bare eieren ser det (Innstillinger › Brukere).
+const LAST_SEEN_MS = 3600e3;
+async function lastSeenSchema(db) {
+  try { await db.prepare('ALTER TABLE users ADD COLUMN last_seen INTEGER').run(); } catch { /* finnes */ }
+}
+async function touchLastSeen(env, row) {
+  const t = Date.now();
+  if (row.last_seen && t - row.last_seen < LAST_SEEN_MS) return;
+  try { await env.DB.prepare('UPDATE users SET last_seen = ?2 WHERE id = ?1').bind(row.id, t).run(); } catch { /* bare pynt */ }
+}
+
 async function currentUser(req, env, url) {
+  const row = await sessionUser(req, env, url);
+  if (row) await touchLastSeen(env, row);
+  return row;
+}
+async function sessionUser(req, env, url) {
   if (!isDev(env, url)) return accessUser(req, env);
   const t = cookie(req, COOKIE);
   if (!t || t.length > 100) return null;

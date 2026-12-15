@@ -614,6 +614,8 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
 
 test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
   await go('#/brukere');
+  // Sist aktiv: eieren har brukt siden nå, så tidspunktet står på raden
+  await expect(page.locator('tr', { hasText: '(deg)' }).locator('[data-lastseen]')).not.toHaveText('–');
   await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');
   await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
   await page.locator('#grant button').click();

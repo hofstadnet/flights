@@ -2300,9 +2300,10 @@ Store.ready.then(function () {
           <span class="sp"></span><button class="btn sm" id="importlist">Flytt til appen</button></div>` : ''}
       </section>
       <section class="card flush"><div class="card-head pad"><h2>Brukere</h2><span class="sp"></span><span class="muted small">${users.length} med tilgang som har logget inn</span></div>
-        <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
-          <td><select class="sm" data-uclub="${esc(u.id)}">${opts(u.club)}</select></td><td class="muted">${u.since ? new Date(u.since).toLocaleDateString('nb-NO') : '–'}</td></tr>`).join('')}</tbody></table>
-        <p class="muted small pad">Hvem som får logge inn, styres under Tilgang over. Her velger du klubben til dem som har logget inn.</p></section>
+        <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th><th>Sist aktiv</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
+          <td><select class="sm" data-uclub="${esc(u.id)}">${opts(u.club)}</select></td><td class="muted">${u.since ? new Date(u.since).toLocaleDateString('nb-NO') : '–'}</td>
+          <td class="muted nowrap" data-lastseen>${u.lastSeen ? new Date(u.lastSeen).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td></tr>`).join('')}</tbody></table>
+        <p class="muted small pad">Hvem som får logge inn, styres under Tilgang over. Her velger du klubben til dem som har logget inn. Sist aktiv er sist personen brukte Flylogg, oppdatert høyst én gang i timen. Bare det siste tidspunktet lagres.</p></section>
       <section class="card"><h2>Ny klubb</h2><form id="newclub" class="fgrid">
         <label>Id<input name="cid" required pattern="[a-z0-9-]{2,20}" placeholder="f.eks. klubba"></label>
         <label>Kortnavn<input name="cshort" required maxlength="12"></label><label class="wide">Navn<input name="cname" required maxlength="80"></label>
