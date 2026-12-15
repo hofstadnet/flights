@@ -304,6 +304,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   som følges, løftes kameraet til det ser fri linje. Avspillingen på en tur slutter når den siste av de viste
   pilotene har landet: lander du først, står du på landingen mens klokka går videre for de andre. Høydegrafen nederst
   går da også forbi landingen (markert med en stiplet strek), så du kan dra videre i sporene til de andre.
+- «Følg» har bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
 - Pilotlista viser høyde over bakken for hver pilot i lufta («AGL», above ground level), regnet fra terrenget i 3D-kartet.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
