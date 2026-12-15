@@ -25,12 +25,13 @@ const S = scenario();
 let page, problems = [];
 const trackGets = []; // GET-forespørsler etter klubbspor, til testen av tursiden
 
-// Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404.
+// Alt som ikke går til den lokale serveren: bilder blir ensfargede fliser, resten svarer 404. Flisene kan leses av siden
+// (CORS), slik Kartverkets fliser kan.
 // Da er testene uavhengige av nett, og siden må tåle at stedsnavn, luftrom o.l. mangler.
 async function offline(p) {
   await p.route((url) => url.hostname !== 'localhost', (route) => {
     const u = route.request().url();
-    if (route.request().resourceType() === 'image' || /\.png|tile\//.test(u)) return route.fulfill({ status: 200, contentType: 'image/png', body: /terrarium/.test(u) ? ELEV : IMG });
+    if (route.request().resourceType() === 'image' || /\.png|tile\//.test(u)) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: /terrarium/.test(u) ? ELEV : IMG });
     return route.fulfill({ status: 404, body: '' });
   });
 }
@@ -339,7 +340,7 @@ test('dagsvisningen med turer langt fra hverandre viser ett område om gangen i 
   // Begge pilotene der er i lufta, de tre i Norge har landet
   await expect(page.locator('#live')).toContainText('2 av 5');
   // Kartet zoomer til piloten, og topokartet har fliser fra OpenStreetMap der Kartverket ikke har kart
-  const hosts = () => page.evaluate(() => [...document.querySelectorAll('#map img.leaflet-tile')].map((i) => new URL(i.src).hostname));
+  const hosts = () => page.evaluate(() => [...document.querySelectorAll('#map .leaflet-tile img, #map img.leaflet-tile')].map((i) => new URL(i.src).hostname));
   await page.locator('.viz-tabs [data-v="map"]').click();
   await expect.poll(hosts, { timeout: 20_000 }).toContain('tile.openstreetmap.org');
   expect(await hosts()).not.toContain('cache.kartverket.no');
