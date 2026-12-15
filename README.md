@@ -25,7 +25,7 @@ flightlog.org. Siden heter «Flylogg» og er bare for eieren og pilotene eieren 
 | `npm run build` | Kopierer bibliotekene og skriftene til `public/vendor/` |
 | `npm run check` | CSP-sjekken: ingen innebygd kode eller ressurser fra andre opprinnelser |
 | `npm run test:unit` | Enhetstestene |
-| `npm run test:e2e` | Nettlesertestene (Playwright) mot en egen lokal Worker på port 4350, med oppdiktede piloter og spor i [tests/e2e/](tests/e2e/). Kjører også i CI |
+| `npm run test:e2e` | Nettlesertestene (Playwright) mot en egen lokal Worker på port 4350, med oppdiktede piloter og spor i [tests/e2e/](tests/e2e/). Kjører i CI på main, ikke på pull requests |
 
 `.dev.vars` lokalt (ligger aldri i git):
 
