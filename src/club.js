@@ -77,9 +77,11 @@ async function readImage(req) {
   return { buf, type };
 }
 
-const imgResponse = (obj) => new Response(obj.body, { headers: {
+// cache: false for bilder som bare noen får se (andres profilbilde). Da gjenbruker ikke nettleseren bildet etter at
+// delingen er slått av (ASVS V14.3.2).
+const imgResponse = (obj, cache = true) => new Response(obj.body, { headers: {
   'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
-  'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': cache ? 'private, max-age=300' : 'no-store', 'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline',
 } });
 
@@ -129,7 +131,7 @@ export async function clubRoutes(path, m, req, env, me, isAdmin, h) {
       if (!u || !p.pub || !((!!me.club && u.club === me.club) || p.statsVis === 'alle')) return err(404, 'Finnes ikke');
     }
     const obj = await env.TRACKS.get('img/u/' + r[1]);
-    return obj ? imgResponse(obj) : err(404, 'Finnes ikke');
+    return obj ? imgResponse(obj, r[1] === me.id) : err(404, 'Finnes ikke');
   }
 
   // Klubben: navn, kortnavn, logo og medlemmene som viser profilen

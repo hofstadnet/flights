@@ -234,6 +234,8 @@
     const elevPx = (px, py) => {
       px = Math.max(0, Math.min(ew - 1, px | 0)); py = Math.max(0, Math.min(eh - 1, py | 0));
       const o = (py * ew + px) * 4;
+      // En høydeflis som ikke kom, er gjennomsiktig i mosaikken. Da er høyden ukjent, ikke −32 768 m.
+      if (ed[o + 3] === 0) return null;
       return ed[o] * 256 + ed[o + 1] + ed[o + 2] / 256 - 32768;
     };
     const groundAt = (x, zz) => elevPx(((x + Wm / 2) / Wm) * ew, ((zz + Hm / 2) / Hm) * eh);
@@ -293,7 +295,7 @@
       lp.set([x, p.alt, zz], j * 3);
       const col = colorFor(p.vario);
       lc.set([col.r, col.g, col.b], j * 3);
-      cp.set([x, p.alt, zz, x, Math.min(g, p.alt), zz], j * 6);
+      cp.set([x, p.alt, zz, x, g == null ? p.alt : Math.min(g, p.alt), zz], j * 6);
       cc.set([col.r, col.g, col.b, col.r, col.g, col.b], j * 6);
     });
     let lineMat = null, mainLine = null;
@@ -509,7 +511,7 @@
         const q1 = pts2[Math.min(pts2.length - 1, lo + 3)], q2 = pts2[Math.min(pts2.length - 1, lo + 6)];
         const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
         if (q1 !== p) orient(ob.mk, [x, p.alt, zz], loc(q1), q2 !== q1 ? loc(q2) : null);
-        ob.st.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, groundAt(x, zz), zz)]);
+        ob.st.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, groundAt(x, zz) ?? p.alt, zz)]);
       }
     }
 
@@ -589,7 +591,7 @@
         let best = { lat: f.lat, lon: f.lon, g: -Infinity };
         for (let dy = -300; dy <= 300; dy += 30) for (let dx = -300; dx <= 300; dx += 30) {
           const la = f.lat + dy / 111320, lo = f.lon + dx / (111320 * cosL), [x, zz] = toLocal(la, lo), g = groundAt(x, zz);
-          if (g > best.g) best = { lat: la, lon: lo, g };
+          if (g != null && g > best.g) best = { lat: la, lon: lo, g };
         }
         f.top = best; f.h = best.g;
       }
@@ -622,7 +624,7 @@
       const ps = ob.o.points, st = Math.max(1, Math.ceil(ps.length / 3000)), sl = [];
       for (let i = 0; i < ps.length; i += st) sl.push(ps[i]);
       const pos = new Float32Array(sl.length * 6), idx2 = [];
-      sl.forEach((p, j) => { const [x, zz] = toLocal(p.lat, p.lon); pos.set([x, p.alt, zz, x, Math.min(groundAt(x, zz), p.alt), zz], j * 6); });
+      sl.forEach((p, j) => { const [x, zz] = toLocal(p.lat, p.lon); const g = groundAt(x, zz); pos.set([x, p.alt, zz, x, g == null ? p.alt : Math.min(g, p.alt), zz], j * 6); });
       for (let j = 0; j < sl.length - 1; j++) { const a = j * 2; idx2.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx2);
       const cur = new THREE.Mesh(g, curtain.material);
@@ -682,11 +684,11 @@
       const [x, zz] = toLocal(p.lat, p.lon);
       marker.position.set(x, p.alt, zz);
       const g = groundAt(x, zz);
-      ring.position.set(x, g + 2, zz);
+      ring.position.set(x, (g ?? 0) + 2, zz); ring.visible = !hide && g != null;
       const p1 = pts[Math.min(pts.length - 1, rel + 3)], p2 = pts[Math.min(pts.length - 1, rel + 6)];
       const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
       if (p1 !== p) orient(marker, [x, p.alt, zz], loc(p1), p2 !== p1 ? loc(p2) : null);
-      stick.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, g, zz)]);
+      stick.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, g ?? p.alt, zz)]);
       curJ = rel;
       placeOthers(tOthers ?? p.t);
       // follow: false, 'main' (hovedsporet) eller id-en til en annen pilot. Kameraet flyttes med, vinkelen beholdes.
@@ -704,7 +706,7 @@
         }
         clearTerrain();
       }
-      return { ground: g, agl: p.alt - g };
+      return { ground: g, agl: g == null ? null : p.alt - g };
     }
     placeMarker(an.takeoffIdx);
 
@@ -791,7 +793,10 @@
       else requestAnimationFrame(loop);
     })();
 
-    status.textContent = img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '';
+    status.textContent = [
+      img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '',
+      elev.ok < elev.total ? `Terrengdata mangler for ${elev.total - elev.ok} av ${elev.total} høydefliser. Høyde over bakken vises ikke der.` : '',
+    ].filter(Boolean).join(' · ');
     if (!status.textContent) status.remove();
 
     // Skarpere flyfoto, nærmest sporet først, fire høydefliser om gangen. Hver flis byttes når bildet er klart.

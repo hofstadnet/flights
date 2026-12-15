@@ -15,6 +15,7 @@ serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstar
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML som tekst) | R2, nøkkel `t/<tur-id>`, med eieren i metadata |
 | Tema (lyst, mørkt, som systemet) og design (Flylogg eller Fjord) | localStorage i nettleseren |
+| Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 
 Synlighet per tur: **privat** (bare eieren), **klubb** (medlemmer av samme klubb) eller **offentlig** (alle innloggede).
 Standard for nye turer er privat, og kan endres på Turer-siden, der også mange turer kan endres samtidig.
@@ -24,9 +25,17 @@ Serveren:
 - avgjør synlighet i SQL-spørringen, så turer man ikke har tilgang til, aldri sendes til nettleseren
 - svarer 404 både for «finnes ikke» og «ikke din» på turer og spor
 - lar bare eieren endre og slette turer og spor
-- sender aldri notater, vinge-id, hendelser eller vurdering til andre enn eieren
-- bruker økt-cookie med HttpOnly og SameSite=Strict (Secure på https), lagrer bare SHA-256 av øktnøkkelen, og
-  krever hodet `X-Flylogg: 1` og samme opphav på alle endringer (CSRF)
+- sender aldri notater, vinge-id, hendelser eller vurdering til andre enn eieren. Vingenavnet og sporfilen slik den
+  ble lastet opp (med navn og vinge fra fila og posisjoner før avgang og etter landing), får alle som kan se turen.
+  Det står i teksten på Turer-siden og på personvernsiden.
+- sletter sporet i R2 før turen i D1. Feiler R2, står begge igjen, og et nytt forsøk fullfører. Et spor som er blitt
+  liggende uten tur (etter et avbrudd før denne rekkefølgen), slettes ved et nytt forsøk når sporet er merket med
+  samme eier
+- svarer `Cache-Control: no-store` på andres profilbilder, så nettleseren ikke gjenbruker et bilde etter at
+  delingen er slått av. Ditt eget bilde og klubblogoen huskes i fem minutter
+- bruker i drift Cloudflare Access sin cookie (`CF_Authorization`, HttpOnly, SameSite=Lax, 24 timer, se
+  `infra/main.tf`). Lokalt brukes en egen økt-cookie med HttpOnly og SameSite=Strict, der bare SHA-256 av
+  øktnøkkelen lagres. Begge steder kreves hodet `X-Flylogg: 1` og samme opphav på alle endringer (CSRF)
 - logger ingenting fra forespørselen
 
 Lokalt viser forsiden testbrukere i stedet for Google: eieren (klubben), klubbmedlem og gjest utenfor klubben. Det
@@ -40,8 +49,11 @@ Forsiden og personvernsiden er åpne for alle ([beslutning 0006](decisions/0006-
   vises appen.
 - «Logg inn med Google» går til `/api/login`. Access står foran `/api/` og logger inn med Google, og Workeren sender
   tilbake til `/`. Siden man var på (`#/…`), huskes i `sessionStorage` og åpnes etter innloggingen.
+- Logger brukeren ut, eller er innloggingen borte (svar 401 eller videresending fra Access), lastes siden på nytt og
+  viser forsiden. Svar som kommer etterpå, gis ikke videre (`leaving` i `store.js`), så det ikke dukker opp
+  feilmeldinger mens siden lastes.
 - `/personvern` er `public/personvern.html`: hva som lagres, hvem som ser det, hvilke tjenester siden bruker, og
-  sletting. Den lenkes fra forsiden og fra sidemenyen i appen. Endres det som lagres eller hvilke tjenester siden
+  sletting. Den lenkes fra forsiden, fra sidemenyen i appen og fra Innstillinger › Konto. Endres det som lagres eller hvilke tjenester siden
   bruker, oppdateres personvernsiden i samme pull request.
 
 ## pgpilot.app
@@ -62,7 +74,11 @@ Henting av turene krever abonnementet Support pgpilot. Uten det svarer pgpilot 4
   koblingen til pgpilot beholdes.
 - Tokenet lagres kryptert (AES-GCM, nøkkel `TOKEN_KEY` i `.dev.vars`) i D1 og sendes aldri til nettleseren.
   «Koble fra» trekker det tilbake hos pgpilot. Tilbakekallet fra pgpilot finner brukeren via `state` (tilfeldig, 30
-  minutter, brukes én gang), fordi økt-cookien med SameSite=Strict ikke følger med fra et annet nettsted.
+  minutter, brukes én gang), fordi den lokale økt-cookien med SameSite=Strict ikke følger med fra et annet nettsted.
+- Koblingen må fullføres i nettleseren som startet den: `/api/pgpilot/connect` legger `state` i en cookie
+  (`flylogg_pgp`, HttpOnly, SameSite=Lax, bare for `/api/pgpilot/callback`, 30 minutter), og callback krever at den
+  er lik `state` i svaret. Er noen logget inn, må det også være brukeren som startet. Ellers kunne en annen bruker
+  sende sin egen startlenke og få pgpilot-kontoen til mottakeren koblet til seg (ASVS V10.1.2).
 
 ## flightlog.org
 
@@ -140,7 +156,8 @@ det egne startstedet eller pgpilot.
 ## Eksport
 
 Innstillinger › «Eksporter dataene dine»: ZIP med `flylogg.json` (turer med alle felter, vinger, egne startsteder,
-innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
+noen innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Kvitteringen teller sporene som faktisk kom med.
+Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet. Profil og øvrig utstyr er ikke med. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
 åpnes rett i Excel). Koblinger til pgpilot og flightlog.org tas med som ID-er, aldri tokener.
 
 ## API og MCP
@@ -308,6 +325,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   går da også forbi landingen (markert med en stiplet strek), så du kan dra videre i sporene til de andre.
 - «Følg» har bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
 - Pilotlista viser høyde over bakken for hver pilot i lufta («AGL», above ground level), regnet fra terrenget i 3D-kartet.
+  Mangler en høydeflis, er høyden der ukjent: tallboksen viser «–», pilotlista ingen AGL, bakken i høydegrafen får et
+  hull, og 3D-kartet sier hvor mange høydefliser som mangler. Før ble en manglende flis lest som −32 768 moh.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
@@ -318,6 +337,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   spilles av, tones avspilleren og pilotlista ut etter 3 sekunder uten bevegelse. Mellomrom spiller av og pauser, og
   piltastene spoler (Shift for lengre hopp). På smale skjermer er dette standard, og valget huskes. Med menyene
   synlige går menylinja i én rad som kan rulles sidelengs.
+- **Meny på smal skjerm** (1000 px og smalere): hovedvalgene ruller sidelengs og tones ut mot høyre. Innstillinger
+  og Logg ut står alltid ytterst til høyre. Tema, design og personvern ligger under Innstillinger › Konto.
 - **Tabeller på mobil.** Turlista viser dato, flysted, tid og XC på smale skjermer. Vinge, starter, maks høyde, kilde
   og synlighet skjules. Brede tabeller kan rulles sidelengs i kortet.
 
@@ -426,6 +447,10 @@ råd ut fra mønstre i sporene (`js/coach.js`). Den sammenligner med perioden f�
 - Tilgang: eieren gir og fjerner tilgang under Innstillinger › Brukere med e-postadressen til Google-kontoen, navn og
   eventuelt klubb. Adressen lagres bare som SHA-256, med en forkortet adresse til visning (`access_invites`). Workeren
   avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)).
+  «Fjern tilgang» sletter også API-tokenene til brukeren, så tilgangen stenges i REST og MCP samtidig. En adresse som
+  også står i `ALLOWED_USERS`, har fortsatt tilgang derfra.
+  «Gå ut av klubben» tømmer klubben både på brukeren og i tilgangen fra appen, så utmeldingen gjelder også etter neste
+  innlogging. En klubb som står i `ALLOWED_USERS`, settes likevel ved hver innlogging.
   «Flytt til appen» kopierer adressene i `ALLOWED_USERS` inn som tilganger i appen, så lista kan fjernes. Eierens klubb står i
   `OWNER_CLUB` i `wrangler.jsonc`.
 - Klubber fra NLF: `src/nlf-clubs.js` har HPS-klubbene i Norges Luftsportforbund (navn, sted, posisjon, nettside og om

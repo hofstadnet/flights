@@ -116,7 +116,11 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     return json({ ok: true });
   }
   if (path === '/club/leave' && m === 'POST') {
-    await db.prepare('UPDATE users SET club = NULL WHERE id = ?').bind(me.id).run();
+    // Klubben i en tilgang fra appen settes ved hver innlogging. Den må tømmes også, ellers er man med igjen neste gang.
+    await db.batch([
+      db.prepare('UPDATE users SET club = NULL WHERE id = ?').bind(me.id),
+      db.prepare('UPDATE access_invites SET club = NULL WHERE email_hash IN (SELECT email_hash FROM user_emails WHERE user_id = ?)').bind(me.id),
+    ]);
     return json({ ok: true });
   }
 
@@ -196,7 +200,11 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
   const ar = path.match(/^\/admin\/access\/([0-9a-f]{64})$/);
   if (ar && m === 'DELETE') {
     if (!isOwner) return err(403, 'Bare eieren av siden');
-    await db.prepare('DELETE FROM access_invites WHERE email_hash = ?').bind(ar[1]).run();
+    // Tilgangen stenges også for API og MCP: tokenene til brukeren slettes sammen med tilgangen
+    await db.batch([
+      db.prepare('DELETE FROM api_tokens WHERE user_id IN (SELECT user_id FROM user_emails WHERE email_hash = ?)').bind(ar[1]),
+      db.prepare('DELETE FROM access_invites WHERE email_hash = ?').bind(ar[1]),
+    ]);
     return json({ ok: true });
   }
 

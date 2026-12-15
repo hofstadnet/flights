@@ -300,9 +300,24 @@ h2 { font-size: 17px; font-weight: 700; }
 .avatar { background: linear-gradient(135deg, var(--ice), var(--blue)); color: #fff; font-size: 13px; }
 .reset { color: var(--soft); font-size: 12px; padding-left: 10px; }
 main { padding: 32px 40px 80px; max-width: 1480px; }
+/* Innstillinger › Konto: tema, design, Logg ut og personvern */
+.acct-look { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0 4px; }
+.acct-look > div { display: flex; align-items: center; gap: 8px; }
+.acct-actions { display: flex; align-items: center; gap: 16px; margin: 14px 0 0; }
+/* Innstillinger og Logg ut: ikon med en trykkflate på minst 32 px */
+.me .link { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 8px; }
+.me .link:hover { background: var(--surface-3); }
+.me .link + .link { margin-left: 0; }
 @media (max-width: 1000px) {
-  .side { position: sticky; top: 0; z-index: 1000; flex-direction: row; align-items: center; padding: 10px 14px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
-  .side nav { display: flex; gap: 4px; } .navh, .me, .reset, .proto { display: none; } .side nav a span { white-space: nowrap; }
+  /* Menyen ruller sidelengs og tones ut mot høyre, så det synes at det er flere valg. Innstillinger og Logg ut står
+     alltid ytterst til høyre (ASVS V7.4.4). Tema, design og personvern ligger under Innstillinger › Konto. */
+  .side { position: sticky; top: 0; z-index: 1000; min-width: 0; flex-direction: row; align-items: center; padding: 8px 8px 8px 14px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .side nav { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding-right: 28px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .navh, .reset, .proto, .side .side-design, .side-foot { display: none; } .side nav a span { white-space: nowrap; }
+  .side .me { flex: none; margin: 0; padding: 2px; gap: 2px; background: transparent; }
+  .side .me .avatar, .side .me .me-who { display: none; }
+  .me .link { min-width: 40px; min-height: 40px; }
   main { padding: 20px 16px 60px; }
 }
 

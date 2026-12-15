@@ -465,6 +465,14 @@ Store.ready.then(function () {
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
   const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'privat';
+  // Synligheten for nye turer gjelder først når serveren har lagret den. Feiler lagringen, står det forrige valget.
+  async function saveDefaultVis(sel, done) {
+    const before = defaultVis(), v = sel.value;
+    sel.disabled = true; toast('Lagrer …');
+    try { await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: v }); done(); }
+    catch (e) { sel.value = before; toast('Kunne ikke lagre synligheten, den er fortsatt ' + VIS_TEXT[before].toLowerCase() + '. Prøv igjen. (' + e.message + ')'); }
+    finally { sel.disabled = false; }
+  }
   const visOpts = (sel) => Object.entries(VIS_TEXT).map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${t}</option>`).join('');
   const isOwner = (f) => f.own !== false; // lastet opp av meg (kan også være en annen pilots spor)
   const myFlights = async () => (await Store.allFlights()).filter(isMine);
@@ -603,7 +611,7 @@ Store.ready.then(function () {
         <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
       </div>
       <section class="card visbar">
-        <div><b>Hvem ser turene?</b> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, vinge og hendelser vises aldri til andre.</span></div>
+        <div><b>Hvem ser turene?</b> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporfilen kan lastes ned slik du lastet den opp, med navn og vinge fra fila og posisjoner før avgang og etter landing.</span></div>
         <div class="visctl">
           <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
           <label>De <b id="vn">0</b> turene som vises <select id="vbulk">${visOpts('')}</select></label>
@@ -632,7 +640,7 @@ Store.ready.then(function () {
       $('#list').innerHTML = flightTable(shown, together || new Map(), sort);
       $('#vn').textContent = shown.length;
     };
-    $('#vdef').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), visibility: e.target.value }); toast('Nye turer blir ' + VIS_TEXT[e.target.value].toLowerCase()); };
+    $('#vdef').onchange = (e) => saveDefaultVis(e.target, () => toast('Nye turer blir ' + VIS_TEXT[e.target.value].toLowerCase()));
     $('#vapply').onclick = async () => {
       const v = $('#vbulk').value, list = shown.filter((f) => f.visibility !== v);
       if (!list.length) { toast('Ingen turer å endre'); return; }
@@ -1286,7 +1294,7 @@ Store.ready.then(function () {
       const ph = late == null ? an.phases.find((x) => A + x.s <= i && i <= A + x.e) : null;
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(T) : '–'}</b><span>${late != null ? 'landet' : ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
         <div><b>${num(p.alt)} m</b><span>høyde</span></div>
-        ${g ? `<div><b>${num(g.agl)} m</b><span>over bakken</span></div>` : ''}
+        ${g ? (g.agl != null ? `<div><b>${num(g.agl)} m</b><span>over bakken</span></div>` : '<div title="Terrengdata mangler for dette punktet"><b>–</b><span>over bakken</span></div>') : ''}
         <div><b style="color:${p.vario > 0 ? '#ff7a59' : '#8ec5ff'}">${p.vario != null ? signed(p.vario, 1) : '–'}</b><span>m/s</span></div>
         <div><b>${p.speed != null ? num(p.speed * 3.6) : '–'}</b><span>km/t</span></div>
         <div><b>${km(Analysis.dist(an.takeoff, p))}</b><span>fra start</span></div>`;
@@ -2168,7 +2176,7 @@ Store.ready.then(function () {
       try { const r = await Store.members.importList(); toast(r.moved === 1 ? 'Én adresse er flyttet inn i appen' : `${r.moved} adresser er flyttet inn i appen`); pageUsers(); } catch (x) { toast(x.message); }
     };
     $$('[data-unaccess]').forEach((b) => b.onclick = async () => {
-      if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn.`)) return;
+      if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn, og API-tokenene til personen slettes.`)) return;
       try { await Store.members.revoke(b.dataset.unaccess); toast('Tilgangen er fjernet'); pageUsers(); } catch (x) { toast(x.message); }
     });
     $('#newclub').onsubmit = async (e) => {
@@ -3398,6 +3406,14 @@ Store.ready.then(function () {
       <p class="muted small pad2">${sc && p.xcType ? `Flyloggen: ${esc(sc.type)}. pgpilot: ${esc(XT[p.xcType] || p.xcType)}. ` : ''}Forskjeller kommer av høydekilde (GPS eller baro), hvor start og landing settes, og glatting. pgpilot bruker 30 s snitt for stig, vi 60 s.</p></section>`;
   }
 
+  // Svar fra pgpilot-koblingen (src/pgpilot.js), som tekst
+  const PG_ERRORS = {
+    'annen-nettleser': 'Den ble startet i en annen nettleser eller av en annen bruker. Start koblingen på nytt her.',
+    'utløpt': 'Det tok for lang tid. Start koblingen på nytt.',
+    'ukjent-forespørsel': 'Forespørselen er ukjent eller allerede brukt. Start koblingen på nytt.',
+    'mangler-kode': 'pgpilot sendte ikke noe svar. Start koblingen på nytt.',
+    access_denied: 'Du avslo tilgangen hos pgpilot.',
+  };
   async function pagePgpilot() {
     const stale = pageToken();
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -3406,7 +3422,7 @@ Store.ready.then(function () {
     if (stale()) return;
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › pgpilot</h1></header>
-      ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget (${esc(q.get('feil'))}).</div>` : ''}
+      ${q.get('ok') ? '<div class="alert ok">Koblet til pgpilot.</div>' : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget. ${esc(PG_ERRORS[q.get('feil')] || `(${q.get('feil')})`)}</div>` : ''}
       <section class="card">
         <h2>Kobling</h2>
         ${st.connected ? `<p>Koblet til <b>${esc(st.name || 'pgpilot')}</b>. Tilgangen varer til ${fmtDate(new Date(st.expiresAt).toISOString().slice(0, 10))}${st.scope ? ` (${esc(st.scope)})` : ''}.</p>
@@ -4025,10 +4041,13 @@ Store.ready.then(function () {
     const day = new Date().toISOString().slice(0, 10);
     if (!full) { download(`flylogg-turer-${day}.csv`, flightsCsv(list), 'text/csv'); return; }
     const files = {}, enc = new TextEncoder(), used = new Set();
-    let k = 0;
-    for (const f of list.filter((x) => x.track)) {
-      st.textContent = `Henter spor ${++k} …`;
-      const tr = await Store.getTrack(f.id).catch(() => null); if (!tr) continue;
+    const withTrack = list.filter((x) => x.track), missing = [];
+    let k = 0, n = 0;
+    for (const f of withTrack) {
+      st.textContent = `Henter spor ${++n} av ${withTrack.length} …`;
+      const tr = await Store.getTrack(f.id).catch(() => null);
+      if (!tr || typeof tr.text !== 'string') { missing.push(f); continue; }
+      k++;
       let name = `spor/${f.date}_${String(tr.name || f.id).replace(/[\\/:*?"<>|]/g, '_')}`; while (used.has(name)) name = name.replace(/(\.\w+)?$/, '_' + f.id + '$1'); used.add(name);
       files[name] = enc.encode(tr.text); f._file = name;
     }
@@ -4037,11 +4056,13 @@ Store.ready.then(function () {
     files['flylogg.json'] = enc.encode(JSON.stringify({ format: 'flylogg-eksport', version: 1, exported: new Date().toISOString(), user: { name: Store.me?.fullName || Store.me?.name || null },
       flights: list.map(strip), wings: wings(), sites: Store.LS.get('sites', []), prefs: { visibility: pr.visibility, glide: pr.glide, flightlogSites: pr.flightlogSites } }, null, 2));
     files['turer.csv'] = enc.encode(flightsCsv(list));
-    files['LESMEG.txt'] = enc.encode('Eksport fra flyloggen ' + day + '.\r\nflylogg.json: alle turer, vinger, egne startsteder og innstillinger.\r\nturer.csv: turene som tabell (semikolon, UTF-8).\r\nspor/: sporfilene slik de ble lastet opp.\r\n');
+    files['LESMEG.txt'] = enc.encode('Eksport fra flyloggen ' + day + '.\r\nflylogg.json: alle turer, vinger, egne startsteder og noen innstillinger.\r\nturer.csv: turene som tabell (semikolon, UTF-8).\r\nspor/: sporfilene slik de ble lastet opp.\r\n'
+      + (missing.length ? `\r\nUFULLSTENDIG: ${k} av ${withTrack.length} spor kom med. Disse kunne ikke hentes:\r\n${missing.map((f) => `${f.date} ${f.launchName || ''} (${f.id})`).join('\r\n')}\r\n` : ''));
     list.forEach((f) => { delete f._file; });
     st.textContent = 'Pakker …';
     download(`flylogg-${day}.zip`, fflate.zipSync(files, { level: 6 }), 'application/zip');
-    st.textContent = `${list.length} turer og ${k} spor eksportert`;
+    st.textContent = `${list.length} ${list.length === 1 ? 'tur' : 'turer'} eksportert. ${k} av ${withTrack.length} spor ble med.`
+      + (missing.length ? ` ${missing.length} spor kunne ikke hentes. Se LESMEG.txt i arkivet, og prøv igjen.` : '');
   }
 
   // ---------- Innstillinger ----------
@@ -4101,6 +4122,11 @@ Store.ready.then(function () {
       <section class="card"><h2>Konto</h2>
         <p>${esc(me.fullName || me.name || 'Pilot')}</p>
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
+        <div class="acct-look">
+          <div><span class="muted small">Tema</span> <div class="design" role="group" aria-label="Tema">${[['light', 'Lyst'], ['auto', 'Som systemet'], ['dark', 'Mørkt']].map(([v, t]) => `<button type="button" data-theme-pick="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>
+          <div><span class="muted small">Design</span> <div class="design" role="group" aria-label="Design"><button type="button" data-design-set="flylogg" aria-pressed="false">Flylogg</button><button type="button" data-design-set="fjord" aria-pressed="false">Fjord</button></div></div>
+        </div>
+        <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="/personvern" target="_blank" rel="noopener">Personvern</a></p>
       </section>
       ${profileCard(pr)}
       ${me.owner ? '<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p><a class="btn" href="#/brukere">Åpne brukere</a></section>' : ''}
@@ -4136,7 +4162,7 @@ Store.ready.then(function () {
       <section class="card"><h2>Eksporter dataene dine</h2>
         <p class="muted small">Alt flyloggen har om deg: turer med alle felter, sporfilene slik de ble lastet opp, vinger, egne startsteder og innstillinger.
           Koblinger til pgpilot og flightlog.org tas med som ID-er, aldri tokener.</p>
-        <p><button class="btn primary" id="exzip">Last ned alt (ZIP)</button> <button class="btn" id="excsv">Bare turene (CSV)</button> <span class="muted small" id="exst"></span></p>
+        <p><button class="btn primary" id="exzip">Turer og spor (ZIP)</button> <button class="btn" id="excsv">Bare turene (CSV)</button> <span class="muted small" id="exst"></span></p>
       </section>`;
     const fmtTs = (t) => (t ? new Date(t).toLocaleDateString('nb-NO') : '–');
     const loadTokens = async () => {
@@ -4167,7 +4193,12 @@ Store.ready.then(function () {
       try { const j = await Store.profile.avatar(await shrinkImage(f, 256, true)); setSidebarAvatar(j.avatar); toast('Profilbildet er lagret'); route(); } catch (x) { toast(x.message); }
     };
     if ($('#avdel')) $('#avdel').onclick = async () => { try { await Store.profile.removeAvatar(); setSidebarAvatar(null); route(); } catch (x) { toast(x.message); } };
-    $('#setvis').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), visibility: e.target.value }); toast('Lagret'); };
+    $('#setvis').onchange = (e) => saveDefaultVis(e.target, () => toast('Lagret'));
+    // Tema og design: de samme valgene som i sidemenyen, som er skjult på smal skjerm
+    const markTheme = () => $$('[data-theme-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === Theme.pref())));
+    $$('[data-theme-pick]').forEach((b) => b.onclick = () => { Theme.set(b.dataset.themePick); markTheme(); });
+    markTheme(); Theme.apply();
+    $('#setlogout').onclick = () => Store.logout();
   }
 
   function setSidebarAvatar(stamp) {

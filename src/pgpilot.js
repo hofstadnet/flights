@@ -21,6 +21,19 @@ const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const rand = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
 
+// Koblingen må fullføres i samme nettleser som startet den (ASVS V10.1.2). Ellers kan noen sende sin egen
+// startlenke til en annen pilot og få pgpilot-kontoen til den piloten koblet til sin egen bruker. State legges i en
+// kortlivet cookie som bare sendes til callback, og må være lik state i svaret fra pgpilot.
+const BIND = 'flylogg_pgp';
+const bindCookie = (url, value, maxAge) => `${BIND}=${value}; Path=/api/pgpilot/callback; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`;
+const cookieOf = (req, name) => {
+  for (const part of (req.headers.get('Cookie') || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+};
+
 async function aesKey(env) {
   if (!env.TOKEN_KEY) throw Object.assign(new Error('TOKEN_KEY mangler (.dev.vars lokalt, secret i drift)'), { status: 500 });
   return crypto.subtle.importKey('raw', unb64u(env.TOKEN_KEY), 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -102,13 +115,16 @@ export async function pgpilotRoutes(path, m, req, env, url, me, h) {
   // Tilbake fra pgpilot. Økt-cookien (SameSite=Strict) følger ikke med fra et annet nettsted,
   // så brukeren finnes via state, som er tilfeldig, knyttet til brukeren som startet, gyldig i 30 minutter og brukes én gang.
   if (sub === '/callback' && m === 'GET') {
-    const back = (q) => Response.redirect(url.origin + '/#/pgpilot?' + q, 302);
+    // Cookien fra starten slettes uansett utfall
+    const back = (q) => new Response(null, { status: 302, headers: { Location: new URL('/#/pgpilot?' + q, url.origin).href, 'Set-Cookie': bindCookie(url, '', 0), 'Cache-Control': 'no-store' } });
     const state = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
     if (url.searchParams.get('error')) return back('feil=' + encodeURIComponent(url.searchParams.get('error').slice(0, 40)));
     const st = state.length < 100 ? await env.DB.prepare('SELECT * FROM oauth_states WHERE state = ?').bind(state).first() : null;
     if (st) await env.DB.prepare('DELETE FROM oauth_states WHERE state = ?').bind(state).run();
     if (!st) return back('feil=ukjent-forespørsel');
     if (st.expires_at < Date.now()) return back('feil=utløpt');
+    // Startet i en annen nettleser, eller av en annen bruker enn den som er logget inn her
+    if (cookieOf(req, BIND) !== state || (me && me.id !== st.user_id)) return back('feil=annen-nettleser');
     if (!code || code.length > 8000) return back('feil=mangler-kode');
     const c = await client(env, st.redirect_uri);
     const j = await tokenCall(env, { grant_type: 'authorization_code', code, redirect_uri: st.redirect_uri, client_id: c.client_id, code_verifier: st.verifier });
@@ -127,7 +143,7 @@ export async function pgpilotRoutes(path, m, req, env, url, me, h) {
     await env.DB.prepare('DELETE FROM oauth_states WHERE expires_at < ?').bind(Date.now()).run();
     await env.DB.prepare('INSERT INTO oauth_states (state, user_id, verifier, redirect_uri, expires_at) VALUES (?, ?, ?, ?, ?)').bind(state, me.id, verifier, redirectUri, Date.now() + 1800000).run();
     const q = new URLSearchParams({ response_type: 'code', client_id: c.client_id, redirect_uri: redirectUri, scope: SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256' });
-    return Response.redirect(BASE + '/oauth/authorize?' + q, 302);
+    return new Response(null, { status: 302, headers: { Location: BASE + '/oauth/authorize?' + q, 'Set-Cookie': bindCookie(url, state, 1800), 'Cache-Control': 'no-store' } });
   }
 
   if (sub === '/status' && m === 'GET') {

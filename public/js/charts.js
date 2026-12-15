@@ -43,7 +43,7 @@
         for (const s of d.series) {
           if (s.at) { if (an.hasTime) for (let k = 0; k < nT; k += 4) take(s.at(tAt(k))); } else for (let i = a; i <= b; i += step) take(s.get(pts[i], i));
         }
-        if (d.ground && ground) ground.forEach(([, g]) => { lo = Math.min(lo, g); });
+        if (d.ground && ground) ground.forEach(([, g]) => { if (g != null && Number.isFinite(g)) lo = Math.min(lo, g); });
         if (d.minZero) lo = Math.min(0, lo);
         if (d.zero) { const m = Math.max(Math.abs(lo), Math.abs(hi), 1); lo = -m; hi = m; }
         if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
@@ -69,9 +69,19 @@
         }
         // Bakke
         if (d.ground && ground) {
-          ctx.beginPath(); ctx.moveTo(xOf(a, w), bot);
-          ground.forEach(([i, g]) => ctx.lineTo(xOf(i, w), yOf(Math.max(lo, g))));
-          ctx.lineTo(xOf(b, w), bot); ctx.closePath(); ctx.fillStyle = 'rgba(76,118,24,0.22)'; ctx.fill();
+          // Der terrengdata mangler, blir det et hull i bakken i stedet for en bunn langt under null
+          ctx.fillStyle = 'rgba(76,118,24,0.22)';
+          let run = [];
+          const flush = () => {
+            if (run.length > 1) {
+              ctx.beginPath(); ctx.moveTo(xOf(run[0][0], w), bot);
+              run.forEach(([i, g]) => ctx.lineTo(xOf(i, w), yOf(Math.max(lo, g))));
+              ctx.lineTo(xOf(run[run.length - 1][0], w), bot); ctx.closePath(); ctx.fill();
+            }
+            run = [];
+          };
+          ground.forEach(([i, g]) => { if (g != null && Number.isFinite(g)) run.push([i, g]); else flush(); });
+          flush();
         }
         // Serier
         for (const s of d.series) {
