@@ -167,6 +167,8 @@
       revoke: (id) => call('DELETE', '/admin/access/' + encodeURIComponent(id)), importList: () => call('POST', '/admin/access/import'),
       pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),
     },
+    // Kommende konkurranser fra CIVL og Airtribune (src/competitions.js)
+    comps: { list: () => call('GET', '/competitions'), refresh: () => call('POST', '/competitions/refresh', {}) },
     tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
     async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },

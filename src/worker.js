@@ -17,6 +17,7 @@ import { syncSchema, syncRoutes } from './extsync.js';
 import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
+import { compSchema, compRoutes, refreshCompetitions } from './competitions.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer D. Hofstad', club: 'hpgt', owner: true },
@@ -42,7 +43,7 @@ function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
-  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).catch((e) => { schemaReady = null; throw e; });
+  ]).then(() => pgSchema(db)).then(() => apiSchema(db)).then(() => flSchema(db)).then(() => extSchema(db)).then(() => syncSchema(db)).then(() => clubSchema(db)).then(() => membersSchema(db)).then(() => compSchema(db)).catch((e) => { schemaReady = null; throw e; });
   return schemaReady;
 }
 
@@ -202,6 +203,8 @@ async function api(req, env, url) {
   if (clr) return clr;
   const mbr = await memberRoutes(path, m, req, env, me, isOwner, { json, err, readBody });
   if (mbr) return mbr;
+  const cpr = await compRoutes(path, m, req, env, me, isOwner, dev, { json, err, readBody });
+  if (cpr) return cpr;
 
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value FROM kv WHERE user_id = ?').bind(me.id).all();
@@ -294,5 +297,9 @@ export default {
       console.error('Feil i API', e && e.message); // ingen innhold fra forespørselen i loggen
       return err(500, 'Noe gikk galt');
     }
+  },
+  // Cron (wrangler.jsonc): henter kommende konkurranser (src/competitions.js)
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(schema(env.DB).then(() => refreshCompetitions(env.DB)).catch((e) => console.error('Konkurranser: kjøringen feilet', e && e.message)));
   },
 };

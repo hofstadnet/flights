@@ -863,3 +863,8 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .card.flush:not(.viz), .card:has(> .tbl) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .tbl .badge { font-size: 10.5px; padding: 1px 6px; }
 }
+
+/* Konkurranser */
+.compmap { height: 340px; }
+.tbl.comps tr.mhead td { background: var(--surface-2); font-weight: 700; font-size: 12px; text-transform: capitalize; color: var(--soft); }
+.badge.new { background: #F28B3D; color: #fff; }

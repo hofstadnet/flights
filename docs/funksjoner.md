@@ -454,6 +454,25 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
+## Konkurranser
+
+- `#/konkurranser` viser kommende paraglidingkonkurranser i hele verden, XC og hike & fly, i liste og på kart, med
+  utvalg på region (Norden, Europa, utenfor Europa eller ett land), type, FAI-kategori og kilde, og søk.
+- Workeren henter dem hver 6. time (cron i `wrangler.jsonc`, `src/competitions.js`) fra CIVL (JSON-svaret til
+  søkesiden, `paragliding-xc`) og Airtribune (listen som ligger i `window.ATDATA` på `/events/next`). Kildene har
+  ingen offisielle API-er ([beslutning 0010](decisions/0010-konkurranser-fra-uoffisielle-kilder.md)).
+- Acro, presisjon, speedflying, hang og «konkurranser» som varer over 45 dager (ligaer, medlemskap) tas ikke med.
+  Navn med hike, bivouac o.l. merkes som hike & fly.
+- Samme konkurranse hos begge kildene (samme startdato, samme land og et felles ord i navn eller sted) vises én gang,
+  med lenker til begge og opplysningene fra CIVL først.
+- En kilde som feiler eller kommer tom, rører ikke det som er lagret. Etter tre tomme kjøringer på rad sier siden fra
+  at hentingen må rettes. Kommende konkurranser som forsvinner fra en kilde (avlyst eller flyttet), slettes, og
+  konkurranser slettes 30 dager etter at de er ferdige.
+- «Ny» er det som er kommet til siden forrige besøk (`compSeen` i `prefs`). Det som kom med den første hentingen fra
+  en kilde, merkes ikke.
+- Eieren kan hente på nytt med «Hent nå» (`POST /api/competitions/refresh`, høyst hvert 10. minutt). Lokalt legger
+  `POST /api/competitions/dev` inn oppdiktede konkurranser til nettlesertestene.
+
 ## Utvikling
 
 Siden «Utvikling» oppsummerer egne turer med spor over en periode (siste 12 måneder, i år, i fjor eller alle år) og gir

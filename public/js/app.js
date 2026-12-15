@@ -451,7 +451,7 @@ Store.ready.then(function () {
     const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
     $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page || (page === 'tur' && a.dataset.nav === 'turer') || (/^(pgpilot|flightlog)$/.test(page) && a.dataset.nav === 'innstillinger') || (page === 'glid' && a.dataset.nav === 'utstyr') || (page === 'brukere' && a.dataset.nav === 'innstillinger') || (/^(startsteder|flysted)$/.test(page) && a.dataset.nav === 'flysteder')));
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, piloter: pagePilots, brukere: pageUsers, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, klubb: pageClub, statistikk: pageStats, piloter: pagePilots, brukere: pageUsers, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, pgpilot: pagePgpilot, flightlog: pageFlightlog, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps };
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
     if (gen !== routeGen) return; // brukeren har gått videre imens
     await (pages[page] || pageOverview)(arg, arg2);
@@ -3319,6 +3319,98 @@ Store.ready.then(function () {
     return regionJob;
   }
   const siteLink = (id, label) => id ? `<a href="#/flysted/${encodeURIComponent(id)}">${label ?? esc(siteName(id))}</a>` : esc(label || '');
+
+  // ---------- Konkurranser ----------
+  // Kommende konkurranser i hele verden fra CIVL og Airtribune, hentet av Workeren hver 6. time (src/competitions.js)
+  const NORDEN = ['NOR', 'SWE', 'DNK', 'FIN', 'ISL', 'FRO'];
+  const EUROPA = [...NORDEN, 'ALB', 'AND', 'ARM', 'AUT', 'AZE', 'BEL', 'BGR', 'BIH', 'BLR', 'CHE', 'CYP', 'CZE', 'DEU', 'ESP', 'EST', 'FRA', 'GBR', 'GEO', 'GRC',
+    'HRV', 'HUN', 'IRL', 'ITA', 'KOS', 'XKX', 'LIE', 'LTU', 'LUX', 'LVA', 'MCO', 'MDA', 'MKD', 'MLT', 'MNE', 'NLD', 'POL', 'PRT', 'ROU', 'RUS', 'SMR', 'SRB',
+    'SVK', 'SVN', 'TUR', 'UKR'];
+  const COMP_REGIONS = { norden: 'Norden', europa: 'Europa', verden: 'Utenfor Europa' };
+  const COMP_CATS = { cat1: 'FAI Cat 1', cat2: 'FAI Cat 2', none: 'Uten sanksjon' };
+  const COMP_KINDS = { xc: 'XC', hf: 'Hike & fly' };
+  const inRegion = (c, r) => !r || (r === 'norden' ? NORDEN.includes(c.country) : r === 'europa' ? EUROPA.includes(c.country) : !!c.country && !EUROPA.includes(c.country));
+  function fmtRange(a, b) {
+    const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+    if (a === b) return `${d1}. ${MONTHS[m1 - 1]} ${y1}`;
+    if (y1 === y2 && m1 === m2) return `${d1}.–${d2}. ${MONTHS[m1 - 1]} ${y1}`;
+    if (y1 === y2) return `${d1}. ${MONTHS[m1 - 1]} – ${d2}. ${MONTHS[m2 - 1]} ${y1}`;
+    return `${d1}. ${MONTHS[m1 - 1]} ${y1} – ${d2}. ${MONTHS[m2 - 1]} ${y2}`;
+  }
+  async function pageComps() {
+    const stale = pageToken();
+    let data;
+    try { data = await Store.comps.list(); } catch (e) { if (!stale()) view.innerHTML = `<header class="page-head"><h1>Konkurranser</h1></header><p>Kunne ikke hente konkurransene: ${esc(e.message)}</p>`; return; }
+    if (stale()) return;
+    const prefs = Store.LS.get('prefs', {});
+    // «Ny» er det som er kommet til siden forrige besøk. Ved første besøk: det som er kommet den siste uken.
+    const seenBefore = prefs.compSeen || Date.now() - 7 * 864e5;
+    const isNew = (c) => !c.initial && c.firstSeen > seenBefore;
+    const all = data.competitions;
+    const f = { q: '', region: '', kind: '', cat: '', src: '', nye: false, ...(prefs.compFilter || {}) };
+    const countries = [...new Map(all.filter((c) => c.country).map((c) => [c.country, c.countryName || c.country])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'nb'));
+    const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    const ago = (t) => { if (!t) return 'aldri'; const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `for ${Math.round(h / 24)} dager siden`; };
+    const broken = data.sources.filter((s) => s.emptyRuns >= 3);
+    view.innerHTML = `
+      <header class="page-head"><h1>Konkurranser</h1><div class="actions">${Store.me?.owner ? '<button class="btn" id="crefresh">Hent nå</button>' : ''}</div></header>
+      ${broken.map((s) => `<div class="insight warn"><b>${esc(s.name)} har ikke gitt noen konkurranser de siste ${s.emptyRuns} gangene.</b> Siden deres er trolig endret, så hentingen må rettes. Det som ble hentet ${esc(ago(s.lastOk))}, vises fortsatt.</div>`).join('')}
+      <div class="filters">
+        <input type="search" id="cq" placeholder="Søk i navn, sted og land …" value="${esc(f.q)}">
+        <select id="creg"><option value="">Hele verden</option>${opt(COMP_REGIONS, f.region)}${countries.length ? `<optgroup label="Land">${countries.map(([k, v]) => `<option value="land:${esc(k)}" ${f.region === 'land:' + k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</optgroup>` : ''}</select>
+        <select id="ckind"><option value="">XC og hike & fly</option>${opt(COMP_KINDS, f.kind)}</select>
+        <select id="ccat"><option value="">Alle kategorier</option>${opt(COMP_CATS, f.cat)}</select>
+        <select id="csrc"><option value="">Alle kilder</option>${data.sources.map((s) => `<option value="${esc(s.id)}" ${f.src === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <label class="chk"><input type="checkbox" id="cnew" ${f.nye ? 'checked' : ''}> Bare nye</label>
+      </div>
+      <section class="card flush"><div id="compmap" class="compmap"></div></section>
+      <div id="csum" class="sumline"></div>
+      <section class="card flush" id="clist"></section>
+      <p class="muted small">Konkurransene hentes hver 6. time fra ${data.sources.map((s) => `${esc(s.name)} (${s.lastOk ? `${num(s.count)} hentet ${esc(ago(s.lastOk))}` : 'ikke hentet ennå'})`).join(' og ')}.
+        Samme konkurranse hos begge slås sammen. Sjekk alltid datoene og påmeldingen hos arrangøren.</p>`;
+    const map = L.map('compmap', { scrollWheelZoom: false, worldCopyJump: true });
+    topoLayer().addTo(map);
+    const layer = L.layerGroup().addTo(map);
+    cleanup.push(() => map.remove());
+    // Besøket er registrert når siden forlates, så «ny» står så lenge siden er åpen
+    cleanup.push(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), compSeen: Date.now() }));
+    const link = (c) => c.links[0].url;
+    function draw() {
+      const q = f.q.trim().toLowerCase();
+      const list = all.filter((c) => (!q || `${c.name} ${c.place || ''} ${c.countryName || ''}`.toLowerCase().includes(q))
+        && (f.region.startsWith('land:') ? c.country === f.region.slice(5) : inRegion(c, f.region))
+        && (!f.kind || c.kind === f.kind) && (!f.cat || c.category === f.cat) && (!f.src || c.links.some((l) => l.source === f.src)) && (!f.nye || isNew(c)));
+      const nNew = list.filter(isNew).length;
+      $('#csum').textContent = `${num(list.length)} ${list.length === 1 ? 'konkurranse' : 'konkurranser'}${nNew ? `, ${num(nNew)} ${nNew === 1 ? 'ny' : 'nye'} siden sist` : ''}`;
+      let month = '';
+      $('#clist').innerHTML = list.length ? `<table class="tbl comps"><thead><tr><th>Dato</th><th>Konkurranse</th><th>Sted</th><th>Kategori</th><th class="r">Påmeldt</th><th>Kilde</th></tr></thead><tbody>${list.map((c) => {
+        const m = c.start.slice(0, 7), head = m !== month ? `<tr class="mhead"><td colspan="6">${esc(MONTHS[+m.slice(5) - 1])} ${m.slice(0, 4)}</td></tr>` : '';
+        month = m;
+        return `${head}<tr data-comp="${esc(c.id)}"><td class="nowrap">${esc(fmtRange(c.start, c.end))}</td>
+          <td><a href="${esc(link(c))}" target="_blank" rel="noopener noreferrer"><b>${esc(c.name)}</b></a>${c.kind === 'hf' ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : ''}${isNew(c) ? ' <span class="badge new">Ny</span>' : ''}</td>
+          <td>${esc([c.place, c.countryName || c.country].filter(Boolean).join(', ')) || '<span class="muted">–</span>'}</td>
+          <td class="muted">${c.category ? esc(COMP_CATS[c.category] || '') : '–'}</td><td class="r">${c.pilots ? num(c.pilots) : '<span class="muted">–</span>'}</td>
+          <td class="nowrap">${c.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc((data.sources.find((s) => s.id === l.source) || {}).name || l.source)}</a>`).join(' · ')}</td></tr>`;
+      }).join('')}</tbody></table>` : `<p class="muted pad">${all.length ? 'Ingen konkurranser passer med utvalget.' : 'Ingen konkurranser er hentet ennå. De hentes hver 6. time.'}</p>`;
+      layer.clearLayers();
+      const pts = list.filter((c) => c.lat != null && c.lon != null).map((c) => {
+        L.circleMarker([c.lat, c.lon], { radius: 7, color: '#12354A', weight: 1.5, fillColor: c.kind === 'hf' ? '#7BB33A' : '#F28B3D', fillOpacity: 0.9 })
+          .bindTooltip(esc(`${c.name}: ${fmtRange(c.start, c.end)}`)).on('click', () => window.open(link(c), '_blank', 'noopener')).addTo(layer);
+        return [c.lat, c.lon];
+      });
+      if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 8 }); else map.setView([50, 10], 3);
+    }
+    const save = () => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), compFilter: { ...f, q: '' } }); draw(); };
+    $('#cq').oninput = (e) => { f.q = e.target.value; draw(); };
+    for (const [id, k] of [['#creg', 'region'], ['#ckind', 'kind'], ['#ccat', 'cat'], ['#csrc', 'src']]) $(id).onchange = (e) => { f[k] = e.target.value; save(); };
+    $('#cnew').onchange = (e) => { f.nye = e.target.checked; save(); };
+    if ($('#crefresh')) $('#crefresh').onclick = async (e) => {
+      e.target.disabled = true; toast('Henter konkurransene …');
+      try { const r = await Store.comps.refresh(); toast(`Hentet ${Object.entries(r.counts).map(([k, n]) => `${num(n)} fra ${(data.sources.find((s) => s.id === k) || {}).name || k}`).join(' og ')}`); if (!stale()) pageComps(); }
+      catch (x) { toast(x.message); e.target.disabled = false; }
+    };
+    draw();
+  }
 
   async function pageSites() {
     const stale = pageToken();
