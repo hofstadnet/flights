@@ -482,7 +482,18 @@ Store.ready.then(function () {
   // siden eller binde seg til bryterne der: pageToken() gir en sjekk som er sann når siden er forlatt.
   let routeGen = 0;
   const pageToken = () => { const g = routeGen; return () => g !== routeGen; };
+  // Når bokmerket for flightlog.org henter til dette vinduet, tar siden imot meldingene fra det. Byttes siden, slutter
+  // den å ta imot, og bokmerket stopper fordi ingenting blir lagret. Mens hentingen pågår, åpnes andre sider derfor i en
+  // ny fane, og denne blir stående. Har det ikke kommet noe fra bokmerket på 5 minutter, regnes hentingen som stoppet.
+  let flRunAt = 0;
+  const flRunning = () => Date.now() - flRunAt < 5 * 60e3;
+  window.addEventListener('beforeunload', (e) => { if (flRunning()) e.preventDefault(); });
   async function route() {
+    if (flRunning()) {
+      const want = location.hash || '#/oversikt';
+      if (want.split('?')[0] !== '#/flightlog') { history.replaceState(null, '', '#/flightlog'); window.open(location.pathname + want, '_blank', 'noopener'); }
+      return;
+    }
     const gen = ++routeGen;
     cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     cleanup = [];
@@ -4382,7 +4393,7 @@ Store.ready.then(function () {
 
     const res = $('#flres'), siteInfo = new Map(), kml = new Map(), fails = [];
     let list = [], plan = null;
-    const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
+    const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p>${flRunning() ? '<p class="muted small">La dette vinduet stå på denne siden til hentingen er ferdig. Andre sider åpnes i en ny fane så lenge.</p>' : ''}</section>`; };
     if (!window.opener) { sharedFromOthers(); return; }
     let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
     let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
@@ -4395,6 +4406,7 @@ Store.ready.then(function () {
     const onMsg = async (e) => {
       if (e.origin !== FL || e.source !== window.opener || !e.data || typeof e.data.type !== 'string') return;
       const d = e.data;
+      if (plan || d.type === 'flylogg-list') flRunAt = Date.now();
       if (d.type === 'flylogg-hello') { if (!plan) window.opener.postMessage({ type: 'flylogg-ready' }, FL); return; }
       if (d.type === 'flylogg-list' && Array.isArray(d.flights)) {
         // Bokmerket venter på svaret. Mens flyloggen jobber, sier den fra hvert 5. sekund, og en feil sendes tilbake.
@@ -4433,6 +4445,7 @@ Store.ready.then(function () {
         window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
         show(`${list.length} turer på flightlog.org. ${plan.matched} finnes her. Henter ${plan.sitesNeeded.length} startsteder og ${plan.tracks.length} spor …`);
         } catch (err) {
+          flRunAt = 0;
           const msg = `Flyloggen stoppet før hentingen: ${err?.message || err}`;
           res.innerHTML = `<div class="alert">${esc(msg)}</div>`;
           window.opener?.postMessage({ type: 'flylogg-error', message: msg }, FL);
@@ -4489,9 +4502,13 @@ Store.ready.then(function () {
         })();
         clubP.add(p); p.finally(() => clubP.delete(p));
         if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
+      } else if (d.type === 'flylogg-club-track') {
+        // Et spor som ikke kan lagres (f.eks. for stort), telles som feilet, så bokmerket ikke venter på kvittering for det
+        clubFail++;
+        window.opener?.postMessage({ type: 'flylogg-club-saved', n: clubSaved + clubFail }, FL);
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
-      else if (d.type === 'flylogg-error') res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`;
-      else if (d.type === 'flylogg-done' && plan) { window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone, clubsPrev).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
+      else if (d.type === 'flylogg-error') { flRunAt = 0; res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`; }
+      else if (d.type === 'flylogg-done' && plan) { flRunAt = 0; window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone, clubsPrev).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {}); await review(); if (clubOn) toast(`Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`); }
     };
     window.addEventListener('message', onMsg);
     cleanup.push(() => window.removeEventListener('message', onMsg));

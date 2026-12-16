@@ -1,8 +1,8 @@
 // Bokmerket for flightlog.org mot et oppdiktet flightlog.org: Playwright svarer på alle forespørslene dit, med sider i
 // samme form som kilden. Sjekker at hele hentingen går gjennom (egne turer, klubber, piloter, startsteder og spor), at
 // høyst tre forespørsler mot flightlog.org går samtidig, at hver pilot hentes én gang, at neste kjøring bare henter det
-// som er nytt, at hentingen ikke venter på tidtakere (som i en fane i bakgrunnen), og at bokmerket på bokmerkelinja
-// laster koden fra flyloggen. Alle piloter, klubber, steder og spor er oppdiktede.
+// som er nytt, at hentingen ikke venter på tidtakere (som i en fane i bakgrunnen), at vinduet med flyloggen ikke bytter
+// side midt i hentingen, og at bokmerket på bokmerkelinja laster koden fra flyloggen. Alle piloter, klubber, steder og spor er oppdiktede.
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
@@ -68,6 +68,8 @@ const WINGS = `<html><body><table><tr><td><input value="Testvinge 2"></td><td><i
 const TRACKS = new Set(['82001', '83001', '82101', '84001', ...PILOTS.map((_, i) => String(81000 + i))]);
 
 let ctx, app, fl, problems = [], hits = [], active = 0, peak = 0, loaderFails = false, loaderHits = 0;
+// Holder igjen sporene fra flightlog.org til testen slipper dem (så hentingen står midt i)
+let hold = null;
 const BM = readFileSync(new URL('../../public/js/flightlog-bookmarklet.js', import.meta.url), 'utf8');
 
 // Det oppdiktede flightlog.org. Hvert svar tar litt tid, så samtidige forespørsler kan telles.
@@ -79,6 +81,7 @@ async function flightlog(route) {
     return html(`<html><head><link rel="icon" href="data:,"></head><body><p>Oppdiktet flightlog.org</p><a href="?l=1&a=30&user_id=${ME}">Min side</a></body></html>`);
   }
   hits.push(u.search);
+  if (hold && q.get('rqtid') === '19') await hold;
   active++; peak = Math.max(peak, active);
   await new Promise((r) => setTimeout(r, 120));
   active--;
@@ -197,6 +200,37 @@ test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt'
   expect(count(new RegExp(`a=43&year=${YY}(&|$)`))).toBe(2);
   expect(count(new RegExp(`a=43&year=${YY - 1}(&|$)`))).toBe(new Date().getMonth() < 3 ? 2 : 0);
   await expect(popup.locator('#toast')).toContainText('0 nye eller endrede turer og 0 spor lagret');
+  expect(problems).toEqual([]);
+  await popup.close();
+});
+
+// Feil fra drift: brukeren gikk til en annen side i vinduet med flyloggen mens bokmerket hentet. Da sluttet siden å ta
+// imot sporene, og bokmerket stoppet med «Flyloggen lagrer ikke sporene».
+test('vinduet med flyloggen blir på siden mens hentingen pågår, og andre sider åpnes i en ny fane', async () => {
+  await app.goto('/#/flightlog');
+  const href = await app.locator('#flbm').getAttribute('href');
+  let release;
+  hold = new Promise((r) => { release = r; });
+  hits = []; peak = 0;
+  await fl.goto('https://flightlog.org/fl.html?l=1&a=1');
+  await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
+  watch(popup);
+  await expect.poll(() => count(/rqtid=19/), { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect(popup.locator('#flres')).toContainText('La dette vinduet stå på denne siden');
+
+  const [other] = await Promise.all([ctx.waitForEvent('page'), popup.evaluate(() => { location.hash = '#/turer'; })]);
+  await expect.poll(() => other.url()).toMatch(/#\/turer$/);
+  await other.close();
+  await expect(popup).toHaveURL(/#\/flightlog$/);
+
+  release(); hold = null;
+  await expect(fl.locator('body')).toContainText(/Flylogg: (Ferdig|Feil)/, { timeout: 120_000 });
+  expect(await fl.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
+  await expect(popup.locator('#flres')).toContainText('Turer på flightlog.org', { timeout: 60_000 });
+  // Når hentingen er ferdig, bytter lenkene side som vanlig
+  await popup.evaluate(() => { location.hash = '#/turer'; });
+  await expect(popup).toHaveURL(/#\/turer$/);
   expect(problems).toEqual([]);
   await popup.close();
 });
