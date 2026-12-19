@@ -265,3 +265,26 @@ test('klubblogo: egen logo for mørkt tema, som bare klubben ser og bare eieren 
   assert.equal((await call(MEDLEM, '/img/club/testklubb/dark')).status, 404);
   assert.equal((await call(EIER, '/club/logo', { method: 'DELETE' })).status, 200);
 });
+
+test('API-et gir startstedsregisteret, men aldri klubbpilotenes turer', async () => {
+  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Flysteder', days: 30 } })).json.token;
+  const bearer = { Authorization: 'Bearer ' + t };
+  env.DB.raw.exec(`INSERT OR REPLACE INTO fl_sites (key, start_id, country_id, name, lat, lon, ele, descr) VALUES
+    ('s9001', '9001', '160', 'Testøya, Nordheia', 69.1, 15.8, 320, 'Ring tårnet før flyging'),
+    ('s9002', '9002', '160', 'Testøya, Sørheia', 69.0, 15.7, 250, ''),
+    ('s9003', '9003', '73', 'Utlandstoppen', 46.1, 7.1, 1800, '')`);
+  const get = async (q) => (await call(null, '/v1/sites' + q, { headers: bearer }));
+  const one = (await get('?start=9001')).json;
+  assert.deepEqual(one.sites, [{ startId: '9001', countryId: '160', name: 'Testøya, Nordheia', lat: 69.1, lon: 15.8, eleM: 320, description: 'Ring tårnet før flyging',
+    url: 'https://flightlog.org/fl.html?l=1&a=22&country_id=160&start_id=9001' }]);
+  assert.deepEqual((await get('?q=Testøya')).json.sites.map((s) => s.startId).sort(), ['9001', '9002']);
+  assert.deepEqual((await get('?lat=69.05&lon=15.75&km=20')).json.sites.map((s) => s.startId).sort(), ['9001', '9002']);
+  const land = (await get('?country=160&limit=1')).json;
+  assert.ok(land.total >= 2); assert.equal(land.sites.length, 1);
+  assert.equal((await get('')).status, 400);
+  assert.equal((await call(null, '/v1/sites?start=9001')).status, 401, 'uten token');
+  const mcp = await call(null, '/mcp', { method: 'POST', headers: bearer, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_sites', arguments: { start: '9002' } } } });
+  assert.equal(mcp.json.result.structuredContent.sites[0].name, 'Testøya, Sørheia');
+  const tools = (await call(null, '/mcp', { method: 'POST', headers: bearer, body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } })).json.result.tools.map((x) => x.name);
+  assert.ok(!tools.some((n) => /ext|club|klubb|pilot/i.test(n)), 'ingen verktøy for klubbpiloter');
+});

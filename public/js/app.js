@@ -4835,9 +4835,10 @@ Store.ready.then(function () {
             <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
             <li><code>GET /api/v1/flights/{id}</code> og <code>/api/v1/flights/{id}/track</code> (sporfila)</li>
             <li><code>GET /api/v1/wings</code>, <code>/api/v1/takeoffs</code>, <code>/api/v1/stats?year=2026</code></li>
+            <li><code>GET /api/v1/sites?start=235,331</code>, <code>?q=Andøya</code>, <code>?lat=68.8&amp;lon=16.4&amp;km=10</code> eller <code>?country=160&amp;limit=500&amp;offset=0</code> (startstedsregisteret fra flightlog.org: ID, navn, posisjon, høyde og beskrivelse)</li>
           </ul>
           <p class="small">MCP (for AI-assistenter): legg til <code>${esc(location.origin)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
-            Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>get_track</code>.</p>
+            Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
         </details>
       </section>
       <section class="card"><h2>Eksporter dataene dine</h2>
