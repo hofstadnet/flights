@@ -61,7 +61,7 @@ export async function flRoutes(path, m, req, env, url, me, h) {
   // Startsteder i landene som ennå ikke har detaljer fra startstedssiden (bokmerket henter dem), og lagring av detaljene
   if (path === '/flsites/details' && m === 'GET') {
     const cs = (url.searchParams.get('countries') || '').split(',').filter((x) => /^\d{1,5}$/.test(x)).slice(0, 300);
-    const limit = Math.min(2000, Math.max(1, +url.searchParams.get('limit') || 1000));
+    const limit = Math.min(20000, Math.max(1, +url.searchParams.get('limit') || 1000));
     if (!cs.length) return h.json({ sites: [], left: 0 });
     const where = `start_id IS NOT NULL AND details_at IS NULL AND country_id IN (${cs.map(() => '?').join(',')})`;
     const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fl_sites WHERE ${where}`).bind(...cs).first();

@@ -214,9 +214,9 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 Bokmerket for flightlog.org kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
 Velg under Innstillinger › flightlog.org. For hvert land hentes KML-eksporten bak «view all starts in google earth»
 (én forespørsel per land): navn, koordinater, høyde og beskrivelse.
-Ett land om gangen. Deretter leser bokmerket startstedssiden for startstedene i de samme landene som ennå ikke har
-detaljer, høyst 1000 per kjøring, to om gangen: region, høydeforskjell (slik den er skrevet inn), startretninger, lenke
-til mer info, foto og rekord, og alle feltene som tekst (`fl_sites.details`). Resten tas ved neste kjøring.
+Ett land om gangen. Deretter leser bokmerket startstedssiden for alle startstedene i databasen som ennå ikke har
+detaljer, to om gangen: region, høydeforskjell (slik den er skrevet inn), startretninger, lenke
+til mer info, foto og rekord, og alle feltene som tekst (`fl_sites.details`). Detaljene lagres i bunker på 50, så en avbrutt henting fortsetter der den slapp neste gang.
 
 - Startstedets ID hos flightlog.org står i den siste lenken i beskrivelsen. Beskrivelsen kan også lenke til andre
   startsteder.

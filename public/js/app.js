@@ -4360,7 +4360,7 @@ Store.ready.then(function () {
           Det må dras på nytt når bokmerket endres.</p>` : ''}
         <p><label>Flystedsdatabase <select id="fldb">${[['', 'Ikke hent'], ['mine', 'Landene jeg har fløyet i'], ['all', 'Alle land (tar lang tid)']].map(([k, v]) => `<option value="${k}" ${k === (Store.LS.get('prefs', {}).flDb ?? 'mine') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <span class="muted small" id="fldbn"></span></p>
-        <p class="muted small">Bokmerket henter også detaljene fra hver startstedsside (region, startretninger, lenke, foto og høydeforskjellen som er skrevet inn der), høyst 1000 startsteder per kjøring.</p>
+        <p class="muted small">Bokmerket henter også detaljene fra hver startstedsside (region, startretninger, lenke, foto og høydeforskjellen som er skrevet inn der), for alle startstedene i databasen. Første gang tar det flere timer; stopper det, fortsetter neste kjøring der det slapp.</p>
         <h3>Klubbenes turer</h3>
         <p class="muted small" id="flclubn">Henter klubbene …</p>
         <div id="flclubs"></div>
@@ -4410,11 +4410,11 @@ Store.ready.then(function () {
         const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
         let skipCountries = [], dbCountries = [];
         try { dbCountries = (await Store.flSites.stats()).countries.filter((c) => c.n > 0).map((c) => String(c.country_id)); skipCountries = dbCountries; } catch { /* henter alt */ }
-        // Detaljer fra startstedssidene (region, retninger, lenke, foto …): høyst 1000 per kjøring, resten neste gang
+        // Detaljer fra startstedssidene (region, retninger, lenke, foto …) for alle startstedene i databasen som mangler dem.
+        // Lagres underveis, så stopper hentingen, fortsetter neste kjøring der den slapp.
         let details = [];
-        if (dbMode) {
-          const dc = dbMode === 'all' ? dbCountries : countries.filter((x) => dbCountries.includes(x));
-          try { if (dc.length) { const r = await Store.flSites.missingDetails(dc); details = r.sites; detailsLeft = r.left - r.sites.length; } } catch { /* hoppes over */ }
+        if (dbMode && dbCountries.length) {
+          try { const r = await Store.flSites.missingDetails(dbCountries); details = r.sites; detailsLeft = r.left - r.sites.length; } catch { /* hoppes over */ }
         }
         // Klubbene: lista over klubbene i Norge hentes hver gang (til valget over), pilotene bare for de valgte klubbene.
         // Et bokmerke fra før det kunne hente flere klubber (uten v), får ingen klubber, bare beskjed om å legge det inn på nytt.

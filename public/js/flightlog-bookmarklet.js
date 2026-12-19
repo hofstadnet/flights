@@ -263,7 +263,7 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
       } catch (err) { if (stopped) throw stopped; send({ type: 'flylogg-fail', what: 'land', id: countries[c], message: String(err.message) }); }
     }
     // Detaljer fra startstedssiden (region, høydeforskjell, retninger, lenke, foto og rekord) for startstedene flyloggen ber
-    // om. Ikke med i KML-eksporten, så én side per startsted, to om gangen, sendt i bunker på 50.
+    // om (alle som mangler). Ikke med i KML-eksporten, så én side per startsted, to om gangen, sendt i bunker på 50.
     var det = (want.details || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)); });
     if (det.length) {
       var dn = 0, buf = [];
