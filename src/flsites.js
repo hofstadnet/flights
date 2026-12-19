@@ -75,9 +75,10 @@ export async function flRoutes(path, m, req, env, url, me, h) {
     const cs = (url.searchParams.get('countries') || '').split(',').filter((x) => /^\d{1,5}$/.test(x)).slice(0, 300);
     const limit = Math.min(20000, Math.max(1, +url.searchParams.get('limit') || 1000));
     if (!cs.length) return h.json({ sites: [], left: 0 });
-    const where = `start_id IS NOT NULL AND details_at IS NULL AND country_id IN (${cs.map(() => '?').join(',')})`;
-    const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fl_sites WHERE ${where}`).bind(...cs).first();
-    const { results } = await env.DB.prepare(`SELECT start_id, country_id FROM fl_sites WHERE ${where} ORDER BY CAST(start_id AS INTEGER) LIMIT ${limit}`).bind(...cs).all();
+    // Land-ID-ene er sjekket som tall og skrives rett inn: D1 tar høyst 100 bundne verdier per spørring, og det er over 100 land
+    const where = `start_id IS NOT NULL AND details_at IS NULL AND country_id IN (${cs.map((c) => `'${c}'`).join(',')})`;
+    const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fl_sites WHERE ${where}`).first();
+    const { results } = await env.DB.prepare(`SELECT start_id, country_id FROM fl_sites WHERE ${where} ORDER BY CAST(start_id AS INTEGER) LIMIT ${limit}`).all();
     return h.json({ sites: results.map((r) => ({ startId: r.start_id, countryId: r.country_id })), left: left.n });
   }
   if (path === '/flsites/details' && m === 'POST') {
