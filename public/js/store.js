@@ -166,7 +166,8 @@
       },
     },
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
-      byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), stats: () => call('GET', '/flsites/stats') },
+      byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), stats: () => call('GET', '/flsites/stats'),
+      missingDetails: (countries, limit = 1000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }) },
     profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
     club: {
       get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo'),

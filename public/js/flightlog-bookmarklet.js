@@ -187,15 +187,22 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
     var n = 0;
     async function site(s) {
       var d = doc(await get('/fl.html?l=1&a=22&country_id=' + s.countryId + '&start_id=' + s.startId)), f = {};
+      var links = [], photos = [];
       d.querySelectorAll('tr').forEach(function (tr) {
         if (tr.cells.length !== 2) return;
         var key = tr.cells[0].textContent.trim();
-        if (key && key.length < 40 && !(key in f)) f[key] = tr.cells[1].textContent.replace(/\s+/g, ' ').trim();
+        if (!key || key.length >= 40 || key in f) return;
+        // Avkryssede retninger o.l. står som avkrysningsbokser: teksten etter hver avkrysset boks tas med
+        var cell = tr.cells[1], ticked = [];
+        cell.querySelectorAll('input[type=checkbox]').forEach(function (cb) { if (cb.checked && cb.previousSibling) ticked.push(cb.previousSibling.textContent.trim()); });
+        f[key] = ticked.length ? ticked.join(' ') : cell.textContent.replace(/\s+/g, ' ').trim();
+        cell.querySelectorAll('a[href]').forEach(function (a) { if (/^https?:/.test(a.href) && !/flightlog\.org/.test(a.href)) links.push({ key: key, href: a.href }); });
+        cell.querySelectorAll('img[src]').forEach(function (im) { if (!/\.gif(\?|$)/i.test(im.src)) photos.push(im.src); });
       });
       var g = d.querySelector('a[href*="earth.google.com/web/search/"]'), ll = g && g.getAttribute('href').match(/search\/(-?[\d.]+),(-?[\d.]+)/);
       var alt = (f['Altitude'] || '').match(/(\d+)\s*meters asl/), drop = (f['Altitude'] || '').match(/Top to bottom\s*(\d+)/);
       return { startId: s.startId, lat: ll ? +ll[1] : null, lon: ll ? +ll[2] : null, ele: alt ? +alt[1] : null, drop: drop ? +drop[1] : null,
-        region: f['region'] || null, description: (f['Description'] || '').slice(0, 2000), record: f['Siterecord'] || null };
+        region: f['region'] || null, description: (f['Description'] || '').slice(0, 2000), record: f['Siterecord'] || null, fields: f, links: links, photos: photos };
     }
     async function pool(items, fn) {
       await each(items, 3, async function (it) {
@@ -254,6 +261,19 @@ window.FLIGHTLOG_BOOKMARKLET = function (dest, opened) {
         check();
         send({ type: 'flylogg-sitedb', countryId: countries[c], sites: out, index: c + 1, of: countries.length });
       } catch (err) { if (stopped) throw stopped; send({ type: 'flylogg-fail', what: 'land', id: countries[c], message: String(err.message) }); }
+    }
+    // Detaljer fra startstedssiden (region, høydeforskjell, retninger, lenke, foto og rekord) for startstedene flyloggen ber
+    // om. Ikke med i KML-eksporten, så én side per startsted, to om gangen, sendt i bunker på 50.
+    var det = (want.details || []).filter(function (s) { return /^\d+$/.test(String(s.startId)) && /^\d+$/.test(String(s.countryId)); });
+    if (det.length) {
+      var dn = 0, buf = [];
+      await each(det, 2, async function (s) {
+        try { var st = await site(s); buf.push({ startId: String(s.startId), fields: st.fields, links: st.links, photos: st.photos }); }
+        catch (err) { if (stopped) throw stopped; send({ type: 'flylogg-fail', what: 'startstedsdetaljer', id: String(s.startId), message: String(err.message) }); }
+        dn++; say('Henter detaljer om startstedene … ' + dn + ' av ' + det.length);
+        if (buf.length >= 50) { send({ type: 'flylogg-sitedetails', sites: buf }); buf = []; }
+      });
+      if (buf.length) send({ type: 'flylogg-sitedetails', sites: buf });
     }
     // Klubbene (offentlige sider). Flyloggen tolker og lagrer sidene på serveren og svarer med antall rader og hvor mange
     // turer som var nye eller endret. Først lista over klubbene i landet (til valget i flyloggen), så de valgte klubbene,

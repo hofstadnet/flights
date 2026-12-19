@@ -203,7 +203,8 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 - REST: `GET /api/v1/me`, `/v1/flights` (`from`, `to`, `limit`, `offset`, `all=1`), `/v1/flights/{id}`,
   `/v1/flights/{id}/track`, `/v1/wings`, `/v1/takeoffs`, `/v1/stats?year=`, `/v1/sites` (startstedsregisteret fra
   flightlog.org: `start=` ID-er, `q=` navn, `lat`/`lon`/`km`, eller `country=` med `limit`/`offset`). Registeret er
-  offentlige data og felles for alle; antall turer fra klubbpilotene er aldri med.
+  offentlige data og felles for alle; antall turer fra klubbpilotene er aldri med. Med detaljene fra startstedssiden:
+  `region`, `dropM` (skrevet inn for hånd), `directions`, `link`, `photos`, `record` og `fields` (alle feltene som tekst).
 - MCP: JSON-RPC over HTTP uten økter (`initialize`, `ping`, `tools/list`, `tools/call`; varsler gir 202).
   Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `search_sites`, `get_track`.
 - Ikke ennå: grenser for antall kall, og OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
@@ -213,7 +214,9 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 Bokmerket for flightlog.org kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
 Velg under Innstillinger › flightlog.org. For hvert land hentes KML-eksporten bak «view all starts in google earth»
 (én forespørsel per land): navn, koordinater, høyde og beskrivelse.
-Ett land om gangen.
+Ett land om gangen. Deretter leser bokmerket startstedssiden for startstedene i de samme landene som ennå ikke har
+detaljer, høyst 1000 per kjøring, to om gangen: region, høydeforskjell (slik den er skrevet inn), startretninger, lenke
+til mer info, foto og rekord, og alle feltene som tekst (`fl_sites.details`). Resten tas ved neste kjøring.
 
 - Startstedets ID hos flightlog.org står i den siste lenken i beskrivelsen. Beskrivelsen kan også lenke til andre
   startsteder.

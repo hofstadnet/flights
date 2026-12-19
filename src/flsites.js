@@ -15,21 +15,69 @@ export function flSchema(db) {
     for (const c of ['lat REAL', 'lon REAL', 'n INTEGER']) {
       try { await db.prepare(`ALTER TABLE fl_nocoord ADD COLUMN ${c}`).run(); } catch { /* finnes */ }
     }
+    // Detaljer fra startstedssiden (region, høydeforskjell, retninger, lenke, foto, rekord og alle feltene som tekst)
+    for (const c of ['details TEXT', 'details_at INTEGER']) {
+      try { await db.prepare(`ALTER TABLE fl_sites ADD COLUMN ${c}`).run(); } catch { /* finnes */ }
+    }
   });
 }
 
 const clean = (v, n) => String(v ?? '').slice(0, n);
 const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
-export const flRow = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, lat: r.lat, lon: r.lon, ele: r.ele, descr: r.descr,
+const parse = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+export const flRow = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, lat: r.lat, lon: r.lon, ele: r.ele, descr: r.descr, details: parse(r.details),
   url: r.start_id ? `https://flightlog.org/fl.html?l=1&a=22&country_id=${r.country_id}&start_id=${r.start_id}` : null });
+
+const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const httpUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && String(u).length <= 500 ? x.href : null; } catch { return null; } };
+// Feltene fra startstedssiden, slik bokmerket leser dem (etikett → tekst, lenker og bilder per etikett), gjort om til faste felter.
+// Etikettene er på engelsk (l=1), men norske varianter godtas også.
+export function flDetails(raw) {
+  const fields = {};
+  for (const [k, v] of Object.entries(raw?.fields && typeof raw.fields === 'object' ? raw.fields : {}).slice(0, 40)) {
+    const key = clean(k, 40).trim();
+    if (key && !/^(description|beskrivelse)$/i.test(key)) fields[key] = clean(v, 1000).trim();
+  }
+  const pick = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1] ?? null;
+  const alt = pick(/^(altitude|høyde)$/i) || '';
+  const diff = pick(/altitude difference|top to bottom|høydeforskjell/i) || (alt.match(/top to bottom\s*:?\s*(\d+)/i) || [])[1] || null;
+  const dirText = pick(/direction|retning/i) || '';
+  const directions = DIRS.filter((d) => new RegExp(`(^|[^A-ZÆØÅ])${d}(?![A-ZÆØÅ])`).test(dirText.toUpperCase().replace(/Ø/g, 'E').replace(/V(?![A-ZÆØÅ])/g, 'W')));
+  const links = Array.isArray(raw?.links) ? raw.links.slice(0, 40) : [];
+  const link = links.filter((l) => /link|info|lenke/i.test(String(l?.key || ''))).map((l) => httpUrl(l.href)).find(Boolean) || null;
+  const photos = [...new Set((Array.isArray(raw?.photos) ? raw.photos : []).map(httpUrl).filter(Boolean))].slice(0, 5);
+  const n = (x) => (x != null && /\d/.test(String(x)) ? num(String(x).match(/-?\d+/)[0], -500, 9000) : null);
+  return { region: pick(/^(region|fylke)/i), dropM: n(diff), directions, link, photos, record: pick(/record|rekord/i), fields };
+}
 
 // Ruter etter innlogging: POST /flsites (høyst 500 per kall), GET /flsites?lat&lon&km, GET /flsites?start=ID, GET /flsites/stats
 export async function flRoutes(path, m, req, env, url, me, h) {
-  if (path !== '/flsites' && path !== '/flsites/stats') return null;
+  if (path !== '/flsites' && path !== '/flsites/stats' && path !== '/flsites/details') return null;
   if (!me) return h.err(401, 'Ikke logget inn');
   if (path === '/flsites/stats' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT country_id, COUNT(*) AS n, MAX(updated_at) AS t FROM fl_sites GROUP BY country_id ORDER BY n DESC').all();
     return h.json({ total: results.reduce((s, r) => s + r.n, 0), countries: results });
+  }
+  // Startsteder i landene som ennå ikke har detaljer fra startstedssiden (bokmerket henter dem), og lagring av detaljene
+  if (path === '/flsites/details' && m === 'GET') {
+    const cs = (url.searchParams.get('countries') || '').split(',').filter((x) => /^\d{1,5}$/.test(x)).slice(0, 300);
+    const limit = Math.min(2000, Math.max(1, +url.searchParams.get('limit') || 1000));
+    if (!cs.length) return h.json({ sites: [], left: 0 });
+    const where = `start_id IS NOT NULL AND details_at IS NULL AND country_id IN (${cs.map(() => '?').join(',')})`;
+    const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fl_sites WHERE ${where}`).bind(...cs).first();
+    const { results } = await env.DB.prepare(`SELECT start_id, country_id FROM fl_sites WHERE ${where} ORDER BY CAST(start_id AS INTEGER) LIMIT ${limit}`).bind(...cs).all();
+    return h.json({ sites: results.map((r) => ({ startId: r.start_id, countryId: r.country_id })), left: left.n });
+  }
+  if (path === '/flsites/details' && m === 'POST') {
+    const b = await h.readBody(req, 4e6);
+    const list = Array.isArray(b.sites) ? b.sites.slice(0, 200) : [];
+    const now = Date.now(), stmts = [];
+    for (const x of list) {
+      if (!/^\d{1,9}$/.test(String(x?.startId || ''))) continue;
+      stmts.push(env.DB.prepare('UPDATE fl_sites SET details = ?1, details_at = ?2 WHERE start_id = ?3').bind(JSON.stringify(flDetails(x)), now, String(x.startId)));
+    }
+    for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+    return h.json({ ok: true, saved: stmts.length });
   }
   if (path === '/flsites' && m === 'GET') {
     const start = url.searchParams.get('start');
@@ -77,8 +125,9 @@ export async function flRoutes(path, m, req, env, url, me, h) {
 // Søk i registeret for det åpne API-et (/api/v1/sites og MCP): start=ID-er, q=navn, lat/lon/km eller country (med limit/offset).
 // Bare registeret selv, aldri turer eller klubbpiloter.
 export async function flSearch(env, a) {
-  const out = (results, total) => ({ total: total ?? results.length, sites: results.map(flRow).map(({ startId, countryId, name, lat, lon, ele, descr, url }) =>
-    ({ startId, countryId, name, lat, lon, eleM: ele ?? null, description: descr || '', url })) });
+  const out = (results, total) => ({ total: total ?? results.length, sites: results.map(flRow).map(({ startId, countryId, name, lat, lon, ele, descr, details: d, url }) =>
+    ({ startId, countryId, name, lat, lon, eleM: ele ?? null, description: descr || '', url, region: d?.region ?? null, dropM: d?.dropM ?? null,
+      directions: d?.directions ?? null, link: d?.link ?? null, photos: d?.photos ?? [], record: d?.record ?? null, fields: d?.fields ?? null })) });
   if (a.start) {
     const ids = String(a.start).split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, 200);
     if (!ids.length) return out([]);
