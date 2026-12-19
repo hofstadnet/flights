@@ -305,3 +305,13 @@ test('detaljene fra startstedssiden lagres og kommer med i API-et', async () => 
   assert.equal((await call(null, '/flsites/details?countries=160')).status, 401);
 });
 
+test('startretningene leses fra vindrosen, og innlogget navn og redaktør blir ikke med', async () => {
+  const { flDetails } = await import('../../src/flsites.js');
+  const d = flDetails({ fields: { 'Home -> Takeoffs -> Norway -> Testheia': '[ Test Testesen ] [ logout ]', region: 'Troms', Updated: '2025-09-07 20:33:06 Test Testesen' },
+    photos: ['https://flightlog.org/fl.html?rqtid=17&w=31&r=30', 'https://flightlog.org/fl.html?rqtid=3&start_id=9101&thumb&2020'] });
+  assert.deepEqual(d.directions, ['SE', 'S', 'SW', 'W', 'NW']);
+  assert.deepEqual(d.photos, ['https://flightlog.org/fl.html?rqtid=3&start_id=9101&thumb&2020']);
+  assert.deepEqual(d.fields, { region: 'Troms', Updated: '2025-09-07 20:33:06' });
+  assert.deepEqual(flDetails({ photos: ['https://flightlog.org/fl.html?rqtid=17&w=129&r=30'] }).directions, ['N', 'NW']);
+});
+

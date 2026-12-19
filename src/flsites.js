@@ -24,7 +24,10 @@ export function flSchema(db) {
 
 const clean = (v, n) => String(v ?? '').slice(0, n);
 const num = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
-const parse = (t) => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+// Detaljene gjøres om på nytt ved lesing, så rader lagret med en eldre tolkning blir riktige uten ny henting
+const parse = (t) => { try { if (!t) return null; const d = JSON.parse(t); const x = flDetails({ fields: d.fields, links: d.link ? [{ key: 'Link', href: d.link }] : [], photos: d.photos });
+  if (!x.directions.length && Array.isArray(d.directions)) x.directions = d.directions.filter((v) => DIRS.includes(v));
+  return x; } catch { return null; } };
 export const flRow = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, lat: r.lat, lon: r.lon, ele: r.ele, descr: r.descr, details: parse(r.details),
   url: r.start_id ? `https://flightlog.org/fl.html?l=1&a=22&country_id=${r.country_id}&start_id=${r.start_id}` : null });
 
@@ -36,16 +39,25 @@ export function flDetails(raw) {
   const fields = {};
   for (const [k, v] of Object.entries(raw?.fields && typeof raw.fields === 'object' ? raw.fields : {}).slice(0, 40)) {
     const key = clean(k, 40).trim();
-    if (key && !/^(description|beskrivelse)$/i.test(key)) fields[key] = clean(v, 1000).trim();
+    let val = clean(v, 1000).trim();
+    // Brødsmulestien øverst på siden har navnet til den innloggede, og «Updated» navnet til den som endret sist: ikke med
+    if (!key || /->/.test(key) || /logout|logg ut/i.test(val) || /^(description|beskrivelse)$/i.test(key)) continue;
+    if (/^(updated|created|oppdatert|opprettet)$/i.test(key)) val = (val.match(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?/) || [''])[0];
+    fields[key] = val;
   }
   const pick = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1] ?? null;
   const alt = pick(/^(altitude|høyde)$/i) || '';
   const diff = pick(/altitude difference|top to bottom|høydeforskjell/i) || (alt.match(/top to bottom\s*:?\s*(\d+)/i) || [])[1] || null;
+  const urls = [...new Set((Array.isArray(raw?.photos) ? raw.photos : []).map(httpUrl).filter(Boolean))];
+  // Startretningene står som et bilde av en vindrose (rqtid=17), der w er en bitmaske: N = 128, NE = 64 … NW = 1
+  const rose = urls.map((u) => new URL(u)).find((u) => u.searchParams.get('rqtid') === '17' && /^\d{1,3}$/.test(u.searchParams.get('w') || ''));
   const dirText = pick(/direction|retning/i) || '';
-  const directions = DIRS.filter((d) => new RegExp(`(^|[^A-ZÆØÅ])${d}(?![A-ZÆØÅ])`).test(dirText.toUpperCase().replace(/Ø/g, 'E').replace(/V(?![A-ZÆØÅ])/g, 'W')));
+  const directions = rose ? DIRS.filter((_, i) => (+rose.searchParams.get('w') >> (7 - i)) & 1)
+    : DIRS.filter((d) => new RegExp(`(^|[^A-ZÆØÅ])${d}(?![A-ZÆØÅ])`).test(dirText.toUpperCase().replace(/Ø/g, 'E').replace(/V(?![A-ZÆØÅ])/g, 'W')));
   const links = Array.isArray(raw?.links) ? raw.links.slice(0, 40) : [];
   const link = links.filter((l) => /link|info|lenke/i.test(String(l?.key || ''))).map((l) => httpUrl(l.href)).find(Boolean) || null;
-  const photos = [...new Set((Array.isArray(raw?.photos) ? raw.photos : []).map(httpUrl).filter(Boolean))].slice(0, 5);
+  // Bare bilder av selve startstedet (start_id i adressen), ikke vindrosen og andre ikoner
+  const photos = urls.filter((u) => /[?&]start_id=\d+/.test(u) || !/flightlog\.org/.test(u)).slice(0, 5);
   const n = (x) => (x != null && /\d/.test(String(x)) ? num(String(x).match(/-?\d+/)[0], -500, 9000) : null);
   return { region: pick(/^(region|fylke)/i), dropM: n(diff), directions, link, photos, record: pick(/record|rekord/i), fields };
 }
