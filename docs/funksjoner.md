@@ -216,7 +216,9 @@ Velg under Innstillinger › flightlog.org. For hvert land hentes KML-eksporten 
 (én forespørsel per land): navn, koordinater, høyde og beskrivelse.
 Ett land om gangen. Deretter leser bokmerket startstedssiden for alle startstedene i databasen som ennå ikke har
 detaljer, to om gangen: region, høydeforskjell (slik den er skrevet inn), startretninger, lenke
-til mer info, foto og rekord, og alle feltene som tekst (`fl_sites.details`). Detaljene lagres i bunker på 50, så en avbrutt henting fortsetter der den slapp neste gang.
+til mer info, foto og rekord, og alle feltene som tekst (`fl_sites.details`). Startretningene leses fra vindrosebildet på siden (bitmaske, N = 128 … NW = 1). Brødsmulestien med
+navnet til den innloggede og navnet på den som endret startstedet sist, lagres ikke. Detaljene tolkes på nytt ved lesing, så
+eldre rader rettes uten ny henting. Detaljene lagres i bunker på 50, så en avbrutt henting fortsetter der den slapp neste gang.
 
 - Startstedets ID hos flightlog.org står i den siste lenken i beskrivelsen. Beskrivelsen kan også lenke til andre
   startsteder.
