@@ -8,6 +8,7 @@
 // - Loggene får aldri token, spørrestreng eller innhold fra forespørselen.
 
 import { latin1Encode, readTrack } from './tracktext.js';
+import { flSearch } from './flsites.js';
 
 const PREFIX = 'fll_';
 const MAX_TOKENS = 20;
@@ -143,6 +144,7 @@ async function rest(path, url, me, env, h) {
   }
   if (path === '/v1/wings') return h.json({ wings: ((await kvOf(env, me.id, 'wings')) || []).map(({ id, name, category, cls, type, since, active }) => ({ id, name, category, class: cls || null, type: type || null, since, active })) });
   if (path === '/v1/takeoffs') return h.json({ takeoffs: ((await kvOf(env, me.id, 'sites')) || []).filter((s) => s.kind !== 'landing').map(({ site, siteName, lat, lon, ele, source, url: u }) => ({ id: site, name: siteName, lat, lon, eleM: ele ?? null, source: source || null, url: u || null })), note: 'Egne startsteder. Flystedene fra flysteder.hpgt.com finnes i flysteder.hpgt.com/flysteder.geojson.' });
+  if (path === '/v1/sites') { const r = await flSearch(env, Object.fromEntries(q)); return r.error ? h.err(400, r.error) : h.json(r); }
   if (path === '/v1/stats') { const y = q.get('year'); return h.json(await stats(me, env, /^\d{4}$/.test(y || '') ? y : null)); }
   return h.err(404, 'Ukjent adresse');
 }
@@ -153,6 +155,7 @@ const TOOLS = [
   { name: 'get_flight', description: 'Henter én tur med nøkkeltall: høyder, strekning, XC, termikk, glidetall, start og landing.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'get_stats', description: 'Oppsummering: antall turer, starter, timer, XC-km og fordeling per gren, vinge og startsted.', inputSchema: { type: 'object', properties: { year: { type: 'number', description: 'Bare dette året' } } } },
   { name: 'list_wings', description: 'Vingene til piloten med gren, type og når de ble tatt i bruk.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'search_sites', description: 'Startstedsregisteret fra flightlog.org: ID, navn, posisjon, høyde og beskrivelse. Søk med ID-er, navn, posisjon eller hele land (Norge = 160).', inputSchema: { type: 'object', properties: { start: { type: 'string', description: 'Kommaseparerte start-ID-er' }, q: { type: 'string', description: 'Del av navnet' }, lat: { type: 'number' }, lon: { type: 'number' }, km: { type: 'number', description: 'Radius, standard 10' }, country: { type: 'string', description: 'Land-ID' }, limit: { type: 'number' }, offset: { type: 'number' } } } },
   { name: 'get_track', description: 'Sporfila (IGC, GPX eller KML) for en tur. Kan være stor.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
 ];
 
@@ -167,6 +170,7 @@ async function callTool(name, a, me, env, h) {
   if (name === 'get_flight') { const r = await rest(`/v1/flights/${String(a.id || '').replace(/[^A-Za-z0-9_-]/g, '')}`, new URL('http://x/'), me, env, h); return r.status === 200 ? r.json() : { error: 'Fant ikke turen' }; }
   if (name === 'get_stats') return stats(me, env, Number.isInteger(+a.year) && a.year ? String(a.year) : null);
   if (name === 'list_wings') { const r = await rest('/v1/wings', new URL('http://x/'), me, env, h); return r.json(); }
+  if (name === 'search_sites') return flSearch(env, a || {});
   if (name === 'get_track') { const t = await trackText(me, env, String(a.id || '').replace(/[^A-Za-z0-9_-]/g, '')); return t ? { name: t.name, text: t.text.slice(0, 2e6) } : { error: 'Fant ikke sporet' }; }
   throw Object.assign(new Error('Ukjent verktøy'), { rpc: -32602 });
 }

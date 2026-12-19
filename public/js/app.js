@@ -4360,6 +4360,7 @@ Store.ready.then(function () {
           Det må dras på nytt når bokmerket endres.</p>` : ''}
         <p><label>Flystedsdatabase <select id="fldb">${[['', 'Ikke hent'], ['mine', 'Landene jeg har fløyet i'], ['all', 'Alle land (tar lang tid)']].map(([k, v]) => `<option value="${k}" ${k === (Store.LS.get('prefs', {}).flDb ?? 'mine') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <span class="muted small" id="fldbn"></span></p>
+        <p class="muted small">Bokmerket henter også detaljene fra hver startstedsside (region, startretninger, lenke, foto og høydeforskjellen som er skrevet inn der), for alle startstedene i databasen. Første gang tar det flere timer; stopper det, fortsetter neste kjøring der det slapp.</p>
         <h3>Klubbenes turer</h3>
         <p class="muted small" id="flclubn">Henter klubbene …</p>
         <div id="flclubs"></div>
@@ -4385,7 +4386,7 @@ Store.ready.then(function () {
     const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p></section>`; };
     if (!window.opener) { sharedFromOthers(); return; }
     let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
-    let clubSites = new Map(), sitesOk = 0, sitesNo = 0;
+    let clubSites = new Map(), sitesOk = 0, sitesNo = 0, detailsSaved = 0, detailsLeft = 0;
     const clubsDone = [], clubsPrev = [];
     // Versjonen av meldingene fra bokmerket. Et eldre bokmerke virker, men henter tregere og må dras på nytt.
     const BM_V = 7;
@@ -4407,8 +4408,14 @@ Store.ready.then(function () {
         show('Finner klubbene og startstedene som skal hentes …');
         const dbMode = Store.LS.get('prefs', {}).flDb ?? 'mine';
         const countries = dbMode === 'all' ? ['all'] : dbMode === 'mine' ? [...new Set(['160', ...list.map((x) => String(x.countryId || '')).filter((x) => /^\d+$/.test(x))])] : [];
-        let skipCountries = [];
-        try { skipCountries = (await Store.flSites.stats()).countries.filter((c) => c.n > 0).map((c) => String(c.country_id)); } catch { /* henter alt */ }
+        let skipCountries = [], dbCountries = [];
+        try { dbCountries = (await Store.flSites.stats()).countries.filter((c) => c.n > 0).map((c) => String(c.country_id)); skipCountries = dbCountries; } catch { /* henter alt */ }
+        // Detaljer fra startstedssidene (region, retninger, lenke, foto …) for alle startstedene i databasen som mangler dem.
+        // Lagres underveis, så stopper hentingen, fortsetter neste kjøring der den slapp.
+        let details = [];
+        if (dbMode && dbCountries.length) {
+          try { const r = await Store.flSites.missingDetails(dbCountries); details = r.sites; detailsLeft = r.left - r.sites.length; } catch { /* hoppes over */ }
+        }
         // Klubbene: lista over klubbene i Norge hentes hver gang (til valget over), pilotene bare for de valgte klubbene.
         // Et bokmerke fra før det kunne hente flere klubber (uten v), får ingen klubber, bare beskjed om å legge det inn på nytt.
         let club = null;
@@ -4430,7 +4437,7 @@ Store.ready.then(function () {
           }
         } catch { /* ingen klubber */ }
         clubOn = !!(club && (club.clubs.length || club.starts.length));
-        window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club }, FL);
+        window.opener.postMessage({ type: 'flylogg-want', tracks: plan.tracks, sites: plan.sitesNeeded, countries, skipCountries, club, details }, FL);
         show(`${list.length} turer på flightlog.org. ${plan.matched} finnes her. Henter ${plan.sitesNeeded.length} startsteder og ${plan.tracks.length} spor …`);
         } catch (err) {
           const msg = `Flyloggen stoppet før hentingen: ${err?.message || err}`;
@@ -4447,6 +4454,9 @@ Store.ready.then(function () {
         for (let i = 0; i < d.sites.length; i += 500) saved += (await Store.flSites.save(d.sites.slice(i, i + 500))).saved || 0;
         dbSaved += saved;
         show(`Flystedsdatabasen: land ${+d.index || 0} av ${+d.of || 0}, ${num(dbSaved)} startsteder lagret …`);
+      } else if (d.type === 'flylogg-sitedetails' && Array.isArray(d.sites)) {
+        try { detailsSaved += (await Store.flSites.saveDetails(d.sites.slice(0, 200))).saved || 0; } catch (e) { fails.push(`startstedsdetaljer: ${esc(e.message)}`); }
+        show(`Detaljer om startstedene: ${num(detailsSaved)} lagret${detailsLeft > 0 ? `, ${num(detailsLeft)} gjenstår til neste kjøring` : ''} …`);
       } else if (d.type === 'flylogg-club-page' && /^\w{1,20}$/.test(String(d.id)) && typeof d.html === 'string' && d.html.length < 6e6) {
         // Bokmerket henter siden, serveren tolker den. Svaret styrer neste side.
         let r = {};
@@ -4835,9 +4845,10 @@ Store.ready.then(function () {
             <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
             <li><code>GET /api/v1/flights/{id}</code> og <code>/api/v1/flights/{id}/track</code> (sporfila)</li>
             <li><code>GET /api/v1/wings</code>, <code>/api/v1/takeoffs</code>, <code>/api/v1/stats?year=2026</code></li>
+            <li><code>GET /api/v1/sites?start=235,331</code>, <code>?q=Andøya</code>, <code>?lat=68.8&amp;lon=16.4&amp;km=10</code> eller <code>?country=160&amp;limit=500&amp;offset=0</code> (startstedsregisteret fra flightlog.org: ID, navn, posisjon, høyde og beskrivelse)</li>
           </ul>
           <p class="small">MCP (for AI-assistenter): legg til <code>${esc(location.origin)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
-            Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>get_track</code>.</p>
+            Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
         </details>
       </section>
       <section class="card"><h2>Eksporter dataene dine</h2>
