@@ -315,3 +315,11 @@ test('startretningene leses fra vindrosen, og innlogget navn og redaktør blir i
   assert.deepEqual(flDetails({ photos: ['https://flightlog.org/fl.html?rqtid=17&w=129&r=30'] }).directions, ['N', 'NW']);
 });
 
+test('startsteder uten detaljer finnes også med over 100 land', async () => {
+  env.DB.raw.exec(`INSERT OR REPLACE INTO fl_sites (key, start_id, country_id, name, lat, lon) VALUES ('s9201', '9201', '150', 'Langtborte', 10, 10)`);
+  const cs = Array.from({ length: 120 }, (_, i) => String(100 + i)).join(',');
+  const r = await call(EIER, '/flsites/details?countries=' + cs + '&limit=20000');
+  assert.equal(r.status, 200);
+  assert.ok(r.json.sites.some((x) => x.startId === '9201'));
+});
+
