@@ -539,6 +539,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   på sidene. Feilbudsjettet er hvor mye som kan gå galt før målet er brutt
   ([beslutning 0016](decisions/0016-malinger-og-logger.md)).
 - Feil i Workeren logges som JSON med feltnavn fra OpenTelemetry (`src/log.js`), med delen av API-et, aldri adressen.
+- Appen sender en ny, tilfeldig W3C `traceparent` på hvert kall (`public/js/store.js`). Ved 500 og 503 logger Workeren
+  `trace_id` (`src/trace.js`) og svarer med `code`, som appen viser som «feilkode» i feilmeldingen. Koden slås opp under
+  Avansert på statussiden. ID-en følger handlingen, ikke personen, og lagres ikke.
 - Faste jobber på samme side: når summer, klasser, konkurranser, måling, rydding og sikkerhetskopi sist gikk (`runJob` i
   `src/status.js`, siste utfall i `app_kv` under `job:<id>`). Feilet eller forsinket jobb varsles øverst på siden.
   Hver jobb har en frist (4 minutter, sikkerhetskopien 12 og flyttingen 10). En jobb over fristen noteres som feilet, og
