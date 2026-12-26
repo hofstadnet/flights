@@ -1,6 +1,6 @@
 // Luftrom over et punkt og langs en oppgave: laveste tak i kontrollert luftrom (TMA, CTA og CTR), med navnet på sonen.
-// Felles for nettleseren (oppgavene, js/app.js) og Workeren (src/airspace.js), uten DOM. Sonene kommer fra
-// fila i oppsettet for kildene, som er tolket fra AIP «uten ansvar»: siden sier alltid at piloten må sjekke selv.
+// Felles for nettleseren (oppgavene, js/app.js) og Workeren (src/airspace.js), uten DOM. Sonene kommer fra den felles
+// luftromstjenesten (src/airspace.js gjør dem om), og kan være ufullstendige: siden sier alltid at AIP og NOTAM gjelder.
 // En sone er { name, cls, lo, hi, poly: [[lon, lat], …] }, med lo og hi i meter over havet.
 (function (root) {
   'use strict';
@@ -58,21 +58,5 @@
     return { ceiling: low, other: [...other.values()] };
   }
 
-  // GeoJSON med luftrom til sonene over. Bare polygoner med navn og grenser i meter tas med.
-  function compact(geo, max = 5000) {
-    const out = [];
-    for (const f of (geo && geo.features) || []) {
-      const p = f.properties || {}, g = f.geometry || {};
-      if (g.type !== 'Polygon' || !Array.isArray(g.coordinates?.[0])) continue;
-      const lo = Number(p['from (m amsl)']), hi = Number(p['to (m amsl)']);
-      if (!Number.isFinite(lo) || !Number.isFinite(hi) || typeof p.name !== 'string') continue;
-      const poly = g.coordinates[0].filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1])).map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]);
-      if (poly.length < 3) continue;
-      out.push({ name: p.name.replace(/[<>]/g, '').slice(0, 60), cls: String(p.class || '').replace(/[^A-Za-z]/g, '').slice(0, 12), lo: Math.round(lo), hi: Math.round(hi), poly });
-      if (out.length >= max) break;
-    }
-    return out;
-  }
-
-  root.Airspace = { CONTROLLED, OTHER, inside, zonesAt, ceilingAt, exitsAtCeiling, alongRoute, compact };
+  root.Airspace = { CONTROLLED, OTHER, inside, zonesAt, ceilingAt, exitsAtCeiling, alongRoute };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -233,39 +233,35 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', 'Add', 'Subtract'].includes(e.key) && over && over.isConnected) e.preventDefault();
     }, true);
   }
-  // Luftrom nær klubbens flysteder (server.airspace i oppsettet for kildene), hentet via Workeren. Bare veiledende: sjekk alltid AIP og NOTAM.
-  // Grensene gjøres om til { m, gnd }: meter, over bakken (GND) eller over havet (MSL og flygenivå).
+  // Luftrommet fra den felles luftromstjenesten, hentet via Workeren (src/airspace.js) for området som vises. Bare
+  // veiledende: dataene kan være ufullstendige, og AIP og NOTAM gjelder alltid. Grensene gjøres om til { m, gnd }:
+  // meter, over bakken (GND) eller over havet (MSL og flygenivå).
   const FT = 0.3048;
   const asM = (l) => ({ m: l.unit === 'FL' ? l.value * 100 * FT : l.unit === 'M' ? l.value : l.value * FT, gnd: l.ref === 'GND' });
   const asText = (l) => (l.ref === 'GND' && !l.value ? 'bakken' : l.unit === 'FL' ? `FL${l.value}` : `${num(l.value)} ${l.unit === 'M' ? 'm' : 'ft'} ${l.ref === 'GND' ? 'over bakken' : 'MSL'} (${num(asM(l).m)} m)`);
-  const AS_COLOR = (q) => (['R', 'P'].includes(q.type) ? '#e8364f' : q.type === 'D' || q.type === 'MTA' || q.type === 'TSA' ? '#ff8a3d' : ['CTR', 'TMA', 'CTA'].includes(q.type) ? '#3b82f6' : q.type === 'TIZ' || q.type === 'RMZ' || q.type === 'TMZ' ? '#a855f7' : q.type === 'ASRA' ? '#4cc38a' : '#8a94a6');
-  const loadAirspace = () => (loadAirspace.p = loadAirspace.p || fetch('/api/airspace', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [] }))
-    .then((j) => (j.features || []).map((ft) => {
-      const q = ft.properties;
-      const lo = asM(q.lower), hi = asM(q.upper);
-      return { ...ft, properties: { ...q, lo, hi, color: AS_COLOR(q), source: window.Src.label('airspace', ''), label: `${q.typeLabel || q.type}${q.class ? ', klasse ' + q.class : ''} · ${asText(q.lower)} – ${asText(q.upper)}${q.byNotam ? ' · aktiveres ved NOTAM' : ''}` } };
-    })).catch(() => []));
-  // Appkoblingen (åpne data) for områder utenfor klubbens region. Formatet gjøres om til det samme som over.
-  const PG_TYPE = { CTA: 'CTA', TMA: 'TMA', CTR: 'CTR', TIZ: 'TIZ', TIA: 'TIZ', RMZ: 'RMZ', TMZ: 'TMZ', R: 'R', P: 'P', D: 'D' };
-  async function pgAirspace(b) {
-    const key = b.map((v) => v.toFixed(2)).join(',');
-    pgAirspace.c = pgAirspace.c || {};
-    if (!pgAirspace.c[key]) pgAirspace.c[key] = fetch('/api/app/airspaces?b=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [] })).then((j) => (j.features || []).map((ft) => {
-      const q = ft.properties || {};
-      const type = PG_TYPE[(q.typeLabel || '').toUpperCase()] || (q.category === 'restricted' ? 'R' : q.category === 'danger' ? 'D' : q.typeLabel);
-      const lo = { m: +q.floorM || 0, gnd: q.floorRef === 'GND' || q.floorRef === 'SFC' }, hi = { m: +q.ceilingM || 0, gnd: q.ceilingRef === 'GND' };
-      return { ...ft, properties: { name: q.name, type, class: q.classLabel, lo, hi, color: AS_COLOR({ type }), source: APP_NAME, label: `${q.typeLabel || ''}${q.classLabel ? ', klasse ' + q.classLabel : ''} · ${q.floorLabel || num(lo.m) + ' m'} – ${q.ceilingLabel || num(hi.m) + ' m'}` } };
-    })).catch(() => []);
-    return pgAirspace.c[key];
+  const AS_COLOR = (q) => (['R', 'P'].includes(q.type) ? '#e8364f' : q.type === 'D' || q.type === 'MTA' || q.type === 'TSA' || q.type === 'TRA' ? '#ff8a3d' : ['CTR', 'TMA', 'CTA', 'ATZ', 'MCTR'].includes(q.type) ? '#3b82f6' : q.type === 'TIZ' || q.type === 'TIA' || q.type === 'RMZ' || q.type === 'TMZ' ? '#a855f7' : q.type === 'ASRA' || q.type === 'GLIDING' ? '#4cc38a' : '#8a94a6');
+  const AS_CHECK = { cls: 'klassen', lo: 'nedre grense' };
+  // Siste svar: kreditering, merknad og tidspunkt til teksten ved kartene
+  const asMeta = { credit: null, notice: null, at: null, stale: false, missing: false };
+  const asCache = new Map();
+  // b: [minLat, minLon, maxLat, maxLon]. Området utvides litt og holdes under grensen hos tjenesten (8° hver vei).
+  function loadAirspace(b) {
+    const w = Math.max(-180, b[1] - 0.3), s0 = Math.max(-90, b[0] - 0.15);
+    const box = [w, s0, Math.min(180, w + 8, b[3] + 0.3), Math.min(90, s0 + 8, b[2] + 0.15)].map((v) => +v.toFixed(2));
+    const key = box.join(',');
+    if (!asCache.has(key)) asCache.set(key, fetch('/api/airspace?bbox=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [], missing: true }))
+      .then((j) => {
+        Object.assign(asMeta, { credit: j.credit || asMeta.credit, notice: j.notice || asMeta.notice, at: j.at ?? null, stale: !!j.stale, missing: !!j.missing });
+        return (j.features || []).map((ft) => {
+          const q = ft.properties;
+          const lo = asM(q.lower), hi = asM(q.upper);
+          const chk = q.check ? ` · kildene er uenige om ${AS_CHECK[q.check.about] || 'sonen'}, sjekk AIP` : '';
+          return { ...ft, properties: { ...q, lo, hi, color: AS_COLOR(q), source: j.credit?.label || '', label: `${q.typeLabel || q.type}${q.class ? ', klasse ' + q.class : ''} · ${asText(q.lower)} – ${asText(q.upper)}${q.byNotam ? ' · aktiveres ved NOTAM' : ''}${chk}` } };
+        });
+      }).catch(() => { asCache.delete(key); asMeta.missing = true; return []; }));
+    return asCache.get(key);
   }
-  // Velg kilde for et område: [minLat, minLon, maxLat, maxLon]
-  async function airspaceFor(b) {
-    const c = { lat: (b[0] + b[2]) / 2, lon: (b[1] + b[3]) / 2 };
-    const nearClub = REGISTER.some((x) => x.kind !== 'landing' && Analysis.dist(c, x) < 60000);
-    if (nearClub) return airspaceIn(await loadAirspace(), b);
-    const pad = [b[0] - 0.2, b[1] - 0.4, b[2] + 0.2, b[3] + 0.4];
-    return pgAirspace([pad[1], pad[0], Math.min(pad[3], pad[1] + 6), Math.min(pad[2], pad[0] + 4)]);
-  }
+  const airspaceFor = async (b) => airspaceIn(await loadAirspace(b), b);
   const bboxOf = (pts) => pts.reduce((b, p) => [Math.min(b[0], p.lat), Math.min(b[1], p.lon), Math.max(b[2], p.lat), Math.max(b[3], p.lon)], [90, 180, -90, -180]);
   const AS_MAX = 6000; // luftrom som starter over dette (m), er ikke aktuelle for oss
   function airspaceIn(features, b) { // b: [minLat, minLon, maxLat, maxLon]
@@ -276,13 +272,40 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       return a <= b[2] && d >= b[0] && c <= b[3] && e >= b[1];
     });
   }
+  // Krediteringen kilden krever, i kartets hjørne når luftrommet vises. Bare https-lenker.
+  const asAttr = () => {
+    const c = asMeta.credit;
+    if (!c?.label) return '';
+    const link = (t, h) => (h && /^https:\/\//.test(h) ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t));
+    return 'Luftrom: ' + link(c.label, c.href) + (c.license ? ' (' + link(c.license, c.licenseHref) + ')' : '');
+  };
   function airspaceLayer(features) {
     return L.geoJSON({ type: 'FeatureCollection', features: features.filter((ft) => ft.properties.lo.m <= AS_MAX) }, {
+      attribution: asAttr(),
       style: (ft) => ({ color: ft.properties.color, weight: 1.5, fillColor: ft.properties.color, fillOpacity: 0.1, dashArray: ft.properties.byNotam ? '5 5' : null }),
-      onEachFeature: (ft, l) => l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}`, { sticky: true }),
+      onEachFeature: (ft, l) => l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}<br><span class="muted">${esc(asNote())}</span>`, { sticky: true }),
     });
   }
-  const AS_NOTE = `Luftrom fra ${window.Src.label('airspace', 'kilden for luftrom')}. Bare veiledende – sjekk alltid AIP og NOTAM før du flyr.`;
+  // Luftrommet for det kartet viser, hentet på nytt når kartet flyttes mens laget er på
+  function liveAirspace(map, group) {
+    let t = 0;
+    const load = () => {
+      if (!map.hasLayer(group)) return;
+      const z = map.getBounds();
+      const n = ++t;
+      loadAirspace([z.getSouth(), z.getWest(), z.getNorth(), z.getEast()]).then((fs) => { if (n !== t) return; group.clearLayers(); airspaceLayer(fs).addTo(group); });
+    };
+    map.on('overlayadd', (e) => { if (e.layer === group) load(); });
+    map.on('moveend', load);
+  }
+  // Teksten om luftrommet: kilden, når det ble hentet, og at AIP og NOTAM gjelder. Mangler luftrommet, sier den det.
+  const AS_NOTICE = 'Luftrommet kan være ufullstendig eller utdatert. AIP og NOTAM gjelder alltid.';
+  function asNote(m = asMeta) {
+    const when = m.at ? ` (hentet ${fmtDate(new Date(m.at).toISOString().slice(0, 10))}${m.stale ? ', tjenesten svarer ikke nå' : ''})` : '';
+    if (m.missing && !m.at) return 'Luftrommet mangler: tjenesten svarer ikke. ' + AS_NOTICE;
+    return `Luftrom fra ${m.credit?.label || 'luftromstjenesten'}${m.credit?.license ? ', ' + m.credit.license : ''}${when}. ${m.notice || AS_NOTICE}`;
+  }
+  const AS_NOTE = AS_NOTICE;
 
   // Hold et punkt synlig på kartet: flytt bare når det nærmer seg kanten
   function keepInView(map, ll) { if (map && ll && !map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll, { animate: false }); }
@@ -4592,13 +4615,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (!zoneCache.has(k)) {
       // Om lag 60 km hver vei, men høyst 1,4° øst–vest, så området holder seg under grensen på 3° også langt nord
       const dl = 0.6, dn = Math.min(1.4, 0.6 / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180)));
-      zoneCache.set(k, Store.airspace([p.lon - dn, p.lat - dl, p.lon + dn, p.lat + dl]).then((j) => ({ at: j.at, zones: j.zones || [] }), () => { zoneCache.delete(k); return { at: null, zones: [], failed: true }; }));
+      zoneCache.set(k, Store.airspace([p.lon - dn, p.lat - dl, p.lon + dn, p.lat + dl]).then((j) => ({ at: j.at, zones: j.zones || [], credit: j.credit, notice: j.notice, stale: !!j.stale, missing: !!j.missing }), () => { zoneCache.delete(k); return { at: null, zones: [], failed: true }; }));
     }
     return zoneCache.get(k);
   }
   // Teksten om luftrommet langs en oppgave: laveste tak i kontrollert luftrom og andre soner ruta går gjennom
   function airText(air, t, alt) {
     if (air.failed) return 'Fikk ikke hentet luftrommet.';
+    if (air.missing && !air.at) return 'Luftrommet mangler: tjenesten svarer ikke.';
     if (!air.at) return 'Luftrommet er ikke hentet ennå.';
     const route = Tasks.complete(t) ? [t.tps[0], ...Tasks.optimize(t).pts] : t.tps;
     const r = Airspace.alongRoute(air.zones, route);
@@ -4855,7 +4879,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       drawAttempts();
       // Luftrommet hentes bare på nytt når avgangen er flyttet
       const p0 = t.tps[0] || center, key = p0.lat.toFixed(2) + ',' + p0.lon.toFixed(2);
-      const airLine = () => { $('#tair').textContent = t.tps.length && air ? airText(air, t, t.tps[0]?.alt) + ' Grensene er fra ' + window.Src.label('airspace', 'kilden for luftrom') + ', uten ansvar: sjekk alltid AIP og NOTAM.' : ''; };
+      const airLine = () => { $('#tair').textContent = t.tps.length && air ? airText(air, t, t.tps[0]?.alt) + (air.failed ? '' : ' ' + asNote(air)) : ''; };
       if (key === airAt) airLine();
       else { airAt = key; airAround(p0).then((a) => { air = a; drawAir(); airLine(); }); }
     }
@@ -5224,7 +5248,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
     });
     const tlegend = climbLegend(`Termikk fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
-    const asLayer = L.layerGroup(); loadAirspace().then((fs) => airspaceLayer(fs).addTo(asLayer));
+    const asLayer = L.layerGroup(); liveAirspace(map, asLayer);
     L.control.layers(null, { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
     map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
     map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });

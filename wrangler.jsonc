@@ -49,9 +49,11 @@
   ],
   // WX: værtjenesten (hofstadnet/wx) over service binding. Modellværet til turene hentes og lagres der (src/weather.js).
   // STATUS: den felles statussiden (Workeren hofstadnet-status), som får sammendraget hvert femte minutt (src/status.js).
+  // AIRSPACE: den felles luftromstjenesten (Workeren hofstadnet-airspace), som gir luftrommet til kartene og oppgavene (src/airspace.js).
   "services": [
     { "binding": "WX", "service": "wx", "entrypoint": "WxApi" },
-    { "binding": "STATUS", "service": "hofstadnet-status", "entrypoint": "StatusIngest" }
+    { "binding": "STATUS", "service": "hofstadnet-status", "entrypoint": "StatusIngest" },
+    { "binding": "AIRSPACE", "service": "hofstadnet-airspace", "entrypoint": "AirspaceApi" }
   ],
   // Logger uten IP, nettleserinfo og adresser (samme regel som hofstad.net, beslutning 0006 der).
   // invocation_logs og traces er av, fordi de tar med IP, nettleserinfo og hele adressen med spørrestreng.

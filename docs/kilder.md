@@ -52,11 +52,9 @@ Adressene er maler der `{navn}` fylles inn. `box` er et område `[[sør, vest], 
 | `credits` | Kildene som vises under kart og oppslag | liste med `{ text, url }` |
 | `ext` | Kilden for klubbturene og startstedene | `label`, `origin`, `home`, `host`, `page`, `links.trip`, `links.start`, `links.pilot` (`{id}` `{country}`) |
 | `app` | Appkoblingen | `label`, `extPlatform` (kildenavnet appen bruker for turer importert fra `ext`) |
-| `airspace` | Luftromskilden | `label` |
 | `register` | Startstedsregisteret til klubben | `label`, `short`, `sites` (startsteder og landinger) |
 | `clubs` | Klubbregisteret | `label`, `link` |
 | `server.forecast` | Værvarselet Workeren lagrer | `url`, `surface`, `upper` (modellene) |
-| `server.airspace` | Luftrom | `club` (klubbens fil), `zones` (soner for hele landet) |
 | `server.app` | Appkoblingen | `base` |
 | `server.competitions` | Konkurransekalenderne | `paged` (`base`, `label`), `embedded` (`base`, `label`, `var`) |
 | `server.clubs` | Klubbregisteret | `list` (`id`, `name`, `city`, `lat`, `lon`, `web`, `training`), `short` (id → kortnavn) |

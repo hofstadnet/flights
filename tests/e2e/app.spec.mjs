@@ -465,8 +465,7 @@ const slowly = (ms, body) => async (route) => { await new Promise((r) => setTime
 
 test('å forlate tursiden eller dagen mens luftrommet hentes, gir ingen feil', async () => {
   // 3D venter på luftrommet før det leser bryterne. Siden forlates i mellomtiden, og bryterne finnes da ikke lenger.
-  await page.route('**/api/app/airspaces**', slowly(4000, '{"features":[]}'));
-  await page.route('**/api/airspace', slowly(4000, '{"features":[]}'));
+  await page.route('**/api/airspace?*', slowly(4000, '{"features":[]}'));
   await page.reload(); // tømmer mellomlageret for luftrom
   await page.waitForFunction(() => window.Store);
   const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.track && f.own !== false)?.id);
@@ -478,8 +477,7 @@ test('å forlate tursiden eller dagen mens luftrommet hentes, gir ingen feil', a
     await page.waitForTimeout(5000);
     await noProblems();
   }
-  await page.unroute('**/api/app/airspaces**');
-  await page.unroute('**/api/airspace');
+  await page.unroute('**/api/airspace?*');
 });
 
 // 3D-koden er stor og hentes først når den trengs (js/load3d.js)
