@@ -93,3 +93,15 @@ test('delte turer: pilot og startsted i lister og topplister lenker videre', asy
   await page.evaluate(() => Store.deleteFlight('klubbsiste-delt'));
   expect(problems).toEqual([]);
 });
+
+test('profilen til en klubbpilot viser klubben, med lenke til klubbsiden', async () => {
+  await page.setViewportSize(WIDE);
+  await page.evaluate(() => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubSrc: 'fl', extClub: '' }); location.hash = '#/klubbpiloter/fl-97501'; });
+  const link = page.locator('#view .pclubs a');
+  await expect(link).toHaveText('Prøveklubben');
+  await expect(link).toHaveAttribute('href', '#/klubb?klubb=9975');
+  await link.click();
+  await expect(page.locator('#view h1')).toHaveText('Prøveklubben');
+  expect(await page.evaluate(() => Store.LS.get('prefs', {}).clubSrc)).toBe('x');
+  expect(problems).toEqual([]);
+});

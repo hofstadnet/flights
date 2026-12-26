@@ -3774,6 +3774,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (stale()) return;
     // Har du hentet klubbpiloter, viser klubbsiden dem som standard (alle i klubben, ikke bare brukerne av Flylogg).
     // «Delte turer» velges i bryteren øverst, og valget huskes.
+    // ?klubb=<id> (fra profilen til en pilot) velger klubben og viser klubbpilotene
+    const qClub = new URLSearchParams(location.hash.split('?')[1] || '').get('klubb');
+    if (qClub && xclubs.some((c) => String(c.id) === qClub)) Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: qClub, clubSrc: 'x' });
     if (xclubs.length && (Store.LS.get('prefs', {}).clubSrc ?? 'x') === 'x') return pageClubExt(cl, join, xclubs, yearArg, stale);
     const everything = await allP;
     if (stale()) return;
@@ -6156,6 +6159,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (stale()) return;
     const p = pilots.find((x) => x.id === pid);
     const name = p?.name || flights[0]?.pilot || 'Ukjent pilot', clubShort = p?.club?.short || flights[0]?.club || '';
+    // Klubbene piloten er medlem av, med lenke til klubbsiden. Mangler de, er de ikke hentet ennå.
+    const pClubs = p?.clubs?.length ? p.clubs : p?.club ? [p.club] : [];
+    const clubsLine = pClubs.length
+      ? `${pClubs.length === 1 ? 'Medlem av' : 'Medlem av klubbene'} ${pClubs.map((c) => `<a href="#/klubb?klubb=${encodeURIComponent(c.id)}">${esc(c.name || c.short || 'klubben')}</a>`).join(', ')}`
+      : `Klubben er ikke hentet ennå. Den kommer med neste kjøring av bokmerket.`;
     const kl = new URLSearchParams(location.hash.split('?')[1] || '').get('klasse');
     // Klassen og året fra adressen brukes bare når de er gyldige
     const cls = Object.keys(EXT_CLS).find((k) => k === kl) || '', year = /^[12]\d{3}$/.test(yearArg || '') ? String(+yearArg) : '';
@@ -6205,7 +6213,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const clsSel = classes.length > 1 ? `<select id="pkl" aria-label="Klasse"><option value="">Alle klasser</option>${classes.map((c) => `<option value="${esc(c)}" ${c === cls ? 'selected' : ''}>${esc(EXT_CLS[c] || c)}</option>`).join('')}</select>` : '';
     const sum = (x, label, href) => `<tr class="sum"><th>${href ? `<a href="${esc(href)}">${label}</a>` : label}</th><td class="r"><b>${num(x.n)}</b></td><td class="r"><b>${num(x.dates.size)}</b></td><td class="r"><b>${hours(x.sec)}</b></td><td class="r"><b>${x.km ? num(x.km, 0) : ''}</b></td><td class="r"><b>${x.maxSec ? fmtDur(x.maxSec) : ''}</b></td></tr>`;
     view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Piloter</a></div>
-        <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1></div>
+        <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1>
+        <p class="pclubs muted">${clubsLine}</p></div>
         <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}<span id="puser"></span></div></header>
       <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
       <section class="kpis">

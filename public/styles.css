@@ -1206,3 +1206,4 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .notam-list li { padding: 6px 0; border-top: 1px solid var(--line, rgba(127, 127, 127, 0.3)); }
 .notam-text { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 11px; }
 #sq { width: 100%; max-width: 520px; }
+.pclubs { margin: 2px 0 0; font-size: var(--fs-sm, 12.5px); }
