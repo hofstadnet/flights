@@ -985,7 +985,9 @@ Beslutning 0026. Koden er i `src/stations.js`.
 - NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
   oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
   tjenesten. Mangler de (`missing`), er de ikke slått på (`available: false`) eller gamle (`stale`), står det, aldri at
-  det ikke finnes noen. Flyloggen lagrer ikke NOTAM.
+  det ikke finnes noen. Lista gjelder neste 48 timer som standard (valg: nå, i dag, i morgen, 7 dager, alle tider, huskes
+  i `flights.notamWhen`), NOTAM som gjelder nå, er merket «Aktiv nå», og resten står under «Utenfor tidsrommet».
+  Flyloggen lagrer ikke NOTAM.
 - Debriefen på tursiden: når du gikk ut av termikken mens det fortsatt steg (innsikten «early»), sjekkes det om
   toppen av termikken lå fra 150 m under til 50 m over taket i kontrollert luftrom der (`exitsAtCeiling`). Da står det at
   luftrommet kan forklare utgangen, med sonen og taket. Termikken kappes ikke ved grensen, og klarering kan gi et annet tak.
