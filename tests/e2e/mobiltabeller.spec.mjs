@@ -183,6 +183,10 @@ test('Piloter, Flysteder og Dagsvisning: ingen sidelengs rulling', async () => {
   await expect(page.locator('.daytbl tbody input').first()).not.toBeChecked();
   await page.locator('#dall').click();
   await expect.poll(hash).toMatch(/^#\/dag\//);
+  // Navnet på en klubbpilot går til siden til piloten, også når hele raden er en lenke til turen
+  await page.locator('.daytbl tbody td[data-m="a"] a.inlink[href^="#/klubbpiloter/fl-"]').first().click();
+  await expect.poll(hash).toMatch(/^#\/klubbpiloter\/fl-\d+$/);
+  await expect(page.locator('#view .page-head .crumbs')).toContainText('Klubbpiloter');
 });
 
 test('månedstabellen på Klubbpiloter kan rulles, og første kolonne står fast', async () => {

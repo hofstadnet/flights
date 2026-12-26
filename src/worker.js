@@ -203,7 +203,9 @@ function sanitize(f, owner, wingName) {
   if (f.extRef) out.extRef = pick(f.extRef, ['tripId', 'startId']);
   out.notes = '';
   out.gliderInFile = f.gliderInFile || wingName || '';
-  out.pilot = f.pilot && f.pilot.me === false ? { name: f.pilot.name, me: false } : { name: owner.full_name, me: false };
+  // id: brukeren som eier turen, så navnet kan lenke til pilotsiden (som selv sjekker hvem som får se den). Ikke for turer
+  // eieren har logget for en annen pilot.
+  out.pilot = f.pilot && f.pilot.me === false ? { name: f.pilot.name, me: false } : { id: owner.id, name: owner.full_name, me: false };
   out.sharedBy = owner.name;
   out.own = false;
   return out;
@@ -232,7 +234,7 @@ async function listFlights(me, env) {
     if (f.siteId && String(f.siteId).startsWith('egen-')) {
       for (const s of sitesOf[r.owner] || []) if (s.site === f.siteId) sites.set(s.site + '|' + (s.name || ''), { ...s, sharedBy: r.owner_name });
     }
-    return sanitize(f, { name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
+    return sanitize(f, { id: r.owner, name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
   });
   return { flights, sites: [...sites.values()] };
 }

@@ -29,7 +29,7 @@ test.beforeAll(async ({ browser }) => {
   });
 });
 test.afterAll(async () => {
-  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubSrc: 'fl', extClub: '' }));
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubSrc: 'fl', extClub: '', extSites: {} }));
   await page.close();
 });
 
@@ -44,6 +44,15 @@ test('siste turer: nyeste først, 20 om gangen, og lenker til turen og piloten',
   const dates = await rows.locator('td:first-child a').allTextContents();
   expect(dates.length).toBe(20);
   await expect(page.locator('#xrecent .card-head')).toContainText('hentet');
+  // Startstedet lenker til flystedet det er koblet til, og bare da
+  await page.evaluate(() => {
+    Store.LS.set('sites', [...Store.LS.get('sites', []).filter((x) => x.site !== 'proveheia-k'), { site: 'proveheia-k', siteName: 'Prøveheia', lat: 61.2, lon: 10.4, ele: 900, source: 'eget', custom: true }]);
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { 9975001: 'proveheia-k' } });
+    location.hash = '#/klubb'; location.hash = '#/klubb/2025';
+  });
+  await expect(rows.first().locator('a[href="#/flysted/proveheia-k"]')).toHaveText('Prøveheia');
+  await expect(rows.nth(1).locator('a[href^="#/flysted/"]')).toHaveCount(0);
+  await expect(page.locator('#xtops .top', { hasText: 'Mest brukte startsteder' }).locator('a[href="#/flysted/proveheia-k"]')).toHaveCount(1);
   await page.click('#xrecentm');
   await expect(rows).toHaveCount(27);
   await expect(page.locator('#xrecentm')).toHaveCount(0);
@@ -66,5 +75,21 @@ test('siste turer: tabellen får plass på mobil, uten sidelengs rulling', async
     await page.setViewportSize(WIDE);
     await page.locator('#xrecent').screenshot({ path: process.env.SHOT_DIR + '/pc.png' });
   }
+  expect(problems).toEqual([]);
+});
+
+test('delte turer: pilot og startsted i lister og topplister lenker videre', async () => {
+  await page.setViewportSize(WIDE);
+  const me = await page.evaluate(async () => {
+    await Store.putFlight({ id: 'klubbsiste-delt', date: '2025-06-20', duration: 3600, starts: 1, category: 'PG', visibility: 'klubb', siteId: 'proveheia-k', launchName: 'Prøveheia', createdAt: Date.now() });
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubSrc: 'fl' });
+    location.hash = '#/klubb'; location.hash = '#/klubb/2025';
+    return Store.me.id;
+  });
+  const href = '#/piloter/' + encodeURIComponent(me);
+  await expect(page.locator(`#clist a[href="${href}"]`).first()).toBeVisible();
+  await expect(page.locator('#clist a[href="#/flysted/proveheia-k"]').first()).toBeVisible();
+  await expect(page.locator(`.tops a[href="${href}"]`).first()).toBeVisible();
+  await page.evaluate(() => Store.deleteFlight('klubbsiste-delt'));
   expect(problems).toEqual([]);
 });

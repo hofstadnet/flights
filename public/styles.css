@@ -933,7 +933,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .tbl.rows td[data-go] > a:first-child:focus-visible { outline: none; }
   .tbl.rows td[data-go] > a:first-child:not([target]):focus-visible::after { outline: 2px solid var(--link); outline-offset: -2px; }
   .tbl.rows .cbx { min-width: 40px; min-height: 40px; margin: -6px -6px -6px -10px; }
-  .tbl.rows tbody :is(.cbx, button, a[target]) { position: relative; z-index: 1; }
+  .tbl.rows tbody :is(.cbx, button, a[target], a.inlink) { position: relative; z-index: 1; }
   .tbl.rows tbody :is(button, a[target]) { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; }
   /* Land og fylke over flystedene */
   .tbl.rows tbody tr:has(> th) { padding: 0; }

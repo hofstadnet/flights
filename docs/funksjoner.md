@@ -1068,7 +1068,12 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
   Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
   klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
-  bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
+  bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes.
+- Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
+  klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
+  medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til
+  et flysted (`prefs.extSites`). Delte turer har med `pilot.id` (brukeren som eier turen) for lenken; pilotsiden
+  sjekker selv hvem som får se den. Turer eieren har logget for en annen pilot, har ingen id. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
   `GET /api/ext/pilots?stats=1&year=`, `GET /api/ext/flights?club=&from=&to=` og `GET /api/ext/site-stats?club=&year=`,
   som bare gir eierens egne data. Andre brukere ser bare de delte turene. Bokmerket henter ikke dine egne turer, så i
   din egen klubb legges de til fra loggen din, også de private, med XC-distansen fra sporet. En tur som finnes begge
