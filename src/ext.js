@@ -13,6 +13,7 @@ import { suggest, siteStmt } from './flsites.js';
 import { forgetRaw } from './extsync.js';
 import { QUALITY_SQL, QUALITY_COUNTS, TRACK_COUNTS, SEC_SQL, flagsOf, sumQuality } from './quality.js';
 import { fill, loadSources, pick as cfgAt } from './sources.js';
+import { matchGlider, modelById, modelName, CLASSES } from './wings.js';
 
 // Avvik på turen selv: tomt spor, dato hentet fra sporet eller ukjent klasse
 // Kolonnene i ext_flights som regnes ut fra data (extSchema). Navn, type og uttrykk.
@@ -172,6 +173,7 @@ async function doRefresh(db, owner) {
         FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL), months = ${MONTHS}
         WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids),
       qualityOf(db, owner, ids),
+      gliderOf(db, owner, ids),
     ]));
     rest = Math.min(2000, Date.now() - t);
   }
@@ -200,6 +202,33 @@ const qualityOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = j
     '$.qt', json((SELECT ${TRACK_COUNTS} FROM ext_flights f LEFT JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
       WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id)))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
+/** Rettede koblinger fra vingetekst til modell i vingeregisteret (app_kv «wings:fix» i hoveddatabasen). */
+export async function wingFixes(main) {
+  const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'wings:fix'").first().catch(() => null);
+  try { return r ? JSON.parse(r.value) : {}; } catch { return {}; }
+}
+// Turene per vingetekst i summene (sums.g): tekst (små bokstaver, trimmet) → [turer, sekunder, lengste km, siste dato].
+// Teksten er originalen fra kilden. Koblingen til en modell i vingeregisteret gjøres når den leses (src/wings.js), så
+// turene skrives aldri om, og en bedre kobling gjelder med en gang.
+const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last))
+    FROM (SELECT lower(trim(json_extract(f.data, '$.glider'))) AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_SQL}, 0)) AS sec, MAX(f.km) AS km,
+      MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last
+      FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL GROUP BY g HAVING g <> '' ORDER BY n DESC LIMIT 200)), '{}')))
+  WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
+// Piloter som har summer fra før vingene var med: telles i bolker fra cron, høyst `max` piloter per kjøring
+async function fillGliders(db, max = 2000) {
+  const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL AND json_type(sums, '$.g') IS NULL
+    AND merged_into IS NULL LIMIT ?1`).bind(max).all());
+  for (const owner of new Set(results.map((x) => x.owner))) {
+    const all = results.filter((x) => x.owner === owner).map((x) => x.id);
+    for await (const ids of sumBatches(db, owner, all)) {
+      const t = Date.now();
+      await patient(() => gliderOf(db, owner, ids).run());
+      await wait(Math.min(2000, Date.now() - t));
+    }
+  }
+  return results.length;
+}
 // Piloter som har summer fra før kvalitetsflaggene (eller sporflaggene, sums.qt) fantes: telles i bolker fra cron, høyst
 // `max` piloter per kjøring
 async function fillQuality(db, max = 2000) {
@@ -233,6 +262,7 @@ export async function refreshAllSums(db) {
   const { results: old } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE months IS NULL AND merged_into IS NULL AND scope IS NULL').all());
   for (const x of old) await fillMonths(db, x.owner);
   await fillQuality(db);
+  await fillGliders(db);
 }
 
 const ID = /^fl-\d{1,9}$/;
@@ -498,6 +528,60 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0, club: clubOf(clubs, r.fl_club),
       ...(stats ? { starts: r.starts || 0, km: Math.round((r.km || 0) * 10) / 10, maxSec: r.max_sec || 0, maxKm: r.max_km || 0, sites: r.sites || 0, days: r.days || 0 } : {}),
       url: extLink('pilot', { id: r.ext_id }) })) });
+  }
+  // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js), ut fra turene per vingetekst i summene (sums.g).
+  // /ext/wings: modellene med antall piloter, turer og timer, og tekstene som ikke kunne kobles. /ext/wings/<id>: pilotene
+  // som flyr modellen. Bare pilotene eieren ser ellers (ikke skjulte eller sammenslåtte), og bare for den som hentet dem.
+  if ((path === '/ext/wings' || path.startsWith('/ext/wings/')) && m === 'GET') {
+    let id = null;
+    if (path !== '/ext/wings') { try { id = decodeURIComponent(path.slice(11)); } catch { return h.err(404, 'Ukjent vinge'); } }
+    if (id != null && !modelById(id)) return h.err(404, 'Ukjent vinge');
+    await sums();
+    const fix = await wingFixes(main);
+    const seen = new Map(), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
+    const { results } = await db.prepare(`SELECT id, name, fl_club, scope, json_extract(sums, '$.g') AS g FROM ext_pilots
+      WHERE owner = ?1 AND merged_into IS NULL AND hidden = 0 AND sums IS NOT NULL`).bind(me.id).all();
+    const clubs = id ? await clubNames(db, me.id) : null;
+    const per = new Map(), unknown = new Map(), pilots = [];
+    let waiting = 0, total = 0, linked = 0;
+    for (const p of results) {
+      if (p.g == null) { waiting++; continue; }
+      let g; try { g = JSON.parse(p.g); } catch { continue; }
+      const mine = new Map();
+      for (const [text, [n, sec, km, last]] of Object.entries(g)) {
+        total += n;
+        const hit = match(text);
+        if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); continue; }
+        linked += n;
+        const x = mine.get(hit.id) || { n: 0, sec: 0, km: 0, last: null, sizes: new Set(), texts: new Set() };
+        x.n += n; x.sec += sec || 0; x.km = Math.max(x.km, km || 0); if (last && (!x.last || last > x.last)) x.last = last;
+        if (hit.size) x.sizes.add(hit.size); x.texts.add(text);
+        mine.set(hit.id, x);
+      }
+      for (const [mid, x] of mine) {
+        if (id) { if (mid === id) pilots.push({ id: p.id, name: p.name, club: clubOf(clubs, p.fl_club), clubPilot: p.scope == null, n: x.n, sec: x.sec, maxKm: x.km, last: x.last, sizes: [...x.sizes], texts: [...x.texts].slice(0, 5) }); continue; }
+        const t = per.get(mid) || { pilots: 0, n: 0, sec: 0, maxKm: 0, last: null };
+        t.pilots++; t.n += x.n; t.sec += x.sec; t.maxKm = Math.max(t.maxKm, x.km); if (x.last && (!t.last || x.last > t.last)) t.last = x.last;
+        per.set(mid, t);
+      }
+    }
+    const info = (mid) => { const w = modelById(mid); return { id: mid, brand: w.brand, model: w.model, name: modelName(w), cls: w.cls, clsName: CLASSES[w.cls] || '', kind: w.kind, checked: w.checked }; };
+    if (id) return h.json({ wing: info(id), pilots: pilots.sort((a, b) => b.n - a.n), waiting });
+    return h.json({ wings: [...per].map(([mid, t]) => ({ ...info(mid), ...t })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),
+      unknown: [...unknown.values()].sort((a, b) => b.n - a.n).slice(0, 300), total, linked, waiting, canFix: isOwner });
+  }
+  // Rett koblingen for en vingetekst (bare eieren av siden): id = modell, '' = ikke en vinge, null = fjern rettingen
+  if (path === '/ext/wings-fix' && m === 'PUT') {
+    if (!isOwner) return h.err(403, 'Bare eieren av siden kan rette vingeregisteret');
+    const b = await h.readBody(req, 2000);
+    const text = typeof b.text === 'string' ? b.text.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120) : '';
+    if (!text) return h.err(400, 'Mangler tekst');
+    if (b.id != null && b.id !== '' && !modelById(b.id)) return h.err(400, 'Ukjent vinge');
+    const fix = await wingFixes(main);
+    if (b.id == null) delete fix[text]; else fix[text] = b.id;
+    if (Object.keys(fix).length > 5000) return h.err(400, 'For mange rettinger');
+    await main.prepare("INSERT INTO app_kv (key, value) VALUES ('wings:fix', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(fix)).run();
+    return h.json({ ok: true, match: matchGlider(text, fix) });
   }
   // Statistikken på Klubbpiloter, for én klubb (?club=) eller alle, og for én klasse (?cls=) eller alle
   if (path === '/ext/club-stats' && m === 'GET') {

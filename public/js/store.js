@@ -233,6 +233,8 @@
       }
       f.own = true; flights && flights.set(f.id, f);
     },
+    // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
+    wingModels: (names = []) => (names.length ? call('GET', '/wings/models?' + new URLSearchParams(names.map((n) => ['name', n]))) : cached('wingModels', () => call('GET', '/wings/models'))),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {
@@ -244,6 +246,9 @@
       missingSites: () => call('GET', '/ext/missing-sites').then((x) => x.sites), putSite: (s) => call('PUT', '/ext/sites/' + encodeURIComponent(s.startId), s),
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
       clubStats: (q = {}) => call('GET', '/ext/club-stats?' + new URLSearchParams(q)),
+      // Vingene klubbpilotene flyr (vingeregisteret), pilotene på én vinge, og retting av koblingen for en tekst
+      wings: () => call('GET', '/ext/wings'), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
+      fixWing: (text, id) => call('PUT', '/ext/wings-fix', { text, id }),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),

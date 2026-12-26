@@ -1,0 +1,73 @@
+// Vingeregisteret: vingene klubbpilotene flyr, pilotene på én vinge, retting av en tekst som ikke kunne kobles, og valg
+// av modell fra registeret for en egen vinge under Utstyr. Oppdiktede piloter og turer.
+import { test, expect } from '@playwright/test';
+import { resetData } from './reset.mjs';
+
+test.beforeAll(() => resetData());
+
+const watch = (page) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()); });
+  return problems;
+};
+async function login(page, user) {
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate((u) => Store.login(u, 'Test'), user)]);
+  await page.waitForFunction(() => window.Store?.me);
+}
+const trip = (id, pilot, date, glider, sec, km) => ({ tripId: id, pilotExtId: pilot, date, time: '12:00', durationSec: sec, distanceKm: km, takeoff: 'Prøvehammeren', startId: 9974001, cls: 'PG', starts: 1, glider });
+
+test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  await page.evaluate((t) => Store.ext.import([{ extId: 97401, name: 'Prøvepilot Alfa' }, { extId: 97402, name: 'Prøvepilot Beta' }], t), [
+    trip(9740001, 97401, '2025-05-10', 'Ozone Zeolite 2 MS', 3600, 42), trip(9740002, 97401, '2025-06-10', 'zeolite2', 5400, 61),
+    trip(9740003, 97402, '2025-06-11', 'ozon zeolite 2 (rød)', 1800, 12), trip(9740004, 97402, '2025-06-12', 'Prøvevinge uten navn', 600, 0),
+  ]);
+  await page.evaluate(() => { location.hash = '#/vinger'; });
+  const row = page.locator('#wl tr', { hasText: 'Ozone Zeolite 2' });
+  await expect(row).toBeVisible();
+  await expect(row.locator('td[data-l="Piloter"]')).toHaveText('2');
+  await expect(row.locator('td[data-l="Turer"]')).toHaveText('3');
+  await expect(row.locator('td[data-l="Klasse"]')).toHaveText('EN-D');
+  await page.fill('#wq', 'zeol');
+  await expect(page.locator('#wl tbody tr')).toHaveCount(1);
+  await row.locator('a').click();
+  await expect(page.locator('#view h1')).toContainText('Ozone Zeolite 2');
+  await expect(page.locator('#view tbody tr').first()).toContainText('Prøvepilot Alfa');
+  await expect(page.locator('#view tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
+  await expect(page.locator('#view tbody tr').first().locator('td[data-l="Størrelse"]')).toHaveText('MS');
+
+  // Eieren kobler teksten som ikke fantes i registeret
+  await page.evaluate(() => { location.hash = '#/vinger'; });
+  await page.locator('[data-fold="wunk"] summary').click();
+  const unk = page.locator('[data-fold="wunk"] tr', { hasText: 'prøvevinge uten navn' });
+  await expect(unk).toBeVisible();
+  await expect.poll(() => page.locator('#wmodels option').count()).toBeGreaterThan(900);
+  await unk.locator('input').fill('Gin Bolero 6');
+  await unk.locator('input').dispatchEvent('change');
+  await expect(page.locator('#toast')).toContainText('Koblet');
+  await page.reload();
+  await expect(page.locator('#wl tr', { hasText: 'Gin Bolero 6' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('en egen vinge velges fra registeret, og vinger med kjent navn kobles av seg selv', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  await page.evaluate(() => Store.saveWings([...Store.wings(), { id: 'w-prove1', name: 'Advance Iota 2', category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]));
+  await page.evaluate(() => { location.hash = '#/utstyr'; });
+  await expect(page.locator('#view tr', { hasText: 'Advance Iota 2' }).locator('a[href="#/vinger/advance.iota-2"]')).toBeVisible();
+  await page.click('#add');
+  await expect.poll(() => page.locator('#wmodels option').count()).toBeGreaterThan(900);
+  await page.fill('input[name="wmodel"]', 'Nova Flux');
+  await page.locator('input[name="wmodel"]').dispatchEvent('change');
+  await expect(page.locator('input[name="wname"]')).toHaveValue('Nova Flux');
+  await expect(page.locator('input[name="cls"]')).toHaveValue('EN-B');
+  await page.click('#wf button[value="ok"]');
+  await expect.poll(() => page.evaluate(() => Store.wings().find((w) => w.name === 'Nova Flux')?.model)).toBe('nova.flux');
+  expect(problems).toEqual([]);
+});

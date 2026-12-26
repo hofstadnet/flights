@@ -17,8 +17,9 @@ import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
+import { models, matchGlider, CLASSES } from './wings.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
-import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient } from './ext.js';
+import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
 import { accessEmail, accessUser, emailHasAccess, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
@@ -349,6 +350,13 @@ async function api(req, env, url) {
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
   if (path === '/stations' && m === 'GET') return stationsRoute(env, url, { json, err });
+  // Vingeregisteret (src/wings.js) til valget av modell under Utstyr, og koblingen for vingenavnene (?name=, høyst 50)
+  if (path === '/wings/models' && m === 'GET') {
+    const names = url.searchParams.getAll('name').slice(0, 50).map((x) => String(x).slice(0, 120));
+    const fix = names.length ? await wingFixes(env.DB) : null;
+    return json({ models: models().map(({ id, brand, model, cls, kind, checked }) => ({ id, brand, model, cls, kind, checked })), classes: CLASSES,
+      ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
+  }
 
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value, rev FROM kv WHERE user_id = ?').bind(me.id).all();
