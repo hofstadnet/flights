@@ -4611,17 +4611,40 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const fcHours = (j) => (j.hours || []).map((h) => ({ hour: h.hour, wind: h.wind10 ?? h.wind, dir: h.dir10 ?? h.dir, gust: h.gust, wind850: h.wind850, dir850: h.dir850,
     base: h.base ?? h.cloudBase, precip: h.precip, lowCloud: h.lowCloud }));
   const LEVEL_TEXT = { enkel: 'Enkel', middels: 'Middels', vanskelig: 'Vanskelig' };
-  // Luftrommet rundt et punkt (om lag 60 km hver vei), husket i fanen. Feiler det, er lista tom og siden sier fra.
+  // Luftrommet langs en rute, i ruter på 1° nord–sør og 2° øst–vest som dekker alle punktene, husket i fanen. Hver rute
+  // spørres for seg, så et vendepunkt langt unna gir et nytt utsnitt. complete er bare true når alle rutene er hentet og
+  // tjenesten sier at dekningen er full; ellers sier siden at dekningen er ufullstendig, aldri at det ikke er noe.
   const zoneCache = new Map();
-  function airAround(p) {
-    const k = p.lat.toFixed(1) + ':' + p.lon.toFixed(1);
+  const AIR_CELLS = 12;
+  function airCells(pts) {
+    const ks = new Set();
+    for (const p of pts) {
+      for (const dy of [-0.05, 0.05]) for (const dx of [-0.1, 0.1]) ks.add(`${Math.floor(p.lat + dy)}:${Math.floor((p.lon + dx) / 2) * 2}`);
+    }
+    return [...ks].sort();
+  }
+  function airCell(k) {
     if (!zoneCache.has(k)) {
-      // Om lag 60 km hver vei, men høyst 1,4° øst–vest, så området holder seg under grensen på 3° også langt nord
-      const dl = 0.6, dn = Math.min(1.4, 0.6 / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180)));
-      zoneCache.set(k, Store.airspace([p.lon - dn, p.lat - dl, p.lon + dn, p.lat + dl]).then((j) => ({ at: j.at, zones: j.zones || [], credit: j.credit, notice: j.notice, stale: !!j.stale, missing: !!j.missing }), () => { zoneCache.delete(k); return { at: null, zones: [], failed: true }; }));
+      const [y, x] = k.split(':').map(Number);
+      zoneCache.set(k, Store.airspace([x, y, x + 2, y + 1]).then((j) => ({ at: j.at, zones: j.zones || [], credit: j.credit, controlCredit: j.controlCredit, notice: j.notice, stale: !!j.stale, missing: !!j.missing, coverage: j.coverage || 'unknown', truncated: !!j.truncated, old: !!j.old }),
+        () => { zoneCache.delete(k); return { at: null, zones: [], failed: true, coverage: 'unknown' }; }));
     }
     return zoneCache.get(k);
   }
+  async function airForRoute(pts) {
+    const ks = airCells(pts.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon)));
+    const parts = await Promise.all(ks.slice(0, AIR_CELLS).map(airCell));
+    const seen = new Set(), zones = [];
+    for (const r of parts) for (const z of r.zones) { const id = z.id || `${z.name}|${z.lo}|${z.poly.length}`; if (!seen.has(id)) { seen.add(id); zones.push(z); } }
+    const ats = parts.map((r) => r.at).filter((x) => x != null);
+    const why = ks.length > AIR_CELLS ? 'oppgaven er for stor' : parts.some((r) => r.failed) ? 'en del ble ikke hentet' : parts.some((r) => r.missing && !r.at) ? 'tjenesten svarer ikke'
+      : parts.some((r) => r.truncated) ? 'det var for mange soner' : parts.some((r) => r.old) ? 'luftrommet er gammelt' : parts.some((r) => r.coverage !== 'full') ? 'ikke alt området er dekket' : null;
+    const first = parts.find((r) => r.credit) || parts[0] || {};
+    return { key: ks.join(','), zones, at: ats.length ? Math.min(...ats.map((x) => +new Date(x))) : null, credit: first.credit, controlCredit: parts.find((r) => r.controlCredit)?.controlCredit, notice: first.notice,
+      stale: parts.some((r) => r.stale), missing: parts.length > 0 && parts.every((r) => r.missing && !r.at), failed: parts.length > 0 && parts.every((r) => r.failed), complete: !why, why };
+  }
+  // Høyden til taket: over havet, eller over bakken når sonen starter over bakken (da kan den ikke sammenlignes med starten)
+  const ceilText = (c) => (c.gnd ? `${num(c.ceiling)} m over bakken` : `${num(c.ceiling)} moh`);
   // Teksten om luftrommet langs en oppgave: laveste tak i kontrollert luftrom og andre soner ruta går gjennom
   function airText(air, t, alt) {
     if (air.failed) return 'Fikk ikke hentet luftrommet.';
@@ -4630,9 +4653,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const route = Tasks.complete(t) ? [t.tps[0], ...Tasks.optimize(t).pts] : t.tps;
     const r = Airspace.alongRoute(air.zones, route);
     const c = r.ceiling;
-    const top = !c ? 'Ingen TMA eller CTR over oppgaven.' : c.ceiling <= 0 ? `Oppgaven går inn i ${c.name}, som går fra bakken. Det krever klarering.` : `Laveste tak i kontrollert luftrom langs oppgaven: ${num(c.ceiling)} moh (${c.name})${alt != null ? `, ${num(c.ceiling - alt)} m over start` : ''}.`;
+    const part = air.complete ? '' : ` Dekningen er ufullstendig (${air.why}), så det kan finnes ${c ? 'lavere tak' : 'TMA eller CTR'} som ikke vises. Sjekk AIP.`;
+    const top = !c ? (air.complete ? 'Ingen TMA eller CTR over oppgaven.' : 'Fant ingen TMA eller CTR over oppgaven.')
+      : c.ceiling <= 0 ? `Oppgaven går inn i ${c.name}, som går fra bakken. Det krever klarering.`
+        : `Laveste tak i kontrollert luftrom langs oppgaven: ${ceilText(c)} (${c.name})${alt != null && !c.gnd ? `, ${num(c.ceiling - alt)} m over start` : ''}.`;
     const other = r.other.length ? ` Går også gjennom ${r.other.map((o) => `${o.name} (${o.kind})`).join(', ')}, som kan være aktive.` : '';
-    return top + other;
+    return top + other + part;
   }
   // Målt nå ved værstasjonene rundt startstedet (src/stations.js), som kontroll av varselet for i dag
   async function measuredNow(s) {
@@ -4672,7 +4698,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${Object.values(r.notes || {}).map((n) => `<div class="sug muted small">${esc(n)}</div>`).join('')}</div>
       <p class="small" id="sgst"></p>
       <p class="muted small">Forslagene bygger på et modellvarsel og turene dine, og er ikke en vurdering av om det er trygt å fly. Sjekk været og forholdene selv på stedet.</p>`;
-    airAround(s).then((air) => out.querySelectorAll('[data-sugair]').forEach((el) => { el.textContent = airText(air, r.levels[+el.dataset.sugair].task, s.ele); }));
+    out.querySelectorAll('[data-sugair]').forEach((el) => { const tk = r.levels[+el.dataset.sugair].task; airForRoute([s, ...tk.tps]).then((air) => { el.textContent = airText(air, tk, s.ele); }); });
     out.querySelectorAll('[data-sug]').forEach((b) => b.onclick = async () => {
       const l = r.levels[+b.dataset.sug];
       if (tasksList().length >= Tasks.LIMITS.tasks) { toast(`Du kan ha høyst ${Tasks.LIMITS.tasks} oppgaver`); return; }
@@ -4880,11 +4906,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <td class="nowrap tbtns"><button class="btn sm" data-tu="${i}" ${i ? '' : 'disabled'} aria-label="Flytt ${esc(lb[i])} opp">↑</button><button class="btn sm" data-td="${i}" ${i < t.tps.length - 1 ? '' : 'disabled'} aria-label="Flytt ${esc(lb[i])} ned">↓</button><button class="btn sm" data-tx="${i}" aria-label="Fjern ${esc(lb[i])}">✕</button></td></tr>`).join('')}</tbody></table>` : '';
       drawSel();
       drawAttempts();
-      // Luftrommet hentes bare på nytt når avgangen er flyttet
-      const p0 = t.tps[0] || center, key = p0.lat.toFixed(2) + ',' + p0.lon.toFixed(2);
+      // Luftrommet hentes på nytt når et punkt havner i en rute som ikke er hentet
+      const pts = t.tps.length ? t.tps : [center], key = airCells(pts).join(',');
       const airLine = () => { $('#tair').textContent = t.tps.length && air ? airText(air, t, t.tps[0]?.alt) + (air.failed ? '' : ' ' + asNote(air)) : ''; };
       if (key === airAt) airLine();
-      else { airAt = key; airAround(p0).then((a) => { air = a; drawAir(); airLine(); }); }
+      else { airAt = key; airForRoute(pts).then((a) => { if (airAt !== key) return; air = a; if (a.why === 'en del ble ikke hentet' || a.failed) airAt = null; drawAir(); airLine(); }); }
     }
     $('#tpts').addEventListener('change', (e) => {
       const el = e.target;

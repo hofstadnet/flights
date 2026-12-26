@@ -27,7 +27,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   // Oppdiktet luftrom: en TMA fra 1372 moh over hele området
   const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-  await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: Date.UTC(2026, 11, 26), credit: { label: 'Prøvekilden', license: 'CC BY-NC 4.0' }, notice: 'Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.', zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
+  await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: Date.UTC(2026, 11, 26), credit: { label: 'Prøvekilden', license: 'CC BY-NC 4.0' }, notice: 'Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.', coverage: 'full', zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
@@ -162,6 +162,34 @@ test('forslag for dagen: uten varsel sier siden fra i stedet for å foreslå noe
   await page.getByRole('button', { name: 'Lag forslag' }).click();
   await expect(page.locator('#sgout')).toHaveText('Fant ikke noe varsel for dagen på dette stedet.');
   await page.unroute('**/api/forecast?*');
+});
+
+// Funn fra en uavhengig gjennomgang: en rute kunne krysse en smal sone mellom prøvepunktene uten treff, og siden kunne
+// si «Ingen TMA eller CTR» når dekningen var ukjent.
+test('en smal sone som ruta krysser, gir treff, og ukjent dekning gir aldri «ingen TMA eller CTR»', async () => {
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await page.getByRole('link', { name: 'Østover' }).first().click();
+  await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
+  const hash = await page.evaluate(() => location.hash);
+  const strip = (x) => [[x, START.lat - 0.01], [x + 0.0004, START.lat - 0.01], [x + 0.0004, START.lat + 0.01], [x, START.lat + 0.01]];
+  const answer = (json) => page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: Date.UTC(2026, 11, 26), credit: { label: 'Prøvekilden' }, notice: 'AIP og NOTAM gjelder alltid.', ...json } }));
+  await page.unroute('**/api/airspace/zones?*');
+  await answer({ coverage: 'full', zones: [{ id: 's', name: 'Smal CTR', cls: 'C', lo: 1000, hi: 2000, poly: strip(east(4.5)) }] });
+  await page.reload();
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 000 moh (Smal CTR)');
+  await expect(page.locator('#tair')).not.toContainText('ufullstendig (');
+  await page.unroute('**/api/airspace/zones?*');
+  await answer({ coverage: 'unknown', zones: [] });
+  await page.reload();
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  await expect(page.locator('#tair')).toContainText('Fant ingen TMA eller CTR over oppgaven. Dekningen er ufullstendig (ikke alt området er dekket)');
+  await expect(page.locator('#tair')).not.toContainText('Ingen TMA eller CTR over oppgaven.');
+  await page.unroute('**/api/airspace/zones?*');
+  await answer({ coverage: 'full', zones: [] });
+  await page.reload();
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  await expect(page.locator('#tair')).toContainText('Ingen TMA eller CTR over oppgaven.');
 });
 
 // Feil fra drift: langt nord ble området for luftrommet over 3° bredt, så serveren svarte 400 og siden sa «Fikk ikke
