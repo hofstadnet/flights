@@ -24,7 +24,17 @@
     const n = task.tps.length, off = task.takeoff === false ? 0 : 1, e = essIndex(task);
     return task.tps.map((_, i) => (i === n - 1 && i > off ? 'goal' : i === 0 && off ? 'takeoff' : i === off ? 'sss' : i === e && i < n - 1 ? 'ess' : 'tp'));
   }
-  const ROLE_TEXT = { takeoff: 'Avgang', sss: 'Start', tp: 'Vendepunkt', ess: 'Slutt på tiden', goal: 'Mål' };
+  const ROLE_TEXT = { takeoff: 'Avgang', sss: 'Start på tidtakingen', tp: 'Vendepunkt', ess: 'Slutt på tidtakingen', goal: 'Mål' };
+  // Kortnavnene fra konkurranser og flyappene: TAKEOFF, SSS, TP1, TP2 …, ESS og GOAL. Brukes som navn på punkter uten eget
+  // navn, så de går igjen i tabellen, på kartet, i fila og i QR-koden.
+  const ROLE_CODE = { takeoff: 'TAKEOFF', sss: 'SSS', ess: 'ESS', goal: 'GOAL' };
+  function labels(task) {
+    let k = 0;
+    return roles(task).map((r) => (r === 'tp' ? 'TP' + ++k : ROLE_CODE[r]));
+  }
+  // Navn som Flylogg laget selv før («Punkt 3»), regnes som uten navn, så de får kortnavnet. Navn brukeren skrev, blir.
+  const ownName = (p) => (p.name && !/^(Punkt \d+|TAKEOFF|SSS|ESS|GOAL|TP\d+)$/i.test(p.name.trim()) ? p.name : '');
+  const nameOf = (task, i, lb = labels(task)) => ownName(task.tps[i]) || lb[i];
   const sssIndex = (task) => (task.takeoff === false ? 0 : 1);
   // Punktet der tidtakingen slutter: nest siste når task.ess er på og det er minst ett punkt mellom start og det, ellers mål
   const essIndex = (task) => {
@@ -154,13 +164,13 @@
 
   // Versjon 1, til fil (.xctsk)
   function toXctsk(task, day) {
-    const rl = roles(task);
+    const rl = roles(task), lb = labels(task);
     const gate = utcTime(task.startOpen || '10:00', day), deadline = utcTime(task.deadline || '19:00', day);
     return {
       taskType: 'CLASSIC', version: 1, earthModel: 'WGS84',
       turnpoints: task.tps.map((p, i) => ({
         ...(rl[i] === 'takeoff' ? { type: 'TAKEOFF' } : rl[i] === 'sss' ? { type: 'SSS' } : rl[i] === 'ess' || (rl[i] === 'goal' && essIndex(task) === i) ? { type: 'ESS' } : {}),
-        radius: Math.round(p.r), waypoint: { name: p.name || ROLE_TEXT[rl[i]], lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), altSmoothed: altOf(p) },
+        radius: Math.round(p.r), waypoint: { name: nameOf(task, i, lb), lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), altSmoothed: altOf(p) },
       })),
       takeoff: {},
       sss: { type: task.race ? 'RACE' : 'ELAPSED-TIME', direction: startDir(task), timeGates: [gate] },
@@ -210,13 +220,13 @@
     let j;
     try { j = JSON.parse(s); } catch { throw new Error('Fila er ikke en oppgave fra XCTrack (.xctsk)'); }
     const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
-    const name = (v, i) => String(v || 'Punkt ' + (i + 1)).slice(0, LIMITS.name);
+    const name = (v) => String(v || '').slice(0, LIMITS.name);
     let tps, types;
     if (j && j.version === 2 && Array.isArray(j.t)) {
-      tps = j.t.map((p, i) => { const [lon, lat, alt, r] = decNums(String(p.z || '')); return { name: name(p.n, i), lat: lat / 1e5, lon: lon / 1e5, alt, r }; });
+      tps = j.t.map((p) => { const [lon, lat, alt, r] = decNums(String(p.z || '')); return { name: name(p.n), lat: lat / 1e5, lon: lon / 1e5, alt, r }; });
       types = j.t.map((p) => (p.t === 2 ? 'SSS' : p.t === 3 ? 'ESS' : ''));
     } else if (j && Array.isArray(j.turnpoints)) {
-      tps = j.turnpoints.map((p, i) => ({ name: name(p.waypoint?.name, i), lat: num(p.waypoint?.lat), lon: num(p.waypoint?.lon), alt: num(p.waypoint?.altSmoothed), r: num(p.radius) }));
+      tps = j.turnpoints.map((p) => ({ name: name(p.waypoint?.name), lat: num(p.waypoint?.lat), lon: num(p.waypoint?.lon), alt: num(p.waypoint?.altSmoothed), r: num(p.radius) }));
       types = j.turnpoints.map((p) => p.type || '');
     } else throw new Error('Fila er ikke en oppgave fra XCTrack (.xctsk)');
     if (tps.length < 2 || tps.length > LIMITS.points) throw new Error(`En oppgave har 2 til ${LIMITS.points} punkter`);
@@ -321,21 +331,21 @@
     const goalPt = landing && dist(landing, site) < 5000 ? { name: landing.name || 'Landing', lat: landing.lat, lon: landing.lon, r: 400 } : { name: 'Tilbake til start', lat: site.lat, lon: site.lon, r: 400 };
     // Et punkt flyttes til en termikk fra turene eller et kjent sted når det ligger nær nok
     const used = new Set();
-    function snap(p, leg, i) {
+    function snap(p, leg) {
       const max = Math.max(1000, 0.25 * leg);
       const cands = [...spots.map((c) => ({ ...c, name: `Termikk (${c.n} ${c.n === 1 ? 'gang' : 'ganger'})`, pri: 0 })), ...known.map((k) => ({ ...k, pri: 1 }))]
         .filter((c) => c.lat != null && !used.has(c.lat + ':' + c.lon)).map((c) => ({ c, d: dist(c, p) })).filter((x) => x.d <= max)
         .sort((a, b) => a.c.pri - b.c.pri || a.d - b.d);
       const hit = cands[0]?.c;
       if (hit) used.add(hit.lat + ':' + hit.lon);
-      return hit ? { name: String(hit.name || `Punkt ${i}`).slice(0, LIMITS.name), lat: +hit.lat.toFixed(6), lon: +hit.lon.toFixed(6), r: 400 } : { name: `Punkt ${i}`, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), r: 400 };
+      return hit ? { name: String(hit.name || '').slice(0, LIMITS.name), lat: +hit.lat.toFixed(6), lon: +hit.lon.toFixed(6), r: 400 } : { name: '', lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), r: 400 };
     }
     for (const { level, km } of plan) {
       used.clear();
       const d = km * 1000;
       // Enkel: ut og tilbake mot vinden. Middels og vanskelig: trekant med første ben mot vinden.
       const ideal = level === 'enkel' ? [dest(site, up, d / 2)] : level === 'middels' ? [dest(site, up - 30, d / 3), dest(site, up + 30, d / 3)] : [dest(site, up - 40, d / 3), dest(site, up + 20, d / 3)];
-      const tps = ideal.map((p, i) => snap(p, d / (ideal.length + 1), i + 1));
+      const tps = ideal.map((p) => snap(p, d / (ideal.length + 1)));
       const task = {
         name: `${site.name || 'Forslag'}: ${level}`.slice(0, LIMITS.name), takeoff: true, race: false,
         startOpen: `${String(best.from).padStart(2, '0')}:00`, deadline: `${String(Math.min(21, best.to + 1)).padStart(2, '0')}:00`,
@@ -353,5 +363,5 @@
     return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   }
 
-  root.Tasks = { LIMITS, SCORE_VERSION, ROLE_TEXT, roles, complete, sssIndex, essIndex, essDist, startDir, optimize, score, toXctsk, toQr, parse, utcTime, encNum, decNums, dist, suggest, badHour, WX };
+  root.Tasks = { LIMITS, SCORE_VERSION, ROLE_TEXT, roles, labels, ownName, nameOf, complete, sssIndex, essIndex, essDist, startDir, optimize, score, toXctsk, toQr, parse, utcTime, encNum, decNums, dist, suggest, badHour, WX };
 })(typeof window !== 'undefined' ? window : globalThis);

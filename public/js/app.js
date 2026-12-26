@@ -4698,26 +4698,36 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const count = new Map(); for (const f of mine) if (f.siteId) count.set(f.siteId, (count.get(f.siteId) || 0) + 1);
     const sites = [...count.keys()].filter((s) => siteMain(s)?.lat != null).sort((a, b) => count.get(b) - count.get(a));
     if (t.site && !sites.includes(t.site) && siteMain(t.site)) sites.unshift(t.site);
+    // Navn Flylogg laget selv før («Punkt 3») tas bort, så punktet får kortnavnet (TP1, SSS …). Egne navn blir.
+    for (const p of t.tps) if (!Tasks.ownName(p)) p.name = '';
+    let savedOnce = !!saved, sel = -1, timer = 0, chain = Promise.resolve();
+    const opt = (v, cur, text) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
     view.innerHTML = `
       <header class="page-head"><div><div class="crumbs"><a href="#/oppgaver">Oppgaver</a> /</div><h1 id="th">${esc(t.name || 'Ny oppgave')}</h1></div>
-        <div class="actions">${saved ? '<button class="btn" id="tdel">Slett</button>' : ''}<button class="btn primary" id="tsave">Lagre</button></div></header>
-      <section class="card"><form id="tform" class="fgrid">
+        <div class="actions"><span id="tstate" class="tstate muted small" aria-live="polite"></span><button class="btn" id="tdel" ${savedOnce ? '' : 'hidden'}>Slett</button></div></header>
+      <section class="card"><form id="tform" class="fgrid tform">
         <label class="wide">Navn<input name="tname" required maxlength="${Tasks.LIMITS.name}" value="${esc(t.name)}" placeholder="F.eks. Trekanten over dalen"></label>
-        <label>Startsted<select name="tsite"><option value="">Velg på kartet</option>${sites.map((s) => `<option value="${esc(s)}" ${s === t.site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select></label>
-        <label>Start<select name="trace"><option value="0" ${t.race ? '' : 'selected'}>Tid fra du krysser start</option><option value="1" ${t.race ? 'selected' : ''}>Race: tiden går fra startåpning</option></select></label>
         <label>Start åpner<input name="topen" type="time" value="${esc(t.startOpen || '11:00')}"></label>
         <label>Frist i mål<input name="tdead" type="time" value="${esc(t.deadline || '18:00')}"></label>
-        <label>Start gjelder<select name="tdir"><option value="" ${t.dir ? '' : 'selected'}>Automatisk: ut av sylinderen hvis avgangen er inne i den</option><option value="exit" ${t.dir === 'exit' ? 'selected' : ''}>Ut av sylinderen</option><option value="enter" ${t.dir === 'enter' ? 'selected' : ''}>Inn i sylinderen</option></select></label>
-        <label>Fart for beregnet tid (km/t)<input name="tspeed" type="number" min="5" max="80" step="1" value="${esc(t.speed || 20)}"></label>
-        <label class="chk wide"><input type="checkbox" name="ttakeoff" ${t.takeoff === false ? '' : 'checked'}> Første punkt er avgangen (startsylinderen er punkt 2)</label>
-        <label class="chk wide"><input type="checkbox" name="tess" ${t.ess ? 'checked' : ''}> Tiden stopper ved nest siste punkt, og mål er en egen sylinder etterpå</label>
+        <details class="wide tmore"><summary>Flere valg: startsted, type start, fart og ESS</summary><div class="fgrid">
+          <label>Startsted<select name="tsite"><option value="">Velg på kartet</option>${sites.map((s) => `<option value="${esc(s)}" ${s === t.site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select></label>
+          <label>Start<select name="trace">${opt('0', t.race ? '1' : '0', 'Tid fra du krysser start')}${opt('1', t.race ? '1' : '0', 'Race: tiden går fra startåpning')}</select></label>
+          <label>Start gjelder<select name="tdir">${opt('', t.dir || '', 'Automatisk: ut av sylinderen hvis avgangen er inne i den')}${opt('exit', t.dir || '', 'Ut av sylinderen')}${opt('enter', t.dir || '', 'Inn i sylinderen')}</select></label>
+          <label>Fart for beregnet tid (km/t)<input name="tspeed" type="number" min="5" max="80" step="1" value="${esc(t.speed || 20)}"></label>
+          <label class="chk wide"><input type="checkbox" name="ttakeoff" ${t.takeoff === false ? '' : 'checked'}> Første punkt er avgangen (TAKEOFF), og SSS er punkt 2</label>
+          <label class="chk wide"><input type="checkbox" name="tess" ${t.ess ? 'checked' : ''}> Tiden stopper ved nest siste punkt (ESS), og GOAL er en egen sylinder etterpå</label>
+        </div></details>
       </form></section>
       <div class="taskwide">
-        <section class="card flush"><div id="taskmap" class="taskmap"></div></section>
+        <section class="card flush"><div id="taskmap" class="taskmap"></div>
+          <p class="muted small maphelp">Trykk på kartet for å legge til et punkt. Dra et punkt for å flytte det, eller trykk på det for å endre radius, rekkefølge eller slette.</p>
+          <div id="tsel" class="tsel" hidden></div></section>
         <div class="taskside">
           <div id="tsum" class="sumline"></div>
           <p id="tair" class="muted small" aria-live="polite"></p>
           <section class="card flush" id="tpts"></section>
+          <p class="muted small">TAKEOFF er avgangen, SSS er start på tidtakingen, TP1, TP2 … er vendepunktene, ESS er slutt på tidtakingen og GOAL er mål.
+            Punkter uten eget navn får disse navnene, også i QR-koden og fila.</p>
         </div>
       </div>
       <section class="card"><h2>Fly oppgaven</h2>
@@ -4731,7 +4741,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     topoLayer().addTo(map);
     cleanup.push(() => map.remove());
     const airLayer = L.layerGroup().addTo(map), layer = L.layerGroup().addTo(map), known = L.layerGroup().addTo(map);
-    let air = null;
+    let air = null, airAt = null;
     // Luftrommet: kontrollert luftrom med heltrukken kant, andre soner stiplet. Bare tegnet, klikk går til kartet.
     function drawAir() {
       airLayer.clearLayers();
@@ -4743,13 +4753,32 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const lastTo = mine.find((f) => f.stats?.to)?.stats.to;
     const center = t.tps[0] || (t.site && siteMain(t.site)) || (lastTo && { lat: lastTo[0], lon: lastTo[1] }) || { lat: 61.1, lon: 10.4 };
     map.setView([center.lat, center.lon], t.tps.length ? 11 : 12);
-    const RADIUS = { takeoff: 400, sss: 1000, tp: 400, goal: 400 };
-    const mark = () => { dirty = true; };
+    const RADIUS = { takeoff: 400, sss: 1000, tp: 400, ess: 400, goal: 400 };
+    // Lagres av seg selv litt etter hver endring, så snart oppgaven har start og mål
+    const state = (s) => { $('#tstate').textContent = s; };
+    function changed(redraw = true) {
+      dirty = true; if (redraw) draw();
+      clearTimeout(timer);
+      if (!Tasks.complete(t)) { state(t.tps.length ? 'Lagres når oppgaven har start og mål' : ''); return; }
+      state('Lagrer …'); timer = setTimeout(save, 700);
+    }
+    // Et nytt punkt settes inn der det gjør veien kortest: mellom to punkter når det ligger mellom dem, ellers sist (nytt mål)
+    function insertAt(p) {
+      const n = t.tps.length, s = Tasks.sssIndex(t);
+      if (!Tasks.complete(t)) return n;
+      let best = n, cost = Analysis.dist(t.tps[n - 1], p);
+      for (let k = s + 1; k < n; k++) {
+        const c = Analysis.dist(t.tps[k - 1], p) + Analysis.dist(p, t.tps[k]) - Analysis.dist(t.tps[k - 1], t.tps[k]);
+        if (c < cost) { cost = c; best = k; }
+      }
+      return best;
+    }
     function addPoint(p, name) {
       if (t.tps.length >= Tasks.LIMITS.points) { toast(`En oppgave har høyst ${Tasks.LIMITS.points} punkter`); return; }
-      const rl = Tasks.roles({ ...t, tps: [...t.tps, p] });
-      t.tps.push({ name: (name || '').replace(/[<>]/g, '').slice(0, Tasks.LIMITS.name) || `Punkt ${t.tps.length + 1}`, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), ...(p.alt != null ? { alt: Math.round(p.alt) } : {}), r: RADIUS[rl[rl.length - 1]] });
-      mark(); draw();
+      const at = insertAt(p);
+      t.tps.splice(at, 0, { name: (name || '').replace(/[<>]/g, '').slice(0, Tasks.LIMITS.name), lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), ...(p.alt != null ? { alt: Math.round(p.alt) } : {}), r: 400 });
+      t.tps[at].r = RADIUS[Tasks.roles(t)[at]];
+      sel = at; changed();
     }
     // Kjente start- og landingssteder i nærheten kan klikkes for å bli punkter i oppgaven
     function drawKnown() {
@@ -4762,12 +4791,46 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       }
     }
     map.on('click', (e) => addPoint({ lat: e.latlng.lat, lon: e.latlng.lng }));
+    const rText = (r) => (r < 1000 ? r + ' m' : num(r / 1000, r % 1000 ? 1 : 0) + ' km');
+    // Det valgte punktet: navn, radius med ett trykk, rekkefølge og sletting, med store knapper for mobil
+    function drawSel() {
+      const box = $('#tsel'), p = t.tps[sel];
+      if (!p) { sel = -1; box.hidden = true; box.innerHTML = ''; return; }
+      const rl = Tasks.roles(t), lb = Tasks.labels(t);
+      box.hidden = false;
+      box.innerHTML = `<div class="tselhead"><span class="tcode role-${rl[sel]}">${esc(lb[sel])}</span><span class="muted small">${esc(Tasks.ROLE_TEXT[rl[sel]])}</span><span class="sp"></span>
+          <button class="btn sm" id="tselx" aria-label="Lukk">✕</button></div>
+        <label class="tseln">Navn<input id="tseln" maxlength="${Tasks.LIMITS.name}" value="${esc(p.name)}" placeholder="${esc(lb[sel])}"></label>
+        <div class="rchips" role="group" aria-label="Radius">${[100, 200, 400, 1000, 2000, 5000].map((r) => `<button class="btn sm${p.r === r ? ' primary' : ''}" data-sr="${r}" aria-pressed="${p.r === r}">${rText(r)}</button>`).join('')}
+          <input id="tselr" type="number" min="${Tasks.LIMITS.rMin}" max="${Tasks.LIMITS.rMax}" step="50" value="${p.r}" aria-label="Radius i meter"></div>
+        <div class="row-actions"><button class="btn sm" data-sm="-1" ${sel ? '' : 'disabled'}>← Flytt før</button><button class="btn sm" data-sm="1" ${sel < t.tps.length - 1 ? '' : 'disabled'}>Flytt etter →</button>
+          <span class="sp"></span><button class="btn sm" id="tseldel">Slett punktet</button></div>`;
+    }
+    $('#tsel').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || sel < 0) return;
+      e.preventDefault();
+      if (b.id === 'tselx') { sel = -1; draw(); return; }
+      if (b.id === 'tseldel') { t.tps.splice(sel, 1); sel = -1; changed(); return; }
+      if (b.dataset.sr) { t.tps[sel].r = +b.dataset.sr; changed(); return; }
+      if (b.dataset.sm) { const j = sel + +b.dataset.sm; [t.tps[sel], t.tps[j]] = [t.tps[j], t.tps[sel]]; sel = j; changed(); }
+    });
+    $('#tsel').addEventListener('change', (e) => {
+      if (sel < 0) return;
+      if (e.target.id === 'tseln') { t.tps[sel].name = e.target.value.replace(/[<>]/g, '').slice(0, Tasks.LIMITS.name); changed(); }
+      if (e.target.id === 'tselr') { const r = Math.round(+e.target.value); if (r >= Tasks.LIMITS.rMin && r <= Tasks.LIMITS.rMax) { t.tps[sel].r = r; changed(); } else draw(); }
+    });
     function draw() {
       layer.clearLayers();
-      const rl = Tasks.roles(t);
+      const rl = Tasks.roles(t), lb = Tasks.labels(t);
       t.tps.forEach((p, i) => {
-        L.circle([p.lat, p.lon], { radius: p.r, color: ROLE_COLOR[rl[i]], weight: 2, fillOpacity: 0.08 }).bindTooltip(`${i + 1}. ${esc(Tasks.ROLE_TEXT[rl[i]])}: ${esc(p.name)}`).addTo(layer);
-        L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'tnum role-' + rl[i], html: String(i + 1), iconSize: [20, 20] }), interactive: false, keyboard: false }).addTo(layer);
+        L.circle([p.lat, p.lon], { radius: p.r, color: ROLE_COLOR[rl[i]], weight: i === sel ? 4 : 2, fillOpacity: i === sel ? 0.16 : 0.08, interactive: false }).addTo(layer);
+        // Merket i midten kan dras for å flytte punktet, og trykkes på for å velge det
+        // Punkter på samme sted (TAKEOFF og SSS på startstedet) får merket under hverandre, så begge kan trykkes på
+        const stack = t.tps.slice(0, i).filter((q) => Analysis.dist(q, p) < 30).length;
+        L.marker([p.lat, p.lon], { icon: L.divIcon({ className: `tnum role-${rl[i]}${i === sel ? ' sel' : ''}${stack ? ' st' + Math.min(stack, 3) : ''}`, html: `<span>${esc(lb[i])}</span>`, iconSize: [0, 0] }), draggable: true, autoPan: true, keyboard: false, title: `${lb[i]}: ${Tasks.nameOf(t, i, lb)}` })
+          .on('click', (e) => { L.DomEvent.stopPropagation(e); sel = i; draw(); })
+          .on('dragend', (e) => { const ll = e.target.getLatLng(); p.lat = +ll.lat.toFixed(6); p.lon = +ll.lng.toFixed(6); delete p.alt; sel = i; changed(); })
+          .addTo(layer);
       });
       // Etappene langs den optimerte veien, summen og beregnet tid ut fra farten, fra start (SSS) og utover
       const s0 = Tasks.sssIndex(t), e0 = Tasks.essIndex(t), leg = [], sum = [];
@@ -4776,45 +4839,48 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         const o = Tasks.optimize(t); len = o.m;
         o.legs.forEach((m, k) => { leg[s0 + k + 1] = m; sum[s0 + k + 1] = (sum[s0 + k] || 0) + m; });
         sum[s0] = 0; essLen = Tasks.essDist(t);
-        L.polyline(o.pts.map((p) => [p.lat, p.lon]), { color: '#12354A', weight: 2, dashArray: '6 4' }).addTo(layer);
+        L.polyline(o.pts.map((p) => [p.lat, p.lon]), { color: '#12354A', weight: 2, dashArray: '6 4', interactive: false }).addTo(layer);
       }
       const sp = Math.round(+fe.tspeed.value), speed = sp >= 5 && sp <= 80 ? sp : 20, so = /^(\d\d):(\d\d)$/.exec(fe.topen.value || '');
       const eta = (m) => { if (!so) return '–'; const min = +so[1] * 60 + +so[2] + Math.round(m / 1000 / speed * 60); return min >= 24 * 60 ? '–' : `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`; };
-      const essText = e0 < t.tps.length - 1 ? ` · tiden stopper etter ${km(essLen, 1)}` : '';
-      $('#tsum').textContent = !t.tps.length ? 'Klikk på kartet for å sette ut avgangen, eller velg startstedet over.' : Tasks.complete(t) ? `Optimert lengde fra start til mål: ${km(len, 1)}${essText} · ${nOf(t.tps.length, 'punkt', 'punkter')} · ca. ${fmtDur(Math.round(essLen / 1000 / speed * 3600))} i ${num(speed, 0)} km/t` : 'Klikk på kartet for å legge til start og mål.';
-      $('#tpts').innerHTML = t.tps.length ? `<table class="tbl small"><thead><tr><th>#</th><th>Rolle</th><th>Navn</th><th class="r">Radius (m)</th><th class="r tleg">Etappe</th><th class="r tleg">Sum</th><th class="r tleg" title="Beregnet tid ut fra farten, regnet fra startåpning">Ca. kl.</th><th></th></tr></thead><tbody>${t.tps.map((p, i) => `<tr>
-        <td>${i + 1}</td><td><span class="tdot role-${rl[i]}" title="${esc(Tasks.ROLE_TEXT[rl[i]])}"></span><span class="rtext">${esc(Tasks.ROLE_TEXT[rl[i]])}</span></td>
-        <td><input data-tn="${i}" maxlength="${Tasks.LIMITS.name}" value="${esc(p.name)}" aria-label="Navn på punkt ${i + 1}"></td>
-        <td class="r"><input data-tr="${i}" type="number" min="${Tasks.LIMITS.rMin}" max="${Tasks.LIMITS.rMax}" step="50" value="${p.r}" aria-label="Radius på punkt ${i + 1} i meter"></td>
-        <td class="r nowrap tleg">${leg[i] != null ? km(leg[i], 1) : ''}</td><td class="r nowrap tleg">${sum[i] != null ? km(sum[i], 1) : ''}</td><td class="r nowrap tleg">${sum[i] != null && i <= e0 ? eta(i === e0 ? essLen : sum[i]) : ''}</td>
-        <td class="nowrap"><button class="btn sm" data-tu="${i}" ${i ? '' : 'disabled'} aria-label="Flytt punkt ${i + 1} opp">↑</button><button class="btn sm" data-td="${i}" ${i < t.tps.length - 1 ? '' : 'disabled'} aria-label="Flytt punkt ${i + 1} ned">↓</button><button class="btn sm" data-tx="${i}" aria-label="Fjern punkt ${i + 1}">✕</button></td></tr>`).join('')}</tbody></table>` : '';
+      const essText = e0 < t.tps.length - 1 ? ` · tiden stopper ved ESS etter ${km(essLen, 1)}` : '';
+      $('#tsum').textContent = !t.tps.length ? 'Trykk på kartet for å sette ut avgangen, eller velg startstedet under «Flere valg».' : Tasks.complete(t) ? `Optimert lengde fra SSS til GOAL: ${km(len, 1)}${essText} · ${nOf(t.tps.length, 'punkt', 'punkter')} · ca. ${fmtDur(Math.round(essLen / 1000 / speed * 3600))} i ${num(speed, 0)} km/t` : 'Trykk på kartet for å legge til start og mål.';
+      $('#tpts').innerHTML = t.tps.length ? `<table class="tbl small"><thead><tr><th>Punkt</th><th>Navn</th><th class="r">Radius (m)</th><th class="r tleg tlegx">Etappe</th><th class="r tleg">Sum</th><th class="r tleg" title="Beregnet tid ut fra farten, regnet fra startåpning">Ca. kl.</th><th class="tbtns"></th></tr></thead><tbody>${t.tps.map((p, i) => `<tr class="${i === sel ? 'sel' : ''}">
+        <td><button class="tcode role-${rl[i]}" data-ts="${i}" title="${esc(Tasks.ROLE_TEXT[rl[i]])}" aria-label="Velg ${esc(lb[i])}, ${esc(Tasks.ROLE_TEXT[rl[i]])}">${esc(lb[i])}</button></td>
+        <td><input data-tn="${i}" maxlength="${Tasks.LIMITS.name}" value="${esc(p.name)}" placeholder="${esc(lb[i])}" aria-label="Navn på ${esc(lb[i])}"></td>
+        <td class="r"><input data-tr="${i}" type="number" min="${Tasks.LIMITS.rMin}" max="${Tasks.LIMITS.rMax}" step="50" value="${p.r}" aria-label="Radius på ${esc(lb[i])} i meter"></td>
+        <td class="r nowrap tleg tlegx">${leg[i] != null ? km(leg[i], 1) : ''}</td><td class="r nowrap tleg">${sum[i] != null ? km(sum[i], 1) : ''}</td><td class="r nowrap tleg">${sum[i] != null && i <= e0 ? eta(i === e0 ? essLen : sum[i]) : ''}</td>
+        <td class="nowrap tbtns"><button class="btn sm" data-tu="${i}" ${i ? '' : 'disabled'} aria-label="Flytt ${esc(lb[i])} opp">↑</button><button class="btn sm" data-td="${i}" ${i < t.tps.length - 1 ? '' : 'disabled'} aria-label="Flytt ${esc(lb[i])} ned">↓</button><button class="btn sm" data-tx="${i}" aria-label="Fjern ${esc(lb[i])}">✕</button></td></tr>`).join('')}</tbody></table>` : '';
+      drawSel();
       drawAttempts();
-      const p0 = t.tps[0] || center;
-      airAround(p0).then((a) => { air = a; drawAir(); $('#tair').textContent = t.tps.length ? airText(a, t, t.tps[0]?.alt) + ' Grensene er fra ' + window.Src.label('airspace', 'kilden for luftrom') + ', uten ansvar: sjekk alltid AIP og NOTAM.' : ''; });
+      // Luftrommet hentes bare på nytt når avgangen er flyttet
+      const p0 = t.tps[0] || center, key = p0.lat.toFixed(2) + ',' + p0.lon.toFixed(2);
+      const airLine = () => { $('#tair').textContent = t.tps.length && air ? airText(air, t, t.tps[0]?.alt) + ' Grensene er fra ' + window.Src.label('airspace', 'kilden for luftrom') + ', uten ansvar: sjekk alltid AIP og NOTAM.' : ''; };
+      if (key === airAt) airLine();
+      else { airAt = key; airAround(p0).then((a) => { air = a; drawAir(); airLine(); }); }
     }
     $('#tpts').addEventListener('change', (e) => {
       const el = e.target;
-      if (el.dataset.tn != null) { t.tps[+el.dataset.tn].name = el.value.replace(/[<>]/g, '').slice(0, Tasks.LIMITS.name); mark(); draw(); }
-      if (el.dataset.tr != null) { const r = Math.round(+el.value); if (r >= Tasks.LIMITS.rMin && r <= Tasks.LIMITS.rMax) { t.tps[+el.dataset.tr].r = r; mark(); } draw(); }
+      if (el.dataset.tn != null) { t.tps[+el.dataset.tn].name = el.value.replace(/[<>]/g, '').slice(0, Tasks.LIMITS.name); changed(); }
+      if (el.dataset.tr != null) { const r = Math.round(+el.value); if (r >= Tasks.LIMITS.rMin && r <= Tasks.LIMITS.rMax) { t.tps[+el.dataset.tr].r = r; changed(); } else draw(); }
     });
     $('#tpts').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.ts != null) { sel = +b.dataset.ts; draw(); map.panTo([t.tps[sel].lat, t.tps[sel].lon]); return; }
       const i = +(b.dataset.tu ?? b.dataset.td ?? b.dataset.tx);
-      if (b.dataset.tx != null) t.tps.splice(i, 1);
-      else { const j = b.dataset.tu != null ? i - 1 : i + 1; [t.tps[i], t.tps[j]] = [t.tps[j], t.tps[i]]; }
-      mark(); draw();
+      if (b.dataset.tx != null) { t.tps.splice(i, 1); sel = -1; } else { const j = b.dataset.tu != null ? i - 1 : i + 1; [t.tps[i], t.tps[j]] = [t.tps[j], t.tps[i]]; sel = j; }
+      changed();
     });
-    form.addEventListener('input', mark);
+    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('input', (e) => { if (e.target.name === 'tname' || e.target.type === 'time') { readForm(); changed(false); } });
+    form.addEventListener('change', (e) => { if (['tsite', 'tname'].includes(e.target.name)) return; readForm(); changed(); });
     fe.tsite.onchange = () => {
       const s = siteMain(fe.tsite.value); if (!s) return;
       const p = { name: s.siteName || s.name, lat: s.lat, lon: s.lon, ...(s.ele != null ? { alt: Math.round(s.ele) } : {}), r: 400 };
       if (t.tps.length && t.takeoff !== false) t.tps[0] = p; else t.tps.unshift(p);
       t.site = fe.tsite.value; t.takeoff = true; fe.ttakeoff.checked = true;
-      map.setView([s.lat, s.lon], 12); drawKnown(); draw();
+      map.setView([s.lat, s.lon], 12); drawKnown(); readForm(); changed();
     };
-    fe.ttakeoff.onchange = () => { t.takeoff = fe.ttakeoff.checked; draw(); };
-    fe.tess.onchange = () => { t.ess = fe.tess.checked; draw(); };
-    fe.tspeed.onchange = fe.topen.onchange = () => { readForm(); draw(); };
     function readForm() {
       t.name = fe.tname.value.replace(/[<>]/g, '').trim().slice(0, Tasks.LIMITS.name) || 'Oppgave';
       t.race = fe.trace.value === '1'; t.takeoff = fe.ttakeoff.checked;
@@ -4826,22 +4892,30 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       t.startOpen = clock(fe.topen.value); t.deadline = clock(fe.tdead.value);
       if (fe.tsite.value) t.site = fe.tsite.value; else delete t.site;
     }
-    async function save() {
-      readForm();
-      if (!Tasks.complete(t)) { toast('Oppgaven trenger minst start og mål'); return false; }
-      t.updated = Date.now();
-      const l = tasksList().filter((x) => x.id !== t.id);
-      if (!saved && l.length >= Tasks.LIMITS.tasks) { toast(`Du kan ha høyst ${Tasks.LIMITS.tasks} oppgaver`); return false; }
-      const clean = JSON.parse(JSON.stringify(t));
-      try { await saveTasks([...l, clean]); } catch (e) { toast('Kunne ikke lagre oppgaven: ' + e.message); return false; }
-      dirty = false; toast('Oppgaven er lagret');
-      if (isNew) location.replace('#/oppgaver/' + t.id); else $('#th').textContent = t.name;
-      return true;
+    // Lagrer i rekkefølge, så to raske endringer ikke overskriver hverandre
+    function save() {
+      clearTimeout(timer);
+      chain = chain.then(async () => {
+        if (!dirty) return;
+        readForm();
+        if (!Tasks.complete(t)) return;
+        t.updated = Date.now();
+        const l = tasksList().filter((x) => x.id !== t.id);
+        if (!savedOnce && l.length >= Tasks.LIMITS.tasks) { state(`Ikke lagret: du kan ha høyst ${Tasks.LIMITS.tasks} oppgaver`); return; }
+        dirty = false;
+        try { await saveTasks([...l, JSON.parse(JSON.stringify(t))]); } catch (e) { dirty = true; state('Ikke lagret'); toast('Kunne ikke lagre oppgaven: ' + e.message); return; }
+        if (location.hash.startsWith('#/oppgaver/')) {
+          state('Lagret');
+          $('#th').textContent = t.name;
+          if (!savedOnce) { savedOnce = true; $('#tdel').hidden = false; history.replaceState(null, '', '#/oppgaver/' + t.id); }
+        }
+      });
+      return chain;
     }
-    $('#tsave').onclick = save;
-    if ($('#tdel')) $('#tdel').onclick = async () => {
+    $('#tdel').onclick = async () => {
       if (!confirm(`Slette oppgaven «${t.name}»? Forsøkene på den slettes også, men turene blir.`)) return;
-      try { await saveTasks(tasksList().filter((x) => x.id !== t.id)); dirty = false; location.hash = '#/oppgaver'; } catch (e) { toast(e.message); }
+      clearTimeout(timer); dirty = false;
+      try { await chain; await saveTasks(tasksList().filter((x) => x.id !== t.id)); location.hash = '#/oppgaver'; } catch (e) { toast(e.message); }
     };
     // Filnavnet bare med a–z, så det virker i alle apper og nettlesere: «Østover» blir «Ostover»
     const fileName = () => (t.name || 'oppgave').replace(/[æÆ]/g, (c) => (c === 'æ' ? 'ae' : 'Ae')).normalize('NFKD').replace(/[øØ]/g, (c) => (c === 'ø' ? 'o' : 'O'))
@@ -4895,8 +4969,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     drawKnown(); draw();
     if (t.tps.length > 1) map.fitBounds(L.latLngBounds(t.tps.map((p) => [p.lat, p.lon])).pad(0.2));
     // Ulagrede endringer: spør før siden forlates
-    leaveGuard = () => (dirty ? 'Oppgaven har endringer som ikke er lagret.' : '');
-    cleanup.push(() => { leaveGuard = null; });
+    // Endringer lagres av seg selv. Bare en oppgave uten start og mål kan ikke lagres, og da spør siden før den forlates.
+    leaveGuard = () => (dirty && t.tps.length && !Tasks.complete(t) ? 'Oppgaven trenger start og mål før den kan lagres.' : '');
+    cleanup.push(() => { leaveGuard = null; if (dirty && Tasks.complete(t)) save(); });
   }
 
   // ---------- Konkurranser ----------
