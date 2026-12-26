@@ -161,13 +161,9 @@ async function doRefresh(db, owner) {
     working.set(owner, t);
     await patient(() => db.batch([
       markCopies(db, owner, ids),
-      db.prepare('DELETE FROM ext_pilot_sites WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2))').bind(owner, ids),
-      db.prepare(`INSERT INTO ext_pilot_sites (owner, pilot_id, start_id, country_id, name, n, starts, sec, last)
-        SELECT owner, pilot_id, start_id AS sid, MAX(country_id),
-          MAX(takeoff), COUNT(*), SUM(COALESCE(starts, 1)),
-          SUM(COALESCE(${SEC_SQL}, 0)), MAX(CASE WHEN date NOT LIKE '%-00%' THEN date END)
-        FROM ext_flights f WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2)) AND copy_of IS NULL AND start_id IS NOT NULL
-        GROUP BY owner, pilot_id, sid`).bind(owner, ids),
+      // Bare radene som er endret, skrives (sitesOf). Før ble alle startstedene til pilotene slettet og lagt inn på nytt
+      // hver gang, også når bare analysen av ett spor var ny, og det ble rundt en million skrevne rader i døgnet.
+      ...sitesOf(db, owner, ids),
       db.prepare(`UPDATE ext_pilots SET sums = (SELECT json_object('n', COUNT(*), 'tracks', SUM(f.has_track), 'saved', SUM(f.track_saved = 1),
           'first', MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END), 'last', MAX(f.date), 'sec', SUM(${SEC_SQL}),
           'starts', SUM(f.starts), 'km', SUM(f.km),
@@ -180,6 +176,23 @@ async function doRefresh(db, owner) {
     rest = Math.min(2000, Date.now() - t);
   }
 }
+// Turene til pilotene (ids) talt opp per startsted, i ext_pilot_sites. Startsteder piloten ikke lenger har turer fra, slettes,
+// og bare rader der et tall eller navnet er endret, skrives. Gir to setninger til en batch.
+const sitesOf = (db, owner, ids) => [
+  db.prepare(`DELETE FROM ext_pilot_sites WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2))
+    AND NOT EXISTS (SELECT 1 FROM ext_flights f INDEXED BY ext_flights_pilot_date WHERE f.owner = ?1 AND f.pilot_id = ext_pilot_sites.pilot_id
+      AND f.start_id = ext_pilot_sites.start_id AND f.copy_of IS NULL)`).bind(owner, ids),
+  db.prepare(`INSERT INTO ext_pilot_sites (owner, pilot_id, start_id, country_id, name, n, starts, sec, last)
+    SELECT owner, pilot_id, start_id AS sid, MAX(country_id),
+      MAX(takeoff), COUNT(*), SUM(COALESCE(starts, 1)),
+      SUM(COALESCE(${SEC_SQL}, 0)), MAX(CASE WHEN date NOT LIKE '%-00%' THEN date END)
+    FROM ext_flights f WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2)) AND copy_of IS NULL AND start_id IS NOT NULL
+    GROUP BY owner, pilot_id, sid
+    ON CONFLICT (owner, pilot_id, start_id) DO UPDATE SET country_id = excluded.country_id, name = excluded.name, n = excluded.n,
+      starts = excluded.starts, sec = excluded.sec, last = excluded.last
+    WHERE country_id IS NOT excluded.country_id OR name IS NOT excluded.name OR n IS NOT excluded.n
+      OR starts IS NOT excluded.starts OR sec IS NOT excluded.sec OR last IS NOT excluded.last`).bind(owner, ids),
+];
 // Antallet turer med hvert kvalitetsflagg (src/quality.js) i summene: sums.q, sums.qt for flaggene som sammenligner med
 // analysen av sporet, og sums.qn for alle turene, også kopiene
 const qualityOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.q', json((SELECT ${QUALITY_COUNTS} FROM ext_flights f

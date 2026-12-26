@@ -753,7 +753,8 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   eventuelt bare for ett år med `?year=`,
   piloter, timer og siste tur per startsted hos kilden, uten skjulte piloter, unntatt når én pilot er valgt).
   Summene er lagret per pilot (`ext_pilots.sums` og `ext_pilot_sites`), så sidene ikke leser alle turene hver gang. Når
-  turer eller spor endres, regnes pilotene det gjelder, ut på nytt ved neste oppslag eller av cron hver time. Utvalg på år eller
+  turer eller spor endres, regnes pilotene det gjelder, ut på nytt ved neste oppslag eller av cron hver time. Bare radene i
+  `ext_pilot_sites` der et tall er endret, skrives, så analysen av sporene ikke skriver alle startstedene på nytt. Utvalg på år eller
   klasse telles opp direkte. Mange piloter regnes ut i små bolker
   (høyst 25 piloter og 3000 turer) med pauser, fordi databasen avviser oppslag når den får
   for mye arbeid på kort tid. Da svarer API-et 503, og appen prøver oppslaget to ganger til.
