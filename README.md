@@ -14,7 +14,7 @@ for alle, og personvernet står på den [felles personvernsiden](https://hofstad
 | `infra/` | Cloudflare som kode (OpenTofu): D1, R2, Google-innlogging og Access. |
 | `scripts/` | Kopiering av biblioteker, CSP-sjekk oppdatering av tilgangslisten (`users.mjs`) og gjenoppretting fra sikkerhetskopien (`restore.mjs`). |
 | `tests/unit/` | Enhetstester for innloggingen og loggreglene. |
-| `docs/` | [Arkitektur](docs/architecture.md), [funksjoner](docs/funksjoner.md), [kildene](docs/kilder.md), [drift](docs/drift.md) og [beslutningsnotater](docs/decisions/README.md). |
+| `docs/` | [Arkitektur](docs/architecture.md), [funksjoner](docs/funksjoner.md), [kildene](docs/kilder.md), [drift](docs/drift.md), [under en sti](docs/grunnsti.md) og [beslutningsnotater](docs/decisions/README.md). |
 
 ## Kommandoer
 

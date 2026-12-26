@@ -48,7 +48,7 @@ const list3d = (readFileSync(join(pub, 'js/security.js'), 'utf8').match(/SCRIPTS
 const files3d = [...list3d.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 if (!files3d.length) errors.push('public/js/security.js: fant ikke lista SCRIPTS_3D');
 for (const f of files3d) {
-  if (!/^\/(vendor\/three\/[\w.]+|js\/view3d)\.js$/.test(f)) errors.push(`public/js/security.js: ${f} er ikke en del av 3D-visningen`);
+  if (!/^(vendor\/three\/[\w.]+|js\/view3d)\.js$/.test(f)) errors.push(`public/js/security.js: ${f} er ikke en del av 3D-visningen`);
   else if (!existsSync(join(pub, f))) errors.push(`public/js/security.js: ${f} finnes ikke (er «npm run build» kjørt?)`);
 }
 
@@ -63,7 +63,8 @@ else {
   if (!list) errors.push('dist: fant ikke lista SCRIPTS_3D');
   else refs.push(...[...list.matchAll(/'([^']*)'/g)].map((m) => ['js/security.js', m[1]]));
   for (const [from, u] of refs) {
-    const sum = (u.match(/^\/v\/([0-9a-f]{12})\//) || [])[1];
+    // Relative adresser (v/<sum>/…), så siden også virker under en sti (docs/grunnsti.md)
+    const sum = (u.match(/^v\/([0-9a-f]{12})\//) || [])[1];
     if (!sum) errors.push(`dist/${from}: ${u} har ikke summen av innholdet i adressen`);
     else if (!existsSync(join(dist, u)) || createHash('sha256').update(readFileSync(join(dist, u))).digest('hex').slice(0, 12) !== sum) errors.push(`dist/${from}: ${u} finnes ikke eller stemmer ikke med innholdet`);
   }

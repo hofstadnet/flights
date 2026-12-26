@@ -50,7 +50,7 @@
   const traceparent = () => `00-${hex(16)}-${hex(8)}-01`;
   async function call(method, path, body, opts = {}, n = 0) {
     const tp = traceparent();
-    const r = await fetch('/api' + path, {
+    const r = await fetch('api' + path, {
       method, credentials: 'same-origin', redirect: 'manual',
       headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Flylogg': '1', traceparent: tp, ...(opts.headers || {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -119,7 +119,7 @@
   }
   // Bilder (profilbilde, klubblogo) sendes som de er, ikke som JSON
   async function upload(path, blob) {
-    const r = await fetch('/api' + path, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Flylogg': '1' }, body: blob });
+    const r = await fetch('api' + path, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': blob.type, 'X-Flylogg': '1' }, body: blob });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Serveren svarte ' + r.status);
     return j;
@@ -260,12 +260,12 @@
       async sharedTracks(from, tripIds) {
         const out = new Map();
         if (!tripIds.length) return out;
-        const r = await fetch('/api/ext/shared/tracks?' + new URLSearchParams({ from, ids: tripIds.join(',') }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
+        const r = await fetch('api/ext/shared/tracks?' + new URLSearchParams({ from, ids: tripIds.join(',') }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
         if (!r.ok) throw new Error('Sporene kunne ikke hentes (' + r.status + ')');
         for (const part of (await r.text()).split('\0')) { const nl = part.indexOf('\n'); if (nl > 0) out.set(part.slice(0, nl), part.slice(nl + 1)); }
         return out;
       },
-      async track(tripId) { const r = await fetch('/api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
+      async track(tripId) { const r = await fetch('api/ext/tracks/' + tripId, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); return r.ok ? r.text() : null; },
       // Analysen av klubbsporene (public/js/extstats.js)
       statsTodo: (v, limit) => call('GET', `/ext/track-stats/todo?v=${v}&limit=${limit}`), statsCount: (v) => call('GET', `/ext/track-stats/count?v=${v}`),
       putStats: (v, stats) => call('PUT', '/ext/track-stats', { v, stats }),
@@ -274,7 +274,7 @@
       async tracks(tripIds) {
         const out = new Map();
         if (!tripIds.length) return out;
-        const r = await fetch('/api/ext/tracks?ids=' + tripIds.join(','), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
+        const r = await fetch('api/ext/tracks?ids=' + tripIds.join(','), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } });
         if (!r.ok) throw new Error('Klubbsporene kunne ikke hentes (' + r.status + ')');
         const want = new Set(tripIds.map(String));
         for (const part of (await r.text()).split('\0')) {

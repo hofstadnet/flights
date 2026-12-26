@@ -52,10 +52,10 @@
   const CONFIG = { ADD_ATTR: ['target', 'data-style'], FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'base', 'meta', 'link'] };
 
   // Filene til 3D-visningen, i rekkefølgen de må kjøres. Adressen må være nøyaktig lik en av disse.
-  const SCRIPTS_3D = Object.freeze(['/vendor/three/three.min.js', '/vendor/three/OrbitControls.js', '/vendor/three/LineSegmentsGeometry.js',
-    '/vendor/three/LineGeometry.js', '/vendor/three/LineMaterial.js', '/vendor/three/LineSegments2.js', '/vendor/three/Line2.js', '/js/view3d.js']);
+  const SCRIPTS_3D = Object.freeze(['vendor/three/three.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/LineSegmentsGeometry.js',
+    'vendor/three/LineGeometry.js', 'vendor/three/LineMaterial.js', 'vendor/three/LineSegments2.js', 'vendor/three/Line2.js', 'js/view3d.js']);
 
-  const SERVICE_WORKER = '/sw.js';
+  const SERVICE_WORKER = 'sw.js';
 
   if (window.trustedTypes && window.trustedTypes.createPolicy) {
     window.trustedTypes.createPolicy('default', {

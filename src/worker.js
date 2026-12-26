@@ -269,7 +269,8 @@ async function api(req, env, url) {
   // Innloggingen fra forsiden: Access står foran /api/ og har logget inn med Google før forespørselen kommer hit.
   // Workeren sender bare tilbake til forsiden, som da finner økten. Lokalt går den rett tilbake.
   // Først av alt, så innloggingen virker også når databasen er opptatt.
-  if (path === '/login' && m === 'GET') return new Response(null, { status: 302, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+  // Relativ («../» fra /api/login er forsiden), så det virker også under en sti på en samlet side (docs/grunnsti.md).
+  if (path === '/login' && m === 'GET') return new Response(null, { status: 302, headers: { Location: '../', 'Cache-Control': 'no-store' } });
 
   await schema(env.DB, env.EXT_DB);
 

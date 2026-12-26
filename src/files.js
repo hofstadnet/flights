@@ -12,7 +12,7 @@ import { legacyFile, pageWithCsp, sourcesFile } from './sources.js';
 export async function staticFile(req, env, url) {
   if (url.pathname === '/sources.json') return sourcesFile(env);
   if (url.pathname === '/' || url.pathname === '/index.html') return pageWithCsp(req, env);
-  if (url.pathname === '/del') return new Response(null, { status: 303, headers: { Location: '/#/logg/delt-tom', 'Cache-Control': 'no-store' } });
+  if (url.pathname === '/del') return new Response(null, { status: 303, headers: { Location: './#/logg/delt-tom', 'Cache-Control': 'no-store' } });
   const m = /^\/v\/[0-9a-f]{12}(\/[\w./-]+\.(?:js|css|png|woff2))$/.exec(url.pathname);
   if (m) {
     const plain = new URL(url); plain.pathname = m[1];

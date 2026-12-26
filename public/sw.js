@@ -7,6 +7,8 @@
 'use strict';
 
 const DB = 'flylogg-delt', STORE = 'filer', KEY = 'siste';
+// Mappen siden står i: / på egen adresse, eller stien på en samlet side (docs/grunnsti.md). Alle adresser regnes herfra.
+const BASE = new URL('./', self.registration?.scope || self.location.href).pathname;
 const MAX_FILES = 500, MAX_BYTES = 300 * 1024 * 1024;
 
 self.addEventListener('install', (e) => {
@@ -14,8 +16,8 @@ self.addEventListener('install', (e) => {
   // Der nettleseren støtter det, går alt annet enn delingen utenom denne fila, så sidene ikke venter på den
   if (e.addRoutes) {
     e.waitUntil(e.addRoutes([
-      { condition: { urlPattern: '/del', requestMethod: 'post' }, source: 'fetch-event' },
-      { condition: { urlPattern: '/*' }, source: 'network' },
+      { condition: { urlPattern: `${BASE}del`, requestMethod: 'post' }, source: 'fetch-event' },
+      { condition: { urlPattern: `${BASE}*` }, source: 'network' },
     ]).catch(() => {}));
   }
 });
@@ -49,23 +51,23 @@ function foreign(req) {
 }
 
 async function receive(req) {
-  if (foreign(req)) return Response.redirect('/#/logg/delt-avvist', 303);
-  let to = '/#/logg/delt';
+  if (foreign(req)) return Response.redirect(`${BASE}#/logg/delt-avvist`, 303);
+  let to = `${BASE}#/logg/delt`;
   try {
     const form = await req.formData();
     const files = [];
     let bytes = 0;
     for (const f of form.getAll('filer')) {
       if (!(f instanceof File) || !f.size) continue;
-      if (files.length >= MAX_FILES || bytes + f.size > MAX_BYTES) { to = '/#/logg/delt-mange'; break; }
+      if (files.length >= MAX_FILES || bytes + f.size > MAX_BYTES) { to = `${BASE}#/logg/delt-mange`; break; }
       bytes += f.size; files.push(f);
     }
     await keep(files);
-  } catch { to = '/#/logg/delt-feil'; }
+  } catch { to = `${BASE}#/logg/delt-feil`; }
   return Response.redirect(to, 303);
 }
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/del') e.respondWith(receive(e.request));
+  if (e.request.method === 'POST' && url.origin === self.location.origin && url.pathname === `${BASE}del`) e.respondWith(receive(e.request));
 });
