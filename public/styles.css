@@ -1180,3 +1180,9 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .leaflet-control-attribution a { text-decoration: underline; }
 /* Trykkflater på minst 24 px (WCAG 2.5.8) */
 .theme button, .design button, .sorthead { min-height: 24px; }
+/* NOTAM rundt en oppgave (public/js/app.js notamBox) */
+.tnotam { margin: 4px 0 10px; }
+.notam-list summary { cursor: pointer; font-weight: 600; }
+.notam-list ol { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.notam-list li { padding: 6px 0; border-top: 1px solid var(--line, rgba(127, 127, 127, 0.3)); }
+.notam-text { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 11px; }

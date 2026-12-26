@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { airspaceRoute, airspaceGeo, toTask, Airspace } from '../../src/airspace.js';
+import { airspaceRoute, airspaceGeo, notamsRoute, toTask, Airspace } from '../../src/airspace.js';
 
 // Oppdiktede soner i formatet til luftromstjenesten: en TMA fra 1372 m over et kvadrat, en CTR fra bakken i midten,
 // og et fareområde ved siden av
@@ -118,4 +118,19 @@ test('dekningen fra tjenesten føres videre, og en eldre tjeneste uten feltet gi
   assert.equal(full.coverage, 'full');
   const legacy = await airspaceRoute({ AIRSPACE: service() }, u('/zones?bbox=10,60,12,61'), h, { caches: cacheStore() });
   assert.equal(legacy.coverage, 'unknown');
+});
+
+test('NOTAM: bare feltene siden trenger, og mangler de, sies det, aldri at det ikke finnes noen', async () => {
+  const u = (q) => new URL('https://x.invalid/api/notams?' + q);
+  const N = { id: 'n1', series: 'A', number: '0001/26', loc: 'XXBB', fir: 'XXAA', starts: Date.UTC(2026, 11, 26, 6), ends: null, estimated: false, text: 'OPPDIKTET', icao: 'A) XXBB', bb: [1, 1, 1, 1], qcode: 'QX' };
+  let asked;
+  const r = await notamsRoute({ AIRSPACE: { notams: async (a) => { asked = a; return { ok: true, available: true, updatedAt: Date.UTC(2026, 11, 26, 18), stale: false, credit: { label: 'Prøve', href: 'https://p.example.invalid/' }, notice: 'Merknad.', notams: [N] }; } } }, u('bbox=16,68,17,69'), h);
+  assert.deepEqual(asked, { bbox: [16, 68, 17, 69] });
+  assert.deepEqual(r.notams[0], { id: 'n1', number: 'A0001/26', loc: 'XXBB', fir: 'XXAA', starts: '2026-12-26T06:00:00Z', ends: null, estimated: false, schedule: null, lower: null, upper: null, text: 'OPPDIKTET' });
+  assert.deepEqual([r.available, r.missing, r.updatedAt, r.credit.label], [true, false, '2026-12-26T18:00:00Z', 'Prøve']);
+  const off = await notamsRoute({ AIRSPACE: { notams: async () => ({ ok: true, available: false, reason: 'bare testdata', notams: [N] }) } }, u('bbox=16,68,17,69'), h);
+  assert.deepEqual([off.available, off.reason, off.notams.length], [false, 'bare testdata', 0]);
+  const down = await notamsRoute({ AIRSPACE: { notams: async () => { throw new Error('nede'); } } }, u('bbox=16,68,17,69'), h);
+  assert.equal(down.missing, true);
+  assert.equal((await notamsRoute({}, u('bbox=0,0,20,20'), h)).status, 400);
 });

@@ -40,7 +40,7 @@ import { extStatsRoutes } from './extstats.js';
 import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
-import { airspaceRoute, airspaceGeo } from './airspace.js';
+import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
@@ -348,6 +348,7 @@ async function api(req, env, url) {
   // over et punkt til oppgavene og termikken, og som GeoJSON til kartene
   if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
   if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
+  if (path === '/notams' && m === 'GET') return notamsRoute(env, url, { json, err });
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
