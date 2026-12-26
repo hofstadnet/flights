@@ -96,8 +96,8 @@ Et forslag som gir mer data, men svekker 1, endres til det ikke gjør det. Det f
 - `npm run test:unit`, `npm run build && npm run check`, og e2e lokalt ved større endringer i `public/` eller `src/`.
 - Beslutningsnotat når valget binder siden for lengre tid.
 - Rører endringen andre repoer? Nye stier i det åpne API-et trenger fartsgrensen i `infra/` i hofstadnet-web. Nye
-  hemmeligheter, miljøer og påkrevde sjekker står i `github.json`, og utløpsdatoer i `expiry.json`, i
-  hofstadnet/operations.
+  hemmeligheter, miljøer og påkrevde sjekker står i `github.json` i hofstadnet/operations, og utløpsdatoer
+  under Avansert › Avhengigheter på statussiden.
 
 ### Motstemmen
 - Hva skjer hvis ingenting gjøres? Hvor mange merker det av de få som bruker siden?

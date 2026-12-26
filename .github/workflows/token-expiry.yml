@@ -83,4 +83,4 @@ jobs:
           3. Gjør det samme for skrivetokenet \`flights-tofu\`: \`gh secret set CLOUDFLARE_API_TOKEN --env cloudflare\`
           4. Gjør det samme for R2-nøklene (R2 → Manage API tokens): \`flights-tofu-state-read\` i miljøet \`tofu-plan\` og \`flights-tofu-state\` i miljøet \`cloudflare\` (\`R2_ACCESS_KEY_ID\` og \`R2_SECRET_ACCESS_KEY\`).
           5. Kjør Actions → Infrastructure → Run workflow. Planen skal vise «No changes».
-          6. Sett de nye datoene i \`expiry.json\` i hofstadnet/operations."
+          6. Sett de nye datoene under Avansert › Avhengigheter på statussiden."
