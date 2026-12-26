@@ -144,7 +144,7 @@ Stabilitet går foran nye funksjoner til målet er nådd igjen ([beslutning 0016
 ## Flytte repoet til et nytt repo
 
 Skal repoet få ny historikk, flyttes det med `scripts/move-repo.mjs` i hofstadnet/operations (`docs/move-repo.md` der).
-Arbeidsflyten Flytting ([flytting.yml](../.github/workflows/flytting.yml), koden i `.github/flytting/`) brukes bare
+Arbeidsflyten Flytting ([flytting.yml](../.github/workflows/flytting.yml), koden i `scripts/flytting/`) brukes bare
 da: skriptet starter den, og den krypterer hemmelighetene i hvert miljø med nøklene til det nye repoet, så ingen
 verdier må skrives inn på nytt. Den krever godkjenning i miljøet `flytting`, og loggen viser bare navnene. Navnene i
 den holdes like med miljøene i `github.json` i operations.
