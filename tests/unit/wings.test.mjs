@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { matchGlider, parseRegister, modelById, tokens } from '../../src/wings.js';
+import { matchGlider, parseRegister, parseChecked, modelById, tokens } from '../../src/wings.js';
 import { extSchema, refreshSums, extRoutes } from '../../src/ext.js';
 import { syncSchema } from '../../src/extsync.js';
 
@@ -18,6 +18,12 @@ test('registeret har unike id-er, kjente klasser og ingen tomme navn', () => {
     assert.ok(['', 'A', 'B', 'C', 'D', 'CCC', 'T', 'S', 'M', 'X', 'P'].includes(m.cls), `${m.id}: ${m.cls}`);
   }
   assert.equal(new Set(brands.map((b) => b.name)).size, brands.length, 'samme produsent to ganger');
+  // Kontrollerte klasser finnes i registeret og er en EN-klasse eller tandem
+  const checked = parseChecked();
+  for (const c of checked) assert.ok(['A', 'B', 'C', 'D', 'CCC', 'T'].includes(modelById(c)?.cls), `${c} er kontrollert, men finnes ikke eller har ikke klasse`);
+  assert.equal(modelById('ozone.zeolite-2').checked, true);
+  assert.equal(modelById('ozone.zeolite-2').cls, 'D');
+  assert.equal(modelById('skywalk.chili-6').checked, false);
   // Nyere vinger er med
   for (const x of ['nova.flux', 'ozone.vibe-gt', 'skywalk.chili-6', 'triple-seven.rlight-4', 'bgd.tigra']) assert.ok(modelById(x), x);
 });

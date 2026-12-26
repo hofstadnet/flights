@@ -352,7 +352,7 @@ async function api(req, env, url) {
   if (path === '/wings/models' && m === 'GET') {
     const names = url.searchParams.getAll('name').slice(0, 50).map((x) => String(x).slice(0, 120));
     const fix = names.length ? await wingFixes(env.DB) : null;
-    return json({ models: models().map(({ id, brand, model, cls, kind }) => ({ id, brand, model, cls, kind })), classes: CLASSES,
+    return json({ models: models().map(({ id, brand, model, cls, kind, checked }) => ({ id, brand, model, cls, kind, checked })), classes: CLASSES,
       ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
   }
 

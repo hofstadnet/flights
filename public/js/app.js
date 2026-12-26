@@ -4510,16 +4510,19 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Vingeregisteret til valget av modell. Navnet i lista er «Merke Modell».
     let regModels = [];
     const regName = (m) => `${m.brand} ${m.model}`;
+    const regLabel = (m) => regName(m) + (m.cls && REG_CLS[m.cls] ? ` (${REG_CLS[m.cls]}${m.checked ? '' : ', klasse ikke kontrollert'})` : '');
     Store.wingModels().then((r) => {
       regModels = r.models || [];
-      const dl = $('#wmodels'); if (dl) dl.innerHTML = regModels.map((m) => `<option value="${esc(regName(m))}"></option>`).join('');
+      const dl = $('#wmodels'); if (dl) dl.innerHTML = regModels.map((m) => `<option value="${esc(regName(m))}" label="${esc(regLabel(m))}"></option>`).join('');
     }).catch(() => {});
     const REG_CLS = { A: 'EN-A', B: 'EN-B', C: 'EN-C', D: 'EN-D', CCC: 'CCC' };
     form.elements.wmodel.onchange = () => {
       const m = regModels.find((x) => regName(x).toLowerCase() === form.elements.wmodel.value.trim().toLowerCase());
       if (!m) return;
       if (!form.elements.wname.value.trim() || !editing) form.elements.wname.value = regName(m);
-      if (REG_CLS[m.cls]) form.elements.cls.value = REG_CLS[m.cls];
+      // Bare kontrollert klasse fylles inn. Ellers står den som hint, så piloten sjekker den selv.
+      if (REG_CLS[m.cls] && m.checked) form.elements.cls.value = REG_CLS[m.cls];
+      $('#wmhint').textContent = REG_CLS[m.cls] && !m.checked ? `Registeret har ${REG_CLS[m.cls]}, men klassen er ikke kontrollert. Sjekk merket på vingen og fyll den inn selv.` : 'Velg fra lista, så fylles klassen inn. Finnes ikke vingen, skriver du navnet under.';
       if (m.kind === 'SPG' || m.kind === 'PG') form.elements.category.value = m.kind === 'SPG' ? 'SPG' : 'PG';
       if (m.cls === 'M') form.elements.type.value = 'mini';
     };
@@ -5727,7 +5730,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js). Vingeteksten fra kilden er fritekst; koblingen
   // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
   const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
-  const wingCls = (w) => (w.cls ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : '');
+  // Klassen er bare sikker når den er kontrollert mot produsenten (checked). Ellers vises den med spørsmålstegn.
+  const UNCHECKED = 'Klassen er ikke kontrollert mot produsentens side eller sertifikatet';
+  const wingCls = (w) => (!w.cls ? '' : w.checked ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : `<span class="badge muted" title="${UNCHECKED}">${esc(w.clsName || w.cls)}?</span>`);
   async function pageWings(id) {
     const stale = pageToken();
     const tabs = pageTabs('klubb', 'vinger');
@@ -5758,7 +5763,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <input id="wq" type="search" placeholder="Søk etter merke eller modell" aria-label="Søk etter vinge" value="${esc(st.q)}">
         <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div id="wl"></div>
-        <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
+        <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor. Klasse med spørsmålstegn er ikke kontrollert mot produsentens side eller sertifikatet.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
       ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
         ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
           <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>

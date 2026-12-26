@@ -3,7 +3,7 @@
 // som den er, og kobles til en modell når den leses (matchGlider), så koblingen kan bli bedre uten at turene skrives om.
 // Størrelsen holdes for seg. Er koblingen usikker (to vinger i feltet, modellen finnes ikke, ulike merker med samme
 // modellnavn), blir teksten stående som ukjent. Eieren av siden kan rette koblingen for en tekst (overrides).
-import { REGISTER } from './wingdata.js';
+import { REGISTER, CHECKED } from './wingdata.js';
 
 export const CLASSES = { A: 'EN-A', B: 'EN-B', C: 'EN-C', D: 'EN-D', CCC: 'CCC', T: 'Tandem', S: 'Speed', M: 'Mini', X: 'Akro', P: 'Paramotor', '?': '' };
 const KIND = { T: 'TANDEM', S: 'SPG', P: 'PPG' };
@@ -53,8 +53,19 @@ function expand(name) {
   return out;
 }
 
-/** Registeret som liste: { id, brand, model, cls, kind }. */
-export function parseRegister(text = REGISTER) {
+/** Modellene med kontrollert klasse (CHECKED i src/wingdata.js): Set med id-er. */
+export function parseChecked(text = CHECKED) {
+  const ids = new Set();
+  for (const line of text.trim().split('\n')) {
+    const r = line.match(/^(.+?) \(.*?\): (.+)$/);
+    if (r) for (const m of r[2].split(',').map((x) => x.trim()).filter(Boolean)) ids.add(slug(r[1]) + '.' + slug(m));
+  }
+  return ids;
+}
+
+/** Registeret som liste: { id, brand, model, cls, kind, checked }. checked: klassen er kontrollert mot produsenten. */
+export function parseRegister(text = REGISTER, checkedText = CHECKED) {
+  const checked = parseChecked(checkedText);
   const brands = [], models = [], seen = new Set();
   for (const block of text.trim().split(/\n\s*\n/)) {
     const [head, ...lines] = block.trim().split('\n');
@@ -69,7 +80,7 @@ export function parseRegister(text = REGISTER) {
           const id = slug(brand.name) + '.' + slug(m);
           if (seen.has(id)) continue; // første forekomst gjelder
           seen.add(id);
-          models.push({ id, brand: brand.name, model: m, cls: cls === '?' ? '' : cls, kind: KIND[cls] || 'PG', ...(alt.length ? { aliases: alt } : {}) });
+          models.push({ id, brand: brand.name, model: m, cls: cls === '?' ? '' : cls, kind: KIND[cls] || 'PG', checked: checked.has(id), ...(alt.length ? { aliases: alt } : {}) });
         }
       }
     }

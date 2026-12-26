@@ -10,7 +10,9 @@ tusenvis av måter: med og uten merke, med størrelse, farge, sele eller to ving
 
 ## Beslutning
 - Flylogg har sitt eget register i `src/wingdata.js`: produsent, modell og klasse, satt sammen fra produsentenes
-  modellnavn. Klassen er den vanligste for modellen og er ikke kontrollert mot hvert sertifikat. Nyere modeller legges inn selv om ingen turer har dem ennå. Klasse vi ikke har
+  modellnavn. Klassen er den vanligste for modellen. Piloter kan stole på den, så bare klasser som er kontrollert mot
+  produsentens side eller sertifikatet, vises som sikre (`CHECKED`, med hvor og når). Resten vises som ikke kontrollert
+  og fylles ikke inn på egne vinger. De mest fløyne og de nyeste modellene kontrolleres først. Nyere modeller legges inn selv om ingen turer har dem ennå. Klasse vi ikke har
   kontrollert, står tom.
 - Turene skrives ikke om. Summene per pilot får turene per vingetekst (`sums.g`), og teksten kobles til en modell når
   den leses (`matchGlider`). En bedre regel eller en ny modell gjelder da med en gang, uten skriving til databasen.

@@ -189,11 +189,13 @@ med spor:
 
 Flylogg har et eget register over vinger på markedet (`src/wingdata.js`): produsent, modell og klasse (EN-A til EN-D,
 CCC, tandem, speed, mini, akro og paramotor), også nyere modeller som ennå ikke finnes i turene. Klassen er den
-vanligste for modellen; står den tom, er den ikke kontrollert. Nye modeller legges inn i fila, med test i
-`tests/unit/wings.test.mjs` ([beslutning 0033](decisions/0033-vingeregister.md)).
+vanligste for modellen. Bare klasser som er kontrollert mot produsentens side, står som sikre (`CHECKED` i samme fil,
+med hvor og når). De andre vises med spørsmålstegn og forklaring, og fylles ikke inn på egne vinger. Står klassen tom,
+er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test.mjs`
+([beslutning 0033](decisions/0033-vingeregister.md)).
 
-- **Egne vinger:** under Utstyr › Ny vinge eller Endre velges modellen fra registeret, og navn, klasse og gren fylles
-  inn. Finnes ikke vingen, skrives navnet inn som før. Vinger uten modell kobles av seg selv når navnet bare kan bety
+- **Egne vinger:** under Utstyr › Ny vinge eller Endre velges modellen fra registeret, og navn, gren og kontrollert
+  klasse fylles inn. Er klassen ikke kontrollert, står den bare som hint. Finnes ikke vingen, skrives navnet inn som før. Vinger uten modell kobles av seg selv når navnet bare kan bety
   én modell (`model` på vingen i kv «wings»). Velger du bort modellen, kobles den ikke igjen (`modelSet`).
 - **Klubbpilotene:** vingen på turene hos kilden er fritekst, skrevet på mange måter («Ozone Zeolite 2 MS», «zeolite2»).
   Teksten lagres som den er. Summene per pilot har turer, timer, lengste tur og siste dato per vingetekst (`sums.g`),

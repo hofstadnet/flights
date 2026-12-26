@@ -565,7 +565,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         per.set(mid, t);
       }
     }
-    const info = (mid) => { const w = modelById(mid); return { id: mid, brand: w.brand, model: w.model, name: modelName(w), cls: w.cls, clsName: CLASSES[w.cls] || '', kind: w.kind }; };
+    const info = (mid) => { const w = modelById(mid); return { id: mid, brand: w.brand, model: w.model, name: modelName(w), cls: w.cls, clsName: CLASSES[w.cls] || '', kind: w.kind, checked: w.checked }; };
     if (id) return h.json({ wing: info(id), pilots: pilots.sort((a, b) => b.n - a.n), waiting });
     return h.json({ wings: [...per].map(([mid, t]) => ({ ...info(mid), ...t })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),
       unknown: [...unknown.values()].sort((a, b) => b.n - a.n).slice(0, 300), total, linked, waiting, canFix: isOwner });
