@@ -15,7 +15,7 @@
     // Workeren kjøres for /api/ og for siden selv (/), som får Content-Security-Policy fra oppsettet for kildene
     // (src/sources.js). Alt annet leveres som statiske filer med hodene i public/_headers. /sources.json finnes ikke som
     // fil, så den går også til Workeren.
-    "run_worker_first": ["/api/*", "/", "/index.html"]
+    "run_worker_first": ["/api/*", "/", "/index.html", "/konto", "/konto/*"]
   },
   "routes": [{ "pattern": "flights.hofstad.net", "custom_domain": true }],
   // Siden skal bare nås via flights.hofstad.net, der Access står foran /api/, ikke på *.workers.dev.
@@ -51,6 +51,8 @@
   // STATUS: den felles statussiden (Workeren hofstadnet-status), som får sammendraget hvert femte minutt (src/status.js).
   // AIRSPACE: den felles luftromstjenesten (Workeren hofstadnet-airspace), som gir luftrommet til kartene og oppgavene (src/airspace.js).
   "services": [
+    // Den felles kontoen (hofstadnet/account): tilgang og /konto/ (src/access.js, src/konto.js)
+    { "binding": "ACCOUNT", "service": "hofstadnet-account", "entrypoint": "AccountApi" },
     { "binding": "WX", "service": "wx", "entrypoint": "WxApi" },
     { "binding": "STATUS", "service": "hofstadnet-status", "entrypoint": "StatusIngest" },
     { "binding": "AIRSPACE", "service": "hofstadnet-airspace", "entrypoint": "AirspaceApi" }

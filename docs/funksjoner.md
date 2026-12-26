@@ -8,7 +8,8 @@ Access står foran `/api/`. Forsiden og personvernsiden er åpne ([0006](decisio
 Lokalt (`npm run dev`, http://localhost:4341/) finnes testbrukere med falsk innlogging. Tilgangen håndheves på
 serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstart.
 
-Værtjenesten (eget repo, `hofstadnet/wx`) har ingen egen tilgangsliste. Den spør Workeren over service binding
+Værtjenesten (eget repo, `hofstadnet/wx`) spør nå den felles kontoen (`hofstadnet/account`), og bruker bare dette
+kallet når den bindingen mangler. Før det spurte den Workeren over service binding
 (`FlightsAccess.hasWeatherAccess(email)` i `src/worker.js`), som svarer ja eller nei ut fra den samme lista som
 innloggingen: eieren, `ALLOWED_USERS` og tilgangene eieren har gitt i appen. Kallet endrer ingenting og gir ingen
 andre data.
@@ -843,6 +844,8 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   hentes hver flis bare fra `tiles.topo`. Flyfoto (`tiles.sat`) dekker hele verden.
 - I mørkt tema blir topokartet og verdenskartet mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
+  Krediteringen nederst får «farger snudd i mørk visning» så lenge et slikt lag vises (lisensen krever at endringer
+  nevnes). Været bruker det samme filteret.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
 ## Vær og vind på turene
@@ -985,7 +988,9 @@ Beslutning 0026. Koden er i `src/stations.js`.
 - NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
   oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
   tjenesten. Mangler de (`missing`), er de ikke slått på (`available: false`) eller gamle (`stale`), står det, aldri at
-  det ikke finnes noen. Flyloggen lagrer ikke NOTAM.
+  det ikke finnes noen. Lista gjelder neste 48 timer som standard (valg: nå, i dag, i morgen, 7 dager, alle tider, huskes
+  i `flights.notamWhen`), NOTAM som gjelder nå, er merket «Aktiv nå», og resten står under «Utenfor tidsrommet».
+  Flyloggen lagrer ikke NOTAM.
 - Debriefen på tursiden: når du gikk ut av termikken mens det fortsatt steg (innsikten «early»), sjekkes det om
   toppen av termikken lå fra 150 m under til 50 m over taket i kontrollert luftrom der (`exitsAtCeiling`). Da står det at
   luftrommet kan forklare utgangen, med sonen og taket. Termikken kappes ikke ved grensen, og klarering kan gi et annet tak.

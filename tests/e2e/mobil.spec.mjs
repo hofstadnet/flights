@@ -59,9 +59,10 @@ test('smal skjerm: menylinja nederst går til alle sidene, og dekker verken innh
       sites: sites('#moremenu a.ext'), wantSites: sites('.side nav a.ext') };
   });
   expect(rest.menu).toEqual(rest.want);
-  // Lenkene til de andre sidene på domenet kommer sist
+  // Lenkene til de andre sidene på domenet og Konto kommer sist
   expect(rest.sites).toEqual(rest.wantSites);
-  expect(rest.sites).toHaveLength(3);
+  expect(rest.sites).toHaveLength(4);
+  expect(rest.sites.some((h) => h.endsWith('/konto/'))).toBe(true);
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');

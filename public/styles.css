@@ -548,6 +548,8 @@ a { color: var(--link); }
 :root[data-theme="dark"] .leaflet-bar a, :root[data-theme="dark"] .leaflet-control-layers { background: var(--surface); color: var(--ink); border-color: var(--rule); }
 :root[data-theme="dark"] .leaflet-control-attribution { background: rgb(18 30 39 / .75); color: var(--soft); }
 :root[data-theme="dark"] .leaflet-control-attribution a { color: var(--link); }
+/* Lisensen for kartet krever at endringer nevnes: står i krediteringen når et snudd kart vises */
+:root[data-theme="dark"] .leaflet-container:has(.topo-tiles) .leaflet-control-attribution::after { content: " · farger snudd i mørk visning"; }
 :root[data-theme="dark"] .maplbl { background: var(--surface); color: var(--ink); border-color: var(--rule); }
 :root[data-theme="dark"] .live-others .lo { color: var(--ink); }
 :root[data-theme="dark"] .live-others .up { color: #FF9B7A; } :root[data-theme="dark"] .live-others .dn { color: #8FC8FF; }
@@ -1207,3 +1209,7 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .notam-text { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 11px; }
 #sq { width: 100%; max-width: 520px; }
 .pclubs { margin: 2px 0 0; font-size: var(--fs-sm, 12.5px); }
+
+.notam-when-row { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.notam-now { display: inline-block; padding: 0 6px; border-radius: 6px; background: #2a9d8f; color: #fff; font-size: 11px; font-weight: 700; }
+.notam-rest summary { cursor: pointer; margin-top: 4px; }
