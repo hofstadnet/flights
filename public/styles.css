@@ -492,7 +492,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0B141B; --surface: #121E27; --surface-2: #17242E; --surface-3: #1E2D38; --hover: #1A2934;
+  --bg: #0B141B; --bg-2: #0F1E29; --surface: #121E27; --surface-2: #17242E; --surface-3: #1E2D38; --hover: #1A2934;
   --ink: #E8F0F4; --text: #C2D0D8; --soft: #8A9DA9; --rule: #26363F; --line: #1E2C36;
   --lime-soft: rgb(200 242 56 / .09); --side-bg: rgb(14 24 31 / .85); --glass: rgb(18 30 39 / .82);
   --primary: var(--lime); --on-primary: #0B2433; --primary-hover: #D6F76A; --link: #8FD0E6;
@@ -503,6 +503,9 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 0 0 1px #1C2A34, 0 8px 24px -12px rgb(0 0 0 / .6);
   --shadow-hi: 0 0 0 1px #2A3C48, 0 18px 40px -14px rgb(0 0 0 / .8);
 }
+/* Samme bakgrunn som Været og Status: flat i lys visning, og i mørk en svak glød øverst som går over i --bg */
+html { background: var(--bg); }
+:root[data-theme="dark"] body { background: radial-gradient(120% 60% at 50% -10%, #14303F 0%, transparent 60%), linear-gradient(180deg, var(--bg-2), var(--bg) 420px); background-attachment: fixed; }
 a { color: var(--link); }
 .btn.primary, .side nav a.active, .viz-tabs .tab.active, .player-ctl .btn { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .btn.primary:hover, .player-ctl .btn:hover { background: var(--primary-hover); }
