@@ -751,6 +751,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
   }
   const isMine = (f) => f.own !== false && (!f.pilot || f.pilot.me !== false);
+  // Lenkene fra navn i lister: piloten til profilen (#/piloter/<bruker>), en klubbpilot til siden sin (#/klubbpiloter/fl-<id>),
+  // og startstedet til flystedet. Uten adresse blir navnet stående som tekst.
+  const pilotHrefOf = (f) => (/^fl-\d{1,9}$/.test(f.pilotId || '') ? '#/klubbpiloter/' + f.pilotId : isMine(f) && Store.me?.id ? '#/piloter/' + encodeURIComponent(Store.me.id)
+    : f.pilot?.id ? '#/piloter/' + encodeURIComponent(f.pilot.id) : '');
+  const siteHrefOf = (siteId) => (siteId ? '#/flysted/' + encodeURIComponent(siteId) : '');
+  const nameLink = (href, html) => (href ? `<a class="inlink" href="${esc(href)}">${html}</a>` : html);
   const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Offentlig' };
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
@@ -2700,7 +2706,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       try { a2 = Analysis.analyze(Parsers.parse(t2.name, t2.text), { altSource: o.altSource, baroOffset: o.baroOffset, light: true, circling }); } catch { continue; }
       if (!a2.hasTime) continue;
       const me = isMine(o);
-      out.push({ f: o, me, name: me ? 'Meg' : (o.pilot?.name || 'Ukjent pilot'), color: me ? ME_COLOR : COMP_COLORS[k++ % COMP_COLORS.length],
+      out.push({ f: o, me, name: me ? 'Meg' : (o.pilot?.name || 'Ukjent pilot'), href: pilotHrefOf(o), color: me ? ME_COLOR : COMP_COLORS[k++ % COMP_COLORS.length],
         points: a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1), an: a2, on: true });
     }
     // Klubbpiloter fra kilden samme dag, med lagret spor (bare synlig for den som hentet dem)
@@ -2720,7 +2726,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
       const site = points.length ? nearest(LAUNCHES, points[0], 1500) : null;
       out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
-        me: false, name: x.pilot, club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
+        me: false, name: x.pilot, href: pilotHrefOf(x), club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
     }
     return out;
   }
@@ -2864,9 +2870,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <section class="card flush">
         <table class="tbl daytbl rows"><thead><tr><th>${cbx('id="dall" aria-label="Vis alle pilotene" checked')}</th><th>Pilot</th><th>Vinge</th><th>Flysted</th><th>I lufta</th><th class="r">Tid</th><th class="r">XC</th><th class="r">Maks</th><th></th></tr></thead><tbody>
         ${tracks.map((c, i) => `<tr><td data-m="v">${cbx(`data-d="${i}" aria-label="Vis ${esc(c.name)}" checked`)}</td>
-          <td data-m="a"><span class="sw" style="--c:${c.color}"></span> <b>${esc(c.name)}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
+          <td data-m="a"><span class="sw" style="--c:${c.color}"></span> <b>${nameLink(c.href, esc(c.name))}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
           <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
-          <td>${esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName)} → ${esc(c.f.landingName)}</td>
+          <td>${nameLink(siteHrefOf(c.f.siteId), esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName))}${c.f.landingName ? ' → ' + esc(c.f.landingName) : ''}</td>
           <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
           <td class="r" data-m="b">${fmtDur(durOf(c))}</td>${xcOf(c) ? `<td class="r" data-l="XC">${num(xcOf(c), 1)} km</td>` : '<td class="r m-hide">–</td>'}<td class="r" data-l="Maks">${num(c.an.maxAlt)} m</td>
           <td data-m="end" data-go><a href="#/tur/${c.f.id}">Åpne</a></td></tr>`).join('')}
@@ -3467,7 +3473,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <button class="btn primary sm">Lagre</button></div>
         <p class="wide muted small">Logoen for mørkt tema er valgfri. Uten den lager siden en selv av den vanlige: hvit bakgrunn blir gjennomsiktig, og mørk skrift og mørke ringer blir lyse. Last opp en egen hvis resultatet ikke blir bra.</p></form>` : ''}
       <table class="tbl small"><thead><tr><th></th><th>Pilot</th><th>Sertifikater</th><th>Om</th></tr></thead><tbody>
-        ${rows.map((m) => `<tr class="${m.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(m.id, m.avatar, m.name, 'sm')}</td><td>${esc(m.name)}${m.me && !m.pub ? ' <span class="muted">(bare synlig for deg)</span>' : ''}</td>
+        ${rows.map((m) => `<tr class="${m.me ? 'mine' : ''}"><td class="avcell">${avatarHtml(m.id, m.avatar, m.name, 'sm')}</td><td>${nameLink('#/piloter/' + encodeURIComponent(m.id), esc(m.name))}${m.me && !m.pub ? ' <span class="muted">(bare synlig for deg)</span>' : ''}</td>
           <td>${esc(rat(m.ratings)) || '<span class="muted">–</span>'}</td><td class="muted">${esc(m.bio)}</td></tr>`).join('')}
       </tbody></table>
       <p class="muted small pad">${nOf(cl.members.length, 'medlem', 'medlemmer')}. Bare de som viser profilen for klubben, står her (Innstillinger › Pilotprofil).</p></section>`;
@@ -3592,6 +3598,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
 
   // Hvor mange rader Siste turer viser om gangen, og hvor lenge siden klubbturene sist ble hentet med bokmerket
   const RECENT_ROWS = 20;
+  // Startstedet til en klubbtur lenker til flystedet det er koblet til (prefs.extSites), en egen tur til sitt eget flysted
+  const xSiteHref = (f) => siteHrefOf(f.own ? f.own.siteId : flSiteMap()[f.startId]);
+  const xUsedHref = (u) => siteHrefOf(u.startId != null ? flSiteMap()[u.startId] : null);
   const fetchedAgo = (t) => { const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `${fmtDate(new Date(t).toISOString().slice(0, 10))}`; };
   async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     const prefs = Store.LS.get('prefs', {});
@@ -3645,14 +3654,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div id="xrecentl"></div></section>
       <section class="card flush"><h2 class="pad">Lengste turer ${year}</h2>
         ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '')}</td>
+          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(f.takeoff || ''))}</td>
             <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted pad">Ingen turer med distanse dette året.</p>'}</section>
       <div class="grid2">
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
           <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra ${EXT_NAME}${x === mine ? ', og dine egne fra loggen din' : ''}. Bare du ser dem.</p></section>
         <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
-          <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${esc(u.name || '')}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
+          <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${nameLink(xUsedHref(u), esc(u.name || ''))}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
           <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
       </div>
       ${join}
@@ -3663,7 +3672,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${top('Lengste distanse', 'maxKm', (v) => num(v, 1) + ' km')}
           ${top('Lengste tur', 'maxSec', (v) => fmtDur(v))}
           ${top('Mest distanse i alt', 'km', (v) => num(v, 0) + ' km')}
-          <div class="top"><h3>Mest brukte startsteder</h3><ol>${used.slice(0, 5).map((u) => `<li><div><span>${esc(u.name || '')}</span><b>${nOf(u.n, 'tur', 'turer')}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>
+          <div class="top"><h3>Mest brukte startsteder</h3><ol>${used.slice(0, 5).map((u) => `<li><div><span>${nameLink(xUsedHref(u), esc(u.name || ''))}</span><b>${nOf(u.n, 'tur', 'turer')}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>
         </div></section>`;
 
     bindClubSrc(); bindJoin(); autoDarkLogos();
@@ -3675,7 +3684,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (!box) return;
       box.innerHTML = l.length ? `<div class="hscroll"><table class="tbl small rows" id="xrecentt"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
           ${l.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ` <span class="muted">${esc(f.time)}</span>` : ''}</td>
-            <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '')}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
+            <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(f.takeoff || ''))}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
             <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
         </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`
         : `<p class="muted pad">Ingen turer i ${year}.</p>`;
@@ -3749,14 +3758,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
 
     // Topplister for sesongen
     const byPilot = new Map();
-    season.forEach((f) => { const k = pilotKey(f); if (!byPilot.has(k)) byPilot.set(k, { name: pilotName(f), me: isMine(f), l: [] }); byPilot.get(k).l.push(f); });
+    season.forEach((f) => { const k = pilotKey(f); if (!byPilot.has(k)) byPilot.set(k, { name: pilotName(f), me: isMine(f), href: pilotHrefOf(f), l: [] }); byPilot.get(k).l.push(f); });
     const P = [...byPilot.values()].map((p) => {
       const pts = p.l.map((f) => f.stats?.score?.points || 0).sort((a, b) => b - a);
       return { ...p, xc: pts.slice(0, 6).reduce((s, v) => s + v, 0), n: p.l.length, days: new Set(p.l.map((f) => f.date)).size,
         sec: p.l.reduce((s, f) => s + (f.duration || 0), 0), alt: Math.max(0, ...p.l.map((f) => f.stats?.maxAlt || 0)), km: Math.max(0, ...p.l.map(flightKm)) };
     });
     const top = (title, key, fmt, sub) => `<div class="top"><h3>${title}</h3><ol>${[...P].filter((p) => p[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 5)
-      .map((p) => `<li class="${p.me ? 'mine' : ''}"><div><span>${esc(p.name)}</span><b>${fmt(p[key], p)}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol>${sub || ''}</div>`;
+      .map((p) => `<li class="${p.me ? 'mine' : ''}"><div><span>${nameLink(p.href, esc(p.name))}</span><b>${fmt(p[key], p)}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol>${sub || ''}</div>`;
     const siteCount = new Map(); season.forEach((f) => f.siteId && siteCount.set(f.siteId, (siteCount.get(f.siteId) || 0) + 1));
     const topSites = [...siteCount.entries()].sort((a, b) => b[1] - a[1]);
     const months = MONTHS.map((m, i) => ({ label: m, value: season.filter((f) => +f.date.slice(5, 7) === i + 1).length }));
@@ -3782,13 +3791,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </section>
       <section class="card flush"><h2 class="pad">Lengste turer${lastN.d === 365 ? ' siste år' : lastN.d ? ` siste ${lastN.d} dager` : ''}</h2>
         ${lastN.l.length ? `<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Type</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-          ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td>${tripLink(f.id, fmtDate(f.date))}</td><td>${esc(pilotName(f))}</td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
+          ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td>${tripLink(f.id, fmtDate(f.date))}</td><td>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
         </tbody></table>` : '<p class="muted pad">Ingen delte turer med distanse det siste året.</p>'}</section>
       <div class="grid2">
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
           <p class="muted small">Bare turer som er delt med klubben eller offentlig, telles.${minePrivate ? ` ${minePrivate} av dine turer er private og er ikke med. Synligheten endrer du på hver tur.` : ''}</p></section>
         <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
-          <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${esc(siteName(s))}</td><td class="r muted">${siteMain(s)?.ele != null ? num(siteMain(s).ele) + ' m' : ''}</td><td class="r">${nOf(n, 'tur', 'turer')}</td></tr>`).join('')}</table>
+          <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${nameLink(siteHrefOf(s), esc(siteName(s)))}</td><td class="r muted">${siteMain(s)?.ele != null ? num(siteMain(s).ele) + ' m' : ''}</td><td class="r">${nOf(n, 'tur', 'turer')}</td></tr>`).join('')}</table>
           <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
       </div>
       ${join}${clubMembersCard(cl)}
@@ -3799,7 +3808,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${top('Flest turer', 'n', (v, p) => `${nOf(v, 'tur', 'turer')} · ${nOf(p.days, 'dag', 'dager')}`)}
           ${top('Flest timer', 'sec', (v) => hours(v) + ' t')}
           ${top('Høyest', 'alt', (v) => num(v) + ' m')}
-          <div class="top"><h3>Mest brukte startsteder</h3><ol>${topSites.slice(0, 5).map(([s, n]) => `<li><div><span>${esc(siteName(s))}</span><b>${nOf(n, 'tur', 'turer')}</b></div></li>`).join('')}</ol></div>
+          <div class="top"><h3>Mest brukte startsteder</h3><ol>${topSites.slice(0, 5).map(([s, n]) => `<li><div><span>${nameLink(siteHrefOf(s), esc(siteName(s)))}</span><b>${nOf(n, 'tur', 'turer')}</b></div></li>`).join('')}</ol></div>
         </div></section>
       <section class="card flush"><h2 class="pad">Siste turer</h2>
         <div class="recent">${recent.map((f) => `<a href="#/tur/${f.id}"><b>${esc(pilotName(f))}</b><span>${flightTitle(f)} · ${fmtDate(f.date)}${f.start ? ', ' + fmtClock(f.start) : ''}</span>
@@ -3834,7 +3843,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       $('#clist').innerHTML = `<p class="muted small pad2">${nOf(l.length, 'tur', 'turer')} · ${hours(T.sec)} timer · ${num(T.km, 0)} km XC · ${nOf(new Set(l.map(pilotKey)).size, 'pilot', 'piloter')}. Klikk på en kolonne for å sortere.</p>
         <div class="hscroll"><table class="tbl clubtbl"><thead><tr><th>#</th>${sortHead(COLS, clubState, 's')}<th></th></tr></thead><tbody>
         ${l.slice(0, clubState.shown).map((f, i) => `<tr class="${isMine(f) ? 'mine' : ''}"><td class="muted">${i + 1}</td><td>${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}</td>
-          <td><b>${esc(pilotName(f))}</b></td><td>${flightTitle(f)}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || (f.track ? '' : 'uten spor'))}</td>
+          <td><b>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</b></td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || (f.track ? '' : 'uten spor'))}</td>
           <td class="r">${flightKm(f) ? num(flightKm(f), 2) + ' km' : '–'}</td><td class="r"><b>${f.stats?.score ? num(f.stats.score.points, 2) : '–'}</b></td><td class="r">${fmtDur(f.duration)}</td>
           <td>${esc(val.glider(f))}</td><td class="nowrap"><a href="#/tur/${f.id}">Åpne</a>${f.track ? ` · <a href="#/dag/${f.date}">Dagen</a>` : ''}</td></tr>`).join('')}
         </tbody></table></div>
@@ -5643,7 +5652,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     view.innerHTML = '<section class="card"><p class="muted">Sjekker avvik …</p></section>';
     const x = await Store.ext.issues();
     const noPos = (x.nocoord || []).filter((s) => s.lat == null);
-    const head = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › <a class="crumb" href="#/klubbpiloter">Klubbpiloter</a> › Avvik</h1><span class="muted">det vi har, mot det ${EXT_NAME} har</span></header>`;
+    const head = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter">Klubbpiloter</a></div><h1>Avvik</h1></div><span class="muted">det vi har, mot det ${EXT_NAME} har</span></header>`;
     const flTable = (l, extra) => `<div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th>${extra ? `<th>${extra[0]}</th>` : ''}<th></th></tr></thead><tbody>
       ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '–')}</td>
         ${extra ? `<td>${extra[1](f)}</td>` : ''}<td><a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></td></tr>`).join('')}</tbody></table></div>
@@ -5874,7 +5883,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const yearSel = `<select id="pyr" aria-label="År"><option value="">Alle år</option>${years.map((y) => `<option value="${esc(y)}" ${y === year ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>`;
     const clsSel = classes.length > 1 ? `<select id="pkl" aria-label="Klasse"><option value="">Alle klasser</option>${classes.map((c) => `<option value="${esc(c)}" ${c === cls ? 'selected' : ''}>${esc(EXT_CLS[c] || c)}</option>`).join('')}</select>` : '';
     const sum = (x, label, href) => `<tr class="sum"><th>${href ? `<a href="${esc(href)}">${label}</a>` : label}</th><td class="r"><b>${num(x.n)}</b></td><td class="r"><b>${num(x.dates.size)}</b></td><td class="r"><b>${hours(x.sec)}</b></td><td class="r"><b>${x.km ? num(x.km, 0) : ''}</b></td><td class="r"><b>${x.maxSec ? fmtDur(x.maxSec) : ''}</b></td></tr>`;
-    view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/klubb">Klubb</a> › <a class="crumb" href="#/klubbpiloter">Klubbpiloter</a> › ${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1>
+    view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Klubbpiloter</a></div>
+        <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1></div>
         <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
       <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
       <section class="kpis">
