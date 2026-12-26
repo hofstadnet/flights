@@ -42,11 +42,11 @@ test('jobben henter én gang i døgnet, og et dårlig svar rører ikke kopien', 
   await assert.rejects(refreshAirspace(env, { now: 2e8, fetcher: fetcher(geo(0)) }), /for få soner/);
   await assert.rejects(refreshAirspace(env, { now: 2e8, fetcher: fetcher({}, false) }), /svarte 500/);
   assert.equal(env.TRACKS.m.get(KEY).meta.at, '1000');
-  const p = await airspaceRoute(env, new URL('https://x/api/airspace?lat=60.2&lon=10.2'), h);
+  const p = await airspaceRoute(env, new URL('https://x/api/airspace/zones?lat=60.2&lon=10.2'), h);
   assert.equal(p.ceiling.name, 'Prøve TMA');
-  const b = await airspaceRoute(env, new URL('https://x/api/airspace?bbox=10.3,60.3,10.7,60.7'), h);
+  const b = await airspaceRoute(env, new URL('https://x/api/airspace/zones?bbox=10.3,60.3,10.7,60.7'), h);
   assert.deepEqual(b.zones.map((z) => z.name).sort(), ['Prøve CTR', 'Prøve TMA']);
-  assert.equal((await airspaceRoute(env, new URL('https://x/api/airspace?bbox=0,0,10,10'), h)).status, 400);
+  assert.equal((await airspaceRoute(env, new URL('https://x/api/airspace/zones?bbox=0,0,10,10'), h)).status, 400);
 });
 
 test('utganger like under taket i kontrollert luftrom merkes, men ikke de som sluttet langt under eller utenfor', () => {

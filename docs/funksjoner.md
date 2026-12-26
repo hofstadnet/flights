@@ -891,7 +891,7 @@ Beslutning 0026. Koden er i `src/stations.js`.
 - Luftrom: jobben «airspace» (hver time, henter bare når kopien er over et døgn gammel) laster ned luftromsfila for
   Norge fra luftromskilden (`server.airspace.zones`, tolket fra AIP) og lagrer sonene med navn, klasse og grenser i moh i
   R2 (`airspace/no.json`, ikke i sikkerhetskopien, kan hentes på nytt). Et svar med under 50 soner eller en feil rører
-  ikke kopien. `GET /api/airspace?bbox=vest,sør,øst,nord` (høyst 3°) gir sonene i et område, og `?lat=&lon=` taket over
+  ikke kopien. `GET /api/airspace/zones?bbox=vest,sør,øst,nord` (høyst 3°) gir sonene i et område, og `?lat=&lon=` taket over
   et punkt, for alle innloggede. Geometrien er felles for nettleseren og Workeren (`public/js/airspace.js`:
   `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
 - Debriefen på tursiden: når du gikk ut av termikken mens det fortsatt steg (innsikten «early»), sjekkes det om

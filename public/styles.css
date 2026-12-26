@@ -121,6 +121,9 @@ input, select, textarea { font: inherit; padding: 7px 9px; border: 1px solid var
 .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .fgrid label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
 .fgrid .wide { grid-column: 1 / -1; }
+/* Et felt blir aldri bredere enn kolonnen sin, selv med lange navn i en liste */
+.fgrid > label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.fgrid select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
 dialog { border: 0; border-radius: 12px; padding: 22px; width: min(560px, 94vw); }
 dialog::backdrop { background: rgb(18 53 74 / .5); }
 
