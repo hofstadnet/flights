@@ -1,0 +1,249 @@
+// Driftsstatus for eieren: størrelse og vekst (én måling per dag), og svartider og feil i API-et (samlet per dag).
+//
+// Bare tall om systemet lagres: ingen bruker, IP, adresse med spørrestreng eller innhold. Delene av API-et er faste navn
+// («flights», «ext/pilots»), aldri id-er. Svartidene samles i minnet og skrives noen sekunder senere, så hver forespørsel
+// ikke gir en skriving. Stoppes Workeren før det, mangler de siste, så tallene er omtrentlige.
+import { patient, wait } from './ext.js';
+import { extDb } from './extdb.js';
+import { logError } from './log.js';
+
+const DAY = 864e5, KEEP_DAYS = 90, DB_MAX = 10 * 1024 ** 3; // D1 tillater høyst 10 GB per database
+const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+
+export function statusSchema(db) {
+  return db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS metrics_daily (day TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER)'),
+    db.prepare(`CREATE TABLE IF NOT EXISTS metrics_api (day TEXT NOT NULL, area TEXT NOT NULL, n INTEGER NOT NULL, errors INTEGER NOT NULL, slow INTEGER NOT NULL,
+      ms INTEGER NOT NULL, max_ms INTEGER NOT NULL, last_error INTEGER, PRIMARY KEY (day, area))`),
+  ]);
+}
+
+/** Delen av API-et for en adresse. Bare de to første leddene, og det andre bare der det er et fast navn. */
+export function areaOf(path) {
+  const m = /^\/([a-z0-9-]{1,20})(?:\/([a-z-]{1,20})(?=\/|$))?/.exec(path);
+  return !m ? null : ['ext', 'admin'].includes(m[1]) && m[2] ? `${m[1]}/${m[2]}` : m[1];
+}
+
+const SLOW = 2000, FLUSH_AFTER = 5000;
+let pending = new Map(), scheduled = 0;
+/** Noterer ett svar. Ukjente adresser og avviste innlogginger telles ikke, så ingen utenfra kan fylle tabellen. */
+export function record(env, ctx, path, status, ms, now = Date.now(), method = 'GET') {
+  // Å se spor og startsteder i appen («…-read») er noe annet enn at bokmerket lagrer dem
+  const a = areaOf(path), area = ['ext/tracks', 'flsites'].includes(a) && method === 'GET' ? a + '-read' : a;
+  if (!area || [401, 403, 404].includes(status)) return;
+  const k = dayOf(now) + ' ' + area, x = pending.get(k) || { n: 0, errors: 0, slow: 0, ms: 0, max: 0, last: null };
+  x.n++; x.ms += ms; x.max = Math.max(x.max, ms);
+  if (ms >= SLOW) x.slow++;
+  if (status >= 500) { x.errors++; x.last = now; }
+  pending.set(k, x);
+  // Bare tidspunktet deles mellom forespørsler, aldri ventingen (src/worker.js). Blir den avbrutt, tar en senere over.
+  if (!ctx?.waitUntil || now - scheduled < FLUSH_AFTER + 3000) return;
+  scheduled = now;
+  ctx.waitUntil(wait(FLUSH_AFTER).then(() => flush(env.DB)).catch(() => { /* målingen er ikke viktig nok til å feile på */ }));
+}
+export async function flush(db) {
+  const l = [...pending];
+  pending = new Map();
+  if (!l.length) return;
+  // Er databasen opptatt, legges tallene tilbake til neste gang. Ellers mangler feilene nettopp når de er flest.
+  try { await db.batch(l.map(([k, x]) => db.prepare(`INSERT INTO metrics_api (day, area, n, errors, slow, ms, max_ms, last_error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+    ON CONFLICT(day, area) DO UPDATE SET n = n + ?3, errors = errors + ?4, slow = slow + ?5, ms = ms + ?6, max_ms = MAX(max_ms, ?7), last_error = COALESCE(?8, last_error)`)
+    .bind(k.slice(0, 10), k.slice(11), x.n, x.errors, x.slow, Math.round(x.ms), Math.round(x.max), x.last))); } catch (e) {
+    for (const [k, x] of l) {
+      const y = pending.get(k);
+      pending.set(k, !y ? x : { n: x.n + y.n, errors: x.errors + y.errors, slow: x.slow + y.slow, ms: x.ms + y.ms, max: Math.max(x.max, y.max), last: y.last || x.last });
+    }
+    throw e;
+  }
+}
+
+// Sporlageret: antall filer og størrelse. Lista leses 1000 filer om gangen, så den måles bare én gang per dag.
+async function trackStore(bucket) {
+  let cursor, files = 0, bytes = 0;
+  for (let i = 0; i < 900; i++) {
+    const r = await bucket.list({ cursor, limit: 1000 });
+    for (const o of r.objects) { files++; bytes += o.size; }
+    if (!r.truncated) return { files, fileBytes: bytes };
+    cursor = r.cursor;
+  }
+  return {}; // for mange filer til å telles i én kjøring: heller ikke noe tall enn et galt
+}
+
+/** Måler størrelsen nå, og lagrer den som dagens måling. Sporlageret telles bare når files er satt (cron): det tar tid. */
+export async function measure(env, { files = false, now = Date.now() } = {}) {
+  const db = env.DB, day = dayOf(now), one = (sql) => patient(() => db.prepare(sql).all()), n = async (sql) => (await one(sql)).results[0].n;
+  const before = await db.prepare('SELECT data FROM metrics_daily WHERE day = ?').bind(day).first(), had = before ? JSON.parse(before.data) : {};
+  // Klubbdataene ligger i en egen database når de er flyttet (src/extdb.js). Størrelsen er da summen av begge.
+  const x = (await extDb(env)).db, xn = async (sql) => (await patient(() => x.prepare(sql).all())).results[0].n;
+  const size = async (b) => (await patient(() => b.prepare('SELECT 1 AS n').all())).meta?.size_after ?? null;
+  const first = await patient(() => x.prepare('SELECT COUNT(*) AS n FROM ext_flights').all());
+  const sizes = x === db ? [first.meta?.size_after ?? null] : [await size(db), first.meta?.size_after ?? null];
+  const d = {
+    dbBytes: sizes.includes(null) ? null : sizes.reduce((a, b) => a + b, 0), extFlights: first.results[0].n,
+    // Samme vilkår som i indeksene ext_flights_saved og ext_flights_missing, så ikke hele tabellen leses
+    extTracks: await xn('SELECT COUNT(*) AS n FROM ext_flights WHERE track_saved = 1'),
+    extMissing: await xn('SELECT COUNT(*) AS n FROM ext_flights WHERE has_track = 1 AND track_saved = 0'),
+    extPilots: await xn('SELECT COUNT(*) AS n FROM ext_pilots WHERE merged_into IS NULL'),
+    flights: await n('SELECT COUNT(*) AS n FROM flights'), users: await n('SELECT COUNT(*) AS n FROM users'),
+    ...(had.files != null ? { files: had.files, fileBytes: had.fileBytes } : {}),
+  };
+  const save = () => db.prepare('INSERT INTO metrics_daily (day, data, at) VALUES (?1, ?2, ?3) ON CONFLICT(day) DO UPDATE SET data = ?2, at = ?3').bind(day, JSON.stringify(d), now);
+  await db.batch([
+    save(),
+    db.prepare('DELETE FROM metrics_api WHERE day < ?').bind(dayOf(now - KEEP_DAYS * DAY)),
+  ]);
+  // Etter at resten er lagret, så en feil her ikke koster hele målingen
+  if (files && d.files == null) { Object.assign(d, await trackStore(env.TRACKS)); await save().run(); }
+  return d;
+}
+
+// De faste jobbene (cron, src/worker.js), og hvor lenge det kan gå mellom to vellykkede kjøringer før noe er galt.
+// Siste kjøring ligger i app_kv under «job:<id>»: { at, ok, ms, error, info }.
+// move: flyttingen av klubbdataene (src/extdb.js), som slutter å gå når den er ferdig. Den meldes bare når den feiler.
+export const JOBS = { migrate: 3, copies: 3, sums: 3, classes: 3, gzip: 3, raw: 3, weather: 3, forecast: 3, klaff: 26, sites: 13, competitions: 13, status: 13, audit: 13, backup: 13, trackstats: 3, move: 24 * 365 * 100 }; // timer
+// Hver jobb har en frist. Går den over fristen, noteres den som feilet, og de neste jobbene kjøres, så en jobb som henger
+// ikke stopper resten (for eksempel sikkerhetskopien, som går sist). Låsen i app_kv «lock:<id>» hindrer at samme jobb
+// kjører to ganger samtidig. Den gjelder til jobben er ferdig, eller høyst to ganger fristen.
+export const DEADLINE = { backup: 12 * 60e3, move: 10 * 60e3 }; // ms, andre jobber 4 minutter
+const deadlineOf = (id) => DEADLINE[id] || 4 * 60e3;
+/** Svaret fra en jobb som ikke kjørte, fordi den allerede kjører eller venter: ingenting noteres. */
+export const SKIP = Symbol('skip');
+/** Kjører en jobb og noterer utfallet. En feil stopper ikke de neste jobbene. */
+export async function runJob(db, id, run, { deadline = deadlineOf(id), now = Date.now } = {}) {
+  const at = now(), key = 'job:' + id, lock = 'lock:' + id;
+  const got = await db.prepare(`INSERT INTO app_kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2
+    WHERE CAST(value AS INTEGER) < ?3 RETURNING key`).bind(lock, String(at), at - 2 * deadline).first().catch(() => ({ key: lock }));
+  if (!got) return SKIP;
+  const unlock = () => db.prepare('DELETE FROM app_kv WHERE key = ?1 AND value = ?2').bind(lock, String(at)).run().catch(() => {});
+  let info = null, error = null, timer;
+  const job = Promise.resolve().then(run);
+  job.then(unlock, unlock); // låsen tas bort når jobben er ferdig, også når den gikk over fristen
+  try {
+    info = await Promise.race([job, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`brukte mer enn ${Math.round(deadline / 60e3)} min`)), deadline); })]);
+  } catch (e) { error = String((e && e.message) || e).slice(0, 160); logError(`Fast jobb «${id}» feilet`, { 'event.name': 'job.failed', 'job.name': id, 'error.type': e?.name }); }
+  finally { clearTimeout(timer); }
+  if (info === SKIP) return SKIP;
+  const done = { at, ms: now() - at, error, info: id === 'backup' ? info || null : null };
+  try {
+    const before = await db.prepare('SELECT value FROM app_kv WHERE key = ?').bind(key).first();
+    const ok = error ? (before ? JSON.parse(before.value).ok : null) : at;
+    await db.prepare('INSERT INTO app_kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2').bind(key, JSON.stringify({ ...done, ok })).run();
+  } catch (e) { logError(`Fast jobb «${id}»: utfallet ble ikke lagret`, { 'event.name': 'job.result_not_saved', 'job.name': id }); }
+  return info;
+}
+// Målene for tjenesten (SLO): andelen kall som ikke feiler på serveren, og andelen som svarer raskt nok, siste 28 dager.
+// Feilbudsjettet er det som kan gå galt før målet er brutt: ved 99,5 % er det 5 av 1000 kall.
+// Bokmerket lagrer flere tusen spor om dagen, og ville skjult feil på sidene. Derfor måles hentingen for seg.
+const SLO_DAYS = 28;
+export const SLO = [['availability', 0.995, 'errors'], ['latency', 0.99, 'slow']];
+// ext/track-stats er analysen av klubbsporene i bakgrunnen (beslutning 0014).
+const HARVEST = ['ext/tracks', 'ext/sync', 'ext/import', 'ext/missing-tracks', 'ext/missing-sites', 'ext/sites', 'flsites', 'ext/track-stats'];
+const kindOf = (area) => (HARVEST.includes(area) ? 'harvest' : 'site');
+const KINDS = ['site', 'harvest'];
+/** rows: kall, feil og trege kall per dag og del av API-et. budget: hvor stor del av feilbudsjettet som er igjen (under 0 er målet brutt). */
+export function slo(rows, now = Date.now()) {
+  const l = rows.filter((d) => d.day > dayOf(now - SLO_DAYS * DAY));
+  return KINDS.flatMap((kind) => {
+    const k = l.filter((d) => kindOf(d.area) === kind), sum = (x) => k.reduce((t, d) => t + d[x], 0), n = sum('n');
+    return SLO.map(([id, target, bad]) => ({ kind, id, target, days: SLO_DAYS, bad: sum(bad), n, value: n ? 1 - sum(bad) / n : null, budget: n ? 1 - sum(bad) / n / (1 - target) : null }));
+  });
+}
+// Varsel når feilbudsjettet brukes opp fort: i dag og i går har minst 2 % av kallene feilet (fire ganger det målet tåler)
+// og minst 10, og den siste feilen er nyere enn seks timer. Uten nye feil blir tilstanden ok igjen av seg selv.
+const BURN = { rate: 4, min: 10, fresh: 6 * 36e5 };
+/** rows: som i slo, med last_error. Gir «ok» eller «burning» for siden og for hentingen. */
+export function burning(rows, now = Date.now()) {
+  const l = rows.filter((d) => d.day >= dayOf(now - DAY)), target = SLO[0][1];
+  return Object.fromEntries(KINDS.map((kind) => {
+    const k = l.filter((d) => kindOf(d.area) === kind), sum = (x) => k.reduce((t, d) => t + d[x], 0), errors = sum('errors');
+    const hot = errors >= BURN.min && errors / sum('n') >= BURN.rate * (1 - target) && now - Math.max(...k.map((d) => d.last_error || 0)) < BURN.fresh;
+    return [kind, hot ? 'burning' : 'ok'];
+  }));
+}
+/** Tilstanden: ok, failed (siste kjøring feilet), late (for lenge siden den gikk) eller never. */
+export function jobState(id, row, now = Date.now()) {
+  if (!row) return 'never';
+  if (row.error) return 'failed';
+  return now - row.ok > JOBS[id] * 36e5 ? 'late' : 'ok';
+}
+
+// Åpen helsesjekk (/api/v1/health) for varslingen i .github/workflows/driftsvarsel.yml: bare tilstanden til hver fast
+// jobb, og om det er for mange feil (burning), ingen tider, feilmeldinger eller tall. Svaret huskes ett minutt i Workeren, så sjekken koster nesten ingenting.
+let healthMemo = null;
+export async function health(env, now = Date.now()) {
+  if (healthMemo && now - healthMemo.at < 60e3) return healthMemo.body;
+  const [jobRows, api] = await Promise.all([
+    env.DB.prepare("SELECT key, value FROM app_kv WHERE key LIKE 'job:%'").all(),
+    env.DB.prepare('SELECT day, area, n, errors, last_error FROM metrics_api WHERE day >= ?').bind(dayOf(now - DAY)).all(),
+  ]);
+  const last = Object.fromEntries(jobRows.results.map((x) => [x.key.slice(4), JSON.parse(x.value)]));
+  const jobs = Object.fromEntries(Object.keys(JOBS).map((id) => [id, jobState(id, last[id], now)]));
+  // «never» er ikke en feil: en ny jobb har ikke rukket å gå ennå
+  const errors = burning(api.results, now);
+  const body = { ok: Object.values(jobs).every((x) => x === 'ok' || x === 'never') && Object.values(errors).every((x) => x === 'ok'), jobs, errors };
+  healthMemo = { at: now, body };
+  return body;
+}
+
+export async function statusRoutes(path, m, env, isOwner, h) {
+  if (path !== '/admin/status') return null;
+  if (!isOwner) return h.err(403, 'Bare eieren av siden');
+  if (m === 'POST') { await measure(env); return h.json({ ok: true }); }
+  if (m !== 'GET') return null;
+  await flush(env.DB);
+  const [days, api, jobs, traffic, perArea] = await Promise.all([
+    env.DB.prepare('SELECT day, data, at FROM metrics_daily ORDER BY day DESC LIMIT 400').all(),
+    env.DB.prepare(`SELECT area, SUM(n) AS n, SUM(errors) AS errors, SUM(slow) AS slow, SUM(ms) AS ms, MAX(max_ms) AS max, MAX(last_error) AS last FROM metrics_api
+      WHERE day > ? GROUP BY area ORDER BY SUM(ms) DESC`).bind(dayOf(Date.now() - 7 * DAY)).all(),
+    env.DB.prepare("SELECT key, value FROM app_kv WHERE key LIKE 'job:%'").all(),
+    env.DB.prepare('SELECT day, SUM(n) AS n, SUM(errors) AS errors, SUM(slow) AS slow, SUM(ms) AS ms FROM metrics_api GROUP BY day ORDER BY day').all(),
+    env.DB.prepare('SELECT day, area, n, errors, slow, last_error FROM metrics_api WHERE day > ?').bind(dayOf(Date.now() - SLO_DAYS * DAY)).all(),
+  ]);
+  const last = Object.fromEntries(jobs.results.map((x) => [x.key.slice(4), JSON.parse(x.value)]));
+  return h.json({ dbMax: DB_MAX, slo: slo(perArea.results), errors: burning(perArea.results), traffic: traffic.results.map((x) => ({ day: x.day, n: x.n, errors: x.errors, slow: x.slow, avg: Math.round(x.ms / x.n) })), jobs: Object.keys(JOBS).map((id) => ({ id, state: jobState(id, last[id]), ...last[id] })), days: days.results.map((x) => ({ ...JSON.parse(x.data), day: x.day, at: x.at })).reverse(),
+    api: api.results.map((x) => ({ area: x.area, n: x.n, errors: x.errors, slow: x.slow, avg: Math.round(x.ms / x.n), max: x.max, lastError: x.last })) });
+}
+
+// Sammendraget til den felles statussiden (kontrakten hofstadnet-status/1, beskrevet i wx: docs/status.md og
+// schema/status/v1.json). Hvert femte minutt over service binding STATUS (RPC report), bare når bindingen finnes.
+// Bare tilstander og tall om systemet: aldri brukere, piloter, turer, adresser eller feiltekst.
+export const STATUS_SCHEMA = 'hofstadnet-status/1';
+const share = (v) => (v == null ? null : Math.round(Math.max(0, Math.min(1, v)) * 1e4) / 1e4);
+/** Sammendraget nå. Sendingen selv (job:report) er ikke med i JOBS, så den gjør aldri Flylogg usunn. */
+export async function snapshot(env, now = Date.now()) {
+  const db = env.DB;
+  await flush(db).catch(() => {});
+  const [jobRows, api, day] = await Promise.all([
+    db.prepare("SELECT key, value FROM app_kv WHERE key LIKE 'job:%'").all(),
+    db.prepare('SELECT day, area, n, errors, slow, ms, last_error FROM metrics_api WHERE day > ?').bind(dayOf(now - SLO_DAYS * DAY)).all(),
+    db.prepare('SELECT data FROM metrics_daily ORDER BY day DESC LIMIT 1').first(),
+  ]);
+  const last = Object.fromEntries(jobRows.results.map((x) => [x.key.slice(4), JSON.parse(x.value)]));
+  // move er ferdig for lenge siden og meldes bare når den feiler (se JOBS)
+  const jobs = Object.fromEntries(Object.keys(JOBS).filter((id) => id !== 'move' || last.move?.error).map((id) => [id, jobState(id, last[id], now)]));
+  const rows = api.results, recent = rows.filter((d) => d.day >= dayOf(now - DAY)), sum = (x) => recent.reduce((t, d) => t + (d[x] || 0), 0);
+  const requests = sum('n'), hot = burning(rows, now), errors = { api: Object.values(hot).every((x) => x === 'ok') ? 'ok' : 'burning' };
+  const site = slo(rows, now).filter((x) => x.kind === 'site');
+  const failing = Object.values(jobs).filter((x) => x === 'failed' || x === 'late').length, bad = errors.api !== 'ok';
+  const b = last.backup, bs = jobState('backup', b, now), d = day ? JSON.parse(day.data) : null;
+  return {
+    schema: STATUS_SCHEMA, service: 'flights', version: null, at: new Date(now).toISOString(),
+    ok: !failing && !bad, state: failing > 1 || (failing && bad) ? 'down' : failing || bad ? 'degraded' : 'ok',
+    jobs, sources: null,
+    api_24h: { requests, errors: sum('errors'), slow: sum('slow'), avg_ms: requests ? Math.round(sum('ms') / requests) : null },
+    slo_28d: { availability: share(site.find((x) => x.id === 'availability')?.value), latency: share(site.find((x) => x.id === 'latency')?.value), freshness: null },
+    errors,
+    backup: b?.ok ? { state: bs === 'ok' ? 'ok' : 'late', age_h: Math.max(0, Math.round((now - b.ok) / 36e5)) } : null,
+    size: d ? { db_bytes: Number.isInteger(d.dbBytes) ? d.dbBytes : null, rows: Number.isInteger(d.flights) && Number.isInteger(d.extFlights) ? d.flights + d.extFlights : null } : null,
+  };
+}
+/** Sender sammendraget. Uten binding sendes ingenting. Egen frist, så sendingen aldri holder på resten. */
+export async function sendStatus(env, { now = Date.now(), timeoutMs = 10e3 } = {}) {
+  if (!env.STATUS?.report) return 'ingen binding';
+  const snap = await snapshot(env, now);
+  let timer;
+  try {
+    await Promise.race([env.STATUS.report(snap), new Promise((_, no) => { timer = setTimeout(() => no(new Error('tidsavbrudd')), timeoutMs); })]);
+  } finally { clearTimeout(timer); }
+  return snap.state;
+}

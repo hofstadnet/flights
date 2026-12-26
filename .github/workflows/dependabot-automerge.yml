@@ -1,0 +1,55 @@
+name: Automatisk merge av Dependabot
+
+# Slår på automatisk merge for Dependabot-PR-er som oppfyller kriteriene i
+# https://github.com/hofstadnet/guidelines/blob/main/github-security.md#automatisk-merge:
+# patch eller minor av GitHub Actions. PR-en merges først når alle påkrevde sjekker er grønne (regelsettet på main).
+#
+# npm-pakkene og OpenTofu-provideren merges for hånd, og det samme gjelder alle major-oppdateringer:
+#  - npm: siden publiseres av ci.yml ved push til main, og en merge med GITHUB_TOKEN starter ikke andre arbeidsflyter. En
+#    ny pakke ville da ligget på main uten å være testet der eller publisert. Det krever et token fra en GitHub-app.
+#  - Actions endrer ikke det som publiseres. De nye versjonene brukes og testes ved neste kjøring.
+#  - OpenTofu: en ny provider kan endre Cloudflare.
+#
+# pull_request, ikke pull_request_target: Kjøringer fra Dependabot får som standard et token med bare lesetilgang, og
+# permissions på jobben gir skrivetilgangen den trenger. PR-er fra forks får aldri skrivetilgang. Arbeidsflyten sjekker
+# ikke ut koden i PR-en.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ github.token }}
+
+      - name: Slå på automatisk merge
+        if: >-
+          (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+           steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
+          steps.metadata.outputs.package-ecosystem == 'github_actions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR"
+
+      - name: Krever manuell merge
+        if: >-
+          !((steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+             steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
+            steps.metadata.outputs.package-ecosystem == 'github_actions')
+        env:
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+        run: echo "::notice::$ECOSYSTEM ($UPDATE_TYPE) merges manuelt."

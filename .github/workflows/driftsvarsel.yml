@@ -1,0 +1,74 @@
+name: Driftsvarsel
+
+# Sjekker siden og de faste jobbene (backup, summer, konkurranser …) hver tredje time via den åpne helsesjekken
+# /api/v1/health (src/status.js), som bare sier om hver jobb går, og om det er uvanlig mange feil.
+# Feiler noe, åpnes én issue, og GitHub varsler eieren. Er alt i orden igjen, lukkes den. Ingen hemmeligheter:
+# helsesjekken krever ikke token.
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driftsvarsel
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # åpne og lukke issuen om driften
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: 'Driftsvarsel: siden eller faste jobber feiler'
+    steps:
+      - name: Sjekk siden og jobbene
+        id: health
+        run: |
+          set -uo pipefail
+          problems=""
+          # Forsiden skal svare 200, og API-et uten token 401
+          front=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 20 --max-time 20 https://flights.hofstad.net/)
+          [ "$front" = "200" ] || problems="$problems- Forsiden svarte $front"$'\n'
+          api=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://flights.hofstad.net/api/v1/me)
+          [ "$api" = "401" ] || problems="$problems- /api/v1/me uten token svarte $api (ventet 401)"$'\n'
+          if body=$(curl -sf --retry 2 --retry-delay 20 --max-time 20 https://flights.hofstad.net/api/v1/health); then
+            bad=$(echo "$body" | jq -r '.jobs | to_entries[] | select(.value != "ok" and .value != "never") | "- Jobben «\(.key)»: \(.value)"')
+            [ -z "$bad" ] || problems="$problems$bad"$'\n'
+            hot=$(echo "$body" | jq -r '(.errors // {}) | to_entries[] | select(.value != "ok") | "- Uvanlig mange feil: \(if .key == "site" then "siden" else "henting av klubbdata" end)"')
+            [ -z "$hot" ] || problems="$problems$hot"$'\n'
+          else
+            problems="$problems- Helsesjekken svarte ikke"$'\n'
+          fi
+          {
+            echo "problems<<EOF"
+            printf '%s' "$problems"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          printf 'Funn:\n%s\n' "${problems:-ingen}"
+
+      - name: Åpne eller lukk issuen
+        env:
+          PROBLEMS: ${{ steps.health.outputs.problems }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$PROBLEMS" ]; then
+            if [ -n "$open" ]; then echo "Issue #$open er alt åpen."; exit 0; fi
+            gh issue create --title "$TITLE" --body "Driftssjekken fant feil:
+
+          $PROBLEMS
+          «failed» betyr at siste kjøring feilet, «late» at den ikke har gått lenge. Detaljene står under Status i appen
+          (bare eieren). Hva du gjør: https://github.com/$GH_REPO/blob/main/docs/drift.md. Kjøringen: $RUN_URL
+
+          Issuen lukkes av seg selv når alt er i orden igjen."
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Alt er i orden igjen ($RUN_URL)."
+          fi

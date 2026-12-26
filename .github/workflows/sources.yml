@@ -1,0 +1,40 @@
+name: Kilder
+
+# Stopper navn og adresser på kildene i filene, commit-meldingene, grennavnet og teksten i pull requesten
+# (scripts/check-sources.mjs, docs/kilder.md). Ordene står bare i hemmeligheten SOURCE_TERMS. Mangler den (for
+# eksempel i en fork), hoppes sjekken over. Loggen viser bare fil og linje, aldri ordet.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Sjekk navn og adresser på kildene
+        env:
+          SOURCE_TERMS: ${{ secrets.SOURCE_TERMS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-sources.mjs

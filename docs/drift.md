@@ -1,0 +1,154 @@
+# Drift
+
+Hva du gjør når driftsvarselet åpner en issue, eller siden er treg eller nede. Status i appen (`#/status`, bare for eieren)
+viser målene, feilene per del av API-et og de faste jobbene.
+
+## Først
+
+1. Åpne Status. Kommer siden ikke opp, gå til «Siden er nede».
+2. Ble noe publisert rett før det begynte? Se siste kjøring av Build på `main`. Gå da tilbake først
+   ([Gå tilbake](#gå-tilbake-til-forrige-versjon)), og finn feilen etterpå.
+3. Finn hendelsene i loggen til Workeren i Cloudflare. Filtrer på `event.name` og `http.route`.
+
+## Varslene
+
+Varselet kommer fra `driftsvarsel.yml`, som ser siden utenfra. Tidsplanen sier hver tredje time, men GitHub kjører planlagte
+arbeidsflyter når det er ledig kapasitet, og det kan gå mange timer mellom. Kjør den for hånd (Actions → Driftsvarsel →
+Run workflow) for svar med en gang, også etter at en feil er rettet.
+
+Den felles statussiden (status.hofstad.net) leser også `/api/v1/health`. I tillegg sender Workeren et sammendrag dit hvert
+femte minutt (`sendStatus` i `src/status.js`, kontrakten `hofstadnet-status/1`, beskrevet i wx: `docs/status.md`) over
+service binding `STATUS`. Uten bindingen sendes ingenting. Sammendraget har bare tilstander og tall (jobbene, kall, feil,
+mål, sikkerhetskopi og størrelse), aldri brukere, piloter, turer eller feiltekst. Sendingen er en egen jobb (`job:report`)
+som ikke er med i `JOBS`, så en feil der aldri gjør helsesjekken rød eller stopper andre jobber.
+
+Kallene til andre Workere har kontrakter i `contracts/`: `contracts/status/v1.json` (skjemaet for sammendraget, eies av
+wx) og `contracts/rpc/` (metodene i `WxApi` hos wx, `StatusIngest` hos statussiden og `FlightsAccess`, som Flylogg eier).
+`tests/unit/status.test.mjs` sjekker sammendraget mot skjemaet, og `tests/unit/rpc.test.mjs` stopper et kall til en
+metode som ikke står i kontrakten og en metode i `FlightsAccess` som mangler der. Kopiene holdes like av den daglige
+kontrollen i hofstadnet/operations (`contracts.json`). Endres en kontrakt hos eieren, oppdateres kopien her.
+
+| Varsel | Betyr | Gjør dette |
+|---|---|---|
+| Forsiden svarte ikke 200 | Workeren eller filene er ikke tilgjengelige | «Siden er nede» |
+| `/api/v1/me` svarte ikke 401 | API-et svarer feil uten innlogging | Gå tilbake til forrige versjon med en gang. Finn så årsaken. |
+| Uvanlig mange feil: siden | Minst 2 % av kallene du merker, feiler | Se kolonnen «Feil» på Status. `db.overloaded` i loggen betyr at databasen er opptatt, `api.failed` at koden feilet. |
+| Uvanlig mange feil: henting av klubbdata | Bokmerket får feil når det lagrer | Stopp hentingen, vent noen minutter og start den igjen. Det som er lagret, hentes ikke på nytt. |
+| Jobben «…»: failed | Siste kjøring feilet | Feilen står under «Faste jobber» på Status. Jobben prøver igjen av seg selv ved neste kjøring. |
+| Jobben «…»: late | Jobben har ikke gått ferdig på lenge | Se om de andre jobbene går. Står alle, se etter feil i de faste kjøringene i Cloudflare. |
+| Build: «Røyktesten feilet» | Den nye versjonen svarte feil, og Workeren er alt satt tilbake | [Pause publiseringen](#pause-publiseringen), rett feilen på `main`, og slå publiseringen på igjen. |
+| Den ukentlige sjekken av infra/ feiler | `check` eller `plan` i Infrastructure feilet på mandagens kjøring | Se loggen. Feil om tilgang betyr som regel et utløpt token: lag nye som i [infra/README.md](../infra/README.md#utenfor-koden-gjøres-én-gang). |
+| Prøv gjenopprettingen fra sikkerhetskopien | Påminnelse hvert kvartal | [Prøve gjenopprettingen](#prøve-gjenopprettingen) |
+
+## Databasen er opptatt
+
+Databasen kjører én spørring om gangen, så én tung spørring stopper alle andre.
+
+- Stopp hentingen hvis den går, og se om feilene slutter.
+- Finn den tunge spørringen: `npx wrangler d1 insights flights --time-period 1d --sort-by time` (og det
+  samme for `flights-ext`). Se etter mange leste rader.
+- Rett den med en indeks eller mindre bolker, og ta den med i testen av spørreplanene i `tests/unit/`.
+
+## Siden er nede
+
+- [Gå tilbake til forrige versjon](#gå-tilbake-til-forrige-versjon), og angre endringen med en pull request.
+- Gå aldri tilbake til en versjon fra før klubbdataene ble flyttet til egen database (før 24.12.2026,
+  [beslutning 0014](decisions/0014-klubbdata-i-egen-database.md)): den leser og skriver i de gamle tabellene, som er
+  slettet (25.12.2026).
+- En rollback endrer ikke databasen. Nye tabeller og kolonner blir liggende, og gammel kode bruker dem ikke.
+- Svarer ikke Cloudflare i det hele tatt, se https://www.cloudflarestatus.com og vent.
+
+## Gå tilbake til forrige versjon
+
+Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden, at `/personvern` sendes videre til den felles personvernsiden, `/api/v1/health` og at
+`/api/v1/me` svarer 401 uten token. Feiler den, går Workeren tilbake til versjonen fra før av seg selv, og Build blir rød.
+
+For hånd, uten lokal wrangler:
+
+1. Actions → Rollback → Run workflow på `main`. La versjonen stå tom for versjonen før den som kjører nå, eller lim inn en
+   id fra «Versjonene» i loggen. Skriv hvorfor.
+2. [Pause publiseringen](#pause-publiseringen), ellers erstatter neste merge til `main` versjonen igjen.
+3. Rett feilen eller angre endringen med en pull request, og slå publiseringen på igjen.
+
+Med lokal wrangler: `npx wrangler deployments list` og `npx wrangler rollback <versjon> --message "<hvorfor>"`.
+
+## Pause publiseringen
+
+Settings → Secrets and variables → Actions → Variables → New repository variable: `DEPLOY_PAUSED` = `true`. Da hopper
+Build over `deploy`, men bygger og tester som vanlig. Slett variabelen for å slå publiseringen på igjen, og kjør
+Actions → Build → Run workflow på `main`, eller vent på neste merge. Publiseringen sammenligner med det som sist ble
+publisert, så alt som kom inn mens den sto på pause, kommer med.
+
+## Bytte publiseringstokenet
+
+Jobben `token` i Build åpner issuen «Publiseringstokenet må byttes» 30 dager før tokenet utløper, eller når det ikke har
+utløp. Bytt det også med en gang hvis det kan ha lekket.
+
+1. Cloudflare → Manage Account → Account API Tokens → Create Token → Custom token. Navn `flights-deploy`, rettighetene
+   fra punkt 3 i [infra/README.md](../infra/README.md#utenfor-koden-gjøres-én-gang), utløp 6 måneder.
+2. GitHub → Settings → Environments → `production` → `CLOUDFLARE_DEPLOY_TOKEN`: lim inn det nye tokenet.
+3. Actions → Build → Run workflow på `main`. Når «Publiser» er grønn, virker tokenet, og issuen lukkes av seg selv.
+4. Slett det gamle tokenet i Cloudflare. Feiler «Publiser» i stedet med en feil om tilgang til domenet, legg til
+   *Zone → DNS: Edit* for hofstad.net på det nye tokenet og kjør Build igjen. Det gamle tokenet virker til det slettes,
+   så legg det tilbake i miljøet hvis du står fast.
+
+## Fornye security.txt
+
+`npm run check` stopper bygget når `public/.well-known/security.txt` har under 30 dager igjen. Sett `Expires` til høyst ett
+år fram i en pull request.
+
+## Tokenene til OpenTofu utløper
+
+`token-expiry.yml` åpner issuen «Forny Cloudflare-tokenene til OpenTofu» 30 dager før lesetokenet utløper, eller når det
+ikke virker. Stegene står i issuen, og rettighetene i [infra/README.md](../infra/README.md#utenfor-koden-gjøres-én-gang).
+
+## API-et svarer 429
+
+Hvert token har en fartsgrense og en dagskvote ([beslutning 0017](decisions/0017-grenser-for-api-et.md)), og sonen
+har en grense per IP. Får en ekte bruker 429 (for eksempel startstedsregisteret til klubben), se om den henter mer enn den trenger
+(registeret er rundt sju kall). Grensene endres i `src/publicapi.js` (`PER_MINUTE`, `DAILY`) og `wrangler.jsonc`.
+
+## Prøve gjenopprettingen
+
+Påminnelser åpner en issue hvert kvartal. Prøven gjøres mot en lokal database i `.state/` (utenfor git), så ingenting i
+drift endres. Filene fra kopien inneholder ekte data: slett dem etterpå, og legg dem aldri i repoet.
+
+```bash
+npx wrangler r2 object get flights-backup/db/<dag>.json.gz --file /tmp/kopi.json.gz --remote
+node scripts/restore.mjs /tmp/kopi.json.gz > /tmp/gjenopprett.sql
+npx wrangler d1 execute flights --local --persist-to .state --file /tmp/gjenopprett.sql
+npx wrangler r2 object get flights-backup/ext/<dag>/manifest.json --file /tmp/manifest.json --remote
+node scripts/restore.mjs /tmp/manifest.json ext_flights > /tmp/skjema.sql
+npx wrangler d1 execute flights-ext --local --persist-to .state --file /tmp/skjema.sql
+k=$(node scripts/restore.mjs /tmp/manifest.json --keys ext_flights | head -1)
+mkdir -p /tmp/kopi/ext_flights && npx wrangler r2 object get "flights-backup/$k" --file /tmp/kopi/ext_flights/0000.ndjson.gz --remote
+node scripts/restore.mjs /tmp/kopi/ext_flights/0000.ndjson.gz > /tmp/del.sql
+npx wrangler d1 execute flights-ext --local --persist-to .state --file /tmp/del.sql
+npx wrangler d1 execute flights --local --persist-to .state --command "SELECT COUNT(*) FROM flights"
+rm -rf /tmp/kopi /tmp/kopi.json.gz /tmp/manifest.json /tmp/*.sql
+```
+
+Sammenlign antallet med Status i appen. Det som ikke virket, rettes i [Sikkerhetskopi](funksjoner.md#sikkerhetskopi) eller
+`scripts/restore.mjs` i en pull request, og så lukkes issuen.
+
+## Data er borte eller feil
+
+Ikke lagre mer før du vet hva som er galt. Framgangsmåten står under
+[Sikkerhetskopi](funksjoner.md#sikkerhetskopi). Databasen kan også stilles tilbake til et tidspunkt,
+men les advarselen der om tidspunkt før klubbdataene ble flyttet.
+
+## Når feilbudsjettet er brukt opp
+
+Stabilitet går foran nye funksjoner til målet er nådd igjen ([beslutning 0016](decisions/0016-malinger-og-logger.md)).
+
+## Flytte repoet til et nytt repo
+
+Skal repoet få ny historikk, flyttes det med `scripts/move-repo.mjs` i hofstadnet/operations (`docs/move-repo.md` der).
+Arbeidsflyten Flytting ([flytting.yml](../.github/workflows/flytting.yml), koden i `.github/flytting/`) brukes bare
+da: skriptet starter den, og den krypterer hemmelighetene i hvert miljø med nøklene til det nye repoet, så ingen
+verdier må skrives inn på nytt. Den krever godkjenning i miljøet `flytting`, og loggen viser bare navnene. Navnene i
+den holdes like med miljøene i `github.json` i operations.
+
+## Etterpå
+
+Feil som oppdages i drift, får en test, så de ikke kommer tilbake. Målet er å finne årsaken, ikke hvem som gjorde feilen.

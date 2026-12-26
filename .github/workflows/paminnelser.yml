@@ -1,0 +1,48 @@
+name: Påminnelser
+
+# Faste påminnelser som en issue, så GitHub varsler eieren. Ingen hemmeligheter.
+#  - Hvert kvartal: prøv å gjenopprette fra sikkerhetskopien til en lokal database. En kopi som aldri er prøvd, er ikke
+#    en kopi. Framgangsmåten står i docs/drift.md#prøve-gjenopprettingen. Issuen lukkes for hånd når prøven er gjort.
+
+on:
+  schedule:
+    - cron: '17 6 2 1,4,7,10 *' # 2. januar, april, juli og oktober 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paminnelser
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # åpne issuen
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: 'Prøv gjenopprettingen fra sikkerhetskopien'
+    steps:
+      - name: Åpne issuen
+        run: |
+          set -euo pipefail
+          guide="https://github.com/$GH_REPO/blob/main/docs/drift.md#prøve-gjenopprettingen"
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Et nytt kvartal, og prøven er ikke gjort siden forrige påminnelse. Framgangsmåten: $guide"
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "Det er et kvartal siden sist. Hent den siste dagsfilen og én del av klubbdataene, og legg dem inn i en lokal database. Ingenting i drift endres.
+
+          Framgangsmåten: $guide
+
+          - [ ] Dagsfilen (\`db/<dag>.json.gz\`) gir SQL og kan legges inn lokalt
+          - [ ] Manifestet og én del av \`ext_flights\` kan legges inn lokalt
+          - [ ] Antall rader stemmer omtrent med Status i appen
+          - [ ] Det som ikke virket, er rettet i docs/funksjoner.md eller scripts/restore.mjs
+
+          Lukk issuen når prøven er gjort."

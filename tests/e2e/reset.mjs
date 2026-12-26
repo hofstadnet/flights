@@ -1,0 +1,23 @@
+// Tømmer databasen til test-Workeren (wrangler dev i .state-e2e, se playwright.config.mjs).
+// Hver testfil kaller den først, så filene ikke avhenger av hverandre, og et nytt forsøk i CI begynner med de samme
+// dataene som det første. Tabellene beholdes. Både DB og EXT_DB (klubbdataene, src/extdb.js) tømmes.
+// Spor i R2 blir liggende, men de hentes bare via turer i databasen.
+import { execFileSync } from 'node:child_process';
+
+function d1(sql, db = 'DB') {
+  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', db, '--local', '--persist-to', '.state-e2e', '--json', '--command', sql], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  return JSON.parse(out.slice(out.indexOf('[')))[0].results;
+}
+
+export function resetData() {
+  for (const db of ['DB', 'EXT_DB']) {
+    const tables = d1("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'", db).map((r) => r.name);
+    // Merket for skjemaet i app_kv blir stående, ellers lager Workeren skjemaet på nytt ved neste oppstart
+    const del = (t) => `DELETE FROM "${t.replace(/"/g, '""')}"` + (t === 'app_kv' ? " WHERE key <> 'schema'" : '');
+    if (tables.length) d1(tables.map(del).join('; '), db);
+  }
+}

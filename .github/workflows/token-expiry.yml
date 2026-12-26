@@ -1,0 +1,86 @@
+name: Tokenutløp
+
+# Sjekker hver mandag når lesetokenet til OpenTofu (CLOUDFLARE_API_TOKEN_READ, flights-tofu-read) utløper, og om det
+# fortsatt virker. Under 30 dager igjen, eller et token som ikke virker, gir en issue (bare én om gangen). Uten den ville
+# plan og avvikssjekken stoppet uten forvarsel. Sjekken bruker tokenet selv (tokens/verify) og trenger ingen nye rettigheter.
+#
+# Tokenet ligger i miljøet «tofu-plan», som bare main kan bruke og ikke krever godkjenning. Skrivetokenet (flights-tofu)
+# og R2-nøklene kan ikke sjekkes her: skrivetokenet ligger i miljøet «cloudflare», som venter på godkjenning. De lages
+# samtidig med lesetokenet, og issuen ber om å fornye alle.
+# Publiseringstokenet (flights-deploy) sjekkes av jobben token i ci.yml.
+
+on:
+  schedule:
+    - cron: '41 5 * * 1' # mandager 05:41 UTC
+  workflow_dispatch:
+    inputs:
+      warn_days:
+        description: 'Varsle når færre enn så mange dager er igjen (sett høyt for å teste issuen)'
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.TOFU_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: tofu-plan
+    permissions:
+      contents: read
+      issues: write
+    env:
+      ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+      WARN_DAYS: ${{ inputs.warn_days || '30' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Sjekk tokenet hos Cloudflare
+        id: token
+        run: |
+          set -euo pipefail
+          response=$(curl -sS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/tokens/verify" || echo '{}')
+          token_status=$(jq -r '.result.status // "ugyldig"' <<<"$response")
+          expires=$(jq -r '.result.expires_on // ""' <<<"$response")
+          if [ "$token_status" != "active" ]; then
+            message="Lesetokenet til OpenTofu (flights-tofu-read) virker ikke lenger (status: $token_status)."
+          elif [ -z "$expires" ]; then
+            message=""
+            echo "Tokenet er aktivt og har ingen utløpsdato."
+          else
+            days=$(( ( $(date -d "$expires" +%s) - $(date +%s) ) / 86400 ))
+            echo "Tokenet er aktivt og utløper $expires (om $days dager)."
+            if ! [[ "$WARN_DAYS" =~ ^[0-9]+$ ]]; then WARN_DAYS=30; fi
+            if [ "$days" -le "$WARN_DAYS" ]; then
+              message="Lesetokenet til OpenTofu (flights-tofu-read) utløper ${expires%%T*} (om $days dager). Skrivetokenet flights-tofu og R2-nøklene ble laget samtidig og bør fornyes sammen med det."
+            else
+              message=""
+            fi
+          fi
+          echo "message=$message" >> "$GITHUB_OUTPUT"
+          echo "### Tokenutløp" >> "$GITHUB_STEP_SUMMARY"
+          echo "Status: $token_status. Utløper: ${expires:-ingen dato}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Opprett issue
+        if: steps.token.outputs.message != ''
+        env:
+          MESSAGE: ${{ steps.token.outputs.message }}
+        run: |
+          set -euo pipefail
+          TITLE="Forny Cloudflare-tokenene til OpenTofu"
+          if gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "Det finnes allerede en åpen issue."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "$MESSAGE
+
+          Slik fornyer du (rettighetene står i infra/README.md, «Utenfor koden»):
+          1. Cloudflare → Manage Account → Account API Tokens → \`flights-tofu-read\` → Roll, eller lag et nytt med samme rettigheter. Velg samme nye utløpsdato for alle.
+          2. \`gh secret set CLOUDFLARE_API_TOKEN_READ --env tofu-plan\`
+          3. Gjør det samme for skrivetokenet \`flights-tofu\`: \`gh secret set CLOUDFLARE_API_TOKEN --env cloudflare\`
+          4. Gjør det samme for R2-nøklene (R2 → Manage API tokens): \`flights-tofu-state-read\` i miljøet \`tofu-plan\` og \`flights-tofu-state\` i miljøet \`cloudflare\` (\`R2_ACCESS_KEY_ID\` og \`R2_SECRET_ACCESS_KEY\`).
+          5. Kjør Actions → Infrastructure → Run workflow. Planen skal vise «No changes».
+          6. Sett de nye datoene i \`expiry.json\` i hofstadnet/operations."

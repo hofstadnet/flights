@@ -1,0 +1,1000 @@
+// 3D-visning med three.js: terreng fra høydefliser (høyden kodet i RGB), flyfoto eller topokart som tekstur,
+// sporet som en farget linje med et «gardin»-bånd ned til bakken, og en markør for avspilling.
+(function () {
+  'use strict';
+  // Største og minste verdi uten spredning (...): Math.max(...liste) sprenger stakken på lange lister.
+  const maxOf = (a, f = (x) => x) => { let m = -Infinity; for (const x of a) { const v = f(x); if (v > m) m = v; } return m; };
+  const minOf = (a, f = (x) => x) => { let m = Infinity; for (const x of a) { const v = f(x); if (v < m) m = v; } return m; };
+  // Flisene fra oppsettet for kildene (js/sources.js): tiles.elev (høyde), tiles.sat og tiles.topo (tekstur)
+  const tileUrl = (k) => (z, x, y) => window.Src.url('tiles.' + k, { z, x, y }) || 'data:,';
+  const ELEV = tileUrl('elev');
+  const IMG = { sat: tileUrl('sat'), topo: tileUrl('topo') };
+  const ORIGIN = 20037508.342789244;
+  // Avstanden fra kameraet til piloten du følger (meter), når følgingen starter
+  const CHASE = 1500;
+  const merc = (lat, lon) => {
+    const x = (lon * ORIGIN) / 180;
+    const y = (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * ORIGIN) / Math.PI;
+    return [x, y];
+  };
+  const tileOf = (lat, lon, z) => {
+    const n = 2 ** z;
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const r = (lat * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+    return [x, y];
+  };
+  const tileMerc = (x, y, z) => { const s = (2 * ORIGIN) / 2 ** z; return [-ORIGIN + x * s, ORIGIN - y * s]; };
+
+  // Bildeflisene som lastes for én 3D-visning. cancel() stopper de som ikke er ferdige, så de ikke tar båndbredde
+  // fra neste side når du går videre.
+  function loader() {
+    const pend = new Map();
+    let dead = false;
+    return {
+      img(url) {
+        if (dead) return Promise.resolve(null);
+        return new Promise((res) => {
+          const im = new Image();
+          const done = (v) => { pend.delete(im); res(v); };
+          im.crossOrigin = 'anonymous';
+          im.onload = () => done(im);
+          im.onerror = () => done(null);
+          pend.set(im, done);
+          im.src = url;
+        });
+      },
+      cancel() {
+        dead = true;
+        for (const [im, done] of pend) { im.onload = im.onerror = null; im.src = ''; done(null); }
+      },
+      get dead() { return dead; },
+    };
+  }
+
+  let maxTex = 0;
+  const maxTextureSize = () => {
+    if (!maxTex) { try { const gl = document.createElement('canvas').getContext('webgl'); maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { maxTex = 4096; } }
+    return maxTex;
+  };
+
+  // Flisene x0–x1, y0–y1 i zoom z satt sammen til ett lerret. under(ctx, W, H) tegner først et grovere bilde av samme
+  // område, så fliser som ikke kommer, ikke blir svarte. read: lerretet skal leses (høydedataene).
+  async function mosaic(L, urlFn, z, x0, y0, x1, y1, { under, read } = {}) {
+    const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', read ? { willReadFrequently: true } : undefined);
+    if (under) under(ctx, W, H);
+    const jobs = [];
+    let ok = 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      jobs.push(L.img(urlFn(z, x, y)).then((im) => { if (im) { ctx.drawImage(im, (x - x0) * 256, (y - y0) * 256); ok++; } }));
+    }
+    await Promise.all(jobs);
+    return { canvas: cv, ok, total: jobs.length };
+  }
+
+  // Fargene for stig og synk er de samme som på kartet (js/charts.js)
+  const { VARIO_STOPS } = Charts;
+  const colorFor = (v) => new THREE.Color(Charts.varioColor(v));
+  // Høyde: lav (grønn) → høy (rød)
+  // Gardinen: samme farge som sporet, men mørkere, og den blekner mot bakken så den ikke skygger for andre spor.
+  const CURTAIN = { dark: 0.6, top: 0.32, bottom: 0.04 };
+  function curtainRGBA(col, out, j) {
+    const r = col.r * CURTAIN.dark, g = col.g * CURTAIN.dark, b = col.b * CURTAIN.dark;
+    out.set([r, g, b, CURTAIN.top, r, g, b, CURTAIN.bottom], j * 8);
+  }
+  function colorAlt(a, lo, hi) { return new THREE.Color().setHSL(0.33 - 0.33 * Math.max(0, Math.min(1, (a - lo) / Math.max(1, hi - lo))), 0.75, 0.5); }
+
+  // Paraglider: buet kalott med vingeprofil, liner og pilot i sele. Fremover er +z, spennvidden langs x.
+  // Skyggelagt (Lambert), så den ser tredimensjonal ut. animate() gir pendelsving og litt bevegelse i vingen.
+  function gliderModel(size, color) {
+    const g = new THREE.Group(), N = 15, R = size * 0.62, cells = new THREE.Group();
+    const base = new THREE.Color(color);
+    const top = new THREE.MeshLambertMaterial({ color: base, side: THREE.DoubleSide });
+    const alt = new THREE.MeshLambertMaterial({ color: base.clone().lerp(new THREE.Color('#ffffff'), 0.35), side: THREE.DoubleSide });
+    const tip = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.55), side: THREE.DoubleSide });
+    const anchors = [];
+    for (let i = 0; i < N; i++) {
+      const a = -1.05 + (2.1 * (i + 0.5)) / N, w = (2 * R * Math.sin(1.05 / N)) * 1.03;
+      const chord = size * (0.38 - 0.16 * a * a), th = chord * 0.15;
+      // Vingeprofil i snitt: framkant ved +chord/2, tykkest litt bak framkanten, flat underside
+      const sh = new THREE.Shape();
+      sh.moveTo(-chord / 2, 0);
+      for (let k = 1; k <= 12; k++) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, th * Math.sin(Math.PI * Math.pow(u, 0.65))); }
+      for (let k = 11; k >= 1; k--) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, -th * 0.22 * Math.sin(Math.PI * Math.pow(u, 0.65))); }
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 1 });
+      geo.rotateY(-Math.PI / 2); geo.translate(w / 2, 0, 0);
+      const cell = new THREE.Mesh(geo, i === 0 || i === N - 1 ? tip : i % 2 ? top : alt);
+      cell.position.set(Math.sin(a) * R, Math.cos(a) * R, 0); cell.rotation.z = -a;
+      cells.add(cell); anchors.push(cell.position.clone().multiplyScalar(0.985));
+    }
+    g.add(cells);
+    // Piloten henger i et ledd under vingen, så selen kan svinge som en pendel
+    const pivotY = R * 0.85, hang = new THREE.Group();
+    hang.position.y = pivotY; g.add(hang);
+    const pilotY = -pivotY - size * 0.05;
+    const lp = [];
+    anchors.forEach((q, i) => { if (i % 2 === 0) lp.push(new THREE.Vector3(0, pilotY + size * 0.06, 0), new THREE.Vector3(q.x, q.y - pivotY, q.z)); });
+    hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.7 })));
+    const pilot = new THREE.Group(); pilot.position.y = pilotY; hang.add(pilot);
+    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 4, 10), new THREE.MeshLambertMaterial({ color: '#12354A' }));
+    harness.rotation.x = Math.PI / 2 - 0.35; pilot.add(harness); // halvt liggende, beina fram
+    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 14, 10), new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8) }));
+    head.position.set(0, size * 0.055, -size * 0.04); pilot.add(head);
+    g.rotation.order = 'YZX';
+    g.userData = { cells, hang, phase: Math.random() * 10 };
+    return g;
+  }
+  // Liten bevegelse hele tida: pendelsving i selen og vingen som «puster». Svingen følger krengningen.
+  function animate(model, t) {
+    const u = model.userData; if (!u.hang) return;
+    const ph = t + u.phase;
+    u.hang.rotation.z = -model.rotation.z * 0.25 + 0.04 * Math.sin(ph * 1.7);
+    u.hang.rotation.x = 0.035 * Math.sin(ph * 1.1);
+    u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
+  }
+  // Retter modellen etter flyretningen, legger den i sving etter hvor raskt retningen endrer seg, og tipper nesa
+  // ned i synk og opp i stig
+  function orient(model, a, b, c) {
+    if (!a || !b) return;
+    const yaw = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    let bank = 0;
+    if (c) { let d = Math.atan2(c[0] - b[0], c[2] - b[2]) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); bank = Math.max(-0.7, Math.min(0.7, -d * 4)); }
+    const hd = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const pitch = hd > 1 ? Math.max(-0.3, Math.min(0.3, -(b[1] - a[1]) / hd * 0.8)) : 0;
+    model.rotation.y = yaw; model.rotation.z = bank; model.rotation.x = pitch;
+  }
+  const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+
+  // Flyfotoet som et kvadtre av ruter oppå terrenget (se create). Hver høydeflis (zoom z, x0–x1, y0–y1) begynner som én
+  // rute med ett grovt bilde. Ruta der bildet er grovest i forhold til avstanden til sporene, får et skarpere bilde først,
+  // og en rute med mer enn 4 × 4 bildefliser deles i fire (ned til zoom zlMax), så bare delene nær sporene blir skarpere.
+  // Slik blir hele sporet like skarpt, også på lange turer, innenfor budget bildefliser. rect(zl, x, y) gir ruta som
+  // [vest, øst, nord, sør] i lokale meter, res(iz) meter per bildepunkt i zoom iz, og samples er [x, z, vekt] langs
+  // sporene (vekt 2: teller som dobbelt så langt unna). Bare regning, uten WebGL, så den kan testes for seg.
+  const QUAD = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  function planImagery({ z, x0, y0, x1, y1, zlMax, rect, res, samples, budget, texLog, izMax }) {
+    const trackDist = (r) => {
+      let m = Infinity;
+      for (const [px, pz, w] of samples) {
+        const dx = Math.max(0, r[0] - px, px - r[1]), dz = Math.max(0, r[2] - pz, pz - r[3]), d = (dx * dx + dz * dz) * w * w;
+        if (d < m) m = d;
+      }
+      return Math.sqrt(m);
+    };
+    const node = (zl, x, y, iz) => { const r = rect(zl, x, y); return { zl, x, y, iz, r, d: trackDist(r), key: `${zl}/${x}/${y}` }; };
+    const chunks = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) chunks.push(node(z, x, y, z));
+    // Godt nok: under 1 m på bakken per bildepunkt sett fra 1 km (kameraet følger piloten på 1,5 km)
+    const leaves = [...chunks];
+    let used = chunks.length;
+    for (;;) {
+      let bi = -1, be = 0.001;
+      leaves.forEach((l, i) => { if (!l.done && l.iz < izMax) { const e = res(l.iz) / Math.hypot(1000, l.d); if (e > be) { be = e; bi = i; } } });
+      if (bi < 0) break;
+      const b = leaves[bi];
+      if (b.iz - b.zl >= 2 && b.zl < zlMax) { leaves.splice(bi, 1, ...QUAD.map(([i, j]) => node(b.zl + 1, 2 * b.x + i, 2 * b.y + j, b.iz))); continue; }
+      const extra = 3 * 4 ** (b.iz - b.zl);
+      if (b.iz - b.zl >= texLog || used + extra > budget) { b.done = true; continue; }
+      used += extra; b.iz++;
+    }
+    return { chunks, leaves, used };
+  }
+
+  async function create(container, an, opts = {}) {
+    const L = loader();
+    opts.signal?.addEventListener('abort', () => L.cancel());
+    // En melding fra et tidligere 3D-kart i samme ramme (f.eks. «for stort område») fjernes
+    container.querySelectorAll('.v3d-status').forEach((e) => e.remove());
+    const status = document.createElement('div');
+    status.className = 'v3d-status';
+    status.textContent = 'Henter terreng …';
+    container.appendChild(status);
+
+    const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
+    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+    const others = opts.others || [];
+    // Utsnittet følger flyturene (avgang til landing), ikke det som er logget på bakken før og etter
+    for (const p of [...pts, ...others.flatMap((o) => o.points)]) {
+      minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
+      minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
+    }
+    const lat0 = (minLat + maxLat) / 2;
+    // Terreng rundt sporene: minst 8 km, og 30 % av utstrekningen for lange turer. Mer enn det gjør flyfotoet grovt,
+    // fordi de samme bildeflisene må dekke et mye større område.
+    const extM = Math.max((maxLat - minLat) * 111320, (maxLon - minLon) * 111320 * Math.cos((lat0 * Math.PI) / 180));
+    const padM = Math.max(8000, extM * 0.3);
+    const padLat = padM / 111320, padLon = padM / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    minLat -= padLat; maxLat += padLat; minLon -= padLon; maxLon += padLon;
+    // Kartflisene finnes bare mellom ±85° (Web Mercator), og terrenget går ikke over datolinja
+    minLat = Math.max(-85, minLat); maxLat = Math.min(85, maxLat); minLon = Math.max(-180, minLon); maxLon = Math.min(179.999, maxLon);
+
+    // Den største zoomen der høydeflisene dekker utsnittet med høyst 48 fliser. Holder ikke zoom 6, er utsnittet for
+    // stort for ett terrengkart (f.eks. turer i flere verdensdeler, eller et spor med et punkt langt utenfor).
+    let z = 13, x0, y0, x1, y1;
+    const fitsAt = (zz) => {
+      [x0, y0] = tileOf(maxLat, minLon, zz);
+      [x1, y1] = tileOf(minLat, maxLon, zz);
+      return (x1 - x0 + 1) * (y1 - y0 + 1) <= 48;
+    };
+    while (z >= 6 && !fitsAt(z)) z--;
+    if (z < 6) { status.textContent = 'Området er for stort for 3D. Bruk kartet.'; return null; }
+    // Lokalt koordinatsystem i meter: x øst, y opp, z sør.
+    const k = Math.cos((lat0 * Math.PI) / 180);
+    const [mx0, my0] = tileMerc(x0, y0, z);
+    const [mx1, my1] = tileMerc(x1 + 1, y1 + 1, z);
+    const cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2;
+    const toLocal = (lat, lon) => { const [x, y] = merc(lat, lon); return [(x - cx) * k, -(y - cy) * k]; };
+    const Wm = (mx1 - mx0) * k, Hm = (my0 - my1) * k;
+    // En flis (zoom zl, x, y) som rektangel i lokale meter: [vest, øst, nord, sør]
+    const rectOf = (zl, x, y) => { const [ax, ay] = tileMerc(x, y, zl), [bx, by] = tileMerc(x + 1, y + 1, zl); return [(ax - cx) * k, (bx - cx) * k, -(ay - cy) * k, -(by - cy) * k]; };
+    // Meter på bakken per bildepunkt i et bilde med zoom iz
+    const res = (iz) => (156543.03 * k) / 2 ** iz;
+
+    // Flyfotoet er et kvadtre av ruter oppå terrenget (planImagery). Andre piloters spor teller som dobbelt så langt
+    // unna, så hovedturen blir skarpest. Rundt kameraet hentes i tillegg enda skarpere bilder når du ser på nært hold
+    // (se detail nedenfor).
+    const maxTex = Math.min(8192, maxTextureSize()), texLog = Math.max(0, Math.floor(Math.log2(maxTex / 256)));
+    // lite: grovt kart og lav oppløsning, for maskiner uten skjermkort (nettlesertestene i CI)
+    const lite = !!opts.lite;
+    // Hver bildeflis tar ca. 0,3 MB grafikkminne. Små skjermer og maskiner med lite minne får færre.
+    const small = Math.min(screen.width, screen.height) < 700 || (navigator.deviceMemory || 8) <= 4;
+    const BUDGET = lite ? 0 : small ? 250 : 400, DETAIL = lite ? 0 : small ? 120 : 240, IZMAX = 17;
+    // Terrenget er ett rutenett med S ruter per høydeflis (en toerpotens), så rutene i kvadtreet følger rutenettet
+    const nx = x1 - x0 + 1, ny = y1 - y0 + 1;
+    const S = 2 ** Math.max(4, Math.min(6, Math.round(Math.log2(256 / Math.max(nx, ny))))), zlMax = z + Math.log2(S);
+    // Punkter langs sporene i lokale meter, med vekt for avstanden
+    const samples = [];
+    const sampleLine = (line, w, max) => { const st = Math.max(1, Math.ceil(line.length / max)); for (let i = 0; i < line.length; i += st) samples.push([...toLocal(line[i].lat, line[i].lon), w]); };
+    if (!opts.hideMain) sampleLine(pts, 1, 2000);
+    others.forEach((o) => sampleLine(o.points, opts.hideMain ? 1 : 2, Math.max(50, 2000 / others.length)));
+    const { chunks, leaves } = planImagery({ z, x0, y0, x1, y1, zlMax, rect: rectOf, res, samples, budget: BUDGET, texLog, izMax: IZMAX });
+
+    const kind = opts.texture || 'sat';
+    const [elev, imgs] = await Promise.all([
+      mosaic(L, ELEV, z, x0, y0, x1, y1, { read: true }),
+      // Først ett grovt bilde per høydeflis, så kartet vises raskt. De skarpe bildene hentes etterpå (se refine).
+      Promise.all(chunks.map((c) => mosaic(L, IMG[kind], z, c.x, c.y, c.x, c.y))),
+    ]);
+    if (L.dead) { status.remove(); return null; } // siden ble forlatt eller kartet bygges på nytt
+    const img = imgs.reduce((a, m) => ({ ok: a.ok + m.ok, total: a.total + m.total }), { ok: 0, total: 0 });
+
+    const ew = elev.canvas.width, eh = elev.canvas.height;
+    const ed = elev.canvas.getContext('2d').getImageData(0, 0, ew, eh).data;
+    const elevPx = (px, py) => {
+      px = Math.max(0, Math.min(ew - 1, px | 0)); py = Math.max(0, Math.min(eh - 1, py | 0));
+      const o = (py * ew + px) * 4;
+      // En høydeflis som ikke kom, er gjennomsiktig i mosaikken. Da er høyden ukjent, ikke −32 768 m.
+      if (ed[o + 3] === 0) return null;
+      return ed[o] * 256 + ed[o + 1] + ed[o + 2] / 256 - 32768;
+    };
+    const groundAt = (x, zz) => elevPx(((x + Wm / 2) / Wm) * ew, ((zz + Hm / 2) / Hm) * eh);
+
+    // Terrenget er ett felles rutenett. Høydeflisene og rutene i kvadtreet tar punktene herfra, så det blir ingen sømmer,
+    // og en rute ligger nøyaktig oppå det som er under den.
+    const NX = nx * S, NY = ny * S, gstep = (2 * ORIGIN) / 2 ** z / S, GP = new Float32Array((NX + 1) * (NY + 1) * 3);
+    let hMax = 0;
+    for (let gy = 0; gy <= NY; gy++) for (let gx = 0; gx <= NX; gx++) {
+      const lx = (mx0 + gx * gstep - cx) * k, lz = -(my0 - gy * gstep - cy) * k, o = (gy * (NX + 1) + gx) * 3;
+      GP[o] = lx; GP[o + 1] = Math.max(0, groundAt(lx, lz)); GP[o + 2] = lz;
+      if (GP[o + 1] > hMax) hMax = GP[o + 1];
+    }
+    // Ruta for en flis i kvadtreet, med bildet strukket over hele ruta. Trekantene deles likt i alle rutene.
+    const geoFor = (n, normals) => {
+      const f = 2 ** (n.zl - z), s = S / f, gx0 = (n.x - x0 * f) * s, gy0 = (n.y - y0 * f) * s;
+      const pos = new Float32Array((s + 1) * (s + 1) * 3), uv = new Float32Array((s + 1) * (s + 1) * 2), idx = [];
+      for (let j = 0; j <= s; j++) for (let i = 0; i <= s; i++) {
+        const v = j * (s + 1) + i, o = ((gy0 + j) * (NX + 1) + gx0 + i) * 3;
+        pos[v * 3] = GP[o]; pos[v * 3 + 1] = GP[o + 1]; pos[v * 3 + 2] = GP[o + 2];
+        uv[v * 2] = i / s; uv[v * 2 + 1] = 1 - j / s;
+      }
+      for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const a = j * (s + 1) + i, b = a + s + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+      if (normals) g.computeVertexNormals();
+      return g;
+    };
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(lite ? 0.5 : Math.min(2, window.devicePixelRatio));
+    container.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const sky = (window.Theme && Theme.css('--sky')) || '#bcd3e0';
+    scene.background = new THREE.Color(sky);
+    scene.fog = new THREE.Fog(sky, Math.max(Wm, Hm) * 0.9, Math.max(Wm, Hm) * 2.2);
+    const world = new THREE.Group();
+    scene.add(world);
+
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    const plain = new THREE.MeshLambertMaterial({ color: '#9fb59a' });
+    const aniso = renderer.capabilities.getMaxAnisotropy();
+    const matFor = (m, lift = 0) => {
+      if (!m.ok) return plain;
+      const tex = new THREE.CanvasTexture(m.canvas);
+      tex.anisotropy = aniso; tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      return new THREE.MeshBasicMaterial({ map: tex, ...(lift ? { polygonOffset: true, polygonOffsetUnits: -lift } : {}) });
+    };
+    const mats = imgs.map((m) => matFor(m));
+    // Lys: gir terrenget uten flyfoto og gliderne skygge. Flyfotoet (MeshBasicMaterial) påvirkes ikke.
+    scene.add(new THREE.HemisphereLight('#ffffff', '#445544', 0.85));
+    const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
+    const meshes = chunks.map((c, i) => { const m = new THREE.Mesh(geoFor(c, true), mats[i]); world.add(m); return m; });
+
+    // Sporet
+    const step = Math.max(1, Math.ceil(pts.length / 5000));
+    const sel = [];
+    for (let i = 0; i < pts.length; i += step) sel.push(i);
+    if (sel[sel.length - 1] !== pts.length - 1) sel.push(pts.length - 1);
+    const lp = new Float32Array(sel.length * 3), lc = new Float32Array(sel.length * 3);
+    const cp = new Float32Array(sel.length * 6), cc = new Float32Array(sel.length * 8);
+    const xyz = [];
+    sel.forEach((i, j) => {
+      const p = pts[i];
+      const [x, zz] = toLocal(p.lat, p.lon);
+      const g = groundAt(x, zz);
+      xyz.push([x, p.alt, zz]);
+      lp.set([x, p.alt, zz], j * 3);
+      const col = colorFor(p.vario);
+      lc.set([col.r, col.g, col.b], j * 3);
+      cp.set([x, p.alt, zz, x, g == null ? p.alt : Math.min(g, p.alt), zz], j * 6);
+      curtainRGBA(col, cc, j);
+    });
+    let lineMat = null, mainLine = null;
+    const otherMats = [];
+    if (THREE.Line2) {
+      const lgeo = new THREE.LineGeometry();
+      lgeo.setPositions(lp); lgeo.setColors(lc);
+      lineMat = new THREE.LineMaterial({ linewidth: 3, vertexColors: true });
+      mainLine = new THREE.Line2(lgeo, lineMat);
+      mainLine.computeLineDistances();
+      world.add(mainLine);
+    } else {
+      const lgeo = new THREE.BufferGeometry();
+      lgeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+      lgeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+      mainLine = new THREE.Line(lgeo, new THREE.LineBasicMaterial({ vertexColors: true }));
+      world.add(mainLine);
+    }
+
+    const cgeo = new THREE.BufferGeometry();
+    cgeo.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+    cgeo.setAttribute('color', new THREE.BufferAttribute(cc, 4));
+    const idx = [];
+    for (let j = 0; j < sel.length - 1; j++) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    cgeo.setIndex(idx);
+    const curtain = new THREE.Mesh(cgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    world.add(curtain);
+
+    // Termikksøyler: fra der sirklingen startet til toppen, farget etter snittstig, med etikett for de store.
+    // list: [{ lat, lon, lo, hi, avg, gain, radius }]
+    // Lappene får fast størrelse på skjermen (som navnelappene) og viker for pilotnavn: se declutter()
+    const thermLabels = [];
+    function drawThermals(group, list) {
+      const topTh = new Set([...list].sort((a, b) => b.gain - a.gain).slice(0, 8));
+      list.forEach((t) => {
+        const [x, zz] = toLocal(t.lat, t.lon), lo = t.lo, hi = t.hi, r = Math.max(40, Math.min(250, t.radius || 70));
+        const col = colorFor(t.avg);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, Math.max(10, hi - lo), 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+        cyl.position.set(x, (lo + hi) / 2, zz);
+        const capG = new THREE.RingGeometry(r * 0.75, r, 24); capG.rotateX(-Math.PI / 2);
+        const cap = new THREE.Mesh(capG, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); cap.position.set(x, hi, zz);
+        group.add(cyl, cap);
+        if (topTh.has(t)) {
+          const text = `+${t.avg.toFixed(1).replace(".", ",")} m/s · ${Math.round(t.gain)} m`, font = '600 22px system-ui, sans-serif';
+          const cv = document.createElement('canvas'), c2 = cv.getContext('2d'); c2.font = font;
+          const w = Math.ceil(c2.measureText(text).width) + 36; cv.width = w; cv.height = 40;
+          c2.fillStyle = 'rgba(18,53,74,0.82)'; c2.beginPath(); c2.roundRect(0, 4, w, 32, 8); c2.fill();
+          c2.fillStyle = '#' + col.getHexString(); c2.fillRect(8, 11, 8, 18);
+          c2.fillStyle = '#fff'; c2.font = font; c2.textBaseline = 'middle'; c2.fillText(text, 24, 21);
+          const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+          sp.center.set(0.5, -0.3); sp.position.set(x, hi, zz); sp.renderOrder = 9; sp.userData.aspect = w / 40;
+          group.add(sp); thermLabels.push({ sp, group, gain: t.gain });
+        }
+      });
+    }
+    const thermList = (list, ps) => (list || []).filter((t) => t.gain >= 50 && ps[t.s] && ps[t.e])
+      .map((t) => ({ lat: t.lat, lon: t.lon, lo: ps[t.s].alt, hi: ps[t.e].alt, avg: t.avg, gain: t.gain, radius: t.radius }));
+    const thermGroup = new THREE.Group(); world.add(thermGroup);
+    drawThermals(thermGroup, thermList(an.thermals, pts));
+    const altLo = minOf(pts, (p) => p.alt), altHi = maxOf(pts, (p) => p.alt);
+    function setColors(mode) {
+      const cols = new Float32Array(sel.length * 3), cc2 = new Float32Array(sel.length * 8);
+      sel.forEach((i, j) => {
+        const p = pts[i], col = mode === 'alt' ? colorAlt(p.alt, altLo, altHi) : colorFor(p.vario);
+        cols.set([col.r, col.g, col.b], j * 3); curtainRGBA(col, cc2, j);
+      });
+      if (THREE.Line2 && mainLine.geometry.setColors) mainLine.geometry.setColors(cols); else mainLine.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      curtain.geometry.setAttribute('color', new THREE.BufferAttribute(cc2, 4));
+    }
+    // Fargeforklaring
+    const legend = document.createElement('div'); legend.className = 'v3d-legend';
+    const legendFor = (mode) => {
+      legend.textContent = '';
+      const bar = document.createElement('div'); bar.className = 'v3d-legend-bar';
+      bar.style.background = mode === 'alt' ? 'linear-gradient(90deg, hsl(119,75%,50%), hsl(60,75%,50%), hsl(0,75%,50%))'
+        : `linear-gradient(90deg, ${VARIO_STOPS.map(([v, c]) => `${c} ${((v + 3) / 8) * 100}%`).join(', ')})`;
+      const lab = document.createElement('div'); lab.className = 'v3d-legend-lab';
+      (mode === 'alt' ? [`${Math.round(altLo)} m`, `${Math.round(altHi)} m`] : ['−3', '0', '+1,5', '+3', '+5 m/s']).forEach((x) => { const sp2 = document.createElement('span'); sp2.textContent = x; lab.appendChild(sp2); });
+      legend.append(bar, lab);
+    };
+    legendFor('vario'); container.appendChild(legend);
+
+    // Markør
+    const span = Math.max(Wm, Hm);
+    // Glideren lages i størrelse 1 og skaleres etter avstanden til kameraet (fast størrelse på skjermen)
+    const gsize = 1;
+    const marker = gliderModel(gsize, '#C8F238');
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#12354A', transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    const stickGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const stick = new THREE.Line(stickGeo, new THREE.LineBasicMaterial({ color: '#12354A' }));
+    world.add(marker, ring, stick);
+    // Dagsvisning: ingen hovedtur, bare klokka styrer de andre sporene
+    const hide = !!opts.hideMain;
+    if (hide) mainLine.visible = curtain.visible = marker.visible = ring.visible = stick.visible = false;
+
+    // Andre piloter: spor, markør, loddlinje og navnelapp.
+    // Lappen er en liten, mørk pille med fargeprikk og kort navn («Ola N.»), tegnet i dobbel oppløsning. Den har
+    // fast høyde på skjermen (se fitLabel), står over og til høyre for glideren, og skjules når den ville dekke en
+    // lapp nærmere kameraet (se declutter).
+    const shortName = (n) => {
+      const t = String(n || '').split(',')[0].trim();
+      if (/^Meg\b/.test(t)) return t;
+      const w = t.split(/\s+/);
+      const s2 = w.length > 1 ? `${w.slice(0, -1).join(' ')} ${w[w.length - 1][0]}.` : t;
+      return s2.length > 18 ? s2.slice(0, 17) + '…' : s2;
+    };
+    const LABEL_H = 40;
+    const label = (text, color) => {
+      const cv = document.createElement('canvas'), c = cv.getContext('2d');
+      const font = '600 22px system-ui, sans-serif';
+      c.font = font;
+      const w = Math.ceil(c.measureText(text).width) + 44;
+      cv.width = w; cv.height = LABEL_H;
+      c.font = font;
+      c.fillStyle = 'rgba(15, 35, 48, 0.78)'; c.beginPath(); c.roundRect(0, 4, w, LABEL_H - 8, 16); c.fill();
+      c.fillStyle = color; c.beginPath(); c.arc(18, LABEL_H / 2, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(text, 32, LABEL_H / 2 + 1);
+      const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.center.set(-0.15, -0.6); sp.renderOrder = 10;
+      sp.userData.aspect = w / LABEL_H;
+      return sp;
+    };
+    const otherObjs = others.map((o) => {
+      const st = Math.max(1, Math.ceil(o.points.length / 3000));
+      const arr = [];
+      for (let i = 0; i < o.points.length; i += st) { const p = o.points[i]; const [x, zz] = toLocal(p.lat, p.lon); arr.push(x, p.alt, zz); }
+      let line;
+      if (THREE.Line2) {
+        const g = new THREE.LineGeometry(); g.setPositions(arr);
+        const m = new THREE.LineMaterial({ color: o.color, linewidth: 1.6, transparent: true, opacity: 0.6 });
+        line = new THREE.Line2(g, m); line.computeLineDistances(); otherMats.push(m);
+      } else {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+        line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: o.color }));
+      }
+      const mk = gliderModel(0.8, o.color);
+      const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.45 }));
+      const lb = label(shortName(o.name), o.color);
+      world.add(line, mk, st2, lb);
+      return { o, mk, st: st2, lb, line };
+    });
+    // Luftrom: vegger og tak fra nedre til øvre grense, klippet til kartutsnittet. Toppen kuttes 1500 m over høyeste spor.
+    const asGroup = new THREE.Group(); asGroup.visible = !!opts.airspaceOn; world.add(asGroup);
+    const asList = [];
+    if (opts.airspace && opts.airspace.length) {
+      const fin = (p) => (Number.isFinite(p.alt) ? p.alt : -Infinity);
+      const cap = Math.max(maxOf(pts, fin), ...others.map((o) => maxOf(o.points, fin)), 1000) + 1500;
+      const clip = (poly) => {
+        const X0 = -Wm / 2, X1 = Wm / 2, Z0 = -Hm / 2, Z1 = Hm / 2;
+        const edges = [[(q) => q[0] >= X0, (a, b) => [X0, a[1] + (b[1] - a[1]) * (X0 - a[0]) / (b[0] - a[0])]],
+          [(q) => q[0] <= X1, (a, b) => [X1, a[1] + (b[1] - a[1]) * (X1 - a[0]) / (b[0] - a[0])]],
+          [(q) => q[1] >= Z0, (a, b) => [a[0] + (b[0] - a[0]) * (Z0 - a[1]) / (b[1] - a[1]), Z0]],
+          [(q) => q[1] <= Z1, (a, b) => [a[0] + (b[0] - a[0]) * (Z1 - a[1]) / (b[1] - a[1]), Z1]]];
+        let out = poly;
+        for (const [inside, cut] of edges) {
+          const inp = out; out = [];
+          for (let i = 0; i < inp.length; i++) {
+            const a = inp[(i + inp.length - 1) % inp.length], b = inp[i];
+            if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); } else if (inside(a)) out.push(cut(a, b));
+          }
+          if (!out.length) break;
+        }
+        return out;
+      };
+      for (const ft of opts.airspace) {
+        const pr = ft.properties || {};
+        // pr.lo / pr.hi: { m, gnd } – meter, og om de er over bakken (GND) i stedet for over havet
+        const ring = clip(ft.geometry.coordinates[0].map(([lon, lat]) => toLocal(lat, lon)));
+        if (ring.length < 3) continue;
+        const gAvg = ring.reduce((a, [x, zz]) => a + Math.max(0, groundAt(x, zz)), 0) / ring.length;
+        const at = (lim, x, zz) => Math.min(cap, lim.m + (lim.gnd ? Math.max(0, groundAt(x, zz)) : 0));
+        const lo = Math.min(cap, pr.lo.m + (pr.lo.gnd ? gAvg : 0)), hi = Math.min(cap, pr.hi.m + (pr.hi.gnd ? gAvg : 0));
+        if (lo >= cap || hi <= lo) continue;
+        const col = new THREE.Color(pr.color || '#c04040');
+        const wall = [];
+        for (let i = 0; i < ring.length; i++) {
+          const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+          const al = at(pr.lo, ax, az), bl = at(pr.lo, bx, bz), ah = at(pr.hi, ax, az), bh = at(pr.hi, bx, bz);
+          wall.push(ax, al, az, bx, bl, bz, bx, bh, bz, ax, al, az, bx, bh, bz, ax, ah, az);
+        }
+        const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3));
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
+        const shape = new THREE.Shape(ring.map(([x, zz]) => new THREE.Vector2(x, zz)));
+        const roof = new THREE.ShapeGeometry(shape); roof.rotateX(Math.PI / 2); roof.translate(0, hi, 0);
+        const roofMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+        const outline = [];
+        for (let i = 0; i < ring.length; i++) {
+          const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+          outline.push(ax, at(pr.hi, ax, az), az, bx, at(pr.hi, bx, bz), bz); if (pr.lo.m > 0) outline.push(ax, at(pr.lo, ax, az), az, bx, at(pr.lo, bx, bz), bz);
+        }
+        const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
+        const grp = new THREE.Group();
+        grp.add(new THREE.Mesh(wg, mat), new THREE.Mesh(roof, roofMat), new THREE.LineSegments(og, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.7 })));
+        if (pr.lo.m > 0) { const fl = new THREE.ShapeGeometry(shape); fl.rotateX(Math.PI / 2); fl.translate(0, lo, 0); grp.add(new THREE.Mesh(fl, roofMat)); }
+        asGroup.add(grp); asList.push({ name: pr.name, label: pr.label });
+      }
+    }
+    function placeOthers(t) {
+      for (const ob of otherObjs) {
+        const pts2 = ob.o.points;
+        const vis = t != null && t >= pts2[0].t && t <= pts2[pts2.length - 1].t;
+        ob.mk.visible = ob.st.visible = ob.lb.visible = vis;
+        if (!vis) continue;
+        let lo = 0, hi = pts2.length - 1;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (pts2[m].t < t) lo = m + 1; else hi = m; }
+        const p = pts2[lo];
+        const [x, zz] = toLocal(p.lat, p.lon);
+        ob.mk.position.set(x, p.alt, zz); ob.lb.position.set(x, p.alt, zz);
+        const q1 = pts2[Math.min(pts2.length - 1, lo + 3)], q2 = pts2[Math.min(pts2.length - 1, lo + 6)];
+        const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
+        if (q1 !== p) orient(ob.mk, [x, p.alt, zz], loc(q1), q2 !== q1 ? loc(q2) : null);
+        ob.st.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, groundAt(x, zz) ?? p.alt, zz)]);
+      }
+    }
+
+    // Kamera
+    const camera = new THREE.PerspectiveCamera(50, 1, 20, span * 6);
+    let sx = 0, sz = 0, sa = 0;
+    if (hide) { xyz.length = 0; others.forEach((o) => o.points.forEach((p, i) => { if (i % 20 === 0) { const [x, zz] = toLocal(p.lat, p.lon); xyz.push([x, p.alt, zz]); } })); }
+    xyz.forEach(([x, y, zz]) => { sx += x; sa += y; sz += zz; });
+    const tgt = new THREE.Vector3(sx / xyz.length, sa / xyz.length, sz / xyz.length);
+    camera.position.set(tgt.x - span * 0.25, tgt.y + span * 0.42, tgt.z + span * 0.4);
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.copy(tgt);
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.enableDamping = true;
+
+    let follow = false, chase = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
+    // Kamerasving: når kameraet følger en pilot under avspilling, går det sakte rundt piloten og litt opp og ned.
+    // Drar eller zoomer du selv, venter svingen i 6 sekunder.
+    let orbitOn = opts.orbit !== false, lastMove = 0, userUntil = 0, lastFrame = performance.now();
+    const holdOrbit = () => { userUntil = performance.now() + 6000; };
+    controls.addEventListener('start', holdOrbit); controls.addEventListener('end', holdOrbit);
+    const sph = new THREE.Spherical();
+
+    // Stedsnavn (geo.names, bare innenfor området til tjenesten): byer, fjell, vann og fjorder, så det er lettere å se hvor man er.
+    // Lappene ligger på bakken og skjules når de overlapper (se declutter).
+    const placeGroup = new THREE.Group(); world.add(placeGroup);
+    const places = [];
+    // sub: høyden på en topp, i mindre skrift etter navnet. Lys grå tekst med en myk, mørk skygge rundt i stedet for en
+    // skarp kant, så navnene glir inn i terrenget. Tegnet i dobbel oppløsning på skjermer med høy oppløsning.
+    const placeLabel = (text, pri, sub) => {
+      const R = Math.min(2, window.devicePixelRatio || 1);
+      const cv = document.createElement('canvas'), c = cv.getContext('2d');
+      const font = `${pri <= 1 ? 700 : 600} ${pri <= 1 ? 24 : 21}px system-ui, sans-serif`, subFont = '600 17px system-ui, sans-serif';
+      c.font = font; const tw = c.measureText(text).width;
+      c.font = subFont; const sw = sub ? c.measureText(' ' + sub).width : 0;
+      const w = Math.ceil(tw + sw) + 16, h = 44, x0 = (w - tw - sw) / 2;
+      cv.width = Math.ceil(w * R); cv.height = h * R;
+      c.scale(R, R);
+      c.textBaseline = 'middle'; c.textAlign = 'left';
+      // Skyggen tegnes to ganger, så den er tydelig nok på snø og lyse flyfoto. shadowBlur skaleres ikke med c.scale.
+      const soft = (f, txt, x, y) => {
+        c.font = f; c.shadowColor = 'rgba(6, 18, 28, 0.95)'; c.shadowBlur = 5 * R; c.fillStyle = 'rgba(6, 18, 28, 0.6)';
+        c.fillText(txt, x, y); c.fillText(txt, x, y);
+        c.shadowColor = 'transparent'; c.shadowBlur = 0;
+      };
+      soft(font, text, x0, 16);
+      if (sub) soft(subFont, ' ' + sub, x0 + tw, 17);
+      c.font = font; c.fillStyle = pri <= 2 ? '#e3e9ed' : '#cfe1ee'; c.fillText(text, x0, 16);
+      if (sub) { c.font = subFont; c.fillStyle = '#ead7ad'; c.fillText(' ' + sub, x0 + tw, 17); }
+      c.shadowColor = 'rgba(6, 18, 28, 0.8)'; c.shadowBlur = 4 * R; c.fillStyle = 'rgba(227, 233, 237, 0.95)';
+      c.beginPath(); c.arc(w / 2, 36, 3.5, 0, Math.PI * 2); c.fill();
+      const tex = new THREE.CanvasTexture(cv);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.center.set(0.5, 0.1); sp.renderOrder = 9; sp.visible = false;
+      sp.userData.aspect = w / h;
+      return sp;
+    };
+    const PLACE_PRI = { By: 1, Tettsted: 1, Fjell: 2, Topp: 2, Fjellområde: 2, Fjord: 3, Innsjø: 3, Vann: 3, Bre: 3, Bygd: 4, Grend: 4, Bydel: 4, Dal: 4, Øy: 4, 'Halvøy i sjø': 4, Turisthytte: 4, Ås: 5 };
+    (async () => {
+      const midLat = (minLat + maxLat) / 2, hM = (maxLat - minLat) * 111320, wM = (maxLon - minLon) * 111320 * Math.cos((midLat * Math.PI) / 180);
+      let step = 9000;
+      while (Math.ceil(hM / step) * Math.ceil(wM / step) > 20) step *= 1.25;
+      const ny = Math.ceil(hM / step), nx = Math.ceil(wM / step), urls = [];
+      for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+        const la = minLat + ((i + 0.5) / ny) * (maxLat - minLat), lo = minLon + ((j + 0.5) / nx) * (maxLon - minLon);
+        const u = window.Src.url('geo.names', { lat: la.toFixed(5), lon: lo.toFixed(5), r: 5000, n: 500, page: 1 });
+        if (u) urls.push(u);
+      }
+      const seen = new Set(), found = [];
+      await Promise.all(urls.map((u) => fetch(u).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        for (const n of (j && j.navn) || []) {
+          const pri = PLACE_PRI[n.navneobjekttype], name = n.stedsnavn?.[0]?.['skrivemåte'], pt = n.representasjonspunkt;
+          if (!pri || !name || !pt) continue;
+          const lat = pt.nord, lon = pt['øst'];
+          if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+          const key = name + Math.round(lat * 50) + Math.round(lon * 25);
+          if (!seen.has(key)) { seen.add(key); found.push({ name, lat, lon, pri, peak: n.navneobjekttype === 'Topp' || n.navneobjekttype === 'Fjell' }); }
+        }
+      }).catch(() => {})));
+      if (!alive) return;
+      const list = found.sort((a, b) => a.pri - b.pri).slice(0, 150);
+      // Høyde på toppene: høydemodellen i geo.heights der navnet står og på det høyeste punktet i terrengmodellen like ved.
+      // Det høyeste av de to brukes, og lappen flyttes dit. Uten svar brukes terrengmodellen i kartet.
+      const peaks = list.filter((f) => f.peak).slice(0, 60), cosL = Math.cos((lat0 * Math.PI) / 180);
+      for (const f of peaks) {
+        let best = { lat: f.lat, lon: f.lon, g: -Infinity };
+        for (let dy = -300; dy <= 300; dy += 30) for (let dx = -300; dx <= 300; dx += 30) {
+          const la = f.lat + dy / 111320, lo = f.lon + dx / (111320 * cosL), [x, zz] = toLocal(la, lo), g = groundAt(x, zz);
+          if (g != null && g > best.g) best = { lat: la, lon: lo, g };
+        }
+        f.top = best; f.h = best.g;
+      }
+      const pairs = peaks.flatMap((f) => [[f, f.lat, f.lon], [f, f.top.lat, f.top.lon]]);
+      await Promise.all(Array.from({ length: Math.ceil(pairs.length / 50) }, (_, i) => pairs.slice(i * 50, i * 50 + 50)).map((chunk) => {
+        const pts = JSON.stringify(chunk.map(([, la, lo]) => [+lo.toFixed(5), +la.toFixed(5)]));
+        const u = window.Src.url('geo.heights', { pts: encodeURIComponent(pts) });
+        if (!u) return null;
+        return fetch(u)
+          .then((r) => (r.ok ? r.json() : null)).then((j) => {
+            (j?.punkter || []).forEach((p, k) => {
+              const [f, la, lo] = chunk[k];
+              if (p && Number.isFinite(p.z) && (f.dtm == null || p.z > f.dtm)) { f.dtm = p.z; f.lat = la; f.lon = lo; }
+            });
+          }).catch(() => {});
+      }));
+      if (!alive) return;
+      list.forEach((f) => {
+        if (f.peak && f.dtm == null && f.top) { f.lat = f.top.lat; f.lon = f.top.lon; }
+        const hgt = f.peak ? f.dtm ?? f.h : null;
+        const [x, zz] = toLocal(f.lat, f.lon), sp = placeLabel(f.name, f.pri, hgt != null && Number.isFinite(hgt) && hgt > 0 ? `${Math.round(hgt)} m` : '');
+        sp.position.set(x, Math.max(0, groundAt(x, zz)) + 15, zz);
+        placeGroup.add(sp); places.push({ sp, pri: f.pri });
+      });
+    })();
+    // Sporet til piloten som følges, blir tydelig; de andre tones ned
+    // Gardinen og termikksøylene følger piloten som følges. For andre piloter lages de første gang de følges.
+    let curtainOn = true, thermOn = opts.thermals !== false, colorMode = 'vario';
+    const decor = new Map();
+    function decorFor(ob) {
+      if (decor.has(ob.o.id)) return decor.get(ob.o.id);
+      const ps = ob.o.points, st = Math.max(1, Math.ceil(ps.length / 3000)), sl = [];
+      for (let i = 0; i < ps.length; i += st) sl.push(ps[i]);
+      const pos = new Float32Array(sl.length * 6), idx2 = [];
+      sl.forEach((p, j) => { const [x, zz] = toLocal(p.lat, p.lon); const g = groundAt(x, zz); pos.set([x, p.alt, zz, x, g == null ? p.alt : Math.min(g, p.alt), zz], j * 6); });
+      for (let j = 0; j < sl.length - 1; j++) { const a = j * 2; idx2.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx2);
+      const cur = new THREE.Mesh(g, curtain.material);
+      const lo = minOf(sl, (p) => p.alt), hi = maxOf(sl, (p) => p.alt);
+      const d = { cur, sl, lo, hi, th: new THREE.Group() };
+      paintCurtain(d, colorMode);
+      try {
+        const a2 = Analysis.analyze({ points: ps });
+        drawThermals(d.th, thermList(a2.thermals, a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1)));
+      } catch { /* sporet kan ikke analyseres: bare gardin */ }
+      world.add(cur, d.th);
+      decor.set(ob.o.id, d);
+      return d;
+    }
+    function paintCurtain(d, mode) {
+      const cc3 = new Float32Array(d.sl.length * 8);
+      d.sl.forEach((p, j) => { const col = mode === 'alt' ? colorAlt(p.alt, d.lo, d.hi) : colorFor(p.vario); curtainRGBA(col, cc3, j); });
+      d.cur.geometry.setAttribute('color', new THREE.BufferAttribute(cc3, 4));
+    }
+    function applyDecor() {
+      const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
+      const ob = f && otherObjs.find((x) => x.o.id === f);
+      if (ob && (curtainOn || thermOn)) decorFor(ob);
+      curtain.visible = curtainOn && !hide && !ob;
+      thermGroup.visible = thermOn && !hide && !ob;
+      for (const [id, d] of decor) { const on = !!ob && id === f; d.cur.visible = on && curtainOn; d.th.visible = on && thermOn; }
+    }
+    applyDecor();
+    function highlight() {
+      applyDecor();
+      const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
+      for (const ob of otherObjs) {
+        const m = ob.line.material; if (!m) continue;
+        const on = f === ob.o.id;
+        m.opacity = !f ? 0.6 : on ? 1 : 0.3;
+        if ('linewidth' in m) m.linewidth = on ? 3 : 1.6;
+      }
+    }
+    // Følgekameraet: står terrenget mellom kameraet og piloten (eller under kameraet), løftes kameraet til det ser fri
+    // linje med 40 m klaring. Vinkelen fra siden beholdes, og kameraet senkes aldri av seg selv.
+    const CLEAR = 40;
+    function clearTerrain() {
+      const sy = world.scale.y, t = controls.target, c = camera.position;
+      let need = -Infinity;
+      for (let k = 1; k <= 10; k++) {
+        const f = k / 10, x = t.x + (c.x - t.x) * f, zz = t.z + (c.z - t.z) * f;
+        const g = groundAt(x, zz);
+        if (!Number.isFinite(g)) continue;
+        need = Math.max(need, t.y + ((g + CLEAR) * sy - t.y) / f);
+      }
+      if (c.y < need) c.y = need;
+    }
+    function placeMarker(i, tOthers) {
+      // i er indeks i an.points. tOthers: klokka for de andre pilotene, når den er etter landingen til hovedturen
+      const rel = Math.max(0, Math.min(pts.length - 1, i - an.takeoffIdx));
+      const p = pts[rel];
+      const [x, zz] = toLocal(p.lat, p.lon);
+      marker.position.set(x, p.alt, zz);
+      const g = groundAt(x, zz);
+      ring.position.set(x, (g ?? 0) + 2, zz); ring.visible = !hide && g != null;
+      const p1 = pts[Math.min(pts.length - 1, rel + 3)], p2 = pts[Math.min(pts.length - 1, rel + 6)];
+      const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
+      if (p1 !== p) orient(marker, [x, p.alt, zz], loc(p1), p2 !== p1 ? loc(p2) : null);
+      stick.geometry.setFromPoints([new THREE.Vector3(x, p.alt, zz), new THREE.Vector3(x, g ?? p.alt, zz)]);
+      curJ = rel;
+      placeOthers(tOthers ?? p.t);
+      // follow: false, 'main' (hovedsporet) eller id-en til en annen pilot. Kameraet flyttes med, vinkelen beholdes.
+      const ob = typeof follow === 'string' && follow !== 'main' ? otherObjs.find((x) => x.o.id === follow) : null;
+      const fo = ob ? (ob.mk.visible ? ob.mk : null) : (follow && !hide ? marker : null);
+      if (fo) {
+        const d = fo.position.clone().multiply(world.scale).sub(controls.target);
+        controls.target.add(d); camera.position.add(d);
+        // Når du begynner å følge noen, rykker kameraet inn til CHASE meter i samme vinkel. Zoomer du selv etterpå, beholdes det.
+        lastMove = performance.now();
+        if (chase) {
+          chase = false;
+          const off = camera.position.clone().sub(controls.target);
+          if (off.length() > CHASE) camera.position.copy(controls.target).add(off.setLength(CHASE));
+        }
+        clearTerrain();
+      }
+      return { ground: g, agl: g == null ? null : p.alt - g };
+    }
+    placeMarker(an.takeoffIdx);
+
+    const ro = new ResizeObserver(() => {
+      const w = container.clientWidth, h = container.clientHeight;
+      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (lineMat) lineMat.resolution.set(w, h); otherMats.forEach((m) => m.resolution.set(w, h));
+    });
+    ro.observe(container);
+    const tmpV = new THREE.Vector3();
+    // Fast størrelse på skjermen: skalen følger avstanden til kameraet, men aldri mindre enn en ekte vinge (~12 m)
+    const fit = (o, k, flat) => { o.getWorldPosition(tmpV); const s2 = Math.max(12, camera.position.distanceTo(tmpV) * k); o.scale.set(s2, flat ? s2 : s2 / world.scale.y, s2); };
+    // Navnelappen er 18 px høy på skjermen uansett avstand
+    const fitLabel = (sp, px = 18) => {
+      sp.getWorldPosition(tmpV);
+      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (px / Math.max(1, container.clientHeight));
+      sp.scale.set(h * sp.userData.aspect, h / world.scale.y, 1);
+    };
+    // Lapper som overlapper på skjermen: den nærmeste (eller den som følges) vises, de andre skjules
+    const scr = new THREE.Vector3();
+    function declutter() {
+      const W = container.clientWidth, H = container.clientHeight, boxes = [];
+      const PH = 16, inView = (x, y, w, h) => x + w > 0 && x < W && y + h > 0 && y < H;
+      const list = otherObjs.filter((ob) => ob.mk.visible).map((ob) => { ob.lb.getWorldPosition(tmpV); return { ob, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
+        .sort((a, b) => (b.ob.o.id === follow) - (a.ob.o.id === follow) || a.d - b.d);
+      for (const { ob, p } of list) {
+        scr.copy(p).project(camera);
+        const x = (scr.x + 1) / 2 * W + 0.15 * 18 * ob.lb.userData.aspect, y = (1 - scr.y) / 2 * H - 0.6 * 18 - 18, w = 18 * ob.lb.userData.aspect, h = 18;
+        const free = labelsOn && scr.z < 1 && !boxes.some((q) => x < q.x + q.w && q.x < x + w && y < q.y + q.h && q.y < y + h);
+        ob.lb.visible = free;
+        if (free) boxes.push({ x, y, w, h });
+      }
+      // Termikklapper etter pilotene: største først, færre på smale skjermer
+      const TH = 15, thMax = W < 600 ? 3 : 6;
+      let thShown = 0;
+      [...thermLabels].sort((a, b) => b.gain - a.gain).forEach((tl) => {
+        if (!tl.group.visible) return;
+        tl.sp.getWorldPosition(tmpV); scr.copy(tmpV).project(camera);
+        const w = TH * tl.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - 1.3 * TH;
+        const free = thShown < thMax && scr.z < 1 && inView(x, y, w, TH) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + TH);
+        tl.sp.visible = free;
+        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: TH + 4 }); thShown++; }
+      });
+      // Stedsnavn etter pilotene: viktigste og nærmeste først, høyst 30 samtidig
+      // Lappene er 20 px høye langt unna og vokser til 29 px når du zoomer inn (litt mindre på smale skjermer).
+      // Navn langt unna er litt gjennomsiktige, så de nære skiller seg ut.
+      const pl = places.map((q) => {
+        q.sp.getWorldPosition(tmpV); const d = camera.position.distanceTo(tmpV), near = Math.max(0, Math.min(1, (12000 - d) / 10000));
+        q.px = (20 + 9 * near) * (W < 600 ? 0.9 : 1);
+        q.sp.material.opacity = 0.6 + 0.4 * near;
+        return { q, d, p: tmpV.clone() };
+      })
+        .sort((a, b) => a.q.pri - b.q.pri || a.d - b.d);
+      let shown = 0;
+      for (const { q, p } of pl) {
+        scr.copy(p).project(camera);
+        const ph = q.px * 0.6; // teksten fyller den øverste delen av lappen, prikken under overlapper gjerne
+        const w = q.px * q.sp.userData.aspect, x = (scr.x + 1) / 2 * W - w / 2, y = (1 - scr.y) / 2 * H - q.px;
+        const free = placesOn && shown < 30 && scr.z < 1 && inView(x, y, w, ph) && !boxes.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + ph);
+        q.sp.visible = free;
+        if (free) { boxes.push({ x: x - 4, y: y - 2, w: w + 8, h: ph + 4 }); shown++; }
+      }
+    }
+    // Skarpere flyfoto: rutene i kvadtreet, nærmest sporene først, fire om gangen. Hver rute legges oppå når bildet er
+    // klart, og når alle rutene i en høydeflis er på plass, skjules det grove bildet under.
+    const ready = new Map(); // zl/x/y → lerretet til en rute som er hentet, så finere bilder kan starte fra det
+    chunks.forEach((c, i) => { if (imgs[i].ok) ready.set(c.key, imgs[i].canvas); });
+    const chunkOf = (n) => ((n.x >> (n.zl - z)) - x0) * ny + ((n.y >> (n.zl - z)) - y0);
+    // Det beste bildet som finnes av ruta, skalert opp
+    const underFor = (n) => (ctx, W, H) => {
+      for (let l = n.zl; l >= z; l--) {
+        const ax = n.x >> (n.zl - l), ay = n.y >> (n.zl - l), cv = ready.get(`${l}/${ax}/${ay}`);
+        if (!cv) continue;
+        const f = 2 ** (n.zl - l), sw = cv.width / f;
+        ctx.drawImage(cv, (n.x - ax * f) * sw, (n.y - ay * f) * sw, sw, sw, 0, 0, W, H);
+        return;
+      }
+    };
+    const fetchLeaf = (n) => { const t = 2 ** (n.iz - n.zl); return mosaic(L, IMG[kind], n.iz, n.x * t, n.y * t, (n.x + 1) * t - 1, (n.y + 1) * t - 1, { under: underFor(n) }); };
+    const layer = (n, m, order, lift) => { const mesh = new THREE.Mesh(geoFor(n, false), matFor(m, lift)); mesh.renderOrder = order; world.add(mesh); return mesh; };
+    const drop = (mesh) => { world.remove(mesh); mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); };
+    (async () => {
+      const queue = leaves.filter((n) => n.iz > z).sort((a, b) => a.d - b.d || b.iz - a.iz);
+      const left = new Map(), failed = new Set();
+      queue.forEach((n) => left.set(chunkOf(n), (left.get(chunkOf(n)) || 0) + 1));
+      const work = async () => {
+        for (let n = queue.shift(); n && alive; n = queue.shift()) {
+          const m = await fetchLeaf(n);
+          if (!alive) return;
+          const i = chunkOf(n);
+          if (m.ok) { layer(n, m, 1, 1); ready.set(n.key, m.canvas); } else failed.add(i);
+          left.set(i, left.get(i) - 1);
+          if (!left.get(i) && !failed.has(i)) {
+            const base = meshes[i];
+            base.visible = false;
+            if (base.material !== plain) { base.material.map?.dispose(); base.material.dispose(); base.material = plain; }
+          }
+        }
+      };
+      await Promise.all([work(), work(), work(), work()]);
+    })();
+
+    // Detaljer rundt kameraet: ruter i synsfeltet som ses på nært hold, får bilder med omtrent ett bildepunkt per
+    // skjermpunkt (1,2 mm per meter avstand), høyst DETAIL bildefliser til sammen. Ruter som ikke trengs lenger, blir
+    // liggende til de nye er hentet, så bildet ikke blinker når kameraet flytter seg.
+    const detail = new Map(); // zl/x/y/iz → { n, tiles, mesh, busy, stale }
+    let detailQ = [], detailActive = 0, detailAt = 0;
+    const camKey = new THREE.Matrix4(), frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), nodeBox = new THREE.Box3();
+    function wantDetail() {
+      const cam = camera.position, sy = world.scale.y, want = [];
+      pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv);
+      const visit = (zl, x, y, have) => {
+        const r = rectOf(zl, x, y);
+        nodeBox.min.set(r[0], -10, r[2]); nodeBox.max.set(r[1], (hMax + 10) * sy, r[3]);
+        if (!frustum.intersectsBox(nodeBox)) return;
+        const px = Math.max(r[0], Math.min(r[1], cam.x)), pz = Math.max(r[2], Math.min(r[3], cam.z));
+        const d = Math.max(50, Math.hypot(px - cam.x, pz - cam.z, cam.y - Math.max(0, groundAt(px, pz) ?? 0) * sy));
+        const iz = Math.min(IZMAX, zl + texLog, Math.ceil(Math.log2((156543.03 * k) / (0.0012 * d))));
+        if (iz <= have) return;
+        if (iz - zl > 2 && zl < zlMax) { QUAD.forEach(([i, j]) => visit(zl + 1, 2 * x + i, 2 * y + j, have)); return; }
+        want.push({ zl, x, y, iz, e: res(have) / d, key: `${zl}/${x}/${y}/${iz}` });
+      };
+      leaves.forEach((n) => visit(n.zl, n.x, n.y, n.iz));
+      // De grovest i forhold til avstanden først, innenfor budsjettet
+      const keep = new Set();
+      let tiles = 0;
+      for (const w of want.sort((a, b) => b.e - a.e)) {
+        const t = 4 ** (w.iz - w.zl);
+        if (tiles + t > DETAIL) continue;
+        tiles += t; keep.add(w.key);
+        const it = detail.get(w.key);
+        if (it) { it.stale = false; it.n.e = w.e; } else { const nw = { n: w, tiles: t, mesh: null, busy: true, stale: false }; detail.set(w.key, nw); detailQ.push(nw); }
+      }
+      for (const [key, it] of detail) {
+        if (keep.has(key)) continue;
+        if (it.mesh) it.stale = true; else { detail.delete(key); it.gone = true; }
+      }
+      // For mange gamle ruter igjen: de fjernes med en gang
+      let total = 0;
+      for (const it of detail.values()) total += it.tiles;
+      for (const [key, it] of detail) { if (total <= DETAIL * 1.5) break; if (it.stale) { drop(it.mesh); detail.delete(key); total -= it.tiles; } }
+      detailQ = detailQ.filter((it) => !it.gone).sort((a, b) => b.n.e - a.n.e);
+      pumpDetail();
+    }
+    function pumpDetail() {
+      while (alive && detailActive < 3 && detailQ.length) {
+        const it = detailQ.shift();
+        detailActive++;
+        fetchLeaf(it.n).then((m) => {
+          if (alive && !it.gone && m.ok) { it.mesh = layer(it.n, m, 2 + it.n.iz / 100, 2); it.busy = false; } else detail.delete(it.n.key);
+        }).finally(() => {
+          detailActive--;
+          // Alt er hentet: rutene som ikke trengs lenger, fjernes
+          if (!detailQ.length && !detailActive) for (const [key, it2] of detail) if (it2.stale) { drop(it2.mesh); detail.delete(key); }
+          pumpDetail();
+        });
+      }
+    }
+    // Hvert 0,4 sekund, når kameraet har flyttet seg
+    function updateDetail(now) {
+      if (!DETAIL || now - detailAt < 400) return;
+      detailAt = now;
+      camera.updateMatrixWorld();
+      if (camKey.equals(camera.matrixWorld) && camKey.elements[15] === 1 + world.scale.y) return;
+      camKey.copy(camera.matrixWorld); camKey.elements[15] = 1 + world.scale.y;
+      wantDetail();
+    }
+
+    (function loop() {
+      if (!alive) return;
+      const now = performance.now(), dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+      if (orbitOn && follow && now - lastMove < 700 && now > userUntil) {
+        const off = camera.position.clone().sub(controls.target);
+        sph.setFromVector3(off);
+        sph.theta += dt * (2 * Math.PI / 150);
+        const want = 1.0 + 0.22 * Math.sin((now / 1000) * 2 * Math.PI / 45);
+        sph.phi += (want - sph.phi) * Math.min(1, dt * 0.4);
+        off.setFromSpherical(sph); camera.position.copy(controls.target).add(off);
+        clearTerrain();
+      }
+      controls.update();
+      const t = now / 1000;
+      fit(marker, 0.035); fit(ring, 0.03, true); animate(marker, t);
+      otherObjs.forEach((ob) => { fit(ob.mk, 0.032); fitLabel(ob.lb); animate(ob.mk, t); });
+      places.forEach((q) => { if (q.sp.visible || placesOn) fitLabel(q.sp, q.px || 22); });
+      thermLabels.forEach((tl) => { if (tl.group.visible) fitLabel(tl.sp, 15); });
+      declutter();
+      updateDetail(now);
+      renderer.render(scene, camera);
+      // Tar et bilde lang tid (svak maskin, ingen skjermkort), venter neste like lenge, så siden ellers ikke låser seg
+      const cost = performance.now() - t * 1000;
+      if (cost > 20) setTimeout(() => requestAnimationFrame(loop), Math.min(cost, 500));
+      else requestAnimationFrame(loop);
+    })();
+
+    status.textContent = [
+      img.ok < img.total ? `Kartfliser: ${img.ok}/${img.total} lastet` : '',
+      elev.ok < elev.total ? `Terrengdata mangler for ${elev.total - elev.ok} av ${elev.total} høydefliser. Høyde over bakken vises ikke der.` : '',
+    ].filter(Boolean).join(' · ');
+    if (!status.textContent) status.remove();
+
+
+    return {
+      setIndex: placeMarker,
+      groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
+      setFollow(v) { const was = follow; follow = v === true ? 'main' : v || false; if (follow && follow !== was) chase = true; highlight(); placeMarker(an.takeoffIdx + curJ); },
+      setLabels(v) { labelsOn = !!v; },
+      setOrbit(v) { orbitOn = !!v; },
+      setPlaces(v) { placesOn = !!v; },
+      setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
+      setCurtain(v) { curtainOn = !!v; applyDecor(); },
+      setThermals(v) { thermOn = !!v; applyDecor(); },
+      setColorMode(m) { colorMode = m; setColors(m); for (const d of decor.values()) paintCurtain(d, m); legendFor(m); },
+      setAirspace(v) { asGroup.visible = !!v; },
+      airspaces: asList,
+      _debug: { camera, controls, marker, world },
+      resetView() {
+        controls.target.copy(tgt).multiply(world.scale);
+        camera.position.set(tgt.x - span * 0.25, tgt.y * exag + span * 0.42, tgt.z + span * 0.4);
+      },
+      dispose() {
+        if (!alive) return;
+        alive = false; L.cancel(); ro.disconnect(); controls.dispose();
+        // Geometri, materialer og teksturer frigis hver for seg. three.js deler noen av dem mellom alle 3D-kartene
+        // (f.eks. flaten under navnelappene) og holder ellers hele det gamle kartet i minnet gjennom dem.
+        scene.traverse((o) => {
+          o.geometry?.dispose();
+          for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.dispose(); }
+        });
+        renderer.forceContextLoss(); renderer.dispose(); renderer.domElement.remove(); status.remove(); legend.remove();
+      },
+    };
+  }
+
+  window.View3D = { create, planImagery };
+})();

@@ -1,0 +1,80 @@
+name: Rollback
+
+# Går tilbake til en tidligere versjon av Workeren uten lokal wrangler. Actions → Rollback → Run workflow på main.
+#  - Uten versjon går Workeren tilbake til versjonen før den som kjører nå. Versjonene står i loggen under «Versjonene».
+#  - Databasen endres ikke. Gå aldri tilbake til en versjon fra før 24.12.2026 (se docs/drift.md).
+#  - Neste publisering fra main erstatter en rollback. Sett repovariabelen DEPLOY_PAUSED til «true» for å stoppe
+#    publiseringen til feilen er rettet, og slett den (eller sett «false») etterpå.
+# Kjører i miljøet «production», som bare tillater main. Ingen kode fra pakkene kjører, utenom wrangler.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versjonen (id) å gå tilbake til. Tom: versjonen før den som kjører nå.'
+        required: false
+        default: ''
+      reason:
+        description: 'Hvorfor'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+    steps:
+      # Bare for wrangler.jsonc og wrangler i låsefilen
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci --ignore-scripts
+
+      - name: Versjonene
+        run: npx wrangler deployments list
+
+      - name: Gå tilbake
+        env:
+          VERSION: ${{ inputs.version }}
+          REASON: ${{ inputs.reason }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ -n "$VERSION" ] && ! [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "::error::Versjonen må være en id som 01234567-89ab-cdef-0123-456789abcdef"; exit 1
+          fi
+          msg="Rollback ($ACTOR): ${REASON:0:80}"
+          if [ -n "$VERSION" ]; then npx wrangler rollback "$VERSION" --message "$msg" --yes
+          else npx wrangler rollback --message "$msg" --yes; fi
+
+      - name: Røyktest
+        run: bash scripts/smoke.sh https://flights.hofstad.net
+
+      - name: Oppsummering
+        env:
+          PAUSED: ${{ vars.DEPLOY_PAUSED }}
+        run: |
+          {
+            echo '### Workeren er satt tilbake'
+            if [ "$PAUSED" = "true" ]; then
+              echo 'Publiseringen står på pause (DEPLOY_PAUSED). Slett variabelen når feilen er rettet på main.'
+            else
+              echo 'Neste publisering fra main erstatter denne versjonen. Sett repovariabelen DEPLOY_PAUSED til «true» for å vente.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

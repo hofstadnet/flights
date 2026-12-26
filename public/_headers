@@ -1,0 +1,36 @@
+# Sikkerhetshoder for alle filer. Workeren setter sine egne på svarene fra /api/.
+#
+# Content-Security-Policy:
+#  - Skript, stilark og skrifter bare fra egen opprinnelse. Ingen innebygd kode, ingen style-attributter.
+#  - Trusted Types: HTML fra tekst går gjennom policyen «default» i js/security.js, som renser med DOMPurify.
+#    DOMPurify lager sin egen policy «dompurify». Ingen andre policyer er tillatt.
+#  - img-src og connect-src: bare egen opprinnelse her. Selve siden (/) får dem utvidet med kartflisene og oppslagene
+#    i oppsettet for kildene, av Workeren (src/sources.js). Lista over kildene står ikke i repoet.
+#  - Ingen Cross-Origin-Opener-Policy: bokmerket hos kilden åpner flyloggen i et nytt vindu og sender
+#    turene med postMessage, og det krever at vinduene kan nå hverandre.
+#  - Ingen Cross-Origin-Resource-Policy: koden til bokmerket lastes inn hos kilden
+#    (beslutning 0009). Med «same-origin» stopper nettleseren det.
+#  - worker-src 'self' og manifest-src 'self': appen på telefonen (manifest.webmanifest) og service workeren /sw.js, som
+#    bare tar imot filer som deles til Flylogg (beslutning 0019). Trusted Types-policyen godtar ingen annen skriptadresse
+#    for workere, og scripts/check-csp.mjs passer på at sw.js ikke henter noe.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; require-trusted-types-for 'script'; trusted-types default dompurify xml
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+
+# Skript og stilark med summen av innholdet i adressen (scripts/dist.mjs): en endret fil får ny adresse, så de kan ligge i
+# nettleseren i et år. HTML-filene følger regelen over og peker alltid på de nyeste.
+/v/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+# Skriftfilene kan ligge i nettleseren i et år: adressen i fonts.css har en sum av innholdet (scripts/vendor.mjs), så en
+# ny versjon får ny adresse. fonts.css selv følger regelen over. «! » fjerner verdien fra /*, ellers blir de to slått sammen.
+/vendor/fonts/*.woff2
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

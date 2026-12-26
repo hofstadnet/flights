@@ -1,0 +1,54 @@
+// Lager SQL av sikkerhetskopien (src/backup.js, beslutning 0011). Skriver bare til skjermen, og rører ikke databasen.
+// Framgangsmåten står i docs/funksjoner.md.
+//   node scripts/restore.mjs <dag>.json.gz [tabell …] > gjenopprett.sql     brukertabellene fra én dag
+//   node scripts/restore.mjs manifest.json > skjema.sql                      tabellene i en kopi av klubbdataene
+//   node scripts/restore.mjs manifest.json --keys [tabell …]                 delene som skal lastes ned
+//   node scripts/restore.mjs <tabell>/<nnnn>.ndjson.gz > del.sql             én del av klubbdataene
+import { readFileSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+
+/** Navn på tabeller og kolonner kommer fra fila, og tas bare med når de er vanlige navn. */
+const name = (s) => { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)) throw new Error(`Ugyldig navn i kopien: ${JSON.stringify(s).slice(0, 40)}`); return s; };
+const lit = (v) => (v == null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
+const insert = (t, r) => `INSERT OR REPLACE INTO ${name(t)} (${Object.keys(r).map(name).join(', ')}) VALUES (${Object.values(r).map(lit).join(', ')});`;
+/** Tabellen lages bare hvis den mangler. Skjemaet er det databasen hadde da kopien ble tatt. */
+const create = (sql) => (/^CREATE TABLE /i.test(sql) ? sql.replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ') + ';' : '');
+/** Indeksene lages etter radene, og bare hvis de mangler. */
+const index = (sql) => (/^CREATE (UNIQUE )?INDEX /i.test(sql) && !/IF NOT EXISTS/i.test(sql) ? sql.replace(/^CREATE (UNIQUE )?INDEX /i, (m) => m + 'IF NOT EXISTS ') + ';' : /IF NOT EXISTS/i.test(sql) ? sql + ';' : '');
+const onTables = (indexes, tables) => (indexes || []).filter((sql) => tables.some((t) => new RegExp(`\\bON\\s+"?${t}"?\\s*\\(`, 'i').test(sql))).map(index).filter(Boolean);
+
+/** INSERT OR REPLACE per rad: rader som finnes, settes tilbake, og rader som er kommet til siden, står. */
+export function toSql({ tables, schema = {}, indexes = [] }, only = []) {
+  const picked = Object.entries(tables).filter(([t]) => !only.length || only.includes(t));
+  return [...picked.map(([t]) => create(schema[t] || '')).filter(Boolean), ...picked.flatMap(([t, rows]) => rows.map((r) => insert(t, r))),
+    ...onTables(indexes, picked.map(([t]) => t))].join('\n') + '\n';
+}
+
+/** Én del av klubbdataene: NDJSON, én rad per linje. */
+export function partToSql(table, text) {
+  return text.split('\n').filter(Boolean).map((l) => insert(table, JSON.parse(l))).join('\n') + '\n';
+}
+
+// Indeksene står i skjemaet sammen med tabellene. De er tomme når tabellene lages, så det koster lite å lage dem først.
+export function manifestSql({ tables, indexes = [] }, only = []) {
+  const picked = Object.entries(tables).filter(([t]) => !only.length || only.includes(t));
+  return [...picked.map(([, x]) => create(x.sql)), ...onTables(indexes, picked.map(([t]) => t))].join('\n') + '\n';
+}
+export const manifestKeys = ({ tables }, only = []) => Object.entries(tables).filter(([t]) => !only.length || only.includes(t)).flatMap(([, x]) => x.parts.map((p) => p.key));
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const [file, ...rest] = process.argv.slice(2), keys = rest.includes('--keys'), only = rest.filter((x) => x !== '--keys');
+  if (!file) { console.error('Bruk: node scripts/restore.mjs <dag>.json.gz | manifest.json [--keys] | <tabell>/<nnnn>.ndjson.gz [tabell …]'); process.exit(1); }
+  if (file.endsWith('.ndjson.gz')) process.stdout.write(partToSql(basename(dirname(file)), gunzipSync(readFileSync(file)).toString('utf8')));
+  else if (file.endsWith('.json.gz')) {
+    const day = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8'));
+    if (!day.schema) console.error('Kopien mangler skjemaet: tabellene må finnes i databasen fra før.');
+    process.stdout.write(toSql(day, only));
+  }
+  else {
+    const m = JSON.parse(readFileSync(file, 'utf8'));
+    process.stdout.write(keys ? manifestKeys(m, only).join('\n') + '\n' : manifestSql(m, only));
+  }
+}

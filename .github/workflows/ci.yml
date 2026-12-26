@@ -1,0 +1,368 @@
+name: Build
+
+# Sjekker hver pull request, køen før sammenslåing (merge queue) og main, og publiserer fra main når alt er grønt.
+#  - changes: hvilke filer som er endret. Avgjør om nettlesertestene trengs, og om noe skal publiseres. På main
+#    sammenlignes med det som sist ble publisert (miljøet «production»), ikke med forrige commit, så en kjøring som
+#    hoppes over eller feiler, tas med i neste publisering.
+#  - build: signaturene på npm-pakkene, enhetstester, bygget, CSP-sjekken og Workeren pakket uten å publisere. På main
+#    lastes dist/ og den pakkede Workeren opp, så publiseringen bruker nøyaktig det som ble bygget og testet.
+#  - e2e: nettlesertestene (Playwright mot en lokal Worker med oppdiktede data). På pull requests og i køen når siden,
+#    Workeren, testene eller byggeoppsettet er endret. Ellers hoppes jobben over, og den påkrevde sjekken e2e regnes da
+#    som bestått. På main kjører den bare når køen ikke allerede har testet nøyaktig de samme filene (samme tre).
+#  - deploy: publiserer til flights.hofstad.net i miljøet «production», bare fra main og bare når build og e2e har bestått.
+#    Jobben kjører ikke bygget eller testene selv, så ingen kode fra pakkene kjører der hemmelighetene finnes, utenom wrangler.
+#    Røyktesten etter publiseringen sjekker siden og API-et, og går tilbake til forrige versjon hvis noe svarer feil.
+#    Står repovariabelen DEPLOY_PAUSED til «true», publiseres ingenting (se rollback.yml og docs/drift.md).
+#  - crosscheck: etter publiseringen sjekker skriptet i hofstadnet/operations at sidene virker sammen (forsidene,
+#    /api/ lukket, statussiden har ferske rapporter, lenkene). Ingen hemmeligheter. Feil her setter ikke noe tilbake.
+#  - token: åpner en issue når publiseringstokenet utløper om under 30 dager (eller ikke har utløp), og lukker den når
+#    et nytt token er på plass. Får bare antall dager fra deploy, aldri tokenet. Rutinen står i docs/drift.md.
+# Bare deploy har hemmeligheter. Miljøet tillater bare main, så ingen branch eller pull request får tokenet.
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # finne køens kjøring av samme tre
+      deployments: read # finne det som sist ble publisert
+    outputs:
+      e2e: ${{ steps.diff.outputs.e2e }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Hva sammenlignes med? Pull request og kø: grenen de skal inn i. main: siste vellykkede publisering, så ingenting
+      # blir upublisert når en kjøring hoppes over (concurrency) eller feiler.
+      - id: base
+        name: Sammenlign med
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -uo pipefail
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            merge_group) base="$MQ_BASE" ;;
+            *)
+              base=""
+              for id in $(gh api "repos/$GH_REPO/deployments?environment=production&per_page=30" --jq '.[].id' || true); do
+                state=$(gh api "repos/$GH_REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty' || true)
+                if [ "$state" = "success" ]; then base=$(gh api "repos/$GH_REPO/deployments/$id" --jq .sha); break; fi
+              done
+              echo "Sist publisert: ${base:-ukjent}" ;;
+          esac
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      # Uten en sammenligning (Run workflow uten tidligere publisering, ukjent commit) regnes alt som endret.
+      - id: diff
+        name: Endrede filer
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          HEAD: ${{ github.sha }}
+        run: |
+          if [ -n "$BASE" ] && ! [[ "$BASE" =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null && files=$(git diff --name-only "$BASE" "$HEAD"); then
+            printf '%s\n' "$files"
+            if grep -qE '^(public/|src/|tests/e2e/|scripts/|playwright\.config\.mjs$|package(-lock)?\.json$|wrangler\.jsonc$|\.nvmrc$|\.github/workflows/ci\.yml$)' <<< "$files"; then e2e=true; else e2e=false; fi
+            # Det som publiseres. Dokumentasjon og infra/ alene gir ingen ny versjon av Workeren.
+            if grep -qvE '^(docs/|infra/)|\.md$' <<< "$files"; then deploy=true; else deploy=false; fi
+          else
+            e2e=true; deploy=true
+          fi
+          echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          echo "Nettlesertester: $e2e. Publisering: $deploy."
+
+      # Har køen alt kjørt nettlesertestene på nøyaktig de samme filene? Da kjøres de ikke på nytt på main.
+      - id: tested
+        name: Testet i køen
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          tree=$(git rev-parse HEAD^{tree})
+          tested=false
+          for run in $(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=20" \
+              --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id" || true); do
+            e2e=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "e2e") | .conclusion' || true)
+            if [ "$e2e" = "success" ]; then tested=true; echo "Testet i kjøring $run"; break; fi
+          done
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Installerer nøyaktig det låsefilen sier, uten å kjøre installasjonsskript fra pakkene.
+      - run: npm ci --ignore-scripts
+
+      - name: Signaturer på npm-pakkene
+        run: |
+          for i in 1 2 3; do npm audit signatures && exit 0; sleep 15; done; exit 1
+
+      - name: Enhetstester
+        run: npm run test:unit
+
+      - name: Bygg
+        run: npm run build
+
+      - name: Ingen innebygd kode og streng CSP
+        run: npm run check
+
+      # Pakker Workeren uten å publisere, så syntaksfeil og manglende moduler stopper PR-en.
+      - name: Workeren kan pakkes
+        run: npx wrangler deploy --dry-run --outdir worker-bundle
+
+      - if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: |
+            dist/
+            worker-bundle/
+          include-hidden-files: true # dist/.well-known/
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e:
+    needs: changes
+    # Kjører også om changes feilet, så en feil der ikke gjør den påkrevde sjekken grønn.
+    # Pull request og kø: når relevante filer er endret. main: med mindre køen har testet samme tre.
+    # Run workflow: alltid.
+    if: >-
+      ${{ !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'push' && needs.changes.outputs.tested != 'true') ||
+        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.e2e != 'false')
+      ) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci --ignore-scripts
+
+      - name: Bygg
+        run: npm run build
+
+      # Chromium i versjonen som hører til @playwright/test i låsefilen
+      - name: Nettleser
+        run: npx playwright install --with-deps chromium
+
+      - name: Nettlesertester
+        run: npm run test:e2e
+        env:
+          CI: 'true'
+
+      # Rapport og spor ved feil og ved tester som bare besto på nytt forsøk. Inneholder bare de oppdiktede testdataene.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    needs: [changes, build, e2e]
+    # e2e kan være hoppet over bare når køen har testet samme tre
+    if: >-
+      ${{ !cancelled() && vars.DEPLOY_PAUSED != 'true' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' &&
+        needs.changes.result == 'success' && needs.changes.outputs.deploy == 'true' && needs.build.result == 'success' &&
+        (needs.e2e.result == 'success' || (needs.e2e.result == 'skipped' && needs.changes.outputs.tested == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    outputs:
+      days: ${{ steps.expiry.outputs.days }}
+    steps:
+      # Bare for wrangler.jsonc og wrangler i låsefilen. Koden som publiseres, kommer fra build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+
+      - id: ready
+        name: Er infra på plass?
+        run: |
+          if grep -q '"database_id": "00000000-0000-0000-0000-000000000000"' wrangler.jsonc || grep -q '"ACCESS_AUD": ""' wrangler.jsonc; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::database_id eller ACCESS_AUD mangler i wrangler.jsonc. Kjør infra først (se infra/README.md)."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Versjonen som kjører nå, så røyktesten kan gå tilbake til den
+      - id: before
+        name: Versjonen før
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+        run: |
+          set -o pipefail
+          v=$(npx wrangler deployments status --json | sed -n '/^{/,$p' | jq -r '[.versions[] | select(.percentage == 100) | .version_id][0] // empty') || v=""
+          if ! [[ "$v" =~ ^[0-9a-f-]{36}$ ]]; then v=""; echo "::warning::Fant ikke versjonen som kjører nå, så røyktesten kan ikke gå tilbake."; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Kjører nå: ${v:-ukjent}"
+
+      # Den pakkede Workeren og dist/ fra build publiseres med hemmelighetene i samme versjon, så ny kode aldri kjører med
+      # gamle hemmeligheter. Hemmelighetene legges inn fra miljøet hver gang, så en endret verdi i GitHub tas i bruk ved
+      # neste publisering. De sendes til wrangler på stdin, aldri som argumenter eller filer, og skrives aldri til logg.
+      # ALLOWED_USERS blir «-» når secreten mangler, så en fjernet liste også fjerner tilgangen i Workeren.
+      - name: Publiser
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
+          OWNER_NAME: ${{ secrets.OWNER_NAME }}
+          TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          ALLOWED_USERS: ${{ secrets.ALLOWED_USERS }}
+        run: |
+          set -o pipefail
+          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY,ALLOWED_USERS:e.ALLOWED_USERS||"-"}))' \
+            | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin
+
+      # Når utløper publiseringstokenet? Bare antall dager går videre til jobben token. Tokenet sendes til curl på stdin,
+      # aldri som argument. Kontotokener sjekkes hos kontoen, brukertokener hos brukeren.
+      - id: expiry
+        name: Utløpet til tokenet
+        if: steps.ready.outputs.ready == 'true'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          ACCOUNT: b055719a9337c9d844c7b41ee78fcad9
+        run: |
+          set -uo pipefail
+          verify() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -sf --max-time 20 -H @- "$1"; }
+          body=$(verify "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/tokens/verify") \
+            || body=$(verify "https://api.cloudflare.com/client/v4/user/tokens/verify") || { echo "::warning::Fikk ikke sjekket utløpet til tokenet"; exit 0; }
+          exp=$(jq -r '.result.expires_on // empty' <<< "$body")
+          if [ -z "$exp" ]; then days=none; else days=$(( ($(date -d "$exp" +%s) - $(date +%s)) / 86400 )); fi
+          echo "days=$days" >> "$GITHUB_OUTPUT"
+          echo "Publiseringstokenet: ${days} dager igjen"
+
+      # Siden og API-et svarer etter publiseringen: forsiden 200, /personvern 301, helsesjekken 200 med JSON, og
+      # /api/v1/me 401 uten token. Prøver i opptil to minutter, fordi en ny versjon kan bruke litt tid på å nå ut.
+      - id: smoke
+        name: Røyktest
+        if: steps.ready.outputs.ready == 'true'
+        run: bash scripts/smoke.sh https://flights.hofstad.net
+
+      # Svarer den nye versjonen feil, går Workeren tilbake til versjonen fra før, og jobben feiler. Databasen endres ikke.
+      - name: Tilbake ved feil
+        if: failure() && steps.smoke.outcome == 'failure' && steps.before.outputs.version != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+          VERSION: ${{ steps.before.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          npx wrangler rollback "$VERSION" --message "Røyktesten feilet for ${SHA:0:7}" --yes
+          echo "::error::Røyktesten feilet. Workeren er satt tilbake til $VERSION. Se docs/drift.md."
+          bash scripts/smoke.sh https://flights.hofstad.net
+
+  # Samspillet mellom sidene etter publiseringen, uten innlogging og uten nøkler: skriptet i hofstadnet/operations
+  # (scripts/crosscheck.mjs --smoke, beskrevet i docs/ecosystem.md der). Egen jobb uten miljø og hemmeligheter.
+  crosscheck:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hofstadnet/operations
+          persist-credentials: false
+      - name: Sidene virker sammen
+        run: node scripts/crosscheck.mjs --smoke
+
+  token:
+    needs: deploy
+    # !cancelled(): uten den hoppes jobben over når e2e er hoppet over, som er det vanlige etter køen
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.days != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # åpne og lukke issuen om tokenet
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DAYS: ${{ needs.deploy.outputs.days }}
+      TITLE: 'Publiseringstokenet må byttes'
+    steps:
+      - name: Åpne eller lukk issuen
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          guide="https://github.com/$GH_REPO/blob/main/docs/drift.md#bytte-publiseringstokenet"
+          if [ "$DAYS" = "none" ]; then why="Tokenet har ikke utløp. Lag et nytt med utløp, så det byttes jevnlig."
+          elif [ "$DAYS" -lt 30 ]; then why="Tokenet utløper om $DAYS dager. Etter det stopper publiseringen."
+          else why=""; fi
+          if [ -n "$why" ]; then
+            if [ -n "$open" ]; then echo "Issue #$open er alt åpen."; exit 0; fi
+            gh issue create --title "$TITLE" --body "$why
+
+          Slik byttes det: $guide
+
+          Issuen lukkes av seg selv ved neste publisering etter at det nye tokenet er lagt inn."
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Det nye tokenet er på plass ($DAYS dager igjen)."
+          fi

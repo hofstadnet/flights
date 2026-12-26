@@ -1,0 +1,10 @@
+{
+  "$comment": "RPC-en Flylogg gir værtjenesten (service binding, entrypoint FlightsAccess i src/worker.js). Eies av Flylogg. Kopien i wx holdes lik (hofstadnet/operations, contracts.json). Bare ja eller nei, aldri data om turer eller piloter. Nye metoder legges inn her og i FlightsAccess i samme pull request.",
+  "contract": "rpc/FlightsAccess/1",
+  "owner": "hofstadnet/flights",
+  "service": "flights",
+  "entrypoint": "FlightsAccess",
+  "methods": {
+    "hasWeatherAccess": { "args": ["email"], "returns": "true eller false. Ingen data om turer eller piloter" }
+  }
+}

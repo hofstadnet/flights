@@ -1,0 +1,124 @@
+// Analysen av klubbsporene (beslutning 0014): nettleseren analyserer sporene med den samme koden som for egne turer
+// (public/js/extstats.js) og lagrer et kort sammendrag her, med versjon. Når analysen endres, får den ny versjon, og
+// sporene med eldre versjon gis ut på nytt. Bare for eieren av dataene (beslutning 0004), og aldri i /api/v1 eller MCP.
+//
+// Sammendraget er tall og korte lister: avgang og landing [lat, lon, høyde(, retning)], maks høyde, høydevinning, stig,
+// termikk [lat, lon, snitt, vinning, topp], XC-poeng og flytid fra sporet. Ingen navn eller fritekst.
+//
+// Analysene brukes til:
+// - været: avgangen er posisjonen for ruta (src/weather.js)
+// - flytid der kilden mangler den, og kvalitetsflagg når kilden og sporet er uenige (SEC_SQL og TRACK_FLAGS i src/quality.js)
+// - posisjonen for startsteder uten koordinater (/ext/sites/estimate i src/ext.js)
+// - startretning, termikk og flytid per startsted (GET /ext/track-stats/site, siteSummary under)
+
+import { MOVING } from './ext.js';
+
+export function extStatsSchema(db) {
+  return db.prepare('CREATE TABLE IF NOT EXISTS ext_track_stats (owner TEXT NOT NULL, id TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER, PRIMARY KEY (owner, id)) WITHOUT ROWID').run();
+}
+
+const MAX_ITEM = 8192, MAX_PUT = 100, MAX_SITES = 20, MAX_SITE_ROWS = 2000;
+const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+const median = (l) => { if (!l.length) return null; const a = [...l].sort((x, y) => x - y), k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
+const rnd = (x, d = 0) => (x == null ? null : +x.toFixed(d));
+
+/**
+ * Sammendraget for et startsted, fra analysene av sporene derfra (rader med to, dur, th og wind som JSON-tekst):
+ * antall spor, flytid (median og lengste), startretning og vind i 16 sektorer (fra nord, med klokka), avgangen
+ * (median av posisjonene) og de vanligste termikkstedene, samlet i ruter på omtrent 300 m.
+ */
+export function siteSummary(rows) {
+  const dirs = new Array(16).fill(0), wind = new Array(16).fill(0), secs = [], lat = [], lon = [], alt = [], th = new Map();
+  const sector = (deg) => Math.round((((deg % 360) + 360) % 360) / 22.5) % 16;
+  const json = (v) => { try { return v == null ? null : JSON.parse(v); } catch { return null; } };
+  let n = 0;
+  for (const x of rows) {
+    const to = json(x.to), list = json(x.th), w = json(x.wind);
+    n++;
+    if (fin(x.dur) && x.dur > 0 && x.dur <= 172800) secs.push(x.dur);
+    if (Array.isArray(to) && fin(to[0]) && fin(to[1])) { lat.push(to[0]); lon.push(to[1]); if (fin(to[2])) alt.push(to[2]); if (fin(to[3])) dirs[sector(to[3])]++; }
+    if (w && fin(w.from) && fin(w.speed)) wind[sector(w.from)]++;
+    // Hver tur teller én gang per rute, så én lang tur i samme boble ikke blir et termikksted
+    const seen = new Set();
+    for (const t of Array.isArray(list) ? list : []) {
+      if (!Array.isArray(t) || !fin(t[0]) || !fin(t[1]) || !fin(t[2])) continue;
+      const k = `${Math.round(t[0] * 360)},${Math.round(t[1] * 180)}`; // ca. 300 × 300 m i Norge
+      if (!th.has(k)) th.set(k, { lat: 0, lon: 0, climb: 0, top: [], n: 0, m: 0 });
+      const c = th.get(k);
+      c.lat += t[0]; c.lon += t[1]; c.climb += t[2]; c.m++;
+      if (fin(t[4])) c.top.push(t[4]);
+      if (!seen.has(k)) { seen.add(k); c.n++; }
+    }
+  }
+  const hot = [...th.values()].filter((c) => c.n >= 2).sort((a, b) => b.n - a.n || b.climb / b.m - a.climb / a.m).slice(0, 15)
+    .map((c) => ({ lat: rnd(c.lat / c.m, 5), lon: rnd(c.lon / c.m, 5), n: c.n, climb: rnd(c.climb / c.m, 1), top: rnd(median(c.top)) }));
+  return { n, tracks: secs.length, sec: rnd(median(secs)), maxSec: secs.length ? Math.max(...secs) : null, dirs, wind,
+    to: lat.length ? [rnd(median(lat), 5), rnd(median(lon), 5), rnd(median(alt))] : null, th: hot };
+}
+
+// Tall og korte koder, aldri HTML
+const okData = (d) => !!d && typeof d === 'object' && !Array.isArray(d) && !/[<>]/.test(JSON.stringify(d));
+
+// ext: databasen for klubbdataene (src/extdb.js). Under flyttingen lagres ingenting.
+export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: env.DB, moving: false }) {
+  if (!path.startsWith('/ext/track-stats')) return null;
+  if (ext.moving && m !== 'GET') return h.err(503, MOVING);
+  const db = ext.db;
+  const v = Math.floor(Number(url?.searchParams.get('v')));
+  // Sporene som er lagret, men ikke analysert med denne versjonen. Følger indeksen over lagrede spor.
+  if (path === '/ext/track-stats/todo' && m === 'GET') {
+    if (!Number.isSafeInteger(v) || v < 1) return h.err(400, 'Mangler versjon');
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get('limit'))) || 100));
+    const { results } = await db.prepare(`SELECT f.id FROM ext_flights f INDEXED BY ext_flights_saved LEFT JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+      WHERE f.owner = ?1 AND f.track_saved = 1 AND (s.v IS NULL OR s.v < ?2) LIMIT ?3`).bind(me.id, v, limit).all();
+    return h.json({ trips: results.map((x) => x.id.slice(3)) });
+  }
+  // Hvor mange som er analysert med denne versjonen, og hvor mange spor som er lagret
+  if (path === '/ext/track-stats/count' && m === 'GET') {
+    if (!Number.isSafeInteger(v) || v < 1) return h.err(400, 'Mangler versjon');
+    const [a, b] = await Promise.all([
+      db.prepare('SELECT COUNT(*) AS n FROM ext_track_stats WHERE owner = ? AND v >= ?').bind(me.id, v).first(),
+      db.prepare('SELECT COUNT(*) AS n FROM ext_flights INDEXED BY ext_flights_saved WHERE owner = ? AND track_saved = 1').bind(me.id).first(),
+    ]);
+    return h.json({ done: a.n, tracks: b.n });
+  }
+  // Startretning, termikk og flytid fra sporene fra noen startsteder hos kilden (?start=1,2,3), for flystedsiden.
+  // Følger indeksen på startsted (ext_flights_site). Skjulte piloter og kopier er ikke med.
+  if (path === '/ext/track-stats/site' && m === 'GET') {
+    const ids = [...new Set(String(url.searchParams.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)))];
+    if (!ids.length || ids.length > MAX_SITES) return h.err(400, 'Mangler startsted');
+    const { results } = await db.prepare(`SELECT json_extract(s.data, '$.to') AS "to", json_extract(s.data, '$.dur') AS dur,
+        json_extract(s.data, '$.th') AS th, json_extract(s.data, '$.wind') AS wind
+      FROM json_each(?2) n CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = n.value
+      JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+      JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL
+      ORDER BY f.date DESC LIMIT ?3`).bind(me.id, JSON.stringify(ids), MAX_SITE_ROWS).all();
+    return h.json({ ...siteSummary(results), limit: results.length >= MAX_SITE_ROWS ? MAX_SITE_ROWS : null });
+  }
+  if (path === '/ext/track-stats' && m === 'PUT') {
+    const b = await h.readBody(req, MAX_PUT * MAX_ITEM + 1024);
+    const ver = Math.floor(Number(b?.v));
+    if (!Number.isSafeInteger(ver) || ver < 1 || !Array.isArray(b.stats) || b.stats.length > MAX_PUT) return h.err(400, 'Ugyldig analyse');
+    const rows = b.stats.filter((x) => x && /^\d{1,9}$/.test(String(x.id)) && okData(x.s) && JSON.stringify(x.s).length <= MAX_ITEM);
+    if (rows.length !== b.stats.length) return h.err(400, 'Ugyldig analyse');
+    if (!rows.length) return h.json({ saved: 0 });
+    return h.json({ saved: await saveStats(db, me.id, ver, rows) });
+  }
+  return null;
+}
+
+/**
+ * Lagrer analysene ([{ id: tur-id uten «fl-», s: sammendrag }]) for eieren, fra nettleseren eller jobben på serveren
+ * (src/trackstats.js). Bare for turer eieren har med lagret spor, og en nyere versjon overskrives ikke av en eldre.
+ * Gir antallet som ble lagret.
+ */
+export async function saveStats(db, owner, ver, rows, now = Date.now()) {
+  const res = await db.batch([...rows.map((x) => db.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at)
+    SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM ext_flights WHERE owner = ?1 AND id = ?2 AND track_saved = 1)
+    ON CONFLICT(owner, id) DO UPDATE SET v = ?3, data = ?4, at = ?5 WHERE ext_track_stats.v <= ?3`).bind(owner, 'fl-' + x.id, ver, JSON.stringify(x.s), now)),
+  // Summene til pilotene regnes ut på nytt: flytiden fra sporet og kvalitetsflaggene for sporet er med i dem
+  db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND sums IS NOT NULL AND id IN
+    (SELECT f.pilot_id FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.id = j.value)`).bind(owner, JSON.stringify(rows.map((x) => 'fl-' + x.id)))]);
+  return res.slice(0, -1).reduce((n, r) => n + Number(r.meta?.changes ?? r.changes ?? 0), 0);
+}

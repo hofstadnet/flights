@@ -1,0 +1,27 @@
+# Lokale data og hemmeligheter skal aldri inn i repoet.
+# Uten skråstrek, så også en lenke med det navnet holdes utenfor
+node_modules
+.state/
+.wrangler/
+.dev.vars
+*.dev.vars
+.env*
+# Bibliotekene kopieres inn av scripts/vendor.mjs ved bygging.
+public/vendor/
+# Det som publiseres, laget av scripts/dist.mjs
+dist/
+# Lokale testfiler og eksporter med personopplysninger
+testdata/
+data/
+sample-igc.js
+*.sql
+*.json.gz
+# OpenTofu
+infra/.terraform/
+infra/*.tfplan
+infra/plan.bin
+.state-e2e/
+playwright-report/
+test-results/
+# Den pakkede Workeren fra CI (wrangler deploy --dry-run --outdir)
+worker-bundle/

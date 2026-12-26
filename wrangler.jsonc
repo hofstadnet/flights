@@ -1,0 +1,63 @@
+// Oppsett for Workeren på flights.hofstad.net.
+// Bygg: npm run build   ·   Lokalt: npm run dev   ·   Publisering: jobben deploy i .github/workflows/ci.yml
+// D1-databasen, R2-bøtta og Access-appen lages av OpenTofu i infra/. Id-ene under kommer fra «tofu output».
+// Hemmelighetene (OWNER_EMAIL, OWNER_ID, OWNER_NAME, TOKEN_KEY) legges inn av jobben deploy fra GitHub-miljøet,
+// og lokalt fra .dev.vars. De står aldri her.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flights",
+  "main": "./src/worker.js",
+  "compatibility_date": "2026-11-21",
+  "assets": {
+    // Laget av «npm run build» fra public/ (scripts/dist.mjs)
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Workeren kjøres for /api/ og for siden selv (/), som får Content-Security-Policy fra oppsettet for kildene
+    // (src/sources.js). Alt annet leveres som statiske filer med hodene i public/_headers. /sources.json finnes ikke som
+    // fil, så den går også til Workeren.
+    "run_worker_first": ["/api/*", "/", "/index.html"]
+  },
+  "routes": [{ "pattern": "flights.hofstad.net", "custom_domain": true }],
+  // Siden skal bare nås via flights.hofstad.net, der Access står foran /api/, ikke på *.workers.dev.
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  // Lokalt: uten denne skriver wrangler dev om adressen til flights.hofstad.net, og testinnloggingen (som bare
+  // virker på localhost) blir avvist.
+  "dev": { "ip": "127.0.0.1", "port": 4341, "local_protocol": "http", "host": "localhost" },
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
+    // Fra «tofu output access_aud» i infra/. Tom verdi betyr at ingen slipper inn.
+    "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734"
+  },
+  "d1_databases": [
+    // database_id fra «tofu output d1_database_id» i infra/
+    { "binding": "DB", "database_name": "flights", "database_id": "4c82c0bb-f331-4ddd-84c6-f89c76f800ef" },
+    // Klubbdataene (beslutning 0014, src/extdb.js). database_id fra «tofu output d1_ext_database_id»
+    { "binding": "EXT_DB", "database_name": "flights-ext", "database_id": "38bcf64f-b8af-4dc8-9392-0f1955364b2e" }
+  ],
+  // Hver 6. time: konkurranser (beslutning 0010) og måling av størrelsen. Hver time: summer og klasser for klubbpilotene (src/worker.js)
+  // Hvert minutt: flyttingen av klubbdataene til egen database, som ikke gjør noe når den er ferdig (src/extdb.js)
+  "triggers": { "crons": ["17 */6 * * *", "47 * * * *", "* * * * *"] },
+  // Fartsgrensen per token på /api/v1 og /api/mcp (src/publicapi.js, beslutning 0017). limit må være lik PER_MINUTE der.
+  // namespace_id er et tall vi velger selv, unikt på kontoen. Telles per Cloudflare-sted, så grensen er omtrentlig.
+  "ratelimits": [{ "name": "API_LIMIT", "namespace_id": "4341", "simple": { "limit": 120, "period": 60 } }],
+  // BACKUP: sikkerhetskopien (src/backup.js, beslutning 0011)
+  "r2_buckets": [
+    { "binding": "TRACKS", "bucket_name": "flights-tracks" },
+    { "binding": "BACKUP", "bucket_name": "flights-backup" }
+  ],
+  // WX: værtjenesten (hofstadnet/wx) over service binding. Modellværet til turene hentes og lagres der (src/weather.js).
+  // STATUS: den felles statussiden (Workeren hofstadnet-status), som får sammendraget hvert femte minutt (src/status.js).
+  "services": [
+    { "binding": "WX", "service": "wx", "entrypoint": "WxApi" },
+    { "binding": "STATUS", "service": "hofstadnet-status", "entrypoint": "StatusIngest" }
+  ],
+  // Logger uten IP, nettleserinfo og adresser (samme regel som hofstad.net, beslutning 0006 der).
+  // invocation_logs og traces er av, fordi de tar med IP, nettleserinfo og hele adressen med spørrestreng.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 },
+    "traces": { "enabled": false }
+  }
+}

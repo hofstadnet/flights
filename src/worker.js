@@ -1,0 +1,559 @@
+// Flylogg: API med lagring i D1 (turer, brukere, innstillinger) og R2 (sporfiler).
+// På flights.hofstad.net logger Cloudflare Access inn, og Workeren sjekker JWT-en fra Access (src/access.js).
+// Lokalt (wrangler dev med DEV_LOGIN=1) finnes testbrukere med falsk innlogging. Tilgang og synlighet håndheves
+// her på serveren, ikke i nettleseren.
+//
+// Synlighet per tur:
+//   privat    – bare eieren
+//   klubb     – eieren og medlemmer av samme klubb
+//   offentlig – alle innloggede
+// Andre enn eieren får aldri notater, vinge-id eller private felt, og kan ikke endre eller slette.
+
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { staticFile } from './files.js';
+import { loadSources, pick as cfgAt } from './sources.js';
+import { appSchema, appRoutes } from './applink.js';
+import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
+import { backup } from './backup.js';
+import { flSchema, flRoutes } from './flsites.js';
+import { addColumn } from './db.js';
+import { migrate, pending, MAIN, EXT } from './migrate.js';
+import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient } from './ext.js';
+import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
+import { accessEmail, accessUser, emailHasAccess, isDev } from './access.js';
+import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
+import { membersSchema, memberRoutes } from './members.js';
+import { statusSchema, statusRoutes, record, measure, runJob, areaOf, SKIP, sendStatus } from './status.js';
+import { logError } from './log.js';
+import { readBody } from './body.js';
+import { auditSchema, auditRoutes, actor, audit, note, prune } from './audit.js';
+import { compSchema, compRoutes, compSources, refreshCompetitions } from './competitions.js';
+import { fetchOut } from './outbound.js';
+import { latin1Encode, readTrack, trackFor } from './tracktext.js';
+import { compressOld } from './r2text.js';
+import { wxSchema, wxRoute, weatherJob } from './weather.js';
+import { fcSchema, forecastRoute, forecastJob } from './forecast.js';
+import { klaffJob } from './klaff.js';
+import { stationsRoute } from './stations.js';
+import { trackStatsJob } from './trackstats.js';
+import { extStatsRoutes } from './extstats.js';
+import { extDb, extDbSchema, moveStep } from './extdb.js';
+import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
+import { validTasks } from './tasks.js';
+import { airspaceRoute, refreshAirspace } from './airspace.js';
+
+const USERS = {
+  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
+  klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'testklubb', owner: false },
+  gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, owner: false },
+};
+const VIS = ['privat', 'klubb', 'offentlig'];
+// Profilen har eget endepunkt med egne regler (/profile i src/club.js), og skrives ikke her.
+const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'siteRegions', 'tasks'];
+const COOKIE = 'flylogg_sid';
+const SESSION_DAYS = 30;
+const MAX_FLIGHT = 256 * 1024, MAX_TRACK = 15 * 1024 * 1024, MAX_KV = 1024 * 1024;
+
+// Tabellene og indeksene, i rekkefølge. Et nytt skjema legges til her.
+const coreSchema = (db) => db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS flights (id TEXT PRIMARY KEY, owner TEXT NOT NULL, date TEXT, visibility TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS flights_owner ON flights (owner)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS flights_vis ON flights (visibility)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS kv (user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (user_id, key))'),
+    // Kobler en innlogging til en bruker uten å lagre e-postadressen: email_hash er SHA-256 av adressen (src/access.js).
+    db.prepare('CREATE TABLE IF NOT EXISTS user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER)'),
+    // Rester fra eksempeldataene i prototypen
+    db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
+]);
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema];
+
+// Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
+// Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
+//
+// Bare at skjemaet er klart, deles mellom forespørsler, aldri selve ventingen (et løfte): blir forespørselen som startet
+// den avbrutt, ville alle senere forespørsler ventet på noe som aldri blir ferdig.
+let schemaDone = false;
+// ext: databasen for klubbdataene (EXT_DB), som får de samme tabellene for klubbdata (src/extdb.js)
+// Databasen klubbdataene ligger i nå: EXT_DB etter flyttingen, ellers DB
+const clubDb = async (db, ext) => (await extDb({ DB: db, EXT_DB: ext })).db;
+/** Alle migreringene, også de tunge (den faste jobben «migrate»). */
+// Låsen i app_kv «migrate:lock» gjelder i 10 minutter. Den fjernes bare når alt gikk bra, så et steg som feiler, prøves
+// igjen etter 10 minutter, ikke hvert minutt, og feilen står på Status til da.
+const MIGRATE_LOCK = 10 * 60e3;
+async function migrateAll(env, now = Date.now()) {
+  if ((await extDb(env)).moving) return SKIP;
+  const got = await env.DB.prepare(`INSERT INTO app_kv (key, value) VALUES ('migrate:lock', ?1)
+    ON CONFLICT(key) DO UPDATE SET value = ?1 WHERE CAST(value AS INTEGER) < ?2 RETURNING key`).bind(String(now), now - MIGRATE_LOCK).first();
+  // I gang, eller feilet for under 10 minutter siden: ingenting noteres, så en feil står til neste forsøk (SKIP, src/status.js)
+  if (!got) return SKIP;
+  const main = await migrate(env.DB, MAIN, { heavy: true }), ext = await migrate(await clubDb(env.DB, env.EXT_DB), EXT, { heavy: true });
+  await env.DB.prepare(`DELETE FROM app_kv WHERE key = 'migrate:lock'`).run();
+  return { ran: [...main.ran, ...ext.ran], left: main.left + ext.left };
+}
+async function schema(db, ext) {
+  if (schemaDone) return;
+  const mark = await sha256([...SCHEMAS, extDbSchema, ...MAIN.map((x) => x.id), ...EXT.map((x) => x.id)].map(String).join('\n'));
+  const done = await db.prepare(`SELECT value FROM app_kv WHERE key = 'schema'`).first().catch((e) => { if (/no such table/i.test(String(e && e.message))) return null; throw e; });
+  // En database for klubbdataene som er gjenopprettet fra kopien, mangler tabellen for migreringene, og får skjemaet på nytt
+  const fresh = ext && done?.value === mark && !await (await clubDb(db, ext)).prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migrations'`).first();
+  if (!done || done.value !== mark || fresh) {
+    for (const f of SCHEMAS) await f(db);
+    if (ext) await extDbSchema(ext);
+    // De lette migreringene (src/migrate.js). De tunge kjøres av den faste jobben «migrate».
+    await migrate(db, MAIN);
+    await migrate(await clubDb(db, ext), EXT);
+    await db.prepare(`INSERT INTO app_kv (key, value) VALUES ('schema', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1`).bind(mark).run();
+  }
+  schemaDone = true;
+}
+
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
+});
+const err = (status, message) => json({ error: message }, status);
+
+async function sha256(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function token() {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function cookie(req, name) {
+  const m = (req.headers.get('Cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]+)'));
+  return m ? m[1] : null;
+}
+function setCookie(url, value, maxAge) {
+  // Secure på https. Lokalt (http://localhost) godtar nettleseren ikke alltid Secure, så den utelates der.
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+}
+
+// Sist aktiv: ett tidspunkt per bruker som skrives over, ingen logg. Det oppdateres høyst én gang i timen, så det ikke
+// blir en skriving per forespørsel. Bare eieren ser det (Innstillinger › Brukere).
+const LAST_SEEN_MS = 3600e3;
+async function lastSeenSchema(db) {
+  await addColumn(db, 'users', 'last_seen INTEGER');
+  // Versjonen av hver innstilling, så to faner som lagrer samtidig ikke skriver over hverandre i det stille (se PUT /kv)
+  await addColumn(db, 'kv', 'rev INTEGER');
+}
+// Unike nøkler mot doble turer: samme spor (track.hash), samme tur hos kilden (extRef.tripId) eller samme tur
+// i appkoblingen (appRef.id) kan bare finnes én gang per eier. Kolonnene fylles fra dataene ved lagring (keysOf). Turer som allerede er
+// doble, beholder nøkkelen bare på den eldste, så de kan lagres som før og ikke stopper skjemaet.
+const FLIGHT_KEYS = [['track_hash', '$.track.hash'], ['fl_trip', '$.extRef.tripId'], ['pg_id', '$.appRef.id']];
+export async function flightKeySchema(db) {
+  for (const [col, path] of FLIGHT_KEYS) {
+    await addColumn(db, 'flights', col + ' TEXT');
+    await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS flights_${col} ON flights (owner, ${col}) WHERE ${col} IS NOT NULL`).run();
+    await db.prepare(`UPDATE flights SET ${col} = x.k FROM (
+        SELECT id, owner, k, ROW_NUMBER() OVER (PARTITION BY owner, k ORDER BY COALESCE(json_extract(data, '$.createdAt'), updated_at, 0), id) AS n
+          FROM (SELECT id, owner, data, updated_at, CAST(json_extract(data, '${path}') AS TEXT) AS k FROM flights) WHERE k IS NOT NULL AND k <> '') x
+      WHERE flights.id = x.id AND x.n = 1 AND flights.${col} IS NULL
+        AND NOT EXISTS (SELECT 1 FROM flights g WHERE g.owner = x.owner AND g.${col} = x.k)`).run();
+  }
+}
+const keyText = (v) => (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)) ? String(v).slice(0, 100) || null : null);
+const keysOf = (f) => [keyText(f.track && f.track.hash), keyText(f.extRef && f.extRef.tripId), keyText(f.appRef && f.appRef.id)];
+
+// Sammendraget av det lagrede sporet (src/trackcheck.js). Spor lagret før sammendraget fantes, leses og regnes ut her.
+async function storedSummary(env, id, owner) {
+  const head = await env.TRACKS.head('t/' + id);
+  if (!head || (head.customMetadata?.owner && head.customMetadata.owner !== owner)) return null;
+  const s = sumOf(head.customMetadata?.sum);
+  if (s) return s;
+  const obj = await env.TRACKS.get('t/' + id);
+  return obj ? trackSummary(obj.customMetadata?.name || '', (await readTrack(obj)).text) : null;
+}
+
+async function touchLastSeen(env, row) {
+  const t = Date.now();
+  if (row.last_seen && t - row.last_seen < LAST_SEEN_MS) return;
+  try { await env.DB.prepare('UPDATE users SET last_seen = ?2 WHERE id = ?1').bind(row.id, t).run(); } catch { /* bare pynt */ }
+}
+
+async function currentUser(req, env, url) {
+  const row = await sessionUser(req, env, url);
+  if (row) await touchLastSeen(env, row);
+  return row;
+}
+async function sessionUser(req, env, url) {
+  if (!isDev(env, url)) return accessUser(req, env);
+  const t = cookie(req, COOKIE);
+  if (!t || t.length > 100) return null;
+  const row = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN clubs c ON c.id = u.club WHERE s.token_hash = ? AND s.expires_at > ?')
+    .bind(await sha256(t), Date.now()).first();
+  return row || null;
+}
+const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, provider: u.provider });
+
+// Kan brukeren se turen? Samme regel som i SQL-spørringen under.
+const canSee = (me, row, ownerClub) => row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && !!me.club && ownerClub === me.club);
+
+// Det andre får se av en tur som ikke er deres. Bare feltene her sendes, så et nytt felt på turen ikke deles av seg selv.
+const SHARED = ['id', 'date', 'start', 'duration', 'starts', 'category', 'visibility', 'siteId', 'launchName', 'landingName', 'landingSite', 'landingPos', 'wind', 'windFrom', 'windMs', 'hike', 'stats'];
+const SHARED_TRACK = ['format', 'signed', 'points', 'approxTime'];
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+function sanitize(f, owner, wingName) {
+  const out = pick(f, SHARED);
+  out.track = f.track ? pick(f.track, SHARED_TRACK) : null;
+  // Tur- og startstedsnummeret hos kilden: samme tur skal ikke vises to ganger
+  if (f.extRef) out.extRef = pick(f.extRef, ['tripId', 'startId']);
+  out.notes = '';
+  out.gliderInFile = f.gliderInFile || wingName || '';
+  out.pilot = f.pilot && f.pilot.me === false ? { name: f.pilot.name, me: false } : { name: owner.full_name, me: false };
+  out.sharedBy = owner.name;
+  out.own = false;
+  return out;
+}
+
+async function listFlights(me, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT f.id, f.owner, f.visibility, f.data, f.updated_at, u.name AS owner_name, u.full_name AS owner_full, u.club AS owner_club
+       FROM flights f JOIN users u ON u.id = f.owner
+      WHERE f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2)`,
+  ).bind(me.id, me.club).all();
+  const others = [...new Set(results.filter((r) => r.owner !== me.id).map((r) => r.owner))];
+  // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn
+  const wingsOf = {}, sitesOf = {};
+  if (others.length) {
+    const q = `SELECT user_id, key, value FROM kv WHERE key IN ('wings','sites') AND user_id IN (${others.map(() => '?').join(',')})`;
+    const { results: kv } = await env.DB.prepare(q).bind(...others).all();
+    for (const r of kv) { try { (r.key === 'wings' ? wingsOf : sitesOf)[r.user_id] = listOf(JSON.parse(r.value)); } catch { /* hopp over */ } }
+  }
+  const sites = new Map();
+  const flights = results.map((r) => {
+    const f = JSON.parse(r.data);
+    if (r.owner === me.id) return { ...f, own: true, rev: r.updated_at || 0 };
+    const wing = (wingsOf[r.owner] || []).find((w) => w.id === f.wingId);
+    if (f.siteId && String(f.siteId).startsWith('egen-')) {
+      for (const s of sitesOf[r.owner] || []) if (s.site === f.siteId) sites.set(s.site + '|' + (s.name || ''), { ...s, sharedBy: r.owner_name });
+    }
+    return sanitize(f, { name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
+  });
+  return { flights, sites: [...sites.values()] };
+}
+
+const listOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+const LISTS = ['wings', 'sites', 'gear'];
+// Oppgavene for lokal flying har egne regler for hvert felt (src/tasks.js)
+const validKv = (key, v) => (key === 'tasks' ? validTasks(v) : LISTS.includes(key) ? Array.isArray(v) && listOf(v).length === v.length : !!v && typeof v === 'object' && !Array.isArray(v));
+
+const TEXTS = ['wingId', 'siteId', 'launchName', 'landingName', 'landingSite', 'gliderInFile', 'notes', 'lesson', 'incident', 'wind', 'hike', 'altSource', 'wingFrom'];
+const NUMBERS = ['start', 'duration', 'starts', 'rating', 'createdAt', 'updatedAt', 'baroOffset', 'windFrom', 'windMs'];
+const OBJECTS = ['stats', 'track', 'pilot', 'landingPos', 'extRef', 'appRef'];
+function validFlight(f, id) {
+  if (!f || typeof f !== 'object' || f.id !== id) return 'id i adressen og i turen er ulike';
+  if (!VIS.includes(f.visibility)) return 'ugyldig synlighet';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || '')) return 'ugyldig dato';
+  if (f.category != null && !/^[A-Z0-9-]{1,12}$/.test(f.category)) return 'ugyldig gren';
+  const bad = TEXTS.find((k) => f[k] != null && typeof f[k] !== 'string') || NUMBERS.find((k) => f[k] != null && typeof f[k] !== 'number')
+    || OBJECTS.find((k) => f[k] != null && (typeof f[k] !== 'object' || Array.isArray(f[k])));
+  if (bad) return 'ugyldig felt: ' + bad;
+  if (/[<>]/.test(JSON.stringify([f.stats, f.landingPos]))) return 'ugyldig felt: stats'; // tall og korte koder, aldri HTML
+  // Vinden pilotene oppgir: retningen den blåser fra i grader, og styrken i m/s
+  if (f.windFrom != null && !(Number.isInteger(f.windFrom) && f.windFrom >= 0 && f.windFrom < 360)) return 'ugyldig felt: windFrom';
+  if (f.windMs != null && !(f.windMs >= 0 && f.windMs <= 40)) return 'ugyldig felt: windMs';
+  return null;
+}
+
+async function api(req, env, url) {
+  const path = url.pathname.replace(/^\/api/, '');
+  const m = req.method;
+
+  // Innloggingen fra forsiden: Access står foran /api/ og har logget inn med Google før forespørselen kommer hit.
+  // Workeren sender bare tilbake til forsiden, som da finner økten. Lokalt går den rett tilbake.
+  // Først av alt, så innloggingen virker også når databasen er opptatt.
+  if (path === '/login' && m === 'GET') return new Response(null, { status: 302, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+
+  await schema(env.DB, env.EXT_DB);
+
+  // Åpent API (/api/v1, /api/mcp): bare Bearer-token, aldri cookie, så CSRF-sjekken under gjelder ikke
+  const h = { json, err, readBody, sha256, token };
+  const pub = await publicRoutes(path, req, env, url, h);
+  if (pub) return pub;
+
+  // Endringer krever eget hode og samme opphav: andre nettsider kan ikke sende dem (CSRF)
+  if (m !== 'GET' && m !== 'HEAD') {
+    if (req.headers.get('X-Flylogg') !== '1') return err(403, 'Mangler X-Flylogg-hode');
+    const origin = req.headers.get('Origin');
+    if (origin && origin !== url.origin) return err(403, 'Feil opphav');
+  }
+
+  const dev = isDev(env, url);
+  if (path === '/login' && m === 'POST') {
+    if (!dev) return err(404, 'Ukjent adresse');
+    const b = await readBody(req, 1024);
+    const def = USERS[b.user];
+    if (!def) return err(400, 'Ukjent testbruker');
+    await env.DB.prepare('INSERT INTO users (id, name, full_name, club, provider, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET provider = ?5, club = ?4, name = ?2, full_name = ?3')
+      .bind(b.user, def.name, def.fullName, def.club, String(b.provider || 'Test').slice(0, 20), Date.now()).run();
+    const t = token();
+    await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(t), b.user, Date.now() + SESSION_DAYS * 864e5).run();
+    await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
+    if (def.club) await ensureClub(env.DB, def.club);
+    const u = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?').bind(b.user).first();
+    return json({ user: publicUser(u, dev, def.owner) }, 200, { 'Set-Cookie': setCookie(url, t, SESSION_DAYS * 86400) });
+  }
+
+  const me = await currentUser(req, env, url);
+  // Access slipper inn alle som logger inn med Google (beslutning 0008). En gyldig innlogging uten tilgang får 403, så
+  // forsiden kan si det i stedet for å be om innlogging på nytt.
+  if (!me && !dev && await accessEmail(req, env)) return err(403, 'Kontoen har ikke tilgang til Flylogg');
+  if (path === '/logout' && m === 'POST') {
+    if (!dev) return err(404, 'Ukjent adresse');
+    const t = cookie(req, COOKIE);
+    if (t) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(t)).run();
+    return json({ ok: true }, 200, { 'Set-Cookie': setCookie(url, '', 0) });
+  }
+  if (me) actor(req, me);
+  const tr = await tokenRoutes(path, m, req, env, me, h);
+  if (tr) return tr;
+  const isOwner = !!me && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner));
+  const flr = await flRoutes(path, m, req, env, url, me, h, isOwner);
+  if (flr) return flr;
+  // Klubbdataene: egen database når de er flyttet (src/extdb.js). Slås bare opp for disse rutene.
+  const ext = me && path.startsWith('/ext/') ? await extDb(env) : undefined;
+  const syr = await syncRoutes(path, m, req, env, me, h, ext);
+  if (syr) return syr;
+  // Analysen av klubbsporene (src/extstats.js), bare for den som har hentet dem
+  const xsr = me ? await extStatsRoutes(path, m, req, env, url, me, h, ext) : null;
+  if (xsr) return xsr;
+  // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo, og gi en klubbpilots turer til en bruker
+  const exr = await extRoutes(path, m, req, env, url, me, h, isOwner, ext);
+  if (exr) return exr;
+  const pgr = await appRoutes(path, m, req, env, url, me, { json, err });
+  if (pgr) return pgr;
+  if (!me) return err(401, 'Ikke logget inn');
+
+  const str = await statusRoutes(path, m, env, isOwner, { json, err }) || await auditRoutes(path, m, env, url, isOwner, { json, err });
+  if (str) return str;
+
+  const isAdmin = !!me.club && isOwner;
+  const clr = await clubRoutes(path, m, req, env, me, isAdmin, { json, err, readBody });
+  if (clr) return clr;
+  const mbr = await memberRoutes(path, m, req, env, me, isOwner, { json, err, readBody });
+  if (mbr) return mbr;
+  const cpr = await compRoutes(path, m, req, env, me, isOwner, dev, { json, err, readBody });
+  if (cpr) return cpr;
+
+  // Modellvær for en rute og en dag (src/weather.js)
+  if (path === '/wx' && m === 'GET') return wxRoute(env, url, { json, err }, me);
+  // Luftrommet (src/airspace.js): sonene i et område eller taket over et punkt, for alle innloggede
+  if (path === '/airspace' && m === 'GET') return airspaceRoute(env, url, { json, err });
+  // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
+  if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
+  // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
+  if (path === '/stations' && m === 'GET') return stationsRoute(env, url, { json, err });
+
+  if (path === '/me' && m === 'GET') {
+    const { results } = await env.DB.prepare('SELECT key, value, rev FROM kv WHERE user_id = ?').bind(me.id).all();
+    const kv = {}, kvRev = {}; for (const r of results) { try { kv[r.key] = JSON.parse(r.value); kvRev[r.key] = r.rev || 0; } catch { /* hopp over */ } }
+    return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner)), kv, kvRev });
+  }
+
+  // v er en sjekksum av svaret. Har nettleseren alt den samme versjonen (?have=), sendes ikke turene på nytt.
+  if (path === '/flights' && m === 'GET') {
+    const list = await listFlights(me, env), v = await sha256(JSON.stringify(list));
+    return json(url.searchParams.get('have') === v ? { v, same: true } : { v, ...list });
+  }
+
+  // Luftrom nær klubbens flysteder fra fila i oppsettet for kildene (server.airspace.club, oppdateres hos kilden én gang i
+  // måneden). Fila har ikke CORS, så Workeren henter den.
+  if (path === '/airspace' && m === 'GET') {
+    const src = cfgAt(await loadSources(env), 'server.airspace.club');
+    if (!src) return err(404, 'Luftrommet er ikke satt opp');
+    const r = await fetchOut(src, { cf: { cacheTtl: 86400, cacheEverything: true } }, { stream: true });
+    if (!r.ok) return err(502, 'Fikk ikke hentet luftrommet');
+    return new Response(r.body, { headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+  }
+
+  let r = path.match(/^\/flights\/([A-Za-z0-9_-]{1,64})$/);
+  if (r) {
+    const id = r[1];
+    const row = await env.DB.prepare('SELECT f.owner, f.visibility, f.data, f.updated_at, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
+    if (m === 'PUT') {
+      if (row && row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
+      // En ny tur får bare et spor som brukeren selv har lastet opp (sporet sendes før turen, se saveCandidate i app.js)
+      if (!row) { const head = await env.TRACKS.head('t/' + id); if (head && head.customMetadata?.owner !== me.id) return err(403, 'Sporet tilhører en annen bruker'); }
+      const f = await readBody(req, MAX_FLIGHT);
+      const bad = validFlight(f, id); if (bad) return err(400, bad);
+      delete f.own; delete f.sharedBy; delete f.rev;
+      // X-Versjon: versjonen nettleseren endret fra (0 for en ny tur). Er turen lagret et annet sted siden, svarer serveren
+      // 409 med turen slik den er nå, og nettleseren slår endringene sammen (putFlight i store.js). Uten hodet vinner
+      // den siste, som før.
+      const base = req.headers.get('X-Versjon'), cur = row ? row.updated_at || 0 : 0;
+      if (base != null && String(cur) !== base) return json({ error: 'Turen er endret et annet sted', current: row ? { ...JSON.parse(row.data), own: true, rev: cur } : null }, 409);
+      // Tallene sjekkes mot sporet og grensene (src/trackcheck.js). Turen lagres alltid, uten tallene som ikke kan stemme.
+      const capped = capFlight(f, f.track && f.stats ? await storedSummary(env, id, me.id) : null);
+      if (capped.length) f.capped = capped; else delete f.capped;
+      // En ny tur med samme spor eller samme tur hos kilden eller i appkoblingen som en annen tur, lagres ikke (409 med id-en
+      // til den som finnes). En tur som finnes, lagres alltid, men får nøkkelen bare hvis ingen annen tur har den.
+      const keys = keysOf(f);
+      const dupe = async () => (keys.some((k) => k != null) ? env.DB.prepare('SELECT id FROM flights WHERE owner = ?1 AND id <> ?2 AND (track_hash = ?3 OR fl_trip = ?4 OR pg_id = ?5) LIMIT 1')
+        .bind(me.id, id, ...keys).first() : null);
+      const dupeAnswer = (d) => json({ error: 'Turen finnes fra før', duplicate: d ? d.id : null }, 409);
+      if (!row) { const d = await dupe(); if (d) return dupeAnswer(d); }
+      const rev = Math.max(Date.now(), cur + 1);
+      const keep = (n, col) => `CASE WHEN ?${n} IS NULL OR EXISTS (SELECT 1 FROM flights g WHERE g.owner = ?2 AND g.${col} = ?${n} AND g.id <> ?1) THEN NULL ELSE ?${n} END`;
+      // Betingelsen i WHERE gjør at to lagringer som kommer samtidig, ikke begge vinner
+      let res;
+      try {
+        res = await env.DB.prepare(`INSERT INTO flights (id, owner, date, visibility, data, updated_at, track_hash, fl_trip, pg_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9, ?10)
+          ON CONFLICT(id) DO UPDATE SET date = ?3, visibility = ?4, data = ?5, updated_at = ?6, track_hash = ${keep(8, 'track_hash')}, fl_trip = ${keep(9, 'fl_trip')}, pg_id = ${keep(10, 'pg_id')}
+          WHERE flights.owner = ?2 AND (?7 IS NULL OR COALESCE(flights.updated_at, 0) = ?7)`)
+          .bind(id, me.id, f.date, f.visibility, JSON.stringify(f), rev, base == null ? null : cur, ...keys).run();
+      } catch (e) {
+        // To nye turer med samme nøkkel samtidig: den unike indeksen stopper den siste
+        if (/UNIQUE constraint failed: flights\.(owner|track_hash|fl_trip|pg_id)/i.test(String(e && e.message))) return dupeAnswer(await dupe());
+        throw e;
+      }
+      if (!res.meta?.changes) return json({ error: 'Turen er endret et annet sted', current: null }, 409);
+      return json({ ok: true, rev, ...(capped.length ? { capped, stats: f.stats ?? null, duration: f.duration ?? null, starts: f.starts ?? null } : {}) });
+    }
+    if (m === 'DELETE') {
+      // Sporet slettes før turen. Feiler R2, står begge igjen og et nytt forsøk fullfører (ASVS V2.3.3). Uten tur
+      // ryddes et spor som er blitt liggende etter et avbrutt forsøk, men bare når sporet er merket med samme eier.
+      if (!row) {
+        const head = await env.TRACKS.head('t/' + id);
+        if (head && head.customMetadata?.owner === me.id) await env.TRACKS.delete('t/' + id);
+        return json({ ok: true });
+      }
+      if (row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
+      await env.TRACKS.delete('t/' + id);
+      await env.DB.prepare('DELETE FROM flights WHERE id = ?').bind(id).run();
+      note(req, JSON.parse(row.data).date);
+      return json({ ok: true });
+    }
+    if (m === 'GET') {
+      // Samme svar for «finnes ikke» og «ikke din»: ingen lekkasje av hvilke id-er som finnes
+      if (!row || !canSee(me, row, row.owner_club)) return err(404, 'Fant ikke turen');
+      return json(row.owner === me.id ? { ...JSON.parse(row.data), own: true, rev: row.updated_at || 0 } : sanitize(JSON.parse(row.data), await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(row.owner).first(), null));
+    }
+  }
+
+  r = path.match(/^\/tracks\/([A-Za-z0-9_-]{1,64})$/);
+  if (r) {
+    const id = r[1], key = 't/' + id;
+    if (m === 'GET') {
+      const row = await env.DB.prepare('SELECT f.owner, f.visibility, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
+      if (!row || !canSee(me, row, row.owner_club)) return err(404, 'Fant ikke sporet');
+      const t = await trackFor(await env.TRACKS.get(key), id, row.owner, me.id);
+      return t ? json({ id, ...t }) : err(404, 'Fant ikke sporet');
+    }
+    if (m === 'PUT') {
+      const row = await env.DB.prepare('SELECT owner FROM flights WHERE id = ?').bind(id).first();
+      if (row && row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
+      // Et spor uten tur hører ikke til noen tur ennå, og kan erstattes. Hører turen til brukeren, kan sporet alltid erstattes.
+      const b = await readBody(req, MAX_TRACK);
+      if (b.id !== id || typeof b.text !== 'string') return err(400, 'Ugyldig spor');
+      // Latin-1-filer lagres byte for byte, så nedlastingen blir lik originalen (src/tracktext.js)
+      const latin1 = b.enc === 'latin1' ? latin1Encode(b.text) : null;
+      if (b.enc === 'latin1' && !latin1) return err(400, 'Ugyldig spor');
+      // Sammendraget (antall punkter, tid og lengde) brukes til å sjekke tallene på turen (src/trackcheck.js)
+      const meta = { owner: me.id, name: String(b.name || '').slice(0, 200), sum: sumText(trackSummary(b.name, b.text)), ...(latin1 ? { enc: 'latin1' } : {}) };
+      await env.TRACKS.put(key, latin1 || b.text, { httpMetadata: { contentType: `text/plain; charset=${latin1 ? 'iso-8859-1' : 'utf-8'}` }, customMetadata: meta });
+      return json({ ok: true });
+    }
+  }
+
+  r = path.match(/^\/kv\/([A-Za-z]{1,30})$/);
+  if (r && m === 'PUT') {
+    if (!KV_KEYS.includes(r[1])) return err(400, 'Ukjent nøkkel');
+    const v = await readBody(req, MAX_KV);
+    if (!validKv(r[1], v)) return err(400, 'Ugyldig verdi');
+    // Samme regel som for turene: X-Versjon er versjonen nettleseren endret fra, og 409 gir verdien slik den er nå
+    const base = req.headers.get('X-Versjon');
+    const row = await env.DB.prepare('SELECT value, rev FROM kv WHERE user_id = ? AND key = ?').bind(me.id, r[1]).first();
+    const cur = row ? row.rev || 0 : 0;
+    const conflict = () => json({ error: 'Endret et annet sted', value: row ? JSON.parse(row.value) : null, rev: cur }, 409);
+    if (base != null && String(cur) !== base) return conflict();
+    const rev = Math.max(Date.now(), cur + 1);
+    const res = await env.DB.prepare('INSERT INTO kv (user_id, key, value, rev) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, key) DO UPDATE SET value = ?3, rev = ?4 WHERE ?5 IS NULL OR COALESCE(kv.rev, 0) = ?5')
+      .bind(me.id, r[1], JSON.stringify(v), rev, base == null ? null : cur).run();
+    if (!res.meta?.changes) return conflict();
+    return json({ ok: true, rev });
+  }
+
+  return err(404, 'Ukjent adresse');
+}
+
+async function answer(req, env, url) {
+  try { return await api(req, env, url); } catch (e) {
+    if (e.status) return err(e.status, e.message);
+    // Databasen er overbelastet: appen prøver igjen om litt (public/js/store.js)
+    const route = '/api/' + (areaOf(url.pathname.slice(4)) || ''); // «ext/pilots», aldri id-er eller spørrestreng
+    const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200) });
+    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return err(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
+    log('Feil i API', 'api.failed', 500); // ingen innhold fra forespørselen i loggen
+    return err(500, 'Noe gikk galt');
+  }
+}
+
+const HOURLY = '47 * * * *'; // den andre i wrangler.jsonc går hver sjette time
+const MINUTE = '* * * * *';
+// Svar fra API-et er data, aldri sider: åpnes et av dem direkte i nettleseren, kjøres og hentes ingenting
+const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
+function asData(res) {
+  const out = new Response(res.body, res);
+  out.headers.set('Content-Security-Policy', API_CSP);
+  if (!out.headers.has('X-Content-Type-Options')) out.headers.set('X-Content-Type-Options', 'nosniff');
+  return out;
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return staticFile(req, env, url);
+    await loadClubs(env);
+    const t = Date.now(), path = url.pathname.slice(4), res = asData(await answer(req, env, url));
+    await audit(req, env, path, res.status);
+    record(env, ctx, path, res.status, Date.now() - t, Date.now(), req.method);
+    return res;
+  },
+  // Cron (wrangler.jsonc). Hver time: regner ut summene for klubbpiloter som er endret (src/ext.js), og retter klassen på
+  // lagrede klubbturer når et ikon har fått en annen klasse (src/extsync.js), og fjerner slettede piloter fra rådataene fra kilden (scrubRaw). Begge er raske når det ikke er noe å gjøre.
+  // Hver sjette time i tillegg: posisjon på startsteder uten koordinater (sitesJob i src/ext.js), kommende konkurranser (src/competitions.js), måling av størrelsen (src/status.js),
+  // sletting av gamle rader i revisjonsloggen (src/audit.js) og sikkerhetskopi (src/backup.js). Utfallet vises på Status. Én om gangen, så de ikke belaster databasen samtidig.
+  // Hvert minutt: flyttingen av klubbdataene til en egen database (src/extdb.js), til den er ferdig, og deretter nye
+  // tunge migreringer (src/migrate.js). Ellers analyseres noen klubbspor (src/trackstats.js). Alle gjør ingenting når det
+  // ikke er noe å gjøre.
+  async scheduled(event, env, ctx) {
+    await loadClubs(env);
+    if (event.cron === MINUTE) {
+      // Sammendraget til den felles statussiden hvert femte minutt, for seg selv, så en feil der ikke stopper noe annet
+      if (new Date(event.scheduledTime).getUTCMinutes() % 5 === 4 && env.STATUS) ctx.waitUntil(runJob(env.DB, 'report', () => sendStatus(env), { deadline: 30e3 }).catch(() => {}));
+      if (env.EXT_DB && (await extDb(env)).db !== env.EXT_DB) ctx.waitUntil(runJob(env.DB, 'move', async () => { await schema(env.DB, env.EXT_DB); return moveStep(env); }));
+      // En ny tung migrering kjøres innen et minutt etter publiseringen, ikke først ved neste hele time
+      else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
+      // Ellers: noen klubbspor analyseres (src/trackstats.js), til alle er analysert
+      else ctx.waitUntil(runJob(env.DB, 'trackstats', async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : trackStatsJob(env, x.db); }));
+      return;
+    }
+    // Jobbene for klubbdata venter til flyttingen er ferdig, så kopien blir lik
+    const later = (run) => async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : run(x.db); };
+    const jobs = [['migrate', () => migrateAll(env)], ['copies', later((db) => markAllCopies(db, 500, env.DB))], ['sums', later((db) => refreshAllSums(db))], ['classes', later((db) => fixClasses(db, 500, env.DB))], ['gzip', () => compressOld(env)], ['raw', () => scrubRaw(env)],
+      ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],
+      ['forecast', () => forecastJob(env)],
+      // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)
+      ['klaff', later((db) => klaffJob(env, db))],
+      // Luftrommet: ser bare på datoen til kopien, og henter på nytt én gang i døgnet
+      ['airspace', () => refreshAirspace(env)]];
+    if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
+    ctx.waitUntil((async () => {
+      for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });
+    })());
+  },
+};
+
+/**
+ * RPC for værtjenesten (service binding med entrypoint «FlightsAccess»). Gir bare ja eller nei på om en adresse har
+ * tilgang til Flylogg, så værtjenesten ikke trenger en egen liste. Ingen data om turer eller piloter går ut her.
+ */
+export class FlightsAccess extends WorkerEntrypoint {
+  async hasWeatherAccess(email) {
+    return emailHasAccess(this.env, email);
+  }
+}

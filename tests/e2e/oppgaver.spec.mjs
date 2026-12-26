@@ -1,0 +1,126 @@
+// Oppgaver for lokal flying: lese inn en oppgave, vise QR-koden, legge til et punkt på kartet og score turen.
+// Alle data er oppdiktede: et tenkt startsted og et spor laget av fixtures.mjs.
+import { test, expect } from '@playwright/test';
+import { track, igc, START } from './fixtures.mjs';
+import { resetData } from './reset.mjs';
+
+let page, problems = [], flightHash;
+test.describe.configure({ mode: 'serial' });
+const east = (km) => START.lon + (km * 1000) / (111320 * Math.cos((START.lat * Math.PI) / 180));
+// Avgang og start på startstedet, et vendepunkt 3 km øst og mål 6 km øst, i XCTracks filformat
+const xctsk = {
+  taskType: 'CLASSIC', version: 1, earthModel: 'WGS84',
+  turnpoints: [
+    { type: 'TAKEOFF', radius: 400, waypoint: { name: 'Avgang', lat: START.lat, lon: START.lon, altSmoothed: 900 } },
+    { type: 'SSS', radius: 1000, waypoint: { name: 'Start', lat: START.lat, lon: START.lon, altSmoothed: 900 } },
+    { radius: 400, waypoint: { name: 'Bua', lat: START.lat, lon: east(3), altSmoothed: 700 } },
+    { type: 'ESS', radius: 400, waypoint: { name: 'Jordet', lat: START.lat, lon: east(6), altSmoothed: 300 } },
+  ],
+  sss: { type: 'ELAPSED-TIME', direction: 'EXIT', timeGates: ['09:00:00Z'] }, goal: { type: 'CYLINDER', deadline: '16:00:00Z' },
+};
+
+test.beforeAll(async ({ browser }) => {
+  resetData();
+  page = await browser.newPage();
+  page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  // Oppdiktet luftrom: en TMA fra 1372 moh over hele området
+  const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+  await page.route('**/api/airspace?*', (r) => r.fulfill({ json: { at: 1, zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate(() => { location.hash = '#/logg'; });
+  // Termikk til 1800 m og glid rett øst, så turen går gjennom vendepunktet og i mål
+  const pts = track({ minutes: 30, seed: 7, t0: Date.UTC(2025, 6, 20, 10), legs: [{ climbTo: 1800, glideKm: 4, bearing: 90 }] });
+  await page.setInputFiles('#files', { name: 'oppgave.igc', mimeType: 'application/octet-stream', buffer: Buffer.from(igc(pts)) });
+  await page.locator('#saveAll').click();
+  await page.waitForFunction(() => location.hash.startsWith('#/tur/'));
+  flightHash = await page.evaluate(() => location.hash);
+});
+test.beforeEach(() => { problems = []; });
+test.afterEach(() => expect(problems, 'feil i konsollen').toEqual([]));
+test.afterAll(async () => { await page.close(); });
+
+test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil', async () => {
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await expect(page.getByText('Du har ingen oppgaver ennå')).toBeVisible();
+  await page.setInputFiles('#timp', { name: 'Østover.xctsk', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(xctsk)) });
+  await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
+  await expect(page.locator('#th')).toHaveText('Østover');
+  await expect(page.locator('#tsum')).toContainText('Optimert lengde fra start til mål: 4,6 km');
+  await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
+  await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
+  await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 372 moh (Prøve TMA), 472 m over start.');
+  await page.getByRole('button', { name: 'Vis QR-kode' }).click();
+  await expect(page.locator('#tqrbox')).toBeVisible();
+  expect(await page.locator('#tqrc').evaluate((c) => c.width)).toBeGreaterThan(100);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Last ned .xctsk' }).click()]);
+  expect(dl.suggestedFilename()).toBe('Ostover.xctsk');
+});
+
+test('turen scores mot oppgaven, både fra oppgaven og på tursiden', async () => {
+  await page.getByRole('button', { name: 'Finn forsøk i turene mine' }).click();
+  await expect(page.locator('#tatt tbody tr')).toHaveCount(1);
+  await expect(page.locator('#tatt tbody tr')).toContainText('I mål, beste tid');
+  // Lagret på serveren: siden lastes på nytt og viser forsøket
+  await page.reload();
+  await page.waitForFunction(() => window.Store?.me);
+  await expect(page.locator('#tatt tbody tr')).toContainText('I mål');
+  await page.evaluate((h) => { location.hash = h; }, flightHash);
+  await expect(page.locator('#taskres')).toContainText('Østover');
+  await expect(page.locator('#taskres')).toContainText('I mål på');
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await expect(page.locator('#view tbody tr')).toContainText('I mål på');
+});
+
+test('et klikk på kartet legger til et punkt, som blir det nye målet, og spørsmålet kommer før ulagrede endringer forlates', async () => {
+  await page.locator('#view tbody a').first().click();
+  await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
+  const box = await page.locator('#taskmap').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.3);
+  await expect(page.locator('#tpts tbody tr')).toHaveCount(5);
+  await expect(page.locator('#tpts tbody tr').nth(3)).toContainText('Vendepunkt');
+  await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
+  page.once('dialog', (d) => d.dismiss());
+  await page.evaluate(() => { location.hash = '#/oversikt'; });
+  await expect(page.locator('#taskmap')).toBeVisible();
+  await page.getByRole('button', { name: 'Lagre' }).click();
+  await expect(page.getByText('Oppgaven er lagret')).toBeVisible();
+  const n = await page.evaluate(() => Store.LS.get('tasks', [])[0].tps.length);
+  expect(n).toBe(5);
+});
+
+// Oppdiktet varsel: vest 3 m/s hele dagen, eller storm
+const forecast = (wind, gust) => ({ hours: Array.from({ length: 16 }, (_, i) => ({ hour: 6 + i, wind10: wind, dir10: 270, gust, wind850: wind, dir850: 270, base: 2400, precip: 0, lowCloud: 5 })) });
+
+test('forslag for dagen: tre oppgaver på en god dag, ingen når det blåser for mye', async () => {
+  let fc = forecast(3, 5);
+  await page.route('**/api/forecast?*', (r) => r.fulfill({ json: fc }));
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await page.getByRole('button', { name: 'Lag forslag' }).click();
+  await expect(page.locator('#sgout')).toContainText('flybart fra kl. 9 til 20');
+  await expect(page.locator('#sgout .sug b')).toHaveText(['Enkel', 'Middels', 'Vanskelig']);
+  await expect(page.locator('#sgout [data-sugair]').first()).toContainText('Prøve TMA');
+  fc = forecast(10, 16);
+  await page.getByRole('button', { name: 'Lag forslag' }).click();
+  await expect(page.locator('#sgout')).toContainText('Ingen forslag');
+  await expect(page.locator('#sgout')).toContainText('for sterk vind ved bakken');
+  fc = forecast(3, 5);
+  await page.getByRole('button', { name: 'Lag forslag' }).click();
+  await page.locator('#sgout [data-sug="1"]').click();
+  await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
+  await expect(page.locator('#th')).toContainText('middels');
+  await expect(page.locator('#tsum')).toContainText('Optimert lengde');
+  await page.unroute('**/api/forecast?*');
+});
+
+test('forslag for dagen: uten varsel sier siden fra i stedet for å foreslå noe', async () => {
+  await page.route('**/api/forecast?*', (r) => r.fulfill({ json: { day: null, hours: [] } }));
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await page.getByRole('button', { name: 'Lag forslag' }).click();
+  await expect(page.locator('#sgout')).toHaveText('Fant ikke noe varsel for dagen på dette stedet.');
+  await page.unroute('**/api/forecast?*');
+});

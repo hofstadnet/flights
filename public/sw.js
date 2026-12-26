@@ -1,0 +1,71 @@
+// Service worker for «del til» fra andre apper (beslutning 0019). Den gjør bare én ting: tar imot filene som deles til
+// Flylogg (share_target i manifest.webmanifest), legger dem i nettleserens IndexedDB og sender videre til Logg tur, der
+// den vanlige importen leser dem (sharedFiles i js/app.js). Ingen mellomlagring av sider, ingen henting fra nettet,
+// ingen push. Alle andre forespørsler går rett til nettet som før.
+//
+// Grensene under hindrer at en app fyller lagringen. Filene ligger bare til importen har lest dem, og høyst ett døgn.
+'use strict';
+
+const DB = 'flylogg-delt', STORE = 'filer', KEY = 'siste';
+const MAX_FILES = 500, MAX_BYTES = 300 * 1024 * 1024;
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  // Der nettleseren støtter det, går alt annet enn delingen utenom denne fila, så sidene ikke venter på den
+  if (e.addRoutes) {
+    e.waitUntil(e.addRoutes([
+      { condition: { urlPattern: '/del', requestMethod: 'post' }, source: 'fetch-event' },
+      { condition: { urlPattern: '/*' }, source: 'network' },
+    ]).catch(() => {}));
+  }
+});
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function keep(files) {
+  const db = await openDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put({ at: Date.now(), files }, KEY);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+// En deling fra en annen app kommer fra nettleseren selv, uten en side bak. Et skjema på en annen nettside som poster
+// hit, har den siden som referrer, og avvises uten at noe lagres. (Sec-Fetch-Site settes etter service workeren og kan
+// ikke leses her.) En side som skjuler referrer, slipper gjennom, så Logg tur ber brukeren se over filene før lagring.
+function foreign(req) {
+  if (!req.referrer || req.referrer === 'about:client') return false;
+  try { return new URL(req.referrer).origin !== self.location.origin; } catch { return true; }
+}
+
+async function receive(req) {
+  if (foreign(req)) return Response.redirect('/#/logg/delt-avvist', 303);
+  let to = '/#/logg/delt';
+  try {
+    const form = await req.formData();
+    const files = [];
+    let bytes = 0;
+    for (const f of form.getAll('filer')) {
+      if (!(f instanceof File) || !f.size) continue;
+      if (files.length >= MAX_FILES || bytes + f.size > MAX_BYTES) { to = '/#/logg/delt-mange'; break; }
+      bytes += f.size; files.push(f);
+    }
+    await keep(files);
+  } catch { to = '/#/logg/delt-feil'; }
+  return Response.redirect(to, 303);
+}
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/del') e.respondWith(receive(e.request));
+});

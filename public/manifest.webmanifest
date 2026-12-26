@@ -1,0 +1,30 @@
+{
+  "id": "/",
+  "name": "Flylogg",
+  "short_name": "Flylogg",
+  "description": "Flylogg for paragliding og speedflying, med turene dine på kart og i 3D.",
+  "lang": "nb",
+  "start_url": "/#/oversikt",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F5F7",
+  "theme_color": "#12354A",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "/del",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "filer",
+          "accept": [".igc", ".gpx", ".kml", ".zip", "application/vnd.fai.igc", "application/gpx+xml", "application/vnd.google-earth.kml+xml", "application/zip", "application/octet-stream", "text/plain"]
+        }
+      ]
+    }
+  }
+}
