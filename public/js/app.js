@@ -778,6 +778,22 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
   const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'offentlig';
+  // Har brukeren valgt hvem som skal se nye turer? Lagrede turer endres aldri av dette valget.
+  const visChosen = () => !!Store.LS.get('prefs', {}).visibility;
+  // Før noe lagres av seg selv for en ny bruker (ingen egne turer og ikke valgt ennå), spørres det én gang i box.
+  // Valget blir standarden for nye turer.
+  async function firstVisChoice(box) {
+    if (!box || visChosen() || (await myFlights()).length) return;
+    // Kortet legges øverst i box og fjernes etterpå, så det som alt står der (som resultatet fra bokmerket), blir stående
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<section class="card visask first"><h2>Hvem skal se turene?</h2>
+      <div class="seg" role="group" aria-label="Synlighet for turene som lagres">${Object.entries(VIS_TEXT).map(([v, t]) => `<button data-vis="${v}" aria-pressed="false">${VIS_ICON[v]} ${t}</button>`).join('')}</div>
+      <p class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle som kan logge inn i Flylogg, ikke åpent på nettet. Notater og vurderinger vises aldri til andre. Andre ser vingen og sporet med tid og posisjon, også før avgang og etter landing. Valget blir standarden for nye turer, og kan endres under Turer og Innstillinger.</p></section>`;
+    box.prepend(wrap);
+    const v = await new Promise((ok) => $$('[data-vis]', wrap).forEach((b) => { b.onclick = () => ok(b.dataset.vis); }));
+    await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: v });
+    wrap.remove();
+  }
   // Synligheten for nye turer gjelder først når serveren har lagret den. Feiler lagringen, står det forrige valget.
   async function saveDefaultVis(sel, done) {
     const before = defaultVis(), v = sel.value;
@@ -1531,7 +1547,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       best.sort((a, b) => (a.tr.points[0]?.t || 0) - (b.tr.points[0]?.t || 0));
       // 3. Analyser
       const existing = await Store.allFlights();
-      firstImport = askFirst || !existing.some(isMine); askFirst = false; visAll = defaultVis();
+      firstImport = !existing.some(isMine); visAll = defaultVis();
       const attached = new Set();
       for (const [i, { en, tr, hints }] of best.entries()) {
         if (await breathe()) progress('Analyserer turer', i, best.length, en.relPath);
@@ -1569,7 +1585,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       await resolveSites();
       renderReview(); toReview();
       // Første import stopper ved valget av hvem som skal se turene, også for turer som er gitt til brukeren
-      if (autoSave) { autoSave = false; if (!firstImport) $('#saveAll')?.click(); }
+      if (autoSave) { autoSave = false; if (!firstImport || visChosen()) $('#saveAll')?.click(); }
     }
 
     // Klynger av ukjente startsteder (innenfor 1,2 km) slås opp én gang hver
@@ -1765,7 +1781,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         // Vingenavn fra filene blir vinger under Utstyr, med mindre brukeren har sagt at navnet ikke er en vinge
         const created = unmatchedWings().filter((w) => uwPick(w) === '__new').map((w) => { const t = wingFromFiles(w); w.list.forEach((c) => { c.f.wingId = t.id; }); return t; });
         // Første import: synligheten som er valgt i gjennomgangen, blir standarden for nye turer
-        if (firstImport && visAll && visAll !== defaultVis()) await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: visAll }).catch(() => {});
+        if (firstImport && visAll && (visAll !== defaultVis() || !visChosen())) await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: visAll }).catch(() => {});
         // Egne flysteder som faktisk brukes, lagres sammen med turene
         const used = newSites.filter((x) => toSave.some((c) => c.f.siteId === x.site));
         if (used.length) Store.LS.set('sites', [...Store.LS.get('sites', []), ...used]);
@@ -5713,9 +5729,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // («fra:pilot»), og autoSave lagrer turene med spor når importen har analysert dem. sharePending er turene som venter
   // på at lagringen av sporene er ferdig: først da merkes de som importert (sharedDone), så en import som stopper
   // underveis (nettbrudd, lukket fane) tas igjen neste gang. Turer som alt er lagret, hoppes over da.
-  // askFirst: turene som er gitt, er brukerens første, så importen viser valget av synlighet selv om turene uten spor
-  // alt er lagret
-  let autoShared = null, autoSave = false, sharePending = null, askFirst = false;
+  let autoShared = null, autoSave = false, sharePending = null;
   const shareKey = (x) => `${x.from}:${x.pilotId}`;
   const markShared = (key) => { const prefs = Store.LS.get('prefs', {}); return Store.LS.save('prefs', { ...prefs, sharedDone: { ...(prefs.sharedDone || {}), [key]: Date.now() } }); };
   async function checkShared() {
@@ -6513,9 +6527,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           if (auto) {
             // Første gang: lagres uten gjennomgang. Knappen over kan brukes igjen, og turer som finnes, kobles bare.
             // Merket om at turene er importert, lagres først når serveren har tatt imot turene.
-            const first = !(await Store.allFlights()).some(isMine);
+            // En ny bruker velger først hvem som skal se turene, før noe lagres
+            await firstVisChoice(res);
             if ($('#flman')) await $('#flman').onclick();
-            if ($('#flimp')) { autoSave = true; askFirst = first; sharePending = shareKey(x); $('#flimp').onclick(); } else { await markShared(shareKey(x)); toast('Turene er importert'); }
+            if ($('#flimp')) { autoSave = true; sharePending = shareKey(x); $('#flimp').onclick(); } else { await markShared(shareKey(x)); toast('Turene er importert'); }
           }
         } catch (err) { res.innerHTML = `<div class="alert">Importen stoppet: ${esc(err?.message || String(err))}</div>`; }
         finally { $$('#flold [data-share]').forEach((y) => { y.disabled = false; }); }
@@ -6660,6 +6675,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (auto && (trackRows.length || plan.manual.length)) {
         const out = $('#flauto'), say = (t) => { if (out) out.textContent = t; };
         let k = 0, r = { saved: 0, dupes: 0, failed: [] };
+        // En ny bruker velger først hvem som skal se turene, før noe lagres. Kortet står over resultatet for egne turer,
+        // fordi #flres skrives over av hentingen fra klubbene mens det venter.
+        await firstVisChoice(own);
         try {
           if (plan.manual.length) k = await saveManual((i) => say(`Lagrer turer uten spor … ${i} av ${plan.manual.length}`));
           if (trackRows.length) r = await saveTracks(trackRows.map(fileOf), (i) => say(`Lagrer turer med spor … ${i} av ${trackRows.length}`));

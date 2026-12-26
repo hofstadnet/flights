@@ -169,6 +169,11 @@ test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre fores
   await expect(app.locator('#flbmfull')).toHaveCount(0);
   const popup = await run(href);
 
+  // Første gang spør siden hvem som skal se turene, før noe lagres av seg selv
+  await expect(popup.locator('.visask.first')).toContainText('Hvem skal se turene?');
+  await expect(popup.locator('#flauto')).toContainText('Lagrer 2 nye turer');
+  await popup.locator('.visask.first [data-vis="offentlig"]').click();
+
   // Egne turer: én med spor og én uten, lagret av seg selv uten gjennomgang
   await expect(popup.locator('#flauto')).toContainText('2 nye turer lagret (1 med spor, 1 uten)');
   await expect(popup.locator('#flimp')).toHaveCount(0);
@@ -186,6 +191,9 @@ test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre fores
   expect(peak, 'samtidige forespørsler mot kilde.example.invalid').toBeLessThanOrEqual(3);
   expect(peak).toBeGreaterThanOrEqual(2);
 
+  // Klubbturene lagres mens kortet om synlighet venter, så meldingen om dem kan komme før meldingen om egne turer.
+  // Derfor ventes det på selve turene her, ikke på meldingen.
+  await expect.poll(() => popup.evaluate(async () => (await Store.ext.flights({ all: '1' })).flights.length), { timeout: 60_000 }).toBe(TRACKS.size + 1);
   const st = await popup.evaluate(async () => {
     const s = await Store.ext.sync();
     return { clubs: s.clubs.filter((c) => c.harvest).map((c) => ({ id: c.id, last: !!c.lastRun, prev: !!c.prevRun })),
@@ -194,7 +202,6 @@ test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre fores
   expect(st.clubs.sort((x, y) => x.id.localeCompare(y.id))).toEqual([{ id: '901', last: true, prev: true }, { id: '902', last: true, prev: true }]);
   expect(st.flights).toBe(TRACKS.size + 1); // også turen uten spor i klubbens liste
   expect(st.missing).toBe(0);
-  await expect(popup.locator('#toast')).toContainText(`${TRACKS.size + 1} nye eller endrede turer og ${TRACKS.size} spor lagret`);
   expect(problems).toEqual([]);
   await popup.close();
 });

@@ -141,6 +141,8 @@ turene med et bokmerke til de får det. Appen og kilden ligger under «Innstilli
   svarer med de sporene og startstedene den mangler. Bare de hentes. Turene som kobles, lagres seks om gangen.
 - Vinge og klasse fra kilden er fasit, også for turer som finnes her fra før. En vinge som mangler under
   Utstyr, opprettes som inaktiv, med første tur som «i bruk fra», og som lånt hvis den ikke står i vingelista din der.
+- En ny bruker (ingen egne turer og ingen valgt synlighet) får «Hvem skal se turene?» én gang før noe lagres. Valget
+  blir standarden for nye turer. Turer som er lagret fra før, endres ikke.
 - Dine egne nye turer lagres av seg selv, uten gjennomgang, så snart sporene og startstedene deres er hentet og før
   klubbene (`flylogg-own-done`). Du trenger bare å trykke på bokmerket. Turer med spor går gjennom den samme analysen
   som importen på Logg tur, men uten å bytte side, så hentingen fra klubbene går videre. En tur som finnes her (samme spor
@@ -168,8 +170,8 @@ da lagres `inv:` og sjekksummen av adressen, som blir til brukeren ved første i
   `GET /api/ext/shared/tracks`. Begge gir bare turene til piloter som er knyttet til den innloggede brukeren.
 - Første gang brukeren åpner Flylogg etter at turene er gitt, importeres de av seg selv (`checkShared` i `app.js`):
   samme kobling som bokmerket, så turer som finnes fra før, kobles, turer uten spor lagres som manuelle, og turer med spor
-  går gjennom importen. Er det brukerens første import, stopper den ved «Hvem skal se turene?», og brukeren trykker
-  Lagre selv. Ellers lagres turene uten gjennomgang. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
+  går gjennom importen og lagres uten gjennomgang. En ny bruker (ingen egne turer og ingen valgt synlighet) får først
+  «Hvem skal se turene?» én gang, og valget gjelder alle turene, også de uten spor. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
   `prefs.sharedDone`. Knappen «Se over og importer» under Innstillinger › bokmerket kan brukes igjen senere.
 - Bare de offentlige turene, uten kommentarer, private turer og vingeliste. Bokmerket kan fylle inn resten senere.
 - «Ingen» i samme valg tar det tilbake. Turer brukeren allerede har importert, er brukerens egne.
