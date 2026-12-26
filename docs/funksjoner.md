@@ -168,7 +168,8 @@ da lagres `inv:` og sjekksummen av adressen, som blir til brukeren ved første i
   `GET /api/ext/shared/tracks`. Begge gir bare turene til piloter som er knyttet til den innloggede brukeren.
 - Første gang brukeren åpner Flylogg etter at turene er gitt, importeres de av seg selv (`checkShared` i `app.js`):
   samme kobling som bokmerket, så turer som finnes fra før, kobles, turer uten spor lagres som manuelle, og turer med spor
-  går gjennom importen og lagres uten gjennomgang. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
+  går gjennom importen. Er det brukerens første import, stopper den ved «Hvem skal se turene?», og brukeren trykker
+  Lagre selv. Ellers lagres turene uten gjennomgang. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
   `prefs.sharedDone`. Knappen «Se over og importer» under Innstillinger › bokmerket kan brukes igjen senere.
 - Bare de offentlige turene, uten kommentarer, private turer og vingeliste. Bokmerket kan fylle inn resten senere.
 - «Ingen» i samme valg tar det tilbake. Turer brukeren allerede har importert, er brukerens egne.
@@ -238,9 +239,10 @@ Navnet kan rettes i gjennomgangen før lagring.
 
 ## Gjennomgangen ved import
 
-- **Hvem skal se turene?** står øverst, med Bare meg, Klubben og Offentlig. Valget gjelder alle turene i importen, og
-  hver tur kan endres i lista. Offentlig er forhåndsvalgt. Ved første import (ingen egne turer fra før) blir valget
-  også standarden for nye turer.
+- **Hvem skal se turene?** står øverst, med Bare meg, Klubben og Alle i Flylogg (verdien `offentlig`: alle som kan logge inn,
+  ikke åpent på nettet). Valget gjelder alle turene i importen, og hver tur kan endres i lista. Alle i Flylogg er
+  forhåndsvalgt. Ved første import (ingen egne turer fra før) blir valget også standarden for nye turer, og kortet sier
+  at andre ser vingen og sporet, også før avgang og etter landing.
 - **Vinger i filene**: et vingenavn fra selve fila eller mappenavnet blir en ny egen vinge under Utstyr når turene
   lagres («Opprett som ny vinge» er forhåndsvalgt), i bruk fra første tur, med navnet som navn i sporfiler. Velg en
   vinge du har fra før hvis det er samme vinge. Navn i parentes i filnavnet er ofte en sele eller et instrument, og står

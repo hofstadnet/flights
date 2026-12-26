@@ -14,7 +14,7 @@ const login = async (page, user) => {
   await page.waitForFunction(() => window.Store && Store.me);
 };
 
-test('eieren gir en klubbpilots turer til en bruker, og de importeres av seg selv hos brukeren', async ({ browser }) => {
+test('eieren gir en klubbpilots turer til en bruker, og de hentes av seg selv hos brukeren', async ({ browser }) => {
   const guestCtx = await browser.newContext(), ownerCtx = await browser.newContext();
   const guest = await guestCtx.newPage(), owner = await ownerCtx.newPage();
   await login(guest, 'gjest'); // brukeren finnes etter første innlogging
@@ -33,8 +33,15 @@ test('eieren gir en klubbpilots turer til en bruker, og de importeres av seg sel
   await sel.selectOption({ label: 'Gjest (testbruker, ikke i klubben)' });
   await expect(owner.locator('#toast')).toContainText('kan nå importere');
 
-  // Brukeren åpner Flylogg igjen: turene importeres uten at brukeren gjør noe
+  // Brukeren åpner Flylogg igjen: turene hentes av seg selv, men første import stopper ved valget av hvem som ser dem
   await guest.goto('/');
+  const ask = guest.locator('.visask');
+  await expect(ask).toContainText('Hvem skal se turene?', { timeout: 120_000 });
+  await expect(ask.locator('[data-vis="offentlig"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ask).toContainText('Alle i Flylogg');
+  await expect(ask).toContainText('før avgang og etter landing');
+  expect(await guest.evaluate(() => Object.keys(Store.LS.get('prefs', {}).sharedDone || {}).length)).toBe(0);
+  await guest.locator('#saveAll').click();
   await expect.poll(async () => guest.evaluate(async () => (await Store.allFlights()).filter((f) => f.extRef).map((f) => [f.extRef.tripId, !!f.track, f.visibility]).sort()),
     { timeout: 120_000 }).toEqual([['8001', true, 'offentlig'], ['8002', false, 'offentlig']]);
 
