@@ -322,6 +322,9 @@ jobs:
   # (scripts/crosscheck.mjs --smoke, beskrevet i docs/ecosystem.md der). Egen jobb uten miljø og hemmeligheter.
   crosscheck:
     needs: deploy
+    # !cancelled(): uten den hoppes jobben over når e2e er hoppet over (vanlig etter køen), og etterkontrollen uteblir.
+    # Den kjører bare når publiseringen faktisk gikk.
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -332,7 +335,9 @@ jobs:
           repository: hofstadnet/operations
           persist-credentials: false
       - name: Sidene virker sammen
-        run: node scripts/crosscheck.mjs --smoke
+        run: |
+          echo "Kontrollskriptet fra hofstadnet/operations $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/crosscheck.mjs --smoke
 
   token:
     needs: deploy

@@ -44,10 +44,15 @@
 
   // opts.timeout: avbryt etter så mange ms. opts.noReload: kast en feil i stedet for å laste siden på nytt når
   // innloggingen er utløpt, slik at en lang henting kan si fra i stedet for å forsvinne.
+  // Sporings-ID (W3C traceparent) for hvert kall: tilfeldig, følger handlingen og ikke personen, og lagres ikke. Ved feil
+  // viser meldingen de 8 første tegnene som feilkode, som kan slås opp i Avansert på statussiden.
+  const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const traceparent = () => `00-${hex(16)}-${hex(8)}-01`;
   async function call(method, path, body, opts = {}, n = 0) {
+    const tp = traceparent();
     const r = await fetch('/api' + path, {
       method, credentials: 'same-origin', redirect: 'manual',
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Flylogg': '1', ...(opts.headers || {}) },
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), 'X-Flylogg': '1', traceparent: tp, ...(opts.headers || {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: opts.timeout ? AbortSignal.timeout(opts.timeout) : undefined,
     });
@@ -62,7 +67,10 @@
       return never();
     }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(j.error || 'Serveren svarte ' + r.status), { status: r.status, body: j });
+    if (!r.ok) {
+      const code = r.status >= 500 ? (/^[0-9a-f]{8}$/.test(j.code || '') ? j.code : tp.slice(3, 11)) : null;
+      throw Object.assign(new Error((j.error || 'Serveren svarte ' + r.status) + (code ? ` (feilkode ${code})` : '')), { status: r.status, body: j, code });
+    }
     return j;
   }
 
@@ -225,6 +233,8 @@
       }
       f.own = true; flights && flights.set(f.id, f);
     },
+    // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
+    wingModels: (names = []) => (names.length ? call('GET', '/wings/models?' + new URLSearchParams(names.map((n) => ['name', n]))) : cached('wingModels', () => call('GET', '/wings/models'))),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {
@@ -236,6 +246,9 @@
       missingSites: () => call('GET', '/ext/missing-sites').then((x) => x.sites), putSite: (s) => call('PUT', '/ext/sites/' + encodeURIComponent(s.startId), s),
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
       clubStats: (q = {}) => call('GET', '/ext/club-stats?' + new URLSearchParams(q)),
+      // Vingene klubbpilotene flyr (vingeregisteret), pilotene på én vinge, og retting av koblingen for en tekst
+      wings: () => call('GET', '/ext/wings'), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
+      fixWing: (text, id) => call('PUT', '/ext/wings-fix', { text, id }),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),

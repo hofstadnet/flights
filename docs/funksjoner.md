@@ -185,6 +185,31 @@ med spor:
 - **Start til landing:** rett linje fra start til landing delt på høydeforskjellen, bare for turer uten løft
   (topp til bunn). Avhenger av hvor du lander.
 
+### Vingeregisteret
+
+Flylogg har et eget register over vinger på markedet (`src/wingdata.js`): produsent, modell og klasse (EN-A til EN-D,
+CCC, tandem, speed, mini, akro og paramotor), også nyere modeller som ennå ikke finnes i turene. Klassen er den
+vanligste for modellen. Bare klasser som er kontrollert mot produsentens side, står som sikre (`CHECKED` i samme fil,
+med hvor og når). De andre vises med spørsmålstegn og forklaring, og fylles ikke inn på egne vinger. Står klassen tom,
+er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test.mjs`
+([beslutning 0033](decisions/0033-vingeregister.md)).
+
+- **Egne vinger:** under Utstyr › Ny vinge eller Endre velges modellen fra registeret, og navn, gren og kontrollert
+  klasse fylles inn. Er klassen ikke kontrollert, står den bare som hint. Finnes ikke vingen, skrives navnet inn som før. Vinger uten modell kobles av seg selv når navnet bare kan bety
+  én modell (`model` på vingen i kv «wings»). Velger du bort modellen, kobles den ikke igjen (`modelSet`).
+- **Klubbpilotene:** vingen på turene hos kilden er fritekst, skrevet på mange måter («Ozone Zeolite 2 MS», «zeolite2»).
+  Teksten lagres som den er. Summene per pilot har turer, timer, lengste tur og siste dato per vingetekst (`sums.g`),
+  og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
+  står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
+  (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
+- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
+  Hver vinge (`#/vinger/<id>`) viser pilotene som flyr den, med størrelse og lenke til pilotsiden. Samme innsyn som
+  Klubbpiloter: bare for den som hentet dataene, uten skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
+- **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
+  merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
+  med teksten med en gang.
+- `GET /api/wings/models` gir registeret til valget under Utstyr, og koblingen for navn (`?name=`, høyst 50).
+
 Vinger kan merkes som miniwing eller single skin under Utstyr. De vises bare når vingetypen er valgt, så de ikke
 blandes med vanlige vinger. Tall utenfor 1–20 regnes som feil og holdes utenfor. Siden viser median og de midterste 50 % per vinge, alle turene
 over tid farget etter vinge, og en tabell over startsteder der minst to vinger har minst to turer. Vekt, trim,
@@ -539,6 +564,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   på sidene. Feilbudsjettet er hvor mye som kan gå galt før målet er brutt
   ([beslutning 0016](decisions/0016-malinger-og-logger.md)).
 - Feil i Workeren logges som JSON med feltnavn fra OpenTelemetry (`src/log.js`), med delen av API-et, aldri adressen.
+- Appen sender en ny, tilfeldig W3C `traceparent` på hvert kall (`public/js/store.js`). Ved 500 og 503 logger Workeren
+  `trace_id` (`src/trace.js`) og svarer med `code`, som appen viser som «feilkode» i feilmeldingen. Koden slås opp under
+  Avansert på statussiden. ID-en følger handlingen, ikke personen, og lagres ikke.
 - Faste jobber på samme side: når summer, klasser, konkurranser, måling, rydding og sikkerhetskopi sist gikk (`runJob` i
   `src/status.js`, siste utfall i `app_kv` under `job:<id>`). Feilet eller forsinket jobb varsles øverst på siden.
   Hver jobb har en frist (4 minutter, sikkerhetskopien 12 og flyttingen 10). En jobb over fristen noteres som feilet, og
@@ -919,6 +947,9 @@ Beslutning 0026. Koden er i `src/stations.js`.
   Norge, Sverige og Finland én gang i døgnet og kontrollerer det mot en annen kilde. Er kildene uenige om nedre grense,
   gjelder den laveste. Soner som bare finnes i den andre kilden, vises prikket og merket «ubekreftet, sjekk AIP», også i
   oppgavesjekken, med krediteringen for den kilden (`controlCredit`). Flyloggen henter ikke luftrom selv.
+  Oppgavesjekken henter luftrommet i ruter på 1° × 2° som dekker alle punktene, og sjekker hvert linjestykke mot kantene
+  til sonene. «Ingen TMA eller CTR» står bare når alle rutene er hentet og tjenesten sier at dekningen er full
+  (`coverage`); ellers står det at dekningen er ufullstendig, og hvorfor. Tak over bakken skrives som over bakken.
   `GET /api/airspace/zones?bbox=vest,sør,øst,nord` (høyst 8°) gir sonene i et område, og `?lat=&lon=` taket over et punkt,
   til oppgavene og termikken. `GET /api/airspace?bbox=…` gir sonene som GeoJSON til kartene og 3D (bare soner som
   starter under 6000 m). Svarene har kreditering (`credit`), merknaden om at AIP og NOTAM gjelder (`notice`) og når
@@ -1038,8 +1069,15 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - Har du hentet klubbpiloter fra kilden, kan klubbsiden vise dem i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
   på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
-  (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder) og de siste turene, med lenker til
-  turene og pilotene. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
+  (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
+  Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
+  klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
+  bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes.
+- Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
+  klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
+  medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til
+  et flysted (`prefs.extSites`). Delte turer har med `pilot.id` (brukeren som eier turen) for lenken; pilotsiden
+  sjekker selv hvem som får se den. Turer eieren har logget for en annen pilot, har ingen id. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
   `GET /api/ext/pilots?stats=1&year=`, `GET /api/ext/flights?club=&from=&to=` og `GET /api/ext/site-stats?club=&year=`,
   som bare gir eierens egne data. Andre brukere ser bare de delte turene. Bokmerket henter ikke dine egne turer, så i
   din egen klubb legges de til fra loggen din, også de private, med XC-distansen fra sporet. En tur som finnes begge

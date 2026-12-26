@@ -20,7 +20,7 @@ export const groupOf = (z) => (CONTROLLED.has(z.type) ? z.cls || z.type : GROUP[
 
 // En sone fra tjenesten til formatet oppgavene og termikken bruker ({ name, cls, lo, hi, poly })
 // Soner som bare finnes i kontrollkilden, får det i navnet, så varselet i oppgavesjekken sier det.
-export const toTask = (z) => ({ name: z.unconfirmed ? `${z.name} (ubekreftet, sjekk AIP)` : z.name, cls: groupOf(z), lo: z.lo, hi: z.hi, ...(z.loGnd ? { loGnd: true } : {}), poly: z.poly });
+export const toTask = (z) => ({ id: z.id, name: z.unconfirmed ? `${z.name} (ubekreftet, sjekk AIP)` : z.name, cls: groupOf(z), lo: z.lo, hi: z.hi, ...(z.loGnd ? { loGnd: true } : {}), poly: z.poly });
 
 // En sone fra tjenesten til GeoJSON for kartene
 export const toFeature = (z) => ({
@@ -38,7 +38,10 @@ function bboxOf(q) {
   if (b.length !== 4 || b.some((x) => !Number.isFinite(x)) || b[2] < b[0] || b[3] < b[1]) return null;
   return b.map((x) => Math.round(x * 1000) / 1000);
 }
-const meta = (r) => ({ at: r.at ?? null, credit: r.credit || null, controlCredit: r.controlCredit || null, notice: r.notice || null });
+// Dekningen fra tjenesten (coverage, truncated, old). En eldre tjeneste uten feltet regnes som ukjent dekning.
+const COVER = new Set(['full', 'partial', 'unknown', 'none']);
+const meta = (r) => ({ at: r.at ?? null, credit: r.credit || null, controlCredit: r.controlCredit || null, notice: r.notice || null,
+  coverage: COVER.has(r.coverage) ? r.coverage : 'unknown', truncated: !!r.truncated, old: !!r.old });
 
 // Spør tjenesten, og husk svaret. Feiler den, brukes det siste svaret for samme spørsmål.
 async function ask(env, key, call, { caches: cs = globalThis.caches, now = Date.now() } = {}) {

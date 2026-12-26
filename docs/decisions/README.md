@@ -35,3 +35,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0030](0030-flydager-til-vaertjenesten.md) | Tall per startsted og dag fra klubbturene går til værtjenesten | Vedtatt |
 | [0031](0031-kildene-star-utenfor-repoet.md) | Navnene og adressene på kildene står utenfor repoet | Vedtatt |
 | [0032](0032-luftrom-fra-felles-tjeneste.md) | Luftrommet kommer fra den felles luftromstjenesten | Vedtatt |
+| [0033](0033-vingeregister.md) | Eget vingeregister, og vingeteksten kobles når den leses | Vedtatt |

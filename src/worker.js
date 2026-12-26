@@ -11,13 +11,15 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { staticFile } from './files.js';
+import { traceFrom, traceFields, shortId } from './trace.js';
 import { appSchema, appRoutes } from './applink.js';
 import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
+import { models, matchGlider, CLASSES } from './wings.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
-import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient } from './ext.js';
+import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
 import { accessEmail, accessUser, emailHasAccess, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
@@ -201,7 +203,9 @@ function sanitize(f, owner, wingName) {
   if (f.extRef) out.extRef = pick(f.extRef, ['tripId', 'startId']);
   out.notes = '';
   out.gliderInFile = f.gliderInFile || wingName || '';
-  out.pilot = f.pilot && f.pilot.me === false ? { name: f.pilot.name, me: false } : { name: owner.full_name, me: false };
+  // id: brukeren som eier turen, så navnet kan lenke til pilotsiden (som selv sjekker hvem som får se den). Ikke for turer
+  // eieren har logget for en annen pilot.
+  out.pilot = f.pilot && f.pilot.me === false ? { name: f.pilot.name, me: false } : { id: owner.id, name: owner.full_name, me: false };
   out.sharedBy = owner.name;
   out.own = false;
   return out;
@@ -214,11 +218,12 @@ async function listFlights(me, env) {
       WHERE f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2)`,
   ).bind(me.id, me.club).all();
   const others = [...new Set(results.filter((r) => r.owner !== me.id).map((r) => r.owner))];
-  // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn
+  // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn. Eierne sendes som én JSON-liste,
+  // fordi D1 tillater høyst 100 parametere i en spørring, og det kan være flere eiere enn det
   const wingsOf = {}, sitesOf = {};
   if (others.length) {
-    const q = `SELECT user_id, key, value FROM kv WHERE key IN ('wings','sites') AND user_id IN (${others.map(() => '?').join(',')})`;
-    const { results: kv } = await env.DB.prepare(q).bind(...others).all();
+    const q = `SELECT user_id, key, value FROM kv WHERE key IN ('wings','sites') AND user_id IN (SELECT value FROM json_each(?1))`;
+    const { results: kv } = await env.DB.prepare(q).bind(JSON.stringify(others)).all();
     for (const r of kv) { try { (r.key === 'wings' ? wingsOf : sitesOf)[r.user_id] = listOf(JSON.parse(r.value)); } catch { /* hopp over */ } }
   }
   const sites = new Map();
@@ -229,7 +234,7 @@ async function listFlights(me, env) {
     if (f.siteId && String(f.siteId).startsWith('egen-')) {
       for (const s of sitesOf[r.owner] || []) if (s.site === f.siteId) sites.set(s.site + '|' + (s.name || ''), { ...s, sharedBy: r.owner_name });
     }
-    return sanitize(f, { name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
+    return sanitize(f, { id: r.owner, name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
   });
   return { flights, sites: [...sites.values()] };
 }
@@ -347,6 +352,13 @@ async function api(req, env, url) {
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
   if (path === '/stations' && m === 'GET') return stationsRoute(env, url, { json, err });
+  // Vingeregisteret (src/wings.js) til valget av modell under Utstyr, og koblingen for vingenavnene (?name=, høyst 50)
+  if (path === '/wings/models' && m === 'GET') {
+    const names = url.searchParams.getAll('name').slice(0, 50).map((x) => String(x).slice(0, 120));
+    const fix = names.length ? await wingFixes(env.DB) : null;
+    return json({ models: models().map(({ id, brand, model, cls, kind, checked }) => ({ id, brand, model, cls, kind, checked })), classes: CLASSES,
+      ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
+  }
 
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value, rev FROM kv WHERE user_id = ?').bind(me.id).all();
@@ -475,10 +487,13 @@ async function answer(req, env, url) {
     if (e.status) return err(e.status, e.message);
     // Databasen er overbelastet: appen prøver igjen om litt (public/js/store.js)
     const route = '/api/' + (areaOf(url.pathname.slice(4)) || ''); // «ext/pilots», aldri id-er eller spørrestreng
-    const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200) });
-    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return err(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
+    // Sporings-ID-en fra nettleseren (src/trace.js), så feilkoden på siden kan slås opp i loggene fra statussiden
+    const trace = traceFrom(req.headers.get('traceparent'));
+    const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200), ...traceFields(trace) });
+    const withCode = (status, message) => json({ error: message, trace_id: trace.trace_id, code: shortId(trace.trace_id) }, status);
+    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return withCode(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
     log('Feil i API', 'api.failed', 500); // ingen innhold fra forespørselen i loggen
-    return err(500, 'Noe gikk galt');
+    return withCode(500, 'Noe gikk galt');
   }
 }
 

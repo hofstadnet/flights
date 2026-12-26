@@ -239,8 +239,8 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 
 /* Klubbside */
 .cmap { height: 230px; }
-.tops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-@media (max-width: 1000px) { .tops { grid-template-columns: repeat(2, 1fr); } }
+.tops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1000px) { .tops { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .top { background: var(--surface-2); border: 1px solid var(--line, #E3E8EA); border-radius: 8px; padding: 10px 12px; }
 .top h3 { font: 700 11.5px var(--body); letter-spacing: .06em; text-transform: uppercase; color: #C4621C; margin: 0 0 6px; }
 .top ol { margin: 0; padding-left: 18px; font-size: 13px; }
@@ -467,7 +467,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { height: auto; gap: 10px; }
   .kpis, .kpis.six { grid-template-columns: repeat(2, 1fr); }
-  .tops, .recent, .trends, .season { grid-template-columns: 1fr; }
+  .tops, .recent, .trends, .season { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 24px; }
   .card { padding: 16px; }
   .page-head { align-items: flex-start; }
@@ -933,7 +933,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .tbl.rows td[data-go] > a:first-child:focus-visible { outline: none; }
   .tbl.rows td[data-go] > a:first-child:not([target]):focus-visible::after { outline: 2px solid var(--link); outline-offset: -2px; }
   .tbl.rows .cbx { min-width: 40px; min-height: 40px; margin: -6px -6px -6px -10px; }
-  .tbl.rows tbody :is(.cbx, button, a[target]) { position: relative; z-index: 1; }
+  .tbl.rows tbody :is(.cbx, button, a[target], a.inlink) { position: relative; z-index: 1; }
   .tbl.rows tbody :is(button, a[target]) { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; }
   /* Land og fylke over flystedene */
   .tbl.rows tbody tr:has(> th) { padding: 0; }

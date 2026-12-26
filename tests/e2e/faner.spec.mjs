@@ -55,9 +55,9 @@ test('Klubb og Piloter er faner for eieren, Piloter har klubbpilotene, og dyplen
   await page.evaluate(() => Store.ext.import([{ extId: 97301, name: 'Prøvepilot Epsilon' }],
     [{ tripId: 9730001, pilotExtId: 97301, date: '2025-05-10', time: '12:00', durationSec: 1800, distanceKm: 4, takeoff: 'Prøvehammeren', startId: 9973001, cls: 'PG', starts: 1 }]));
   await open(page, '#/klubb');
-  for (const [text, at] of [['Klubb', '#/klubb'], ['Piloter', '#/klubbpiloter']]) {
+  for (const [text, at] of [['Klubb', '#/klubb'], ['Piloter', '#/klubbpiloter'], ['Vinger', '#/vinger']]) {
     await tabs(page).getByText(text, { exact: true }).click();
-    await expect(tabs(page)).toHaveText(['Klubb', 'Piloter']);
+    await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Vinger']);
     await expect(tabAt(page)).toHaveText(text);
     await expect(navAt(page)).toHaveText('Klubb');
     expect(await hash(page)).toBe(at);
@@ -109,12 +109,12 @@ test('andre brukere ser brukerne under Piloter, og fanene får plass på smal sk
   clubs = [{ id: '9973', name: 'Prøveklubb Tre', short: 'PT', pilots: 1, harvest: true }];
   await open(page, '#/piloter');
   await expect.poll(() => hash(page)).toBe('#/klubbpiloter');
-  await expect(tabs(page)).toHaveText(['Klubb', 'Piloter']);
+  await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Vinger']);
   await page.unroute('**/api/ext/clubs');
-  // Eieren har begge fanene, på én rad, i begge designene
+  // Eieren har alle tre fanene, på én rad, i begge designene
   await login(page, 'kristoffer');
   await open(page, '#/klubbpiloter');
-  await expect(tabs(page)).toHaveCount(2);
+  await expect(tabs(page)).toHaveCount(3);
   for (const design of ['flylogg', 'fjord']) {
     await page.evaluate((d) => { document.documentElement.dataset.design = d; }, design);
     const box = await tabs(page).evaluateAll((l) => l.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, h: r.height }; }));
