@@ -28,11 +28,14 @@ test.afterAll(async () => { await ctx.close(); });
 test('manifestet gjør Flylogg installerbar og tar imot spor som deles', async () => {
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   const m = await (await page.request.get(href)).json();
+  // Adressene i manifestet er relative (docs/grunnsti.md), men gir de samme adressene som før på egen adresse
+  const at = (u) => new URL(u, new URL(href, page.url())).href, root = new URL('/', page.url()).href;
   expect(m.display).toBe('standalone');
-  expect(m.start_url).toBe('/#/oversikt');
+  expect([at(m.id), at(m.start_url), at(m.scope)]).toEqual([root, root + '#/oversikt', root]);
   expect(m.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
-  for (const i of m.icons) expect((await page.request.get(i.src)).headers()['content-type']).toBe('image/png');
-  expect(m.share_target).toMatchObject({ action: '/del', method: 'POST', enctype: 'multipart/form-data' });
+  for (const i of m.icons) expect((await page.request.get(at(i.src))).headers()['content-type']).toBe('image/png');
+  expect(m.share_target).toMatchObject({ method: 'POST', enctype: 'multipart/form-data' });
+  expect(at(m.share_target.action)).toBe(root + 'del');
   expect(m.share_target.params.files[0].accept).toEqual(expect.arrayContaining(['.igc', '.gpx', '.kml', '.zip']));
   // Service workeren er registrert og styrer siden
   await page.evaluate(() => navigator.serviceWorker.ready);

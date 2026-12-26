@@ -27,7 +27,7 @@ test('forsiden vises uten innlogging, med innlogging og lenke til personvern', a
   await expect(page.locator('#login h1')).toHaveText('Flyloggen for paragliding og speedflying');
   await expect(page.locator('.pub-feature h2')).toHaveCount(4);
   // Innloggingen starter bak Access. Lokalt vises testbrukerne i stedet.
-  await expect(page.locator('#login-google')).toHaveAttribute('href', '/api/login');
+  await expect(page.locator('#login-google')).toHaveAttribute('href', 'api/login');
   await expect(page.locator('#login-dev')).toBeVisible();
   await expect(page.locator('.pub-nav a[aria-current="page"]')).toHaveText('Forside');
 
@@ -43,10 +43,10 @@ test('forsiden vises uten innlogging, med innlogging og lenke til personvern', a
   expect(problems).toEqual([]);
 });
 
-test('/api/login sender tilbake til forsiden', async ({ request }) => {
+test('/api/login sender tilbake til forsiden, relativt så det virker under en sti', async ({ request }) => {
   const r = await request.get('/api/login', { maxRedirects: 0 });
   expect(r.status()).toBe(302);
-  expect(r.headers().location).toBe('/');
+  expect(r.headers().location).toBe('../');
   expect(r.headers()['cache-control']).toBe('no-store');
 });
 
@@ -237,7 +237,7 @@ test('forsiden henter ikke 3D-koden, og bare filene til 3D godtas som skriptadre
   expect(problems).toEqual([]);
   // Trusted Types: alle andre adresser stoppes, også andre filer fra egen opprinnelse og varianter av de tillatte
   const view3d = await page.evaluate(() => Safe.scripts3d.at(-1));
-  expect(view3d).toMatch(/^\/v\/[0-9a-f]{12}\/js\/view3d\.js$/);
+  expect(view3d).toMatch(/^v\/[0-9a-f]{12}\/js\/view3d\.js$/);
   const accepted = await page.evaluate((v) => [v, '/js/view3d.js', '/js/app.js', v + '?x', '//example.com/js/view3d.js', 'https://example.com/a.js', 'data:text/javascript,1']
     .filter((u) => { try { document.createElement('script').src = u; return true; } catch { return false; } }), view3d);
   expect(accepted).toEqual([view3d]);

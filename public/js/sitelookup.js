@@ -123,7 +123,7 @@
       while (i < points.length) {
         const k = i++, p = points[k];
         try {
-          const r = await fetch(`/api/app/takeoffs?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`, { credentials: 'same-origin' });
+          const r = await fetch(`api/app/takeoffs?lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`, { credentials: 'same-origin' });
           if (!r.ok) continue;
           const s = (await r.json()).sites.filter((x) => dist(p, x) <= radius).sort((a, b) => dist(p, a) - dist(p, b))[0];
           if (s) out[k] = { name: s.name, ele: s.ele, lat: s.lat, lon: s.lon, wind: s.wind, distance: dist(p, s), source: Src().label('app', 'appen'), kind: 'app', appId: s.id };

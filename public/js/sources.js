@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   let cfg = {};
-  const ready = fetch('/sources.json', { credentials: 'same-origin' })
+  const ready = fetch('sources.json', { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : {}))
     .then((j) => { cfg = j && typeof j === 'object' ? j : {}; })
     .catch(() => { /* uten nett: siden virker uten kildene */ });

@@ -34,6 +34,6 @@ test('«del til» uten service worker sendes til Logg tur uten at innholdet lese
   const url = new URL('https://flylogg.example/del');
   const r = await staticFile(new Request(url, { method: 'POST', body: 'filer' }), env, url);
   assert.equal(r.status, 303);
-  assert.equal(r.headers.get('Location'), '/#/logg/delt-tom');
+  assert.equal(r.headers.get('Location'), './#/logg/delt-tom');
   assert.deepEqual(asked, []);
 });

@@ -253,7 +253,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const w = Math.max(-180, b[1] - 0.3), s0 = Math.max(-90, b[0] - 0.15);
     const box = [w, s0, Math.min(180, w + 8, b[3] + 0.3), Math.min(90, s0 + 8, b[2] + 0.15)].map((v) => +v.toFixed(2));
     const key = box.join(',');
-    if (!asCache.has(key)) asCache.set(key, fetch('/api/airspace?bbox=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [], missing: true }))
+    if (!asCache.has(key)) asCache.set(key, fetch('api/airspace?bbox=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [], missing: true }))
       .then((j) => {
         Object.assign(asMeta, { credit: j.credit || asMeta.credit, controlCredit: j.controlCredit || asMeta.controlCredit, notice: j.notice || asMeta.notice, at: j.at ?? null, stale: !!j.stale, missing: !!j.missing });
         return (j.features || []).map((ft) => {
@@ -896,7 +896,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Filer fra en deling som aldri ble lest inn, kastes etter et døgn (også om Logg tur ikke åpnes)
   if (!/^#\/logg\/delt/.test(location.hash)) takeShared(true).catch(() => {});
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((e) => console.warn('Service worker', e.message));
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker', e.message));
   }
   // Velkomst til en ny bruker uten turer. Står til første tur er lagret.
   function welcomeHtml() {
@@ -3266,7 +3266,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     return `<section class="card"><h2>Bli med i en klubb</h2>
       ${rq ? `<p>Du har bedt om å bli med i <b>${esc(rq.name)}</b>. Eieren av siden må godkjenne det.</p><button class="btn sm" id="jcancel">Trekk forespørselen</button>`
         : `<p class="muted">Klubbmedlemmer ser turene som er delt med klubben. Eieren av siden godkjenner forespørselen.</p>
-          ${c.clubs.length ? `<table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="/api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}${x.reg ? ' · ' + esc(x.reg.city) : ''}</span></td>
+          ${c.clubs.length ? `<table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}${x.reg ? ' · ' + esc(x.reg.city) : ''}</span></td>
             <td class="r muted">${nOf(x.members, 'medlem', 'medlemmer')}</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>` : ''}
           ${reg.length ? `<h3>Andre klubber i ${esc(REG_CLUBS)}</h3>
             <p class="muted small">Klubbene i ${esc(REG_CLUBS)}. Klubben legges til her når du ber om å bli med.</p>
@@ -3524,8 +3524,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
 
   // Klubblogoen: den vanlige i lyst tema og logoen for mørkt tema i mørkt tema. Uten den siste lager autoDarkLogos en
   // i nettleseren (logodark.js). Til den er klar, eller hvis det ikke går, vises den vanlige på en lys flate (styles.css).
-  const clubLogo = (c) => (c?.logo ? `<img class="club-logo logo-light${c.logoDark ? ' has-dark' : ''}" src="/api/img/club/${esc(c.id)}?v=${+c.logo}" alt="">` : '')
-    + (c?.logoDark ? `<img class="club-logo logo-dark" src="/api/img/club/${esc(c.id)}/dark?v=${+c.logoDark}" alt="">` : '');
+  const clubLogo = (c) => (c?.logo ? `<img class="club-logo logo-light${c.logoDark ? ' has-dark' : ''}" src="api/img/club/${esc(c.id)}?v=${+c.logo}" alt="">` : '')
+    + (c?.logoDark ? `<img class="club-logo logo-dark" src="api/img/club/${esc(c.id)}/dark?v=${+c.logoDark}" alt="">` : '');
   const darkLogos = new Map(); // adressen til den vanlige logoen → løfte om en blob-adresse (eller null)
   async function makeDarkLogo(src) {
     const r = await fetch(src);
@@ -5051,7 +5051,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const nb = bboxOf(pts), nkey = [nb[1] - 0.2, nb[0] - 0.1, nb[3] + 0.2, nb[2] + 0.1].map((v) => v.toFixed(1)).join(',');
       if (nkey !== notamAt) {
         notamAt = nkey;
-        fetch('/api/notams?bbox=' + nkey, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { missing: true })).catch(() => ({ missing: true }))
+        fetch('api/notams?bbox=' + nkey, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { missing: true })).catch(() => ({ missing: true }))
           .then((n) => { if (notamAt !== nkey) return; if (n.missing) notamAt = null; $('#tnotam').replaceChildren(notamBox(n)); });
       }
     }
@@ -5579,7 +5579,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const WIND_NO = { N: 'N', NE: 'NØ', E: 'Ø', SE: 'SØ', S: 'S', SW: 'SV', W: 'V', NW: 'NV' };
   const windText = (w) => { if (!w) return ''; const d = WIND_DIRS.filter((k) => w[k] > 0); return d.length ? ` <span class="muted small" title="Vindretninger fra ${APP_NAME}">vind ${d.map((k) => WIND_NO[k]).join(', ')}</span>` : ''; };
   async function pgApi(path, opts = {}) {
-    const r = await fetch('/api/app' + path, { credentials: 'same-origin', ...opts, headers: { 'X-Flylogg': '1', ...(opts.headers || {}) } });
+    const r = await fetch('api/app' + path, { credentials: 'same-origin', ...opts, headers: { 'X-Flylogg': '1', ...(opts.headers || {}) } });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || 'Feil ' + r.status), { status: r.status }); }
     return r;
   }
@@ -5661,7 +5661,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${st.connected ? `<p>Koblet til <b>${st.name ? esc(st.name) : APP_NAME}</b>. Tilgangen varer til ${fmtDate(new Date(st.expiresAt).toISOString().slice(0, 10))}${st.scope ? ` (${esc(st.scope)})` : ''}.</p>
           <p><button class="btn primary" id="pgsync">Hent turene fra ${APP_NAME}</button> <button class="btn" id="pgdis">Koble fra</button></p>`
         : `<p>Koble flyloggen til ${APP_NAME} for å hente turene dine derfra og sammenligne tallene. Du logger inn hos ${APP_NAME} og godkjenner lesetilgang.</p>
-          <p><a class="btn primary" href="/api/app/connect">Koble til ${APP_NAME}</a></p>`}
+          <p><a class="btn primary" href="api/app/connect">Koble til ${APP_NAME}</a></p>`}
         <p class="muted small">Tilgangen er bare lesing (flights:read, world:read). Tokenet lagres kryptert på serveren og sendes aldri til nettleseren. «Koble fra» trekker det tilbake hos ${APP_NAME}.
           Startsteder og luftrom fra ${APP_NAME} brukes uansett, uten kobling.</p>
       </section>
@@ -6797,7 +6797,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const ratingsLine = (r) => Object.keys(RATINGS).map((k) => r?.[k]).filter(Boolean).map(ratingText).join(', ');
   const { initials } = window.Format;
   const avatarHtml = (id, stamp, name, cls = '') => stamp
-    ? `<img class="avatar ${cls}" src="/api/img/u/${encodeURIComponent(id)}?v=${stamp}" alt="">`
+    ? `<img class="avatar ${cls}" src="api/img/u/${encodeURIComponent(id)}?v=${stamp}" alt="">`
     : `<span class="avatar ${cls}">${esc(initials(name))}</span>`;
 
   // Bilde fra fil: beskjæres til kvadrat (profilbilde) eller beholder formen (logo), og skaleres ned i nettleseren
@@ -6930,7 +6930,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const me = Store.me || {}, el = $('#avatar');
     if (!el) return;
     el.replaceChildren();
-    if (stamp) { const img = document.createElement('img'); img.src = `/api/img/u/${encodeURIComponent(me.id)}?v=${stamp}`; img.alt = ''; el.append(img); }
+    if (stamp) { const img = document.createElement('img'); img.src = `api/img/u/${encodeURIComponent(me.id)}?v=${stamp}`; img.alt = ''; el.append(img); }
     else el.textContent = initials(me.fullName || me.name);
   }
 
