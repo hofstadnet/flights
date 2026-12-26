@@ -1212,3 +1212,6 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .notam-when-row { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .notam-now { display: inline-block; padding: 0 6px; border-radius: 6px; background: #2a9d8f; color: #fff; font-size: 11px; font-weight: 700; }
 .notam-rest summary { cursor: pointer; margin-top: 4px; }
+/* Nivåmerket fra Konto (konto/shell/chip.js) */
+.hn-konto-slot{display:flex;margin-top:4px}
+.hn-konto-slot[hidden]{display:none}

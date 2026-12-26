@@ -51,7 +51,8 @@ DEV_LOGIN=1
 - Data om klubbpiloter bare for brukeren som har hentet dem ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
 - Ingen åpen registrering: bare eieren og de som har Flylogg i den felles kontoen
   ([hofstadnet/account](https://github.com/hofstadnet/account), binding `ACCOUNT`, `src/konto.js`) slipper inn. Konto
-  vises under `/konto/`. Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. De gamle listene
+  vises under `/konto/`, og nivåmerket ved navnet i sidemenyen kommer derfra (`konto/shell/chip.js`, delt med Været og
+  Status, utenom summene i `dist/`). Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. De gamle listene
   (tilganger i appen og secreten `ALLOWED_USERS`) gjelder fortsatt til alle er flyttet
   ([0005](docs/decisions/0005-flere-brukere-med-tilgangsliste.md), [0008](docs/decisions/0008-tilgang-gis-i-appen.md)).
 - Logger uten IP, nettleserinfo og innhold fra forespørselen. Se [SECURITY.md](SECURITY.md).
