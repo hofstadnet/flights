@@ -771,12 +771,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Valget blir standarden for nye turer.
   async function firstVisChoice(box) {
     if (!box || visChosen() || (await myFlights()).length) return;
-    box.innerHTML = `<section class="card visask first"><h2>Hvem skal se turene?</h2>
+    // Kortet legges øverst i box og fjernes etterpå, så det som alt står der (som resultatet fra bokmerket), blir stående
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<section class="card visask first"><h2>Hvem skal se turene?</h2>
       <div class="seg" role="group" aria-label="Synlighet for turene som lagres">${Object.entries(VIS_TEXT).map(([v, t]) => `<button data-vis="${v}" aria-pressed="false">${VIS_ICON[v]} ${t}</button>`).join('')}</div>
       <p class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle som kan logge inn i Flylogg, ikke åpent på nettet. Notater og vurderinger vises aldri til andre. Andre ser vingen og sporet med tid og posisjon, også før avgang og etter landing. Valget blir standarden for nye turer, og kan endres under Turer og Innstillinger.</p></section>`;
-    const v = await new Promise((ok) => $$('[data-vis]', box).forEach((b) => { b.onclick = () => ok(b.dataset.vis); }));
+    box.prepend(wrap);
+    const v = await new Promise((ok) => $$('[data-vis]', wrap).forEach((b) => { b.onclick = () => ok(b.dataset.vis); }));
     await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: v });
-    box.innerHTML = '';
+    wrap.remove();
   }
   // Synligheten for nye turer gjelder først når serveren har lagret den. Feiler lagringen, står det forrige valget.
   async function saveDefaultVis(sel, done) {
@@ -6622,8 +6625,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (auto && (trackRows.length || plan.manual.length)) {
         const out = $('#flauto'), say = (t) => { if (out) out.textContent = t; };
         let k = 0, r = { saved: 0, dupes: 0, failed: [] };
-        // En ny bruker velger først hvem som skal se turene, før noe lagres
-        await firstVisChoice(res);
+        // En ny bruker velger først hvem som skal se turene, før noe lagres. Kortet står over resultatet for egne turer,
+        // fordi #flres skrives over av hentingen fra klubbene mens det venter.
+        await firstVisChoice(own);
         try {
           if (plan.manual.length) k = await saveManual((i) => say(`Lagrer turer uten spor … ${i} av ${plan.manual.length}`));
           if (trackRows.length) r = await saveTracks(trackRows.map(fileOf), (i) => say(`Lagrer turer med spor … ${i} av ${trackRows.length}`));
