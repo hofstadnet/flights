@@ -48,16 +48,16 @@ test('Oversikt og Utvikling er faner, og gamle lenker til Utvikling virker', asy
   expect(problems).toEqual([]);
 });
 
-test('Klubb, Piloter og Klubbpiloter er faner for eieren, og dyplenkene virker', async ({ page }) => {
+test('Klubb og Piloter er faner for eieren, Piloter har klubbpilotene, og dyplenkene virker', async ({ page }) => {
   const problems = watch(page);
   await login(page, 'kristoffer');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => Store.ext.import([{ extId: 97301, name: 'Prøvepilot Epsilon' }],
     [{ tripId: 9730001, pilotExtId: 97301, date: '2025-05-10', time: '12:00', durationSec: 1800, distanceKm: 4, takeoff: 'Prøvehammeren', startId: 9973001, cls: 'PG', starts: 1 }]));
   await open(page, '#/klubb');
-  for (const [text, at] of [['Klubb', '#/klubb'], ['Piloter', '#/piloter'], ['Klubbpiloter', '#/klubbpiloter']]) {
+  for (const [text, at] of [['Klubb', '#/klubb'], ['Piloter', '#/klubbpiloter']]) {
     await tabs(page).getByText(text, { exact: true }).click();
-    await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Klubbpiloter']);
+    await expect(tabs(page)).toHaveText(['Klubb', 'Piloter']);
     await expect(tabAt(page)).toHaveText(text);
     await expect(navAt(page)).toHaveText('Klubb');
     expect(await hash(page)).toBe(at);
@@ -75,11 +75,15 @@ test('Klubb, Piloter og Klubbpiloter er faner for eieren, og dyplenkene virker',
   await expect(page.locator('#view h1')).toContainText('Avvik');
   await open(page, '#/klubbpiloter?klubb=');
   await expect(page.locator('#ptbl')).toContainText('Prøvepilot Epsilon');
-  await expect(tabAt(page)).toHaveText('Klubbpiloter');
+  await expect(tabAt(page)).toHaveText('Piloter');
+  // Den gamle adressen for brukerne går til samme side
+  await open(page, '#/oversikt');
+  await open(page, '#/piloter');
+  await expect.poll(() => hash(page)).toBe('#/klubbpiloter');
   expect(problems).toEqual([]);
 });
 
-test('andre brukere ser ikke fanen Klubbpiloter, og fanene får plass på smal skjerm', async ({ page }) => {
+test('andre brukere ser brukerne under Piloter, og fanene får plass på smal skjerm', async ({ page }) => {
   const problems = watch(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, 'klubbvenn');
@@ -101,15 +105,16 @@ test('andre brukere ser ikke fanen Klubbpiloter, og fanene får plass på smal s
   await expect(page.locator('#view h1')).toHaveText('Utvikling');
   await expect(page.locator('#tabbar > a[aria-current]')).toHaveText('Oversikt');
   await expect(page.locator('#tabmore')).not.toHaveClass(/active/);
-  // En som selv har hentet klubbpiloter, ser fanen
+  // En som selv har hentet klubbpiloter, får dem og brukerne på samme side
   clubs = [{ id: '9973', name: 'Prøveklubb Tre', short: 'PT', pilots: 1, harvest: true }];
   await open(page, '#/piloter');
-  await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Klubbpiloter']);
+  await expect.poll(() => hash(page)).toBe('#/klubbpiloter');
+  await expect(tabs(page)).toHaveText(['Klubb', 'Piloter']);
   await page.unroute('**/api/ext/clubs');
-  // Eieren har alle tre fanene, på én rad, i begge designene
+  // Eieren har begge fanene, på én rad, i begge designene
   await login(page, 'kristoffer');
   await open(page, '#/klubbpiloter');
-  await expect(tabs(page)).toHaveCount(3);
+  await expect(tabs(page)).toHaveCount(2);
   for (const design of ['flylogg', 'fjord']) {
     await page.evaluate((d) => { document.documentElement.dataset.design = d; }, design);
     const box = await tabs(page).evaluateAll((l) => l.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, h: r.height }; }));

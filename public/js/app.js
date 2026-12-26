@@ -5701,7 +5701,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const clubSel = clubs.length < 2 ? '' : `<select id="xclub" aria-label="Klubb"><option value="">Alle klubber</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === club ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)} (${num(c.pilots)})</option>`).join('')}</select>`;
     const head = `${tabs}<header class="page-head"><h1>Piloter</h1><span class="muted">klubbpilotene fra ${EXT_NAME} er bare synlige for deg</span><span class="sp"></span>${clubSel}<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot ${EXT_NAME}</a></header>`;
     // Brukerne av Flylogg øverst, så alle pilotene finnes på én side
-    const usersCard = users.length ? `<section class="card flush"><div class="card-head pad"><h2>I Flylogg</h2><span class="sp"></span><span class="muted small">brukerne som viser statistikken sin for deg</span></div><div class="hscroll">${usersTable(users)}</div></section>` : '';
+    const usersCard = users.length ? `<section class="card flush"><div class="card-head pad"><h2>I Flylogg</h2><span class="sp"></span><span class="muted small">brukerne som viser statistikken sin for deg</span></div><div class="hscroll" id="plist">${usersTable(users)}</div></section>` : '';
     if (!pilots.length) {
       view.innerHTML = head + usersCard + `<section class="card"><p>Ingen klubbpiloter ennå. Velg klubben under <a href="#/kilde">Innstillinger › ${EXT_NAME}</a> og kjør bokmerket.</p></section>`;
       return;
