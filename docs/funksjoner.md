@@ -856,8 +856,16 @@ Beslutning 0026. Koden er i `src/stations.js`.
   mål, og resten er vendepunkter. Målet er også slutten på tidtakingen (ESS), med mindre «Tiden stopper ved nest siste
   punkt» er krysset av: da er nest siste punkt ESS og mål en egen sylinder etterpå, som i konkurranser. Logikken ligger
   i `public/js/tasks.js`, uten DOM.
-- Punktene settes ut med klikk på kartet, fra kjente start- og landingssteder innen 40 km (prikkene på kartet), eller
-  ved å velge startstedet. Navn og radius (50 m til 50 km) endres i tabellen, og punktene kan flyttes og fjernes. Siden
+- Punktene heter som i konkurranser og flyappene: TAKEOFF, SSS, TP1, TP2 …, ESS og GOAL (`Tasks.labels`). Et punkt uten
+  eget navn får kortnavnet, også i fila og QR-koden, så det følger rollen når punktene flyttes. Navn som Flylogg laget
+  før («Punkt 3») og kortnavn lest inn fra en fil regnes som uten navn. Siden forklarer kortnavnene under tabellen.
+- Siden er laget for mobil og PC på samme måte: navn, startåpning og frist øverst, resten under «Flere valg», og så
+  kartet. Et trykk på kartet setter inn et punkt der det gjør veien kortest (mellom to punkter når det ligger mellom
+  dem, ellers som nytt mål). Kjente start- og landingssteder innen 40 km (prikkene) kan også trykkes på. Merkene kan dras
+  for å flytte punktet, og et trykk på et merke (eller kortnavnet i tabellen) åpner et panel under kartet med navn,
+  radius med ett trykk (100 m til 5 km, eller et tall fra 50 m til 50 km), flytt før/etter og slett. Punkter på samme
+  sted (TAKEOFF og SSS) får merkene under hverandre. Endringer lagres av seg selv etter et øyeblikk, så snart oppgaven
+  har start og mål; uten det spør siden før den forlates. Siden
   viser den optimerte lengden fra kanten av startsylinderen til kanten av målet, som i XCTrack, og for hvert punkt
   etappen og summen langs den veien, og beregnet klokkeslett ut fra startåpning og en valgt fart (standard 20 km/t).
   Punktene har nummeret sitt på kartet. På skjermer fra 1400 px står kartet til venstre og punktene til høyre; på

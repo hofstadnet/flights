@@ -53,12 +53,14 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   // Feil fra drift: et langt startstedsnavn gjorde at «Startsted» gikk inn under «Start» på bred skjerm
   await page.evaluate(() => { const o = document.createElement('option'); o.textContent = 'Et veldig langt navn på et oppdiktet startsted som ikke får plass'; document.querySelector('[name=tsite]').append(o); });
   await page.setViewportSize({ width: 1400, height: 900 });
+  await page.locator('.tmore summary').click();
   const [site, start] = await page.evaluate(() => ['tsite', 'trace'].map((n) => document.querySelector(`[name=${n}]`).getBoundingClientRect().toJSON()));
   expect(site.right).toBeLessThanOrEqual(start.left);
   await page.setViewportSize({ width: 1000, height: 700 });
-  await expect(page.locator('#tsum')).toContainText('Optimert lengde fra start til mål: 4,6 km');
+  await expect(page.locator('#tsum')).toContainText('Optimert lengde fra SSS til GOAL: 4,6 km');
   await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
-  await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
+  // Punktene heter det samme som i konkurranser: navnet fra fila står i feltet, kortnavnet foran
+  await expect(page.locator('#tpts tbody tr .tcode')).toHaveText(['TAKEOFF', 'SSS', 'TP1', 'GOAL']);
   await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 372 moh (Prøve TMA), 472 m over start.');
   await page.getByRole('button', { name: 'Vis QR-kode' }).click();
   await expect(page.locator('#tqrbox')).toBeVisible();
@@ -82,7 +84,7 @@ test('turen scores mot oppgaven, både fra oppgaven og på tursiden', async () =
   await expect(page.locator('#view tbody tr')).toContainText('I mål på');
 });
 
-test('et klikk på kartet legger til et punkt, som blir det nye målet, og spørsmålet kommer før ulagrede endringer forlates', async () => {
+test('et klikk på kartet legger til et punkt, et punkt kan dras til et nytt sted, og alt lagres av seg selv', async () => {
   await page.locator('#view tbody a').first().click();
   await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
   // Kartet midt på skjermen, så klikket ikke treffer menyen nederst
@@ -90,35 +92,40 @@ test('et klikk på kartet legger til et punkt, som blir det nye målet, og spør
   const box = await page.locator('#taskmap').boundingBox();
   await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.3);
   await expect(page.locator('#tpts tbody tr')).toHaveCount(5);
-  await expect(page.locator('#tpts tbody tr').nth(3)).toContainText('Vendepunkt');
-  await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
-  page.once('dialog', (d) => d.dismiss());
-  await page.evaluate(() => { location.hash = '#/oversikt'; });
-  await expect(page.locator('#taskmap')).toBeVisible();
-  await page.getByRole('button', { name: 'Lagre' }).click();
-  await expect(page.getByText('Oppgaven er lagret')).toBeVisible();
-  const n = await page.evaluate(() => Store.LS.get('tasks', [])[0].tps.length);
-  expect(n).toBe(5);
+  await expect(page.locator('#tpts tbody tr .tcode')).toHaveText(['TAKEOFF', 'SSS', 'TP1', 'TP2', 'GOAL']);
+  await expect(page.locator('#tstate')).toHaveText('Lagret');
+  expect(await page.evaluate(() => Store.LS.get('tasks', [])[0].tps.length)).toBe(5);
+  // Dra TP1 et stykke nordover på kartet
+  const before = await page.evaluate(() => Store.LS.get('tasks', [])[0].tps[2].lat);
+  const m = await page.locator('#taskmap .tnum span', { hasText: /^TP1$/ }).boundingBox();
+  await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(m.x + m.width / 2, m.y - 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('#tsel')).toBeVisible();
+  await expect(page.locator('#tsel .tcode')).toHaveText('TP1');
+  await expect(page.locator('#tstate')).toHaveText('Lagret');
+  expect(await page.evaluate(() => Store.LS.get('tasks', [])[0].tps[2].lat)).toBeGreaterThan(before);
 });
 
 test('egen slutt på tidtakingen, retning på starten og beregnet tid per punkt, med kartet ved siden av på stor skjerm', async () => {
   await expect(page.locator('#taskmap .tnum')).toHaveCount(5);
+  await page.locator('.tmore summary').click();
   await page.locator('[name=tess]').check();
-  await expect(page.locator('#tpts tbody tr').nth(3)).toContainText('Slutt på tiden');
-  await expect(page.locator('#tsum')).toContainText('tiden stopper etter');
+  await expect(page.locator('#tpts tbody tr .tcode')).toHaveText(['TAKEOFF', 'SSS', 'TP1', 'ESS', 'GOAL']);
+  await expect(page.locator('#tsum')).toContainText('tiden stopper ved ESS etter');
   await page.locator('[name=topen]').fill('12:00');
   await page.locator('[name=tspeed]').fill('30');
   await page.locator('[name=tspeed]').dispatchEvent('change');
   // Start kl. 12:00 på startsylinderen, og Bua 3 km øst minus radiusene i 30 km/t noen minutter etter
-  await expect(page.locator('#tpts tbody tr').nth(1).locator('td').nth(6)).toHaveText('12:00');
-  await expect(page.locator('#tpts tbody tr').nth(2).locator('td').nth(6)).toHaveText(/^12:0\d$/);
+  await expect(page.locator('#tpts tbody tr').nth(1).locator('td').nth(5)).toHaveText('12:00');
+  await expect(page.locator('#tpts tbody tr').nth(2).locator('td').nth(5)).toHaveText(/^12:0\d$/);
   await page.locator('[name=tdir]').selectOption('enter');
   await page.setViewportSize({ width: 1600, height: 900 });
   const [m, p] = await page.evaluate(() => ['#taskmap', '#tpts'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
   expect(m.right).toBeLessThanOrEqual(p.left);
   await page.setViewportSize({ width: 1000, height: 700 });
-  await page.getByRole('button', { name: 'Lagre' }).click();
-  await expect(page.getByText('Oppgaven er lagret').last()).toBeVisible();
+  await expect(page.locator('#tstate')).toHaveText('Lagret');
   const saved = await page.evaluate(() => { const t = Store.LS.get('tasks', [])[0]; return { ess: t.ess, dir: t.dir, speed: t.speed, x: Tasks.toXctsk(t).turnpoints.map((p) => p.type || '') }; });
   expect(saved).toEqual({ ess: true, dir: 'enter', speed: 30, x: ['TAKEOFF', 'SSS', '', 'ESS', ''] });
 });
@@ -167,4 +174,38 @@ test('luftrommet hentes også for oppgaver langt nord, og klubbens luftrom har f
   await expect(page.locator('#tair')).toContainText('Luftrommet er ikke hentet ennå.');
   const club = await page.evaluate(async () => { const r = await fetch('/api/airspace'); return { status: r.status, body: await r.json() }; });
   expect(club.body.zones).toBeUndefined();
+});
+
+test('på mobil: trykk på kartet for å lage oppgaven, trykk på et punkt for å endre radius, og endre starttiden', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const m = await ctx.newPage();
+  m.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+  await m.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await m.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: 1, zones: [] } }));
+  await m.goto('/');
+  await m.waitForFunction(() => window.Store);
+  await Promise.all([m.waitForEvent('load'), m.evaluate(() => Store.login('klubbvenn', 'Test'))]);
+  await m.waitForFunction(() => window.Store?.me);
+  await m.evaluate(() => { location.hash = '#/oppgaver/ny'; });
+  await m.locator('[name=tname]').fill('Mobiltest');
+  await m.locator('#taskmap').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const box = await m.locator('#taskmap').boundingBox();
+  // Avgang, start og mål med tre trykk
+  for (const [x, y] of [[0.3, 0.6], [0.32, 0.55], [0.8, 0.3]]) await m.touchscreen.tap(box.x + box.width * x, box.y + box.height * y);
+  await expect(m.locator('#tpts tbody tr .tcode')).toHaveText(['TAKEOFF', 'SSS', 'GOAL']);
+  await expect(m.locator('#tstate')).toHaveText('Lagret');
+  await m.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
+  // Trykk på GOAL på kartet og velg 2 km
+  await m.locator('#tsel [aria-label=Lukk]').tap();
+  await m.locator('#taskmap .tnum span', { hasText: /^GOAL$/ }).tap();
+  await expect(m.locator('#tsel .tcode')).toHaveText('GOAL');
+  await m.locator('#tsel').getByRole('button', { name: '2 km' }).tap();
+  await expect(m.locator('#tsel').getByRole('button', { name: '2 km' })).toHaveAttribute('aria-pressed', 'true');
+  // Starttiden ligger øverst og lagres med en gang
+  await m.locator('[name=topen]').fill('12:30');
+  await expect(m.locator('#tstate')).toHaveText('Lagret');
+  await m.waitForFunction(() => { const t = Store.LS.get('tasks', []).find((x) => x.name === 'Mobiltest'); return t && t.startOpen === '12:30' && t.tps[2].r === 2000; });
+  expect(await m.evaluate(() => [document.documentElement.scrollWidth, innerWidth])).toEqual([390, 390]);
+  await m.screenshot({ path: test.info().outputPath('mobil.png') });
+  await ctx.close();
 });
