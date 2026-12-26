@@ -9,6 +9,7 @@
 //   offentlig – alle innloggede
 // Andre enn eieren får aldri notater, vinge-id eller private felt, og kan ikke endre eller slette.
 
+import { isKontoPath, konto } from './konto.js';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { staticFile } from './files.js';
 import { traceFrom, traceFields, shortId } from './trace.js';
@@ -513,6 +514,8 @@ function asData(res) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    // Den felles kontoen (src/konto.js): /konto/ og /api/konto/
+    if (isKontoPath(url.pathname)) return konto(req, env);
     if (!url.pathname.startsWith('/api/')) return staticFile(req, env, url);
     await loadClubs(env);
     const t = Date.now(), path = url.pathname.slice(4), res = asData(await answer(req, env, url));

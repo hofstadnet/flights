@@ -8,7 +8,8 @@ Access står foran `/api/`. Forsiden og personvernsiden er åpne ([0006](decisio
 Lokalt (`npm run dev`, http://localhost:4341/) finnes testbrukere med falsk innlogging. Tilgangen håndheves på
 serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstart.
 
-Værtjenesten (eget repo, `hofstadnet/wx`) har ingen egen tilgangsliste. Den spør Workeren over service binding
+Værtjenesten (eget repo, `hofstadnet/wx`) spør nå den felles kontoen (`hofstadnet/account`), og bruker bare dette
+kallet når den bindingen mangler. Før det spurte den Workeren over service binding
 (`FlightsAccess.hasWeatherAccess(email)` i `src/worker.js`), som svarer ja eller nei ut fra den samme lista som
 innloggingen: eieren, `ALLOWED_USERS` og tilgangene eieren har gitt i appen. Kallet endrer ingenting og gir ingen
 andre data.
