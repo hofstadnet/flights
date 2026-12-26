@@ -238,7 +238,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // meter, over bakken (GND) eller over havet (MSL og flygenivå).
   const FT = 0.3048;
   const asM = (l) => ({ m: l.unit === 'FL' ? l.value * 100 * FT : l.unit === 'M' ? l.value : l.value * FT, gnd: l.ref === 'GND' });
-  const asText = (l) => (l.ref === 'GND' && !l.value ? 'bakken' : l.unit === 'FL' ? `FL${l.value}` : `${num(l.value)} ${l.unit === 'M' ? 'm' : 'ft'} ${l.ref === 'GND' ? 'over bakken' : 'MSL'} (${num(asM(l).m)} m)`);
+  // Grensen som tekst, med meter i tillegg (rundet til 10). FL regnes fra standardtrykk, så meteren er omtrentlig.
+  const m10 = (v) => Math.round(v / 10) * 10;
+  const asText = (l) => (l.ref === 'GND' && !l.value ? 'bakken' : l.unit === 'FL' ? `FL${l.value} (ca. ${num(m10(asM(l).m))} m)`
+    : l.unit === 'M' ? `${num(l.value)} m ${l.ref === 'GND' ? 'over bakken' : 'MSL'} (${num(m10(l.value / FT))} ft)`
+      : `${num(l.value)} ft ${l.ref === 'GND' ? 'over bakken' : 'MSL'} (${num(m10(asM(l).m))} m)`);
   const AS_COLOR = (q) => (['R', 'P'].includes(q.type) ? '#e8364f' : q.type === 'D' || q.type === 'MTA' || q.type === 'TSA' || q.type === 'TRA' ? '#ff8a3d' : ['CTR', 'TMA', 'CTA', 'ATZ', 'MCTR'].includes(q.type) ? '#3b82f6' : q.type === 'TIZ' || q.type === 'TIA' || q.type === 'RMZ' || q.type === 'TMZ' ? '#a855f7' : q.type === 'ASRA' || q.type === 'GLIDING' ? '#4cc38a' : '#8a94a6');
   const AS_CHECK = { cls: 'klassen', lo: 'nedre grense' };
   // Siste svar: kreditering, merknad og tidspunkt til teksten ved kartene
