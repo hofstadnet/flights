@@ -30,7 +30,6 @@ export const SOURCES = {
     links: { trip: `https://kilde.${X}/side?tur={id}`, start: `https://kilde.${X}/side?l=1&a=22&country_id={country}&start_id={id}`, pilot: `https://kilde.${X}/side?pilot={id}` },
   },
   app: { label: 'Testappen', extPlatform: 'turkilde' },
-  airspace: { label: 'Testluftrom' },
   register: { label: 'Testregisteret', short: 'TR', sites: [] },
   clubs: { label: 'Testforbundet' },
   server: {

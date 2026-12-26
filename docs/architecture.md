@@ -53,7 +53,8 @@ flowchart LR
   browser -->|"bokmerke i pilotens egen økt"| source
   browser -->|"kartfliser og oppslag"| maps
   browser -->|"turer og spor"| worker
-  worker -->|"egne turer (OAuth), luftrom og startsteder"| app
+  worker -->|"egne turer (OAuth) og startsteder"| app
+  worker -->|"luftrom (AirspaceApi)"| airspace["Luftromstjenesten"]
   worker -->|"rute og dag, aldri hvem"| archive
   worker -->|"hver 6. time"| comps
 ```

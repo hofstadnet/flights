@@ -1,6 +1,6 @@
 // Appkoblingen: kobling til en flyapp med eget API (adressen i oppsettet for kildene, server.app.base i src/sources.js).
 //
-// Åpne data (ingen innlogging hos appen): startsteder i nærheten og luftrom for et område.
+// Åpne data (ingen innlogging hos appen): startsteder i nærheten. Luftrommet kommer fra den felles luftromstjenesten.
 // Egne turer: OAuth 2 med PKCE. Flyloggen registrerer seg selv som klient (dynamisk registrering).
 // Tokenet lagres kryptert (AES-GCM, nøkkel i TOKEN_KEY) i D1 og sendes aldri til nettleseren.
 // API-et hos appen kan bare lese. Tokenet varer i 90 dager.
@@ -202,16 +202,5 @@ export async function appRoutes(path, m, req, env, url, me, h) {
     const j = await res.json();
     return h.json({ sites: (j.sites || []).slice(0, 10).map((s) => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lng, ele: s.altitude, distance: s.distance_m, country: s.country_code, wind: s.wind_directions || null })) });
   }
-  if (sub === '/airspaces' && m === 'GET') {
-    const b = (url.searchParams.get('b') || '').split(',').map(Number);
-    if (b.length !== 4 || b.some((v) => !Number.isFinite(v)) || b[0] >= b[2] || b[1] >= b[3] || b[2] - b[0] > 6 || b[3] - b[1] > 4) return h.err(400, 'Ugyldig område');
-    const q = b.map((v) => v.toFixed(3)).join(',');
-    let res = await fetchOut(`${await baseOf(env)}/api/airspaces?bounds=${q}`, { cf: { cacheTtl: 86400 } }, { stream: true });
-    // Kald hurtigbuffer hos appRef: prøv én gang til etter en liten pause
-    if (res.ok && res.headers.get('X-Cold-Blocks')) { await new Promise((x) => setTimeout(x, 1500)); res = await fetchOut(`${await baseOf(env)}/api/airspaces?bounds=${q}`, {}, { stream: true }); }
-    if (!res.ok) return h.err(502, 'Appen svarte ' + res.status);
-    return new Response(res.body, { headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
-  }
-
   return h.err(404, 'Ukjent adresse');
 }

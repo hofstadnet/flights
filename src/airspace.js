@@ -1,53 +1,87 @@
-// Luftrommet i Norge fra fila i oppsettet for kildene (server.airspace.zones, GeoJSON tolket fra AIP). Jobben «airspace»
-// henter fila én gang i døgnet og lagrer sonene i R2 (airspace/no.json). Innloggede kan hente sonene i et område og taket over et punkt.
-// Geometrien er felles med nettleseren (public/js/airspace.js). Ingenting om brukeren sendes til kilden.
+// Luftrommet kommer fra den felles luftromstjenesten (hofstadnet/airspace) over service binding AIRSPACE (RPC
+// AirspaceApi, kopien av kontrakten i contracts/rpc/AirspaceApi.json). Flyloggen henter ikke luftrom selv.
+//   GET /api/airspace?bbox=vest,sør,øst,nord         sonene som GeoJSON, til kartene og 3D
+//   GET /api/airspace/zones?bbox=…  eller ?lat=&lon= sonene i formatet til public/js/airspace.js, og taket over et punkt
+// Svarer tjenesten ikke, gis det siste svaret for samme område (Cache API, høyst 14 dager), med tidspunktet og
+// stale: true, så siden kan si hvor gammelt det er. Finnes ikke noe, sier svaret at luftrommet mangler.
+// Ingenting om brukeren sendes videre: bare området eller punktet.
 import '../public/js/airspace.js';
-import { loadSources, pick } from './sources.js';
 
-export const KEY = 'airspace/no.json';
-const MAX_BYTES = 5 * 1024 * 1024, DAY = 864e5;
 const { Airspace } = globalThis;
 export { Airspace };
 
-// Henter på nytt når kopien er over et døgn gammel. En feil eller et svar uten soner rører ikke det som er lagret.
-export async function refreshAirspace(env, { now = Date.now(), fetcher = fetch, force = false } = {}) {
-  const head = await env.TRACKS.head(KEY);
-  if (!force && head && now - Number(head.customMetadata?.at || 0) < DAY) return 'fersk';
-  const source = pick(await loadSources(env), 'server.airspace.zones');
-  if (!source) return 'kilden er ikke satt opp';
-  const r = await fetcher(source, { signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error('Luftrommet svarte ' + r.status);
-  const text = await r.text();
-  if (text.length > MAX_BYTES) throw new Error('Luftromsfila er for stor');
-  const zones = Airspace.compact(JSON.parse(text));
-  if (zones.length < 50) throw new Error('Luftromsfila har for få soner: ' + zones.length);
-  await env.TRACKS.put(KEY, JSON.stringify(zones), { httpMetadata: { contentType: 'application/json' }, customMetadata: { at: String(now), n: String(zones.length) } });
-  return `${zones.length} soner`;
-}
+const KEEP = 14 * 864e5;
+const CACHE_HOST = 'https://airspace-cache.invalid';
 
-// Sonene holdes i minnet i Workeren til kopien i R2 er byttet
-let mem = null;
-async function load(env) {
-  const o = await env.TRACKS.get(KEY);
-  if (!o) return null;
-  const at = Number(o.customMetadata?.at || 0);
-  if (mem && mem.at === at) { await o.body?.cancel?.(); return mem; }
-  mem = { at, zones: JSON.parse(await o.text()) };
-  return mem;
-}
+// Typene hos tjenesten til klassene i public/js/airspace.js: kontrollert luftrom med ICAO-klassen, ellers en gruppe
+const GROUP = { R: 'R', P: 'R', D: 'Q', MTA: 'Q', TSA: 'Q', TRA: 'Q', ALERT: 'Q', WARNING: 'Q', ASRA: 'Luftsport', GLIDING: 'Luftsport', TIZ: 'G', TIA: 'G' };
+const CONTROLLED = new Set(['CTR', 'TMA', 'CTA', 'ATZ', 'MATZ', 'MCTR']);
+export const groupOf = (z) => (CONTROLLED.has(z.type) ? z.cls || z.type : GROUP[z.type] || z.type);
+
+// En sone fra tjenesten til formatet oppgavene og termikken bruker ({ name, cls, lo, hi, poly })
+export const toTask = (z) => ({ name: z.name, cls: groupOf(z), lo: z.lo, hi: z.hi, ...(z.loGnd ? { loGnd: true } : {}), poly: z.poly });
+
+// En sone fra tjenesten til GeoJSON for kartene
+export const toFeature = (z) => ({
+  type: 'Feature',
+  geometry: { type: 'Polygon', coordinates: [[...z.poly, z.poly[0]]] },
+  properties: {
+    id: z.id, name: z.name, type: z.type, typeLabel: z.typeLabel, class: z.cls, lower: z.lower, upper: z.upper,
+    byNotam: !!z.byNotam, onRequest: !!z.onRequest, ...(z.activity ? { activity: z.activity } : {}), ...(z.check ? { check: z.check } : {}),
+  },
+});
+
 const num = (v, lo, hi) => { const x = Number(v); return v !== null && v !== '' && Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
+function bboxOf(q) {
+  const b = String(q.get('bbox') || '').split(',').map(Number);
+  if (b.length !== 4 || b.some((x) => !Number.isFinite(x)) || b[2] < b[0] || b[3] < b[1]) return null;
+  return b.map((x) => Math.round(x * 1000) / 1000);
+}
+const meta = (r) => ({ at: r.at ?? null, credit: r.credit || null, notice: r.notice || null });
 
-// GET /api/airspace/zones?bbox=minLon,minLat,maxLon,maxLat (høyst 3° hver vei) og ?lat=&lon= (taket over punktet)
-export async function airspaceRoute(env, url, h) {
-  const q = url.searchParams, data = await load(env);
-  if (!data) return h.json({ at: null, zones: [], ceiling: null });
+// Spør tjenesten, og husk svaret. Feiler den, brukes det siste svaret for samme spørsmål.
+async function ask(env, key, call, { caches: cs = globalThis.caches, now = Date.now() } = {}) {
+  const cache = cs?.default, req = new Request(`${CACHE_HOST}/${key}`);
+  let r = null;
+  try { r = env.AIRSPACE ? await call() : null; } catch { r = null; }
+  if (r?.ok) {
+    try { await cache?.put(req, new Response(JSON.stringify({ saved: now, r }), { headers: { 'Cache-Control': `max-age=${KEEP / 1000}` } })); } catch { /* ingen kopi */ }
+    return { ...r, stale: false };
+  }
+  if (r && r.ok === false && r.error && !/tjenesten/.test(r.error)) return { ...r, bad: true };
+  try {
+    const hit = await cache?.match(req);
+    if (hit) { const j = await hit.json(); if (j?.r?.ok && now - j.saved < KEEP) return { ...j.r, stale: true }; }
+  } catch { /* ingen kopi */ }
+  return null;
+}
+
+// GET /api/airspace?bbox=…
+export async function airspaceGeo(env, url, h, opts) {
+  const b = bboxOf(url.searchParams);
+  if (!b) return h.err(400, 'Mangler område (bbox=vest,sør,øst,nord)');
+  const r = await ask(env, 'geo/' + b.join(','), () => env.AIRSPACE.zones({ bbox: b, maxLo: 6000 }), opts);
+  if (!r) return h.json({ type: 'FeatureCollection', features: [], at: null, missing: true });
+  if (r.bad) return h.err(400, r.error);
+  return h.json({ type: 'FeatureCollection', ...meta(r), stale: r.stale, features: (r.zones || []).map(toFeature) });
+}
+
+// GET /api/airspace/zones?bbox=… eller ?lat=&lon=
+export async function airspaceRoute(env, url, h, opts) {
+  const q = url.searchParams;
   const lat = num(q.get('lat'), -90, 90), lon = num(q.get('lon'), -180, 180);
   if (lat != null && lon != null) {
-    return h.json({ at: data.at, ceiling: Airspace.ceilingAt(data.zones, lat, lon), zones: Airspace.zonesAt(data.zones, lat, lon).map(({ name, cls, lo, hi }) => ({ name, cls, lo, hi })) });
+    const p = { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
+    const r = await ask(env, `at/${p.lat},${p.lon}`, () => env.AIRSPACE.at(p), opts);
+    if (!r) return h.json({ at: null, missing: true, ceiling: null, zones: [] });
+    if (r.bad) return h.err(400, r.error);
+    const c = r.ceiling;
+    return h.json({ ...meta(r), stale: r.stale, ceiling: c ? { ceiling: c.m, gnd: !!c.gnd, name: c.name, cls: c.cls } : null, zones: (r.zones || []).map(({ name, lo, hi, ...z }) => ({ name, cls: groupOf(z), lo, hi })) });
   }
-  const b = String(q.get('bbox') || '').split(',').map(Number);
-  if (b.length !== 4 || b.some((x) => !Number.isFinite(x)) || b[2] < b[0] || b[3] < b[1] || b[2] - b[0] > 3 || b[3] - b[1] > 3) return h.err(400, 'Mangler område (bbox) eller punkt (lat og lon)');
-  const zones = data.zones.filter((z) => { const [x0, y0, x1, y1] = z.bb || (z.bb = z.poly.reduce((a, [x, y]) => [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)], [Infinity, Infinity, -Infinity, -Infinity])); return x1 >= b[0] && x0 <= b[2] && y1 >= b[1] && y0 <= b[3]; })
-    .map(({ name, cls, lo, hi, poly }) => ({ name, cls, lo, hi, poly }));
-  return h.json({ at: data.at, zones });
+  const b = bboxOf(q);
+  if (!b) return h.err(400, 'Mangler område (bbox) eller punkt (lat og lon)');
+  const r = await ask(env, 'zones/' + b.join(','), () => env.AIRSPACE.zones({ bbox: b }), opts);
+  if (!r) return h.json({ at: null, missing: true, zones: [] });
+  if (r.bad) return h.err(400, r.error);
+  return h.json({ ...meta(r), stale: r.stale, zones: (r.zones || []).map(toTask) });
 }

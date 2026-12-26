@@ -34,3 +34,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0029](0029-personvern-pa-hofstad-net.md) | Personvernet står på den felles personvernsiden på hofstad.net | Vedtatt |
 | [0030](0030-flydager-til-vaertjenesten.md) | Tall per startsted og dag fra klubbturene går til værtjenesten | Vedtatt |
 | [0031](0031-kildene-star-utenfor-repoet.md) | Navnene og adressene på kildene står utenfor repoet | Vedtatt |
+| [0032](0032-luftrom-fra-felles-tjeneste.md) | Luftrommet kommer fra den felles luftromstjenesten | Vedtatt |

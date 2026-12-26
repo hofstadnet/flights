@@ -11,7 +11,6 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { staticFile } from './files.js';
-import { loadSources, pick as cfgAt } from './sources.js';
 import { appSchema, appRoutes } from './applink.js';
 import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { backup } from './backup.js';
@@ -28,7 +27,6 @@ import { logError } from './log.js';
 import { readBody } from './body.js';
 import { auditSchema, auditRoutes, actor, audit, note, prune } from './audit.js';
 import { compSchema, compRoutes, compSources, refreshCompetitions } from './competitions.js';
-import { fetchOut } from './outbound.js';
 import { latin1Encode, readTrack, trackFor } from './tracktext.js';
 import { compressOld } from './r2text.js';
 import { wxSchema, wxRoute, weatherJob } from './weather.js';
@@ -40,7 +38,7 @@ import { extStatsRoutes } from './extstats.js';
 import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
-import { airspaceRoute, refreshAirspace } from './airspace.js';
+import { airspaceRoute, airspaceGeo } from './airspace.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
@@ -341,9 +339,10 @@ async function api(req, env, url) {
 
   // Modellvær for en rute og en dag (src/weather.js)
   if (path === '/wx' && m === 'GET') return wxRoute(env, url, { json, err }, me);
-  // Luftrommet (src/airspace.js): sonene i et område eller taket over et punkt, for alle innloggede. Egen adresse, så den
-  // ikke tar over /airspace under, som gir klubbens luftrom til kartene.
+  // Luftrommet fra den felles luftromstjenesten (src/airspace.js), for alle innloggede: sonene i et område eller taket
+  // over et punkt til oppgavene og termikken, og som GeoJSON til kartene
   if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
+  if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
@@ -359,16 +358,6 @@ async function api(req, env, url) {
   if (path === '/flights' && m === 'GET') {
     const list = await listFlights(me, env), v = await sha256(JSON.stringify(list));
     return json(url.searchParams.get('have') === v ? { v, same: true } : { v, ...list });
-  }
-
-  // Luftrom nær klubbens flysteder fra fila i oppsettet for kildene (server.airspace.club, oppdateres hos kilden én gang i
-  // måneden). Fila har ikke CORS, så Workeren henter den.
-  if (path === '/airspace' && m === 'GET') {
-    const src = cfgAt(await loadSources(env), 'server.airspace.club');
-    if (!src) return err(404, 'Luftrommet er ikke satt opp');
-    const r = await fetchOut(src, { cf: { cacheTtl: 86400, cacheEverything: true } }, { stream: true });
-    if (!r.ok) return err(502, 'Fikk ikke hentet luftrommet');
-    return new Response(r.body, { headers: { 'Content-Type': 'application/geo+json; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
 
   let r = path.match(/^\/flights\/([A-Za-z0-9_-]{1,64})$/);
@@ -539,9 +528,7 @@ export default {
       ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],
       ['forecast', () => forecastJob(env)],
       // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)
-      ['klaff', later((db) => klaffJob(env, db))],
-      // Luftrommet: ser bare på datoen til kopien, og henter på nytt én gang i døgnet
-      ['airspace', () => refreshAirspace(env)]];
+      ['klaff', later((db) => klaffJob(env, db))]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });

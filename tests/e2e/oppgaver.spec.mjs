@@ -27,7 +27,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   // Oppdiktet luftrom: en TMA fra 1372 moh over hele området
   const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-  await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: 1, zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
+  await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: Date.UTC(2026, 11, 26), credit: { label: 'Prøvekilden', license: 'CC BY-NC 4.0' }, notice: 'Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.', zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
@@ -60,6 +60,8 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
   await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
   await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 372 moh (Prøve TMA), 472 m over start.');
+  // Kilden, lisensen, når det ble hentet og at AIP og NOTAM gjelder, står ved teksten
+  await expect(page.locator('#tair')).toContainText('Luftrom fra Prøvekilden, CC BY-NC 4.0 (hentet 26. des. 2026). Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.');
   await page.getByRole('button', { name: 'Vis QR-kode' }).click();
   await expect(page.locator('#tqrbox')).toBeVisible();
   expect(await page.locator('#tqrc').evaluate((c) => c.width)).toBeGreaterThan(100);
@@ -156,15 +158,18 @@ test('forslag for dagen: uten varsel sier siden fra i stedet for å foreslå noe
 });
 
 // Feil fra drift: langt nord ble området for luftrommet over 3° bredt, så serveren svarte 400 og siden sa «Fikk ikke
-// hentet luftrommet». Og sonene for oppgavene tok over adressen til klubbens luftrom, som kartene bruker.
-test('luftrommet hentes også for oppgaver langt nord, og klubbens luftrom har fortsatt sin egen adresse', async () => {
+// hentet luftrommet». Og sonene for oppgavene tok over adressen til luftrommet for kartene.
+// Lokalt kjører ikke luftromstjenesten: da skal siden si at luftrommet mangler, aldri at det ikke finnes noe.
+test('luftrommet hentes også for oppgaver langt nord, og kartene har fortsatt sin egen adresse', async () => {
   await page.unroute('**/api/airspace/zones?*');
   const north = { ...xctsk, turnpoints: xctsk.turnpoints.map((p, i) => ({ ...p, waypoint: { ...p.waypoint, lat: 69.5, lon: 18 + i * 0.03 } })) };
   await page.evaluate(() => { location.hash = '#/oppgaver'; });
   await page.setInputFiles('#timp', { name: 'Nord.xctsk', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(north)) });
   await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
-  // Den lokale serveren har ikke hentet luftrommet, men svarer uten feil
-  await expect(page.locator('#tair')).toContainText('Luftrommet er ikke hentet ennå.');
-  const club = await page.evaluate(async () => { const r = await fetch('/api/airspace'); return { status: r.status, body: await r.json() }; });
-  expect(club.body.zones).toBeUndefined();
+  await expect(page.locator('#tair')).toContainText('Luftrommet mangler: tjenesten svarer ikke.');
+  const geo = await page.evaluate(async () => { const r = await fetch('/api/airspace?bbox=17,69,19,70'); return { status: r.status, body: await r.json() }; });
+  expect(geo.status).toBe(200);
+  expect(geo.body.zones).toBeUndefined();
+  expect(geo.body.missing).toBe(true);
+  expect(geo.body.features).toEqual([]);
 });

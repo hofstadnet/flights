@@ -91,8 +91,8 @@ Forsiden er åpen for alle ([beslutning 0006](decisions/0006-apen-forside-og-per
 Siden «App» kobler flyloggen til en flyapp med eget API (adressen er `server.app.base` i oppsettet, se [kilder.md](kilder.md)). API-et der kan bare lese.
 Henting av turene krever et abonnement i appen. Uten det svarer appen 403, og flyloggen viser forklaringen derfra.
 
-- Uten kobling: startsteder i nærheten (navn, høyde, vindretninger) brukes først når ukjente startsteder slås opp, og
-  luftrom for områder utenfor klubbens region (luftromskilden til klubben brukes innenfor 60 km fra klubbens flysteder).
+- Uten kobling: startsteder i nærheten (navn, høyde, vindretninger) brukes først når ukjente startsteder slås opp.
+  Luftrommet kommer fra den felles luftromstjenesten, ikke fra appen.
 - Med kobling (OAuth 2 med PKCE, dynamisk registrert klient, scopes `flights:read world:read`): turene hentes og kobles
   til turene i loggen på starttid. Tallene fra appen vises på turen («Samme tur i appen»), og turer som bare
   finnes i appen, kan lastes ned som IGC og importeres.
@@ -896,19 +896,24 @@ Beslutning 0026. Koden er i `src/stations.js`.
     mot stedet med mest termikk i turene. Vendepunktene flyttes til termikk fra turene, eller kjente steder, når de
     ligger nær nok. Målet er landingen til startstedet når den er innen 5 km, ellers tilbake til start.
   - Grenseverdiene er forsiktige og står i koden. Teksten sier at forslagene ikke er en vurdering av om det er trygt.
-- Luftrom: jobben «airspace» (hver time, henter bare når kopien er over et døgn gammel) laster ned luftromsfila for
-  Norge fra luftromskilden (`server.airspace.zones`, tolket fra AIP) og lagrer sonene med navn, klasse og grenser i moh i
-  R2 (`airspace/no.json`, ikke i sikkerhetskopien, kan hentes på nytt). Et svar med under 50 soner eller en feil rører
-  ikke kopien. `GET /api/airspace/zones?bbox=vest,sør,øst,nord` (høyst 3°) gir sonene i et område, og `?lat=&lon=` taket over
-  et punkt, for alle innloggede. Geometrien er felles for nettleseren og Workeren (`public/js/airspace.js`:
-  `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
+- Luftrom: kommer fra den felles luftromstjenesten (hofstadnet/airspace, Workeren `hofstadnet-airspace`) over service
+  binding `AIRSPACE` ([beslutning 0032](decisions/0032-luftrom-fra-felles-tjeneste.md)). Den henter luftrommet for
+  Norge, Sverige og Finland én gang i døgnet og kontrollerer det mot en annen kilde. Flyloggen henter ikke luftrom selv.
+  `GET /api/airspace/zones?bbox=vest,sør,øst,nord` (høyst 8°) gir sonene i et område, og `?lat=&lon=` taket over et punkt,
+  til oppgavene og termikken. `GET /api/airspace?bbox=…` gir sonene som GeoJSON til kartene og 3D (bare soner som
+  starter under 6000 m). Svarene har kreditering (`credit`), merknaden om at AIP og NOTAM gjelder (`notice`) og når
+  luftrommet ble hentet (`at`). Svarer ikke tjenesten, gir Workeren det siste svaret for samme område (Cache API, høyst
+  14 dager) med `stale: true`, og ellers `missing: true`, så siden sier at luftrommet mangler. Soner der kildene er
+  uenige om klasse eller nedre grense, er merket (`check`), og siden ber om å sjekke AIP. Geometrien er felles for
+  nettleseren og Workeren (`public/js/airspace.js`: `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
 - Debriefen på tursiden: når du gikk ut av termikken mens det fortsatt steg (innsikten «early»), sjekkes det om
   toppen av termikken lå fra 150 m under til 50 m over taket i kontrollert luftrom der (`exitsAtCeiling`). Da står det at
   luftrommet kan forklare utgangen, med sonen og taket. Termikken kappes ikke ved grensen, og klarering kan gi et annet tak.
 - Oppgaven og hvert dagsforslag viser laveste tak i kontrollert luftrom (klasse C og D: TMA, CTA og CTR) langs den
   optimerte ruta, i moh og over start, og restriksjons-, fare- og luftsportsområder ruta går gjennom, som kan være
-  aktive. Kartet på oppgaven tegner kontrollert luftrom med heltrukken kant og de andre stiplet. Teksten sier at
-  grensene er uten ansvar og at AIP og NOTAM må sjekkes.
+  aktive. Kartet på oppgaven tegner kontrollert luftrom med heltrukken kant og de andre stiplet. Teksten sier hvor
+  luftrommet kommer fra og når det ble hentet, at det kan være ufullstendig, og at AIP og NOTAM gjelder. Kartene viser
+  krediteringen i hjørnet når laget Luftrom er på, og kartet over flysteder henter luftrommet for området som vises.
 
 ## Konkurranser
 
@@ -1040,7 +1045,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/trackstats.js` | Analysen av klubbsporene på serveren, den faste jobben «trackstats» hvert minutt (beslutning 0027). |
 | `src/browserglobals.js` | Lar Workeren bruke analysekoden fra `public/js/` (window og XML med xmldom). |
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
-| `src/applink.js` | Appkoblingen: OAuth, krypterte tokener, turer, IGC, startsteder og luftrom. |
+| `src/applink.js` | Appkoblingen: OAuth, krypterte tokener, turer, IGC og startsteder. |
 | `index.html` | Forsiden med innloggingen og appen. Åpen uten innlogging. |
 | `_redirects` | Sender `/personvern` videre til den felles personvernsiden på hofstad.net. |
 | `js/store.js` | Klient mot API-et. Turene hentes én gang og holdes i minnet. |
@@ -1063,7 +1068,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   filer med enhetstester, som `format.js`, `milestones.js` og `coach.js`, og felles hjelpere for siden til `ui.js`. Sidene
   blir i `app.js` til de har egne tester. Å laste sidene for klubbdata ved behov er vurdert og utsatt: de bruker mange
   hjelpere inne i `app.js`, `app.js` ligger i hurtigbufferen etter første besøk, og gevinsten er liten mot faren for feil.
-| `/api/airspace` | Luftrom fra luftromskilden til klubben (`server.airspace.club`), hentet av Workeren fordi fila mangler CORS. Dekker området rundt klubbens flysteder. Bare veiledende. |
+| `/api/airspace` | Luftrommet i et område (`?bbox=`) som GeoJSON, fra den felles luftromstjenesten. Bare veiledende. |
 
 XC-poengene er omtrentlige. En ekte løsning bør bruke `igc-xc-score` med regelsett for XContest, Leonardo og FFVL.
 
