@@ -85,6 +85,8 @@ test('turen scores mot oppgaven, både fra oppgaven og på tursiden', async () =
 test('et klikk på kartet legger til et punkt, som blir det nye målet, og spørsmålet kommer før ulagrede endringer forlates', async () => {
   await page.locator('#view tbody a').first().click();
   await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
+  // Kartet midt på skjermen, så klikket ikke treffer menyen nederst
+  await page.locator('#taskmap').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const box = await page.locator('#taskmap').boundingBox();
   await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.3);
   await expect(page.locator('#tpts tbody tr')).toHaveCount(5);
@@ -97,6 +99,28 @@ test('et klikk på kartet legger til et punkt, som blir det nye målet, og spør
   await expect(page.getByText('Oppgaven er lagret')).toBeVisible();
   const n = await page.evaluate(() => Store.LS.get('tasks', [])[0].tps.length);
   expect(n).toBe(5);
+});
+
+test('egen slutt på tidtakingen, retning på starten og beregnet tid per punkt, med kartet ved siden av på stor skjerm', async () => {
+  await expect(page.locator('#taskmap .tnum')).toHaveCount(5);
+  await page.locator('[name=tess]').check();
+  await expect(page.locator('#tpts tbody tr').nth(3)).toContainText('Slutt på tiden');
+  await expect(page.locator('#tsum')).toContainText('tiden stopper etter');
+  await page.locator('[name=topen]').fill('12:00');
+  await page.locator('[name=tspeed]').fill('30');
+  await page.locator('[name=tspeed]').dispatchEvent('change');
+  // Start kl. 12:00 på startsylinderen, og Bua 3 km øst minus radiusene i 30 km/t noen minutter etter
+  await expect(page.locator('#tpts tbody tr').nth(1).locator('td').nth(6)).toHaveText('12:00');
+  await expect(page.locator('#tpts tbody tr').nth(2).locator('td').nth(6)).toHaveText(/^12:0\d$/);
+  await page.locator('[name=tdir]').selectOption('enter');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const [m, p] = await page.evaluate(() => ['#taskmap', '#tpts'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
+  expect(m.right).toBeLessThanOrEqual(p.left);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.getByRole('button', { name: 'Lagre' }).click();
+  await expect(page.getByText('Oppgaven er lagret').last()).toBeVisible();
+  const saved = await page.evaluate(() => { const t = Store.LS.get('tasks', [])[0]; return { ess: t.ess, dir: t.dir, speed: t.speed, x: Tasks.toXctsk(t).turnpoints.map((p) => p.type || '') }; });
+  expect(saved).toEqual({ ess: true, dir: 'enter', speed: 30, x: ['TAKEOFF', 'SSS', '', 'ESS', ''] });
 });
 
 // Oppdiktet varsel: vest 3 m/s hele dagen, eller storm

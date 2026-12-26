@@ -23,11 +23,12 @@ function validAttempt(a) {
     && numIn(a.tagged, 0, LIMITS.points) && numIn(a.of, 0, LIMITS.points) && numIn(a.km, 0, 2000)
     && numIn(a.sec, 0, 86400, false) && numIn(a.kmh, 0, 500, false) && numIn(a.startT, 0, 1e14, false) && numIn(a.endT, 0, 1e14, false);
 }
-const TASK_KEYS = ['id', 'name', 'site', 'created', 'updated', 'takeoff', 'race', 'startOpen', 'deadline', 'tps', 'attempts'];
+const TASK_KEYS = ['id', 'name', 'site', 'created', 'updated', 'takeoff', 'race', 'ess', 'dir', 'speed', 'startOpen', 'deadline', 'tps', 'attempts'];
 function validTask(t) {
   return isObj(t) && only(t, TASK_KEYS) && id(t.id) && str(t.name, LIMITS.name, true) && str(t.site, 80)
     && numIn(t.created, 0, 1e14) && numIn(t.updated, 0, 1e14, false)
     && (t.takeoff == null || typeof t.takeoff === 'boolean') && (t.race == null || typeof t.race === 'boolean')
+    && (t.ess == null || typeof t.ess === 'boolean') && (t.dir == null || t.dir === 'exit' || t.dir === 'enter') && numIn(t.speed, 5, 80, false)
     && clock(t.startOpen) && clock(t.deadline)
     && Array.isArray(t.tps) && t.tps.length <= LIMITS.points && t.tps.every(validTp)
     && (t.attempts == null || (Array.isArray(t.attempts) && t.attempts.length <= LIMITS.attempts && t.attempts.every(validAttempt)));

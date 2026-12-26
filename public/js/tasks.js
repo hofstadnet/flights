@@ -15,16 +15,22 @@
   // Grensene, de samme som serveren sjekker (src/tasks.js)
   const LIMITS = { tasks: 200, points: 25, name: 60, attempts: 200, rMin: 50, rMax: 50000 };
   // Versjonen av scoringen. Endres regnene, scores forsøkene på nytt neste gang de vises.
-  const SCORE_VERSION = 1;
+  const SCORE_VERSION = 2;
 
   // Rollene følger av rekkefølgen, så oppgaven alltid er gyldig: første punkt er avgangen (når takeoff er på), neste er
-  // start (SSS), siste er mål, og det imellom er vendepunkter. Målet er også slutten på fartsetappen (ESS).
+  // start (SSS), siste er mål, og det imellom er vendepunkter. Målet er også slutten på tidtakingen (ESS), med mindre
+  // task.ess er på: da slutter tidtakingen ved nest siste punkt, og mål er en egen sylinder etterpå (som i konkurranser).
   function roles(task) {
-    const n = task.tps.length, off = task.takeoff === false ? 0 : 1;
-    return task.tps.map((_, i) => (i === n - 1 && i > off ? 'goal' : i === 0 && off ? 'takeoff' : i === off ? 'sss' : 'tp'));
+    const n = task.tps.length, off = task.takeoff === false ? 0 : 1, e = essIndex(task);
+    return task.tps.map((_, i) => (i === n - 1 && i > off ? 'goal' : i === 0 && off ? 'takeoff' : i === off ? 'sss' : i === e && i < n - 1 ? 'ess' : 'tp'));
   }
-  const ROLE_TEXT = { takeoff: 'Avgang', sss: 'Start', tp: 'Vendepunkt', goal: 'Mål' };
+  const ROLE_TEXT = { takeoff: 'Avgang', sss: 'Start', tp: 'Vendepunkt', ess: 'Slutt på tiden', goal: 'Mål' };
   const sssIndex = (task) => (task.takeoff === false ? 0 : 1);
+  // Punktet der tidtakingen slutter: nest siste når task.ess er på og det er minst ett punkt mellom start og det, ellers mål
+  const essIndex = (task) => {
+    const n = task.tps.length;
+    return task.ess && n - 2 > sssIndex(task) ? n - 2 : n - 1;
+  };
   // En oppgave trenger start og mål: minst to punkter etter avgangen
   const complete = (task) => task.tps.length >= sssIndex(task) + 2;
 
@@ -71,6 +77,10 @@
     return { pts, m: legs.reduce((x, y) => x + y, 0), legs };
   }
 
+  // Lengden på fartsetappen: den korteste veien fra start til slutten på tidtakingen, regnet for seg, så den ikke
+  // avhenger av hvor i ESS-sylinderen veien videre til mål går
+  const essDist = (task) => (essIndex(task) === task.tps.length - 1 ? optimize(task).m : optimize({ ...task, tps: task.tps.slice(0, essIndex(task) + 1) }).m);
+
   // Minste avstand fra sentrum c til linjestykket a–b, i meter (lokal projeksjon rundt c)
   function segDist(c, a, b) {
     const pr = projector(c), A = pr.xy(a), B = pr.xy(b);
@@ -84,12 +94,12 @@
   // vendepunkt, og det beste forsøket gjelder: i mål på kortest tid, ellers lengst distanse.
   // Svar: { v, started, made, tagged, of, km, sec, kmh, startT, endT }. tagged teller vendepunktene etter start, med mål.
   function score(task, points) {
-    const s = sssIndex(task), tps = task.tps, g = tps.length - 1, of = g - s;
+    const s = sssIndex(task), tps = task.tps, g = tps.length - 1, of = g - s, e = essIndex(task);
     const out = { v: SCORE_VERSION, started: false, made: false, tagged: 0, of, km: 0, sec: null, kmh: null, startT: null, endT: null };
     const P = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.t != null);
     if (!complete(task) || P.length < 2) return out;
     const opt = optimize(task);
-    const total = opt.m;
+    const total = opt.m, essM = essDist(task);
     // Det som står igjen fra et punkt når vendepunkt k er neste: fram til det optimerte punktet på k, og resten av veien
     const restFrom = []; let acc = 0;
     for (let k = g - s; k >= 0; k--) { restFrom[k] = acc; if (k > 0) acc += opt.legs[k - 1]; }
@@ -104,13 +114,14 @@
       let k = s + 1, endT = null, minRest = remaining(P[i0], k);
       for (let j = i0; j < P.length && k <= g; j++) {
         const tp = tps[k], hit = j > i0 ? segDist(tp, P[j - 1], P[j]) <= tp.r : inside(P[j], tp);
-        if (hit) { if (k === g) endT = P[j].t; k++; if (k <= g) minRest = Math.min(minRest, remaining(P[j], k)); continue; }
+        if (hit) { if (k === e) endT = P[j].t; k++; if (k <= g) minRest = Math.min(minRest, remaining(P[j], k)); continue; }
         minRest = Math.min(minRest, remaining(P[j], k));
       }
       const made = k > g;
       const r = { v: SCORE_VERSION, started: true, made, tagged: k - s - 1, of, km: made ? total / 1000 : Math.max(0, total - minRest) / 1000, startT: P[i0].t, endT,
         sec: made ? Math.round((endT - P[i0].t) / 1000) : null, kmh: null };
-      if (made && r.sec > 0) r.kmh = (total / 1000) / (r.sec / 3600);
+      // Farten er over fartsetappen, fra start til slutten på tidtakingen
+      if (made && r.sec > 0) r.kmh = (essM / 1000) / (r.sec / 3600);
       const better = !best || (r.made && (!best.made || r.sec < best.sec)) || (!r.made && !best.made && (r.tagged > best.tagged || (r.tagged === best.tagged && r.km > best.km)));
       if (better) best = r;
     }
@@ -133,8 +144,9 @@
     const t = new Date(guess - (asLocal - guess));
     return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:00Z`;
   }
-  // Retningen på starten: ut av sylinderen når avgangen ligger inne i den, ellers inn
+  // Retningen på starten: valgt i oppgaven (task.dir), ellers ut av sylinderen når avgangen ligger inne i den, ellers inn
   const startDir = (task) => {
+    if (task.dir === 'exit' || task.dir === 'enter') return task.dir.toUpperCase();
     const s = sssIndex(task);
     return s > 0 && dist(task.tps[0], task.tps[s]) < task.tps[s].r ? 'EXIT' : 'ENTER';
   };
@@ -147,7 +159,7 @@
     return {
       taskType: 'CLASSIC', version: 1, earthModel: 'WGS84',
       turnpoints: task.tps.map((p, i) => ({
-        ...(rl[i] === 'takeoff' ? { type: 'TAKEOFF' } : rl[i] === 'sss' ? { type: 'SSS' } : rl[i] === 'goal' ? { type: 'ESS' } : {}),
+        ...(rl[i] === 'takeoff' ? { type: 'TAKEOFF' } : rl[i] === 'sss' ? { type: 'SSS' } : rl[i] === 'ess' || (rl[i] === 'goal' && essIndex(task) === i) ? { type: 'ESS' } : {}),
         radius: Math.round(p.r), waypoint: { name: p.name || ROLE_TEXT[rl[i]], lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), altSmoothed: altOf(p) },
       })),
       takeoff: {},
@@ -178,7 +190,7 @@
     const v1 = toXctsk(task, day), rl = roles(task);
     const j = {
       taskType: 'CLASSIC', version: 2,
-      t: task.tps.map((p, i) => ({ z: encTp(p), n: v1.turnpoints[i].waypoint.name, ...(rl[i] === 'sss' ? { t: 2 } : rl[i] === 'goal' ? { t: 3 } : {}) })),
+      t: task.tps.map((p, i) => ({ z: encTp(p), n: v1.turnpoints[i].waypoint.name, ...(rl[i] === 'sss' ? { t: 2 } : v1.turnpoints[i].type === 'ESS' ? { t: 3 } : {}) })),
       s: { g: v1.sss.timeGates, d: v1.sss.direction === 'EXIT' ? 2 : 1, t: task.race ? 1 : 2 },
       g: { t: 2, d: v1.goal.deadline }, e: 0,
     };
@@ -218,7 +230,9 @@
     const sIdx = types.indexOf('SSS');
     const takeoff = sIdx > 0 || types[0] === 'TAKEOFF';
     if (sIdx > 1) tps.splice(1, sIdx - 1);
-    return { tps, takeoff, race: (j.sss?.type || '') === 'RACE' || j.s?.t === 1 };
+    const eIdx = types.lastIndexOf('ESS');
+    const dir = j.sss?.direction || (j.s?.d === 2 ? 'EXIT' : j.s?.d === 1 ? 'ENTER' : '');
+    return { tps, takeoff, race: (j.sss?.type || '') === 'RACE' || j.s?.t === 1, ess: eIdx >= 0 && eIdx === types.length - 2 && eIdx > sIdx, ...(dir === 'EXIT' || dir === 'ENTER' ? { dir: dir.toLowerCase() } : {}) };
   }
 
   // ---------- Forslag for dagen ----------
@@ -339,5 +353,5 @@
     return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   }
 
-  root.Tasks = { LIMITS, SCORE_VERSION, ROLE_TEXT, roles, complete, sssIndex, optimize, score, toXctsk, toQr, parse, utcTime, encNum, decNums, dist, suggest, badHour, WX };
+  root.Tasks = { LIMITS, SCORE_VERSION, ROLE_TEXT, roles, complete, sssIndex, essIndex, essDist, startDir, optimize, score, toXctsk, toQr, parse, utcTime, encNum, decNums, dist, suggest, badHour, WX };
 })(typeof window !== 'undefined' ? window : globalThis);

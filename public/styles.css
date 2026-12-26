@@ -959,15 +959,29 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 #tpts input { width: 100%; min-width: 7em; }
 #tpts input[type=number] { max-width: 7em; }
 .tdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.tdot.role-takeoff { background: #7A8A99; } .tdot.role-sss { background: #2E7D32; } .tdot.role-tp { background: #F28B3D; } .tdot.role-goal { background: #C62828; }
+.tdot.role-takeoff { background: #7A8A99; } .tdot.role-sss { background: #2E7D32; } .tdot.role-tp { background: #F28B3D; } .tdot.role-ess { background: #00838F; } .tdot.role-goal { background: #C62828; }
 .qrbox { margin-top: 12px; }
+/* Nummeret på punktet midt i sylinderen, i rollens farge */
+.tnum { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #fff; border: 2px solid #F28B3D; color: #12354A; font: 700 11px/1 system-ui, sans-serif; box-sizing: border-box; }
+.tnum.role-takeoff { border-color: #7A8A99; } .tnum.role-sss { border-color: #2E7D32; } .tnum.role-ess { border-color: #00838F; } .tnum.role-goal { border-color: #C62828; }
+#tpts .tleg { color: var(--soft); }
+#tpts td { vertical-align: middle; }
+/* Stor skjerm: kartet til venstre og punktene til høyre */
+@media (min-width: 1400px) {
+  .taskwide { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .taskwide > .card { position: sticky; top: 16px; margin-bottom: 0; }
+  .taskwide .taskmap { height: 620px; }
+  .taskside #tpts .rtext { display: none; }
+  .taskside #tpts input { min-width: 4em; }
+  .taskside #tpts input[type=number] { min-width: 6em; }
+}
 .sugs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
 .sug { border: 1px solid var(--line, #dde3e8); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .qrbox canvas { display: block; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 8px; }
 @media (max-width: 700px) {
   .taskmap { height: 300px; }
   /* Punktene får plass uten sidelengs rulling: nummeret og rolleteksten skjules, fargen viser rollen */
-  #tpts th:first-child, #tpts td:first-child, #tpts .rtext { display: none; }
+  #tpts th:first-child, #tpts td:first-child, #tpts .rtext, #tpts .tleg { display: none; }
   #tpts input { min-width: 0; padding-left: 6px; padding-right: 4px; } #tpts input[type=number] { width: 5.6em; max-width: 5.6em; }
   #tpts td, #tpts th { padding-left: 4px; padding-right: 4px; }
   #tpts .btn.sm { padding: 4px 7px; }

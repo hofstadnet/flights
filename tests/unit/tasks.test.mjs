@@ -104,6 +104,43 @@ test('QR-koden og fila leses inn igjen med samme punkter', () => {
   assert.throws(() => Tasks.parse('{"version":1,"turnpoints":[{"waypoint":{"lat":1,"lon":2}}]}'), /2 til/);
 });
 
+// Med egen slutt på tidtakingen: avgang, start, vendepunkt, ESS og mål et stykke etter
+const essTask = () => ({ ...task(), ess: true, tps: [...task().tps.slice(0, 3), { name: 'Slutt', lat: 60, lon: 10.2, r: 400 }, { name: 'Mål', lat: 60, lon: 10.25, r: 400 }] });
+
+test('med egen slutt på tidtakingen stopper tiden ved nest siste punkt, men mål må nås', () => {
+  const t = essTask();
+  assert.deepEqual(Tasks.roles(t), ['takeoff', 'sss', 'tp', 'ess', 'goal']);
+  assert.equal(Tasks.essIndex(t), 3);
+  // For få punkter: uten noe mellom start og nest siste blir det ikke egen slutt
+  assert.equal(Tasks.essIndex({ ...task(), ess: true, tps: task().tps.slice(0, 3) }), 2);
+  const r = Tasks.score(t, line(10, 10.26));
+  assert.equal(r.made, true);
+  const ess = Tasks.dist(t.tps[1], t.tps[3]) - 1000 - 400;
+  assert.ok(Math.abs(Tasks.essDist(t) - ess) < 5);
+  // Tiden er fram til ESS i 10 m/s, og farten regnes over fartsetappen
+  assert.ok(Math.abs(r.sec - ess / 10) < 6, `tid ${r.sec} mot ${ess / 10}`);
+  assert.ok(Math.abs(r.kmh - 36) < 0.5);
+  // Tar ESS, men ikke mål: ikke i mål
+  assert.equal(Tasks.score(t, line(10, 10.22)).made, false);
+});
+
+test('egen slutt på tidtakingen og valgt retning på starten følger med i fila og QR-koden', () => {
+  const t = { ...essTask(), dir: 'enter' };
+  const x = Tasks.toXctsk(t, '2026-07-01');
+  assert.deepEqual(x.turnpoints.map((p) => p.type || ''), ['TAKEOFF', 'SSS', '', 'ESS', '']);
+  assert.equal(x.sss.direction, 'ENTER');
+  const q = JSON.parse(Tasks.toQr(t, '2026-07-01').slice(6));
+  assert.deepEqual(q.t.map((p) => p.t || 0), [0, 2, 0, 3, 0]);
+  assert.equal(q.s.d, 1);
+  for (const text of [Tasks.toQr(t), JSON.stringify(x)]) {
+    const p = Tasks.parse(text);
+    assert.equal(p.ess, true);
+    assert.equal(p.dir, 'enter');
+  }
+  assert.equal(Tasks.parse(Tasks.toQr(task())).ess, false);
+  assert.equal(Tasks.startDir({ ...task(), dir: 'exit' }), 'EXIT');
+});
+
 test('serveren godtar bare oppgaver med kjente felt, grenser og uten HTML', () => {
   const t = task();
   const att = { flight: 'f1', date: '2026-07-01', ...Tasks.score(t, line(10, 10.21)) };
@@ -116,6 +153,10 @@ test('serveren godtar bare oppgaver med kjente felt, grenser og uten HTML', () =
   assert.equal(validTasks([{ ...t, tps: Array.from({ length: 26 }, () => t.tps[0]) }]), false);
   assert.equal(validTasks([{ ...t, tps: [{ ...t.tps[0], r: 10 }] }]), false);
   assert.equal(validTasks([{ ...t, startOpen: '25:00' }]), false);
+  assert.equal(validTasks([{ ...essTask(), dir: 'exit', speed: 25 }]), true);
+  assert.equal(validTasks([{ ...t, dir: 'opp' }]), false);
+  assert.equal(validTasks([{ ...t, speed: 500 }]), false);
+  assert.equal(validTasks([{ ...t, ess: 'ja' }]), false);
   assert.equal(validTasks([{ ...t, attempts: [{ ...att, flight: '../x' }] }]), false);
 });
 

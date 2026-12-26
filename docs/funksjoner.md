@@ -853,19 +853,27 @@ Beslutning 0026. Koden er i `src/stations.js`.
 
 - `#/oppgaver` (under «Meg» i menyen) har oppgaver som i en konkurranse: avgang, start (SSS), vendepunkter og mål,
   hver med en sylinder. Rollene følger av rekkefølgen: første punkt er avgangen (kan slås av), neste er start, siste er
-  mål (og slutten på fartsetappen), og resten er vendepunkter. Logikken ligger i `public/js/tasks.js`, uten DOM.
+  mål, og resten er vendepunkter. Målet er også slutten på tidtakingen (ESS), med mindre «Tiden stopper ved nest siste
+  punkt» er krysset av: da er nest siste punkt ESS og mål en egen sylinder etterpå, som i konkurranser. Logikken ligger
+  i `public/js/tasks.js`, uten DOM.
 - Punktene settes ut med klikk på kartet, fra kjente start- og landingssteder innen 40 km (prikkene på kartet), eller
   ved å velge startstedet. Navn og radius (50 m til 50 km) endres i tabellen, og punktene kan flyttes og fjernes. Siden
-  viser den optimerte lengden fra kanten av startsylinderen til kanten av målet, som i XCTrack.
+  viser den optimerte lengden fra kanten av startsylinderen til kanten av målet, som i XCTrack, og for hvert punkt
+  etappen og summen langs den veien, og beregnet klokkeslett ut fra startåpning og en valgt fart (standard 20 km/t).
+  Punktene har nummeret sitt på kartet. På skjermer fra 1400 px står kartet til venstre og punktene til høyre; på
+  mobil skjules etappe, sum og klokkeslett, og linja over tabellen viser lengden og tiden.
 - En oppgave kan leses inn fra en `.xctsk`-fil (XCTrack versjon 1 og 2, også teksten fra en QR-kode med `XCTSK:` eller
   `XCTSKZ:`). Punkter før start ut over avgangen tas ikke med.
 - «Vis QR-kode» viser oppgaven som QR-kode i XCTracks format versjon 2 (`XCTSK:` og JSON, koordinatene med Googles
   polyline-koding), tegnet på et lerret med biblioteket `qrcode-generator`. «Last ned .xctsk» gir fila i versjon 1.
-  Startåpning og frist er norsk tid den dagen fila lages, skrevet som UTC. Starten er «ut av» sylinderen når avgangen
-  ligger inne i den, ellers «inn i». Målet er alltid en sylinder.
+  Startåpning og frist er norsk tid den dagen fila lages, skrevet som UTC. Starten kan settes til «ut av» eller «inn i»
+  sylinderen; automatisk er den «ut av» når avgangen ligger inne i den, ellers «inn i». ESS får typen ESS i fila og
+  `t: 3` i QR-koden. Målet er alltid en sylinder. Retning og ESS leses også inn fra filer og QR-koder.
 - Scoring (`Tasks.score`, versjon i `SCORE_VERSION`): hver kryssing av kanten på startsylinderen er en mulig start, og
   sporet følges vendepunkt for vendepunkt (et linjestykke som går gjennom sylinderen teller, så glisne spor ikke mister
-  punkter). Det beste forsøket gjelder: i mål på kortest tid, ellers flest punkter og lengst distanse. Distansen er den
+  punkter). Tiden går fra start til ESS, og farten regnes over fartsetappen (den optimerte veien fra start til ESS,
+  regnet for seg), men forsøket er bare i mål når også målet er tatt. Det beste forsøket gjelder: i mål på kortest tid,
+  ellers flest punkter og lengst distanse. Distansen er den
   optimerte veien minus det som står igjen fra det beste punktet mot neste vendepunkt. Høyde og frister sjekkes ikke.
 - Tursiden viser kortet «Oppgaver» for egne turer med spor når en oppgave starter innen 5 km fra avgangen, med
   resultatet og beste tid fra før. Resultatet lagres på oppgaven. «Finn forsøk i turene mine» på oppgaven scorer de
