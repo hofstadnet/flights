@@ -4743,9 +4743,25 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   }
   // NOTAM rundt en oppgave (GET /api/notams). Mangler de eller er de gamle, står det, aldri at det ikke finnes noen.
   // Bygd som elementer, og teksten settes som tekst.
+  // Tidsrommet: neste 48 timer som standard (valget huskes). Det som er utenfor, står under «Utenfor tidsrommet».
+  const NOTAM_WHEN = [['now', 'nå'], ['48h', 'neste 48 timer'], ['today', 'i dag'], ['tomorrow', 'i morgen'], ['7d', 'neste 7 dager'], ['all', 'alle tider']];
+  function notamWindow(kind, now = Date.now()) {
+    const H = 3600e3, day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    if (kind === 'all') return null;
+    if (kind === 'now') return [now, now];
+    if (kind === '7d') return [now, now + 7 * 24 * H];
+    if (kind === 'today') return [now, day(now) + 24 * H];
+    if (kind === 'tomorrow') { const s0 = day(day(now) + 36 * H); return [s0, day(s0 + 36 * H)]; }
+    return [now, now + 48 * H];
+  }
+  const notamIn = (x, w) => !w || ((!x.starts || Date.parse(x.starts) <= w[1]) && (!x.ends || Date.parse(x.ends) >= w[0]));
+  let lastNotams = null;
   function notamBox(n) {
+    lastNotams = n;
     const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const box = mk('div', 'notams');
+    let kind = localStorage.getItem('flights.notamWhen') || '48h';
+    if (!NOTAM_WHEN.some(([k]) => k === kind)) kind = '48h';
     const utc = (iso) => new Date(iso).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
     const tail = () => {
       box.append(' ', n?.notice || 'Sjekk alltid offisielle NOTAM før flyging.');
@@ -4757,18 +4773,33 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (n.stale) box.append(mk('b', null, `NOTAM kan være utdatert (${age}).`), ' ');
     if (!n.notams.length) box.append(`Fant ingen NOTAM rundt oppgaven i våre data${n.stale ? '' : ` (${age})`}, men de kan mangle.`);
     else {
+      const now = Date.now(), win = notamWindow(kind, now), active = (x) => notamIn(x, [now, now]);
+      const sorted = [...n.notams].sort((a, b) => (active(b) - active(a)) || ((Date.parse(a.starts) || 0) - (Date.parse(b.starts) || 0)));
+      const main = sorted.filter((x) => notamIn(x, win)), later = sorted.filter((x) => !notamIn(x, win));
+      const label = NOTAM_WHEN.find(([k]) => k === kind)[1];
+      const sel = mk('select', 'notam-when');
+      sel.setAttribute('aria-label', 'Tidsrom for NOTAM');
+      for (const [k, t] of NOTAM_WHEN) { const o = mk('option', null, t); o.value = k; if (k === kind) o.selected = true; sel.append(o); }
+      sel.addEventListener('change', () => { localStorage.setItem('flights.notamWhen', sel.value); $('#tnotam').replaceChildren(notamBox(lastNotams)); });
+      const list = (xs) => {
+        const ol = mk('ol');
+        for (const x of xs) {
+          const li = mk('li');
+          li.append(mk('b', null, [x.number, x.loc].filter(Boolean).join(' ')));
+          if (active(x)) li.append(' ', mk('span', 'notam-now', 'Aktiv nå'));
+          li.append(mk('div', 'muted', `${x.starts ? utc(x.starts) : '?'} til ${x.ends ? utc(x.ends) + (x.estimated ? ' (anslått)' : '') : 'permanent'}${x.schedule ? ' · ' + x.schedule : ''}${x.lower || x.upper ? ` · ${x.lower ?? '?'}–${x.upper ?? '?'}` : ''}`));
+          li.append(mk('div', 'notam-text', x.text));
+          ol.append(li);
+        }
+        return ol;
+      };
       const d = mk('details', 'notam-list');
-      d.append(mk('summary', null, `${n.notams.length}${n.truncated ? '+' : ''} NOTAM rundt oppgaven${n.stale ? '' : ` (${age})`}`));
-      const ol = mk('ol');
-      for (const x of n.notams) {
-        const li = mk('li');
-        li.append(mk('b', null, [x.number, x.loc].filter(Boolean).join(' ')));
-        li.append(mk('div', 'muted', `${x.starts ? utc(x.starts) : '?'} til ${x.ends ? utc(x.ends) + (x.estimated ? ' (anslått)' : '') : 'permanent'}${x.schedule ? ' · ' + x.schedule : ''}${x.lower || x.upper ? ` · ${x.lower ?? '?'}–${x.upper ?? '?'}` : ''}`));
-        li.append(mk('div', 'notam-text', x.text));
-        ol.append(li);
-      }
-      d.append(ol);
-      box.append(d);
+      d.append(mk('summary', null, `${main.length}${n.truncated ? '+' : ''} NOTAM rundt oppgaven ${label}${n.stale ? '' : ` (${age})`}`));
+      d.append(list(main));
+      if (later.length) { const r = mk('details', 'notam-rest'); r.append(mk('summary', null, `Utenfor tidsrommet: ${later.length} til`), list(later)); d.append(r); }
+      const row = mk('label', 'notam-when-row', 'NOTAM for ');
+      row.append(sel);
+      box.append(row, d);
     }
     tail();
     return box;

@@ -31,7 +31,8 @@ test.beforeAll(async ({ browser }) => {
   // Oppdiktede NOTAM rundt oppgaven
   await page.route('**/api/notams?*', (r) => r.fulfill({ json: { missing: false, available: true, reason: null, updatedAt: '2026-12-26T18:00:00Z', stale: false,
     credit: { label: 'Offisielle NOTAM: Prøvekilden', href: 'https://notam.example.invalid/' }, notice: 'Prøvemerknad.', truncated: false,
-    notams: [{ id: 'n1', number: 'A0001/26', loc: 'XXBB', fir: 'XXAA', starts: '2026-12-26T06:00:00Z', ends: null, estimated: false, schedule: null, lower: null, upper: null, text: 'OPPDIKTET <b>PRØVE</b>' }] } }));
+    notams: [{ id: 'n1', number: 'A0001/26', loc: 'XXBB', fir: 'XXAA', starts: '2026-12-26T06:00:00Z', ends: null, estimated: false, schedule: null, lower: null, upper: null, text: 'OPPDIKTET <b>PRØVE</b>' },
+      { id: 'n2', number: 'A0002/26', loc: 'XXBB', fir: 'XXAA', starts: new Date(Date.now() + 5 * 864e5).toISOString(), ends: new Date(Date.now() + 6 * 864e5).toISOString(), estimated: false, schedule: null, lower: null, upper: null, text: 'OPPDIKTET SENERE' }] } }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
@@ -68,10 +69,18 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 372 moh (Prøve TMA), 472 m over start.');
   // Kilden, lisensen, når det ble hentet og at AIP og NOTAM gjelder, står ved teksten
   await expect(page.locator('#tair')).toContainText('Luftrom fra Prøvekilden, CC BY-NC 4.0 (hentet 26. des. 2026). Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.');
-  await expect(page.locator('#tnotam summary')).toHaveText(/^1 NOTAM rundt oppgaven \(oppdatert kl\. \d\d:\d\d\)$/);
-  await page.locator('#tnotam summary').click();
-  await expect(page.locator('#tnotam li')).toContainText('A0001/26 XXBB');
-  await expect(page.locator('#tnotam .notam-text')).toHaveText('OPPDIKTET <b>PRØVE</b>');
+  await expect(page.locator('#tnotam .notam-list > summary')).toHaveText(/^1 NOTAM rundt oppgaven neste 48 timer \(oppdatert kl\. \d\d:\d\d\)$/);
+  await page.locator('#tnotam .notam-list > summary').click();
+  await expect(page.locator('#tnotam li').first()).toContainText('A0001/26 XXBB');
+  await expect(page.locator('#tnotam .notam-now')).toHaveText('Aktiv nå');
+  // Det som starter om fem dager, står under «Utenfor tidsrommet», til tidsrommet er 7 dager
+  await expect(page.locator('#tnotam .notam-rest > summary')).toHaveText('Utenfor tidsrommet: 1 til');
+  await page.locator('#tnotam select').selectOption('7d');
+  await expect(page.locator('#tnotam .notam-list > summary')).toContainText('2 NOTAM rundt oppgaven neste 7 dager');
+  await expect(page.locator('#tnotam .notam-rest')).toHaveCount(0);
+  await page.locator('#tnotam select').selectOption('48h');
+  await page.locator('#tnotam .notam-list > summary').click();
+  await expect(page.locator('#tnotam .notam-text').first()).toHaveText('OPPDIKTET <b>PRØVE</b>');
   await expect(page.locator('#tnotam')).toContainText('Prøvemerknad.');
   await expect(page.locator('#tnotam a')).toHaveAttribute('href', 'https://notam.example.invalid/');
   await page.getByRole('button', { name: 'Vis QR-kode' }).click();
