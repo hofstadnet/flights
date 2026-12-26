@@ -1,7 +1,8 @@
 // Luftrom over et punkt og langs en oppgave: laveste tak i kontrollert luftrom (TMA, CTA og CTR), med navnet på sonen.
 // Felles for nettleseren (oppgavene, js/app.js) og Workeren (src/airspace.js), uten DOM. Sonene kommer fra den felles
 // luftromstjenesten (src/airspace.js gjør dem om), og kan være ufullstendige: siden sier alltid at AIP og NOTAM gjelder.
-// En sone er { name, cls, lo, hi, poly: [[lon, lat], …] }, med lo og hi i meter over havet.
+// En sone er { name, cls, lo, hi, loGnd?, poly: [[lon, lat], …] }, med lo og hi i meter over havet, eller over bakken
+// når loGnd er satt.
 (function (root) {
   'use strict';
   // Kontrollert luftrom gir taket. Restriksjons- og fareområder og luftsportsområder vises, men er aktive bare til tider.
@@ -37,26 +38,38 @@
       return c && t.endAlt >= c.ceiling - margin && t.endAlt <= c.ceiling + 50 ? { t, ...c } : null;
     }).filter(Boolean);
   }
-  // Langs en rute (punkter med lat og lon): laveste tak, og de andre sonene ruta går gjennom. Punktene fylles ut så
-  // det er høyst step meter mellom dem.
-  function alongRoute(zones, pts, step = 300) {
-    const R = 6371008.8, rad = Math.PI / 180;
-    const d = (a, b) => 2 * R * Math.asin(Math.min(1, Math.sqrt(Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2)));
-    const all = [];
-    pts.forEach((p, i) => {
-      if (!i) { all.push(p); return; }
-      const q = pts[i - 1], n = Math.max(1, Math.ceil(d(q, p) / step));
-      for (let k = 1; k <= n; k++) all.push({ lat: q.lat + ((p.lat - q.lat) * k) / n, lon: q.lon + ((p.lon - q.lon) * k) / n });
-    });
+  // Om linjestykket a–b ([lon, lat]) krysser eller berører linjestykket c–d
+  function segHit(a, b, c, d) {
+    const o = (p, q, r) => { const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return Math.abs(v) < 1e-15 ? 0 : v > 0 ? 1 : -1; };
+    const on = (p, q, r) => Math.min(p[0], r[0]) <= q[0] && q[0] <= Math.max(p[0], r[0]) && Math.min(p[1], r[1]) <= q[1] && q[1] <= Math.max(p[1], r[1]);
+    const o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+    if (o1 !== o2 && o3 !== o4) return true;
+    return (!o1 && on(a, c, b)) || (!o2 && on(a, d, b)) || (!o3 && on(c, a, d)) || (!o4 && on(c, b, d));
+  }
+  // Om linjestykket p–q (punkter med lat og lon) går gjennom sonen: et endepunkt er inne, eller det krysser kanten
+  function segInZone(z, p, q) {
+    const b = z.bb || (z.bb = bbox(z.poly));
+    if (Math.max(p.lon, q.lon) < b[0] || Math.min(p.lon, q.lon) > b[2] || Math.max(p.lat, q.lat) < b[1] || Math.min(p.lat, q.lat) > b[3]) return false;
+    if (inside(z.poly, p.lat, p.lon) || inside(z.poly, q.lat, q.lon)) return true;
+    const a = [p.lon, p.lat], c = [q.lon, q.lat];
+    for (let i = 0, j = z.poly.length - 1; i < z.poly.length; j = i++) if (segHit(a, c, z.poly[j], z.poly[i])) return true;
+    return false;
+  }
+  // Langs en rute (punkter med lat og lon): laveste tak, og de andre sonene ruta går gjennom. Hvert linjestykke
+  // sjekkes mot kantene til sonene, så også smale soner og hjørner som ruta så vidt krysser, kommer med. gnd: taket er
+  // over bakken (loGnd), ikke over havet.
+  function alongRoute(zones, pts) {
+    const segs = pts.length === 1 ? [[pts[0], pts[0]]] : pts.slice(1).map((p, i) => [pts[i], p]);
     let low = null;
     const other = new Map();
-    for (const p of all) {
-      for (const z of zonesAt(zones, p.lat, p.lon)) {
-        if (CONTROLLED.includes(z.cls)) { if (!low || z.lo < low.ceiling) low = { ceiling: z.lo, name: z.name, cls: z.cls }; } else if (OTHER[z.cls]) other.set(z.name, { name: z.name, cls: z.cls, kind: OTHER[z.cls], lo: z.lo, hi: z.hi });
-      }
+    for (const z of zones) {
+      if (!segs.some(([p, q]) => segInZone(z, p, q))) continue;
+      if (CONTROLLED.includes(z.cls)) {
+        if (!low || z.lo < low.ceiling) low = { ceiling: z.lo, name: z.name, cls: z.cls, gnd: !!z.loGnd };
+      } else if (OTHER[z.cls]) other.set(z.name, { name: z.name, cls: z.cls, kind: OTHER[z.cls], lo: z.lo, hi: z.hi });
     }
     return { ceiling: low, other: [...other.values()] };
   }
 
-  root.Airspace = { CONTROLLED, OTHER, inside, zonesAt, ceilingAt, exitsAtCeiling, alongRoute };
+  root.Airspace = { CONTROLLED, OTHER, inside, zonesAt, ceilingAt, exitsAtCeiling, alongRoute, segInZone };
 })(typeof window !== 'undefined' ? window : globalThis);

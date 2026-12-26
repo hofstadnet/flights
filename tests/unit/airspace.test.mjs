@@ -100,3 +100,22 @@ test('soner som bare finnes i kontrollkilden, merkes i navnet til oppgavene og p
   assert.equal(g.features[0].properties.unconfirmed, true);
   assert.equal(g.controlCredit.label, 'Kontrollen');
 });
+
+// Funn fra en uavhengig gjennomgang: en rett linje på om lag 222 m over en 22 m bred sone ga ikke treff med prøvepunkter
+test('ruta krysser en smal sone mellom punktene, berører et hjørne, og taket over bakken merkes', () => {
+  const narrow = { name: 'Smal C', cls: 'C', lo: 1000, hi: 2000, poly: [[10.001, 59.99], [10.0014, 59.99], [10.0014, 60.01], [10.001, 60.01]] };
+  const r = Airspace.alongRoute([narrow], [{ lat: 60, lon: 10 }, { lat: 60, lon: 10.004 }]);
+  assert.equal(r.ceiling?.name, 'Smal C');
+  const corner = { name: 'Hjørnet', cls: 'D', lo: 500, hi: 900, loGnd: true, poly: [[11, 61], [11.1, 61], [11.1, 61.1], [11, 61.1]] };
+  const c = Airspace.alongRoute([corner], [{ lat: 60.9, lon: 10.9 }, { lat: 61, lon: 11 }]);
+  assert.deepEqual(c.ceiling, { ceiling: 500, name: 'Hjørnet', cls: 'D', gnd: true });
+  assert.equal(Airspace.alongRoute([corner], [{ lat: 60.9, lon: 10.9 }, { lat: 60.95, lon: 10.95 }]).ceiling, null);
+});
+
+test('dekningen fra tjenesten føres videre, og en eldre tjeneste uten feltet gir ukjent dekning', async () => {
+  const env = { AIRSPACE: { async zones() { return { ...META, coverage: 'full', truncated: false, old: false, zones: [] }; } } };
+  const full = await airspaceRoute(env, u('/zones?bbox=10,60,12,61'), h, { caches: cacheStore() });
+  assert.equal(full.coverage, 'full');
+  const legacy = await airspaceRoute({ AIRSPACE: service() }, u('/zones?bbox=10,60,12,61'), h, { caches: cacheStore() });
+  assert.equal(legacy.coverage, 'unknown');
+});
