@@ -44,6 +44,12 @@ export async function extSchema(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS ext_flights_saved ON ext_flights (owner, date, pilot_id) WHERE track_saved = 1'),
     db.prepare('CREATE INDEX IF NOT EXISTS ext_flights_missing ON ext_flights (owner, date) WHERE has_track = 1 AND track_saved = 0'),
     // Turene til en pilot, talt opp per startsted. Fylles av refreshSums.
+    // Klubbene hos kilden som en pilot hører til. En pilot kan være med i flere klubber (også i flere land). Lagres for
+    // kontoen hos kilden (fl-<id>), ikke piloten den er slått sammen med, så sammenslåing og utskilling ikke må flytte
+    // noe. seen: sist sett i klubben, oppdateres høyst hver 30. dag så en vanlig kjøring ikke skriver noe.
+    db.prepare(`CREATE TABLE IF NOT EXISTS ext_pilot_clubs (owner TEXT NOT NULL, pilot_id TEXT NOT NULL, club_id TEXT NOT NULL, seen INTEGER,
+      PRIMARY KEY (owner, pilot_id, club_id)) WITHOUT ROWID`),
+    db.prepare('CREATE INDEX IF NOT EXISTS ext_pilot_clubs_club ON ext_pilot_clubs (owner, club_id)'),
     db.prepare(`CREATE TABLE IF NOT EXISTS ext_pilot_sites (owner TEXT NOT NULL, pilot_id TEXT NOT NULL, start_id TEXT NOT NULL, country_id TEXT, name TEXT,
       n INTEGER, starts INTEGER, sec INTEGER, last TEXT, PRIMARY KEY (owner, pilot_id, start_id)) WITHOUT ROWID`),
   ]);
@@ -246,7 +252,7 @@ async function fillQuality(db, max = 2000) {
 }
 // Piloter som har summer fra før månedene fantes. club: bare pilotene i én klubb, ellers alle.
 async function fillMonths(db, owner, club = null) {
-  const { results } = await patient(() => db.prepare('SELECT id FROM ext_pilots WHERE owner = ?1 AND months IS NULL AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR fl_club = ?2)').bind(owner, club).all());
+  const { results } = await patient(() => db.prepare('SELECT id FROM ext_pilots WHERE owner = ?1 AND months IS NULL AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ' + IN_CLUB(2) + ')').bind(owner, club).all());
   let rest = 0;
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id))) {
     if (rest) await wait(rest);
@@ -293,16 +299,34 @@ export async function clubNames(db, owner) {
 // Klubbene med antall hentede piloter. Valgte klubber først, så etter navn.
 export async function clubList(db, owner) {
   const [clubs, { results }] = await Promise.all([clubNames(db, owner),
-    db.prepare('SELECT fl_club, COUNT(*) AS n FROM ext_pilots WHERE owner = ? AND scope IS NULL AND merged_into IS NULL AND fl_club IS NOT NULL GROUP BY fl_club').bind(owner).all()]);
-  const n = new Map(results.map((x) => [x.fl_club, x.n]));
+    // En pilot i flere klubber telles i hver av dem, men bare én gang per klubb
+    db.prepare(`SELECT pc.club_id, COUNT(DISTINCT COALESCE(x.merged_into, x.id)) AS n FROM ext_pilot_clubs pc JOIN ext_pilots x ON x.owner = pc.owner AND x.id = pc.pilot_id
+      WHERE pc.owner = ? AND x.scope IS NULL GROUP BY pc.club_id`).bind(owner).all()]);
+  const n = new Map(results.map((x) => [x.club_id, x.n]));
   return [...clubs.values()].map((c) => ({ ...c, pilots: n.get(c.id) || 0 }))
     .sort((a, b) => (b.harvest - a.harvest) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
 }
 const clubOf = (clubs, id) => { const c = id ? clubs.get(id) : null; return c ? { id: c.id, name: c.name, short: c.short, reg: c.reg } : null; };
+// Medlemskap ut fra klubben som står på piloten (fl_club), for piloter som fikk klubben uten å komme via importExt.
+// ?1 er tidspunktet. Resten av vilkåret og ON CONFLICT legges til der det brukes.
+export const MEMBERS_FROM_PILOTS = `INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id, seen) SELECT owner, id, fl_club, ?1 FROM ext_pilots
+  WHERE fl_club IS NOT NULL AND scope IS NULL`;
+// Pilotene (etter sammenslåing) som hører til klubben i parameter n. ?1 er eieren. Brukes som «p.id IN (…)».
+const IN_CLUB = (n) => `(SELECT COALESCE(x.merged_into, x.id) FROM ext_pilot_clubs pc JOIN ext_pilots x ON x.owner = pc.owner AND x.id = pc.pilot_id
+  WHERE pc.owner = ?1 AND pc.club_id = ?${n})`;
+// Klubbene til hver pilot (etter sammenslåing): Map(pilot-id → [klubb-id]), den første er klubben piloten ble hentet fra først
+async function clubsOfPilots(db, owner, id = null) {
+  const { results } = await db.prepare(`SELECT COALESCE(x.merged_into, x.id) AS pid, pc.club_id, x.fl_club FROM ext_pilot_clubs pc
+    JOIN ext_pilots x ON x.owner = pc.owner AND x.id = pc.pilot_id WHERE pc.owner = ?1 AND (?2 IS NULL OR COALESCE(x.merged_into, x.id) = ?2)`).bind(owner, id).all();
+  const out = new Map();
+  for (const r of results) { const l = out.get(r.pid) || []; if (!l.includes(r.club_id)) l[r.club_id === r.fl_club ? 'unshift' : 'push'](r.club_id); out.set(r.pid, l); }
+  return out;
+}
 
 // Lagrer piloter og turer for en eier. Brukes av API-et og av bakgrunnsjobben.
 // scope: null for klubbpiloter, 'start' for piloter utenfor klubbene. En startpilot som senere dukker opp i en klubb, blir klubbpilot.
-// flClub på piloten: klubben hos kilden. En klubbpilot beholder klubben sin når piloten dukker opp på et startsted.
+// flClub på piloten: klubben hos kilden. Første klubb blir stående i fl_club, og hver klubb piloten er sett i, lagres i
+// ext_pilot_clubs. En klubbpilot beholder klubbene sine når piloten dukker opp på et startsted.
 // Hver kjøring av bokmerket sender klubbenes turlister for i år og i fjor på nytt. Rader der ingenting er endret, skrives
 // ikke (WHERE i DO UPDATE), og første punkt i sporet (data.p0) følger med når turen endres, så det ikke må leses fra R2
 // igjen. Svaret er antall turer som er nye eller endret.
@@ -315,13 +339,18 @@ export async function importExt(db, owner, pilots, flights, scope = null) {
     if (!/^\d{1,9}$/.test(String(p.extId)) || !p.name || blocked.has('fl-' + p.extId)) continue;
     const flClub = /^\d{1,6}$/.test(String(p.flClub || '')) ? String(p.flClub) : null;
     // Uttrykkene for klubb, klubb-ID og scope står både i SET og i WHERE, så en uendret pilot ikke skrives
-    const club = 'CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?5, club) ELSE club END';
-    const flc = 'CASE WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(?8, fl_club) ELSE fl_club END';
+    // Klubben og klubbnavnet byttes ikke når piloten også er med i en annen klubb (det ga en skriving per klubb og kjøring)
+    // En startpilot som dukker opp i en klubb, får klubben derfra.
+    const club = `CASE WHEN ?7 IS NULL AND scope IS NOT NULL THEN COALESCE(?5, club)
+      WHEN (?7 IS NULL OR scope IS NOT NULL) AND (fl_club IS NULL OR ?8 IS NULL OR fl_club = ?8) THEN COALESCE(?5, club) ELSE club END`;
+    const flc = `CASE WHEN ?7 IS NULL AND scope IS NOT NULL THEN COALESCE(?8, fl_club) WHEN ?7 IS NULL OR scope IS NOT NULL THEN COALESCE(fl_club, ?8) ELSE fl_club END`;
     const sc = 'CASE WHEN ?7 IS NULL THEN NULL ELSE scope END';
     st.push(db.prepare(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, club, first_seen, updated_at, scope, fl_club) VALUES (?1, ?2, 'ext', ?3, ?4, ?5, ?6, ?6, ?7, ?8)
       ON CONFLICT(owner, id) DO UPDATE SET name = ?4, club = ${club}, fl_club = ${flc}, scope = ${sc}, updated_at = ?6
       WHERE name IS NOT ?4 OR club IS NOT (${club}) OR fl_club IS NOT (${flc}) OR scope IS NOT (${sc})`)
       .bind('fl-' + p.extId, owner, String(p.extId), s(p.name, 120), s(p.club, 120), now, scope, flClub));
+    if (flClub && !scope) st.push(db.prepare(`INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id, seen) VALUES (?1, ?2, ?3, ?4)
+      ON CONFLICT(owner, pilot_id, club_id) DO UPDATE SET seen = ?4 WHERE seen IS NULL OR seen < ?4 - 2592000000`).bind(owner, 'fl-' + p.extId, flClub, now));
   }
   // Dato hentet fra sporet beholdes når kilden fortsatt mangler dato. Ellers erstattes data, med p0 fra før.
   const keep = `?4 LIKE '%-00%' AND json_extract(data, '$.dateFrom') = 'spor'`;
@@ -507,7 +536,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     let on = 'f.owner = p.owner AND f.pilot_id = p.id AND f.copy_of IS NULL';
     if (year) on += ` AND f.date >= ${arg(year + '-')} AND f.date < ${arg(+year + 1 + '-')}`;
     if (cls) on += ` AND f.cls = ${arg(cls)}`;
-    const where = (club ? ` AND p.fl_club = ${arg(club)}` : '') + (ID.test(q.get('id') || '') ? ` AND p.id = ${arg(q.get('id'))}` : ''); // ?id=: bare én pilot
+    const where = (club ? ` AND p.id IN ${IN_CLUB(args.push(club))}` : '') + (ID.test(q.get('id') || '') ? ` AND p.id = ${arg(q.get('id'))}` : ''); // ?id=: bare én pilot
     const more = !stats ? '' : `, SUM(f.starts) AS starts, SUM(f.km) AS km,
       MAX(f.sec) AS max_sec, MAX(f.km) AS max_km,
       COUNT(DISTINCT f.takeoff) AS sites, COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS days`;
@@ -524,8 +553,11 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         UNION ALL SELECT (SELECT MAX(date) FROM ext_flights WHERE owner = ?1 AND date < substr(y.d, 1, 4)) FROM y WHERE y.d IS NOT NULL)
         SELECT substr(d, 1, 4) AS y FROM y WHERE d IS NOT NULL AND d NOT LIKE '0000%'`).bind(me.id).all().then((x) => x.results.map((r) => r.y)) : null]);
     const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
+    const memb = await clubsOfPilots(db, me.id, ID.test(q.get('id') || '') ? q.get('id') : null);
     return h.json({ ...(years ? { years } : {}), pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: extLink('pilot', { id: a.ext_id }) })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: r.linked_user,
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0, club: clubOf(clubs, r.fl_club),
+      // Alle klubbene til piloten, med klubben piloten ble hentet fra først
+      clubs: (memb.get(r.id) || (r.fl_club ? [r.fl_club] : [])).map((id) => clubOf(clubs, id)).filter(Boolean),
       ...(stats ? { starts: r.starts || 0, km: Math.round((r.km || 0) * 10) / 10, maxSec: r.max_sec || 0, maxKm: r.max_km || 0, sites: r.sites || 0, days: r.days || 0 } : {}),
       url: extLink('pilot', { id: r.ext_id }) })) });
   }
@@ -590,7 +622,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     // Månedene for alle klubbpilotene er for mye å holde i minnet samtidig, så de leses i bolker
     const stats = clubStats(CLS.includes(q.get('cls')) ? q.get('cls') : null);
     for (let after = ''; after != null;) {
-      const { results } = await db.prepare(`SELECT id, hidden, sums, months FROM ext_pilots WHERE owner = ?1 AND id > ?3 AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR fl_club = ?2)
+      const { results } = await db.prepare(`SELECT id, hidden, sums, months FROM ext_pilots WHERE owner = ?1 AND id > ?3 AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ${IN_CLUB(2)})
         ORDER BY id LIMIT 500`).bind(me.id, club, after).all();
       results.forEach(stats.add);
       after = results.length === 500 ? results[499].id : null;
@@ -727,6 +759,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       db.prepare('DELETE FROM ext_flights WHERE owner = ? AND pilot_id = ?').bind(me.id, r[1]),
       db.prepare('DELETE FROM ext_pilot_sites WHERE owner = ? AND pilot_id = ?').bind(me.id, r[1]),
       ...ids.flatMap((id) => [db.prepare('DELETE FROM ext_pilots WHERE owner = ? AND id = ?').bind(me.id, id),
+        db.prepare('DELETE FROM ext_pilot_clubs WHERE owner = ? AND pilot_id = ?').bind(me.id, id),
         db.prepare('INSERT OR IGNORE INTO ext_blocked (owner, id) VALUES (?, ?)').bind(me.id, id)]),
     ]);
     return h.json({ ok: true, tracks: keys.length });
@@ -788,7 +821,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   if (path === '/ext/site-stats' && m === 'GET') {
     const args = [me.id];
     let where = 'f.owner = ?1';
-    if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.fl_club = ?${args.length}`; }
+    if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.id IN ${IN_CLUB(args.length)}`; }
     else if (ID.test(url.searchParams.get('pilot') || '')) { args.push(url.searchParams.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
     else where += ' AND p.hidden = 0 AND p.scope IS NULL';
     // ?year=: bare turene det året («2024-00-00», ukjent måned og dag, hører også til 2024)
@@ -883,7 +916,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const from = /^\d{1,6}$/.test(q.get('club') || '') && !ID.test(q.get('pilot') || '') && !q.get('trip') ? 'ext_pilots p CROSS JOIN ext_flights f INDEXED BY ext_flights_pilot_date' : 'ext_flights f JOIN ext_pilots p';
     // track_sec: flytiden fra analysen av sporet, bare for turer der kilden mangler den
     let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden, p.fl_club AS fl_club, CASE WHEN COALESCE(f.sec, 0) = 0 THEN ${SEC_SQL} END AS track_sec FROM ${from} ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
-    if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); sql += ` AND p.fl_club = ?${args.length}`; }
+    if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); sql += ` AND p.id IN ${IN_CLUB(args.length)}`; }
     if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); sql += ` AND f.pilot_id = ?${args.length}`; }
     if (/^\d{1,9}$/.test(q.get('trip') || '')) { args.push('fl-' + q.get('trip')); sql += ` AND f.id = ?${args.length}`; } else sql += ' AND f.copy_of IS NULL'; // en kopi åpnes bare med sin egen adresse
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '')) { args.push(q.get('date')); sql += ` AND f.date = ?${args.length}`; }

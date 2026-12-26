@@ -100,6 +100,7 @@ test('de gamle klubbtabellene i hoveddatabasen slettes bare når klubbdataene er
   // Etter flyttingen: tabellene i hoveddatabasen slettes, og andre tabeller står
   local.raw.prepare(`INSERT INTO app_kv (key, value) VALUES ('ext:db', '{"mode":"ext"}')`).run();
   await step.run(local);
+  await MAIN.find((x) => x.id === '2026-12-26-slett-gamle-klubbmedlemskap').run(local); // tabellen som kom senere
   assert.deepEqual(tables(local), []);
   assert.ok(local.raw.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'app_kv'`).get());
   await step.run(local); // tåler å kjøres på nytt

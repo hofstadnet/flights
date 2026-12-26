@@ -4,7 +4,7 @@
 // Første gang: klubbsiden (pilotene) → hver pilots egen turliste med alle sider (all historikk, alle land) → spor.
 // Senere: klubbsiden → klubbens turliste for i år og i fjor (nye turer) → nye spor. Nye piloter får full historikk.
 import { addColumn } from './db.js';
-import { importExt, clubList, patient, wait, MOVING } from './ext.js';
+import { importExt, clubList, patient, wait, MOVING, MEMBERS_FROM_PILOTS } from './ext.js';
 import { putText, getText } from './r2text.js';
 
 const CLS = { e3u: 'PG', f1c: 'SPG', v9n: 'PPG', k7m: 'TANDEM', j4p: 'PPG', tgf: 'HG', r2x: 'HG2', q8s: 'SEIL', b5y: 'BALLONG' }; // k7m = PG tandem (T), v9n = paramotor (P), også når den er fløyet som tandem, r2x = hangglider med stiv vinge, q8s = seilfly, b5y = varmluftsballong // j4p = paramotor-trike, telles som PPG (ikonet lagres i icon)
@@ -36,6 +36,8 @@ export async function syncSchema(db) {
     db.prepare(`UPDATE ext_pilots SET fl_club = (SELECT s.club_id FROM ext_sync s WHERE s.owner = ext_pilots.owner AND s.club_id != '')
       WHERE fl_club IS NULL AND scope IS NULL AND owner IN (SELECT owner FROM ext_sync WHERE club_id != '')
       AND NOT EXISTS (SELECT 1 FROM ext_clubs c WHERE c.owner = ext_pilots.owner)`),
+    db.prepare(MEMBERS_FROM_PILOTS + ` AND owner IN (SELECT owner FROM ext_sync WHERE club_id != '') AND NOT EXISTS (SELECT 1 FROM ext_clubs c WHERE c.owner = ext_pilots.owner)
+      ON CONFLICT(owner, pilot_id, club_id) DO NOTHING`).bind(Date.now()),
     db.prepare(`INSERT INTO ext_clubs (owner, id, country_id, name, harvest, last_run, updated_at)
       SELECT s.owner, s.club_id, s.country_id, s.club_name, 1, s.last_run, s.updated_at FROM ext_sync s
       WHERE s.club_id != '' AND NOT EXISTS (SELECT 1 FROM ext_clubs c WHERE c.owner = s.owner)`),
@@ -370,8 +372,10 @@ export async function syncRoutes(path, m, req, env, me, h, ext = { db: env.DB, m
       const st = list.map((c) => db.prepare(`INSERT INTO ext_clubs (owner, id, country_id, name, members, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT(owner, id) DO UPDATE SET country_id = ?3, name = ?4, members = ?5, updated_at = ?6`).bind(me.id, c.id, c.countryId, c.name, c.members, now));
       for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
-      await db.prepare(`UPDATE ext_pilots SET fl_club = (SELECT c.id FROM ext_clubs c WHERE c.owner = ext_pilots.owner AND c.name = ext_pilots.club ORDER BY c.members DESC LIMIT 1)
+      const u = await db.prepare(`UPDATE ext_pilots SET fl_club = (SELECT c.id FROM ext_clubs c WHERE c.owner = ext_pilots.owner AND c.name = ext_pilots.club ORDER BY c.members DESC LIMIT 1)
         WHERE owner = ? AND fl_club IS NULL AND club IS NOT NULL`).bind(me.id).run();
+      // Klubbpilotene som fikk en klubb nå, blir medlem av den. Pilottabellen leses bare når noe ble endret.
+      if ((u?.meta?.changes ?? u?.changes ?? 0) > 0) await db.prepare(MEMBERS_FROM_PILOTS + ` AND owner = ?2 ON CONFLICT(owner, pilot_id, club_id) DO NOTHING`).bind(now, me.id).run();
       return h.json({ clubs: list.length });
     }
     if (b.kind === 'pilot' && /^\d{1,9}$/.test(String(b.uid))) {

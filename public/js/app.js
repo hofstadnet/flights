@@ -6008,7 +6008,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const mh = mHide(ps.sort);
       const link = (p) => esc(`#/klubbpiloter/${p.id}` + (st.pyear ? '/' + st.pyear : '') + (st.pcls !== 'alle' ? '?klasse=' + st.pcls : ''));
       const row = (p) => `<tr class="${p.hidden ? 'muted' : ''}" data-pname="${esc([p.name, ...p.aliases.map((a) => a.name)].join(' ').toLowerCase())}"><td data-m="v">${cbx(`data-ph="${esc(p.id)}" ${p.hidden ? '' : 'checked'} title="Ta med i statistikk og sammenligning" aria-label="Ta med ${esc(p.name)} i statistikken"`)}</td>
-          <td data-m="a" data-go><a href="${link(p)}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere ${EXT_NAME}-kontoer">+${p.aliases.length}</span>` : ''}</td><td>${p.club ? `<span title="${esc(p.club.name || '')}">${esc(p.club.short)}</span>` : ''}</td>
+          <td data-m="a" data-go><a href="${link(p)}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere ${EXT_NAME}-kontoer">+${p.aliases.length}</span>` : ''}</td><td>${(p.clubs?.length ? p.clubs : p.club ? [p.club] : []).map((c) => `<span title="${esc(c.name || '')}">${esc(c.short)}</span>`).join(', ')}</td>
           <td class="r" data-m="b" data-u="${p.n === 1 ? 'tur' : 'turer'}">${num(p.n)}</td><td class="r${mh('days')}" data-u="${p.days === 1 ? 'dag' : 'dager'}">${num(p.days)}</td><td class="r" data-u="timer">${hours(p.sec)}</td><td class="r" data-u="km">${p.km ? num(p.km, 0) : ''}</td>
           <td class="r${mh('maxSec')}" data-l="Lengste">${p.maxSec ? fmtDur(p.maxSec) : ''}</td><td class="r${mh('maxKm')}" data-l="Maks" data-u="km">${p.maxKm ? num(p.maxKm, 1) : ''}</td><td class="r${mh('sites')}" data-u="${p.sites === 1 ? 'sted' : 'steder'}">${num(p.sites)}</td>
           <td class="r${mh('saved')}" data-l="Spor">${num(p.saved)} / ${num(p.tracks)}</td><td class="nowrap${mh('first')}" data-l="Første">${extDate(p.first)}</td><td class="nowrap" data-l="Siste">${extDate(p.last)}</td>
@@ -6214,25 +6214,40 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     });
   }
 
-  // Klubbene hos kilden under Innstillinger: valgte først, med søk. Et valg lagres med en gang.
+  // Landene der bokmerket henter lista over klubbene (ett oppslag per land og kjøring). Norge er standard. Pilotene
+  // hentes bare for klubbene som er valgt, så et land her gir ingen henting av turer før du velger klubber der.
+  const flClubCountries = () => { const l = Store.LS.get('prefs', {}).flClubCountries; return Array.isArray(l) && l.length ? l.map(String).filter((x) => /^\d{1,5}$/.test(x)) : ['160']; };
+  // Klubbene hos kilden under Innstillinger: valgte først, med søk og land. Et valg lagres med en gang.
   function renderFlClubs(clubs) {
     const box = $('#flclubs'), info = $('#flclubn');
     if (!box || !info) return;
     const picked = clubs.filter((c) => c.harvest);
+    const lands = flClubCountries(), inList = [...new Set(clubs.map((c) => String(c.countryId || '')))].filter(Boolean);
+    const landOpts = [...new Set([...lands, ...inList])].map((id) => [id, flCountry(id)]).sort((a, b) => a[1].localeCompare(b[1], 'nb'));
+    const landSel = $('#flcland')?.value ?? '';
     info.textContent = !clubs.length ? `Kjør bokmerket én gang, så kommer lista over klubbene på ${EXT_NAME} her.`
       : `${picked.length ? `${picked.length} ${picked.length === 1 ? 'klubb' : 'klubber'} valgt: ${picked.map((c) => c.short).join(', ')}.` : 'Ingen klubber valgt.'} Lista kommer fra ${EXT_NAME} og oppdateres når du kjører bokmerket.`;
-    if (!clubs.length) { box.innerHTML = ''; return; }
+    const countryPick = `<details class="small" id="flcountries"><summary>Klubblista hentes fra: ${esc(lands.map(flCountry).join(', '))}</summary>
+        <p class="muted">Bokmerket henter lista over klubbene i landene som er krysset av, med ett oppslag per land. Turene hentes bare for klubbene du velger i lista under.</p>
+        <div class="chips">${Object.entries(FL_COUNTRY).sort((a, b) => a[1].localeCompare(b[1], 'nb')).map(([id, n]) => `<label class="chk"><input type="checkbox" data-flland="${esc(id)}" ${lands.includes(id) ? 'checked' : ''}> ${esc(n)}</label>`).join(' ')}</div></details>`;
+    if (!clubs.length) { box.innerHTML = countryPick; bindCountries(); return; }
     const q = ($('#flclubq')?.value || '').trim().toLowerCase();
-    box.innerHTML = `<p class="row-actions"><input type="search" id="flclubq" placeholder="Finn klubb" aria-label="Finn klubb" value="${esc(q)}">
+    const shown = (c) => (!q || String(c.name || '').toLowerCase().includes(q)) && (!landSel || String(c.countryId) === landSel);
+    box.innerHTML = `${countryPick}<p class="row-actions"><input type="search" id="flclubq" placeholder="Finn klubb" aria-label="Finn klubb" value="${esc(q)}">
+        ${landOpts.length > 1 ? `<select id="flcland" aria-label="Land"><option value="">Alle land</option>${landOpts.map(([id, n]) => `<option value="${esc(id)}" ${id === landSel ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
         <button class="btn sm" id="flcall" title="Velger alle klubbene som vises i lista">Velg alle</button>
         <button class="btn sm" id="flcnone" title="Fjerner valget på alle klubbene som vises i lista">Fjern alle</button></p>
-      <div class="scroll"><table class="tbl small"><thead><tr><th>Hent</th><th>Klubb</th><th>Kortnavn</th><th class="r" title="Piloter i klubben på ${EXT_NAME}">Piloter</th><th class="r" title="Piloter som er hentet hit">Hentet</th><th>Sist hentet</th></tr></thead><tbody>
-      ${clubs.map((c) => `<tr data-name="${esc(String(c.name || '').toLowerCase())}"${q && !String(c.name || '').toLowerCase().includes(q) ? ' hidden' : ''}>
+      <div class="scroll"><table class="tbl small"><thead><tr><th>Hent</th><th>Klubb</th><th>Land</th><th>Kortnavn</th><th class="r" title="Piloter i klubben på ${EXT_NAME}">Piloter</th><th class="r" title="Piloter som er hentet hit">Hentet</th><th>Sist hentet</th></tr></thead><tbody>
+      ${clubs.map((c) => `<tr data-name="${esc(String(c.name || '').toLowerCase())}" data-land="${esc(String(c.countryId || ''))}"${shown(c) ? '' : ' hidden'}>
         <td><input type="checkbox" data-flc="${esc(c.id)}" ${c.harvest ? 'checked' : ''} aria-label="Hent ${esc(c.name || c.id)}"></td>
-        <td>${esc(c.name || c.id)}</td><td><span class="badge" title="${c.reg ? `Fra ${esc(REG_CLUBS)}` : 'Laget av navnet'}">${esc(c.short)}</span></td>
+        <td>${esc(c.name || c.id)}</td><td>${esc(flCountry(c.countryId))}</td><td><span class="badge" title="${c.reg ? `Fra ${esc(REG_CLUBS)}` : 'Laget av navnet'}">${esc(c.short)}</span></td>
         <td class="r">${c.members ?? ''}</td><td class="r">${c.pilots ? num(c.pilots) : ''}</td><td class="nowrap">${c.lastRun ? fmtDate(new Date(c.lastRun).toISOString().slice(0, 10)) : ''}</td></tr>`).join('')}
       </tbody></table></div>`;
-    $('#flclubq').oninput = (e) => { const v = e.target.value.trim().toLowerCase(); $$('#flclubs tr[data-name]').forEach((tr) => { tr.hidden = !!v && !tr.dataset.name.includes(v); }); };
+    // Søket og landet snevrer inn lista, og «Velg alle» gjelder bare klubbene som vises
+    const filter = () => { const v = $('#flclubq').value.trim().toLowerCase(), l = $('#flcland')?.value || ''; $$('#flclubs tr[data-name]').forEach((tr) => { tr.hidden = (!!v && !tr.dataset.name.includes(v)) || (!!l && tr.dataset.land !== l); }); };
+    $('#flclubq').oninput = filter;
+    if ($('#flcland')) $('#flcland').onchange = filter;
+    bindCountries();
     // «Velg alle» og «Fjern alle» gjelder klubbene som vises, så søket kan snevre inn utvalget
     const bulk = async (on) => {
       const ids = $$('#flclubs tr[data-name]').filter((tr) => !tr.hidden).map((tr) => tr.querySelector('[data-flc]').dataset.flc)
@@ -6248,6 +6263,18 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
     $('#flcall').onclick = () => bulk(true);
     $('#flcnone').onclick = () => bulk(false);
+    // Landene for klubblista lagres i innstillingene dine. Minst ett land.
+    function bindCountries() {
+      $$('[data-flland]').forEach((el) => el.onchange = async () => {
+        const on = $$('[data-flland]').filter((x) => x.checked).map((x) => x.dataset.flland);
+        if (!on.length) { el.checked = true; toast('Velg minst ett land'); return; }
+        try {
+          await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), flClubCountries: on });
+          toast(`Klubblista hentes fra ${on.map(flCountry).join(', ')} neste gang du kjører bokmerket`);
+          const open = $('#flcountries')?.open; renderFlClubs(clubs); if ($('#flcountries')) $('#flcountries').open = !!open;
+        } catch (e) { el.checked = !el.checked; toast(e.message); }
+      });
+    }
     $$('[data-flc]').forEach((el) => el.onchange = async () => {
       const c = clubs.find((x) => x.id === el.dataset.flc);
       try {
@@ -6388,7 +6415,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         if (dbMode && dbCountries.length) {
           try { const r = await Store.flSites.missingDetails(dbCountries); details = r.sites; detailsLeft = r.left - r.sites.length; } catch { /* hoppes over */ }
         }
-        // Klubbene: lista over klubbene i Norge hentes hver gang (til valget over), pilotene bare for de valgte klubbene.
+        // Klubbene: lista over klubbene i landene du har valgt (Norge som standard) hentes hver gang (til valget over),
+        // pilotene bare for de valgte klubbene.
         // Et bokmerke fra før det kunne hente flere klubber (uten v), får ingen klubber, bare beskjed om å legge det inn på nytt.
         let club = null;
         try {
@@ -6397,7 +6425,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           const picked = (c?.clubs || []).filter((x) => x.harvest);
           bmV = +d.v || 0;
           if (d.v >= 2) {
-            club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name, prevYear: needPrev(x) })), countries: [...new Set(['160', ...picked.map((x) => x.countryId)])],
+            club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name, prevYear: needPrev(x) })), countries: [...new Set([...flClubCountries(), ...picked.map((x) => String(x.countryId))])],
               donePilots: c?.donePilots || [], starts: picked.length ? await startsToScan(list) : [] };
           } else if (picked.length) {
             $('#flold').innerHTML = `<div class="alert">Bokmerket ditt er fra før det kunne hente flere klubber, så klubbene hoppes over denne gangen. Dra knappen «Hent fra ${EXT_NAME}» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>`;

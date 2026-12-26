@@ -18,6 +18,7 @@ const KEY = 'ext:db';
 export const EXT_TABLES = {
   ext_pilots: ['owner', 'id'], ext_flights: ['owner', 'id'], ext_blocked: ['owner', 'id'], ext_pilot_sites: ['owner', 'pilot_id', 'start_id'],
   ext_sync: ['owner'], ext_start_scans: ['owner', 'start_id', 'date'], ext_clubs: ['owner', 'id'], ext_track_stats: ['owner', 'id'],
+  ext_pilot_clubs: ['owner', 'pilot_id', 'club_id'],
 };
 const COL = /^[a-z_][a-z0-9_]*$/;
 
