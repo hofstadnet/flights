@@ -710,7 +710,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     markNav(page);
     if (!/^(turer|tur|dag|flysted)$/.test(page)) flightsState = null;
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps, oppgaver: pageTasks };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch };
     // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
     if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
@@ -1860,7 +1860,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const wing = wingById(f.wingId);
     const head = `
       <header class="page-head flight-head">
-        <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Klubbpiloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : `<a href="${esc(flightsState?.hash || '#/turer')}">Turer</a> /`}</div>
+        <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Piloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : `<a href="${esc(flightsState?.hash || '#/turer')}">Turer</a> /`}</div>
           <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
           <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
             ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
@@ -2862,17 +2862,20 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const di = days.indexOf(date);
     const prev = days[di - 1], next = days[di + 1];
     const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
-    const filters = areas.length || clubs.length ? `<div class="actions dayfilt">
+    // Øverst: forrige dag, kalenderen og neste dag på én linje. Utvalget (flysted, område, klubb, pilot, dato og samlinger)
+    // står i «Utvalg», som er åpent på PC og lukket på mobil, med antall valg som er i bruk.
+    const used = [site, omr && omr !== 'alle', klubb, pilot].filter(Boolean).length;
+    const nav = `<div class="daynav">
+        ${prev ? `<a class="btn" href="${dayHref(prev)}" title="Forrige dag med turer: ${fmtDate(prev)}" aria-label="Forrige dag med turer, ${fmtDate(prev)}">← <span class="dlong">${fmtDate(prev)}</span><span class="dshort">Forrige</span></a>` : ''}
+        <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet" aria-expanded="false" aria-controls="dcalpop">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
+        ${next ? `<a class="btn" href="${dayHref(next)}" title="Neste dag med turer: ${fmtDate(next)}" aria-label="Neste dag med turer, ${fmtDate(next)}"><span class="dlong">${fmtDate(next)}</span><span class="dshort">Neste</span> →</a>` : ''}</div>`;
+    const filters = `<details class="dayfilt" id="dfilt"${used || !matchMedia('(max-width: 600px)').matches ? ' open' : ''}><summary>Utvalg${used ? ` <span class="badge">${used}</span>` : ''}</summary><div class="actions">
+        <select id="dsite" aria-label="Flysted"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${esc(s)}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
         ${areas.length > 1 ? `<select id="darea" title="Turer som tok av innen 40 km fra hverandre">${opt('alle', 'Alle områder', omr)}${areas.map((a) => opt(a.id, `${a.name} (${a.list.length})`, omr)).join('')}</select>` : ''}
         ${clubs.length ? `<select id="dclub" aria-label="Klubb">${opt('', 'Alle klubber', klubb)}${clubs.map((c) => opt(c, c, klubb)).join('')}</select>` : ''}
-        <select id="dpilot" aria-label="Pilot">${opt('', 'Alle piloter', pilot)}${names.map((n) => opt(n, n, pilot)).join('')}</select></div>` : '';
-    const nav = `<div class="actions">
-        ${prev ? `<a class="btn" href="${dayHref(prev)}">← ${fmtDate(prev)}</a>` : ''}
-        <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet" aria-expanded="false" aria-controls="dcalpop">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
-        <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato">
-        <a class="btn" href="#/samlinger?fra=${date}" title="Flere dager og piloter samlet, for eksempel en camp">Samlinger</a>
-        <select id="dsite" aria-label="Flysted"><option value="">Alle flysteder</option>${sites.map((s) => `<option value="${esc(s)}" ${s === site ? 'selected' : ''}>${esc(siteName(s))}</option>`).join('')}</select>
-        ${next ? `<a class="btn" href="${dayHref(next)}">${fmtDate(next)} →</a>` : ''}</div>`;
+        ${areas.length || clubs.length ? `<select id="dpilot" aria-label="Pilot">${opt('', 'Alle piloter', pilot)}${names.map((n) => opt(n, n, pilot)).join('')}</select>` : ''}
+        <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato" aria-label="Gå til dato">
+        <a class="btn" href="#/samlinger?fra=${date}" title="Flere dager og piloter samlet, for eksempel en camp">Samlinger</a></div></details>`;
     const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>${filters}`;
     // Nytt utvalg: område nullstiller flysted og pilot, klubb nullstiller pilot
     const bindFilters = () => {
@@ -3623,8 +3626,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Hvor mange rader Siste turer viser om gangen, og hvor lenge siden klubbturene sist ble hentet med bokmerket
   const RECENT_ROWS = 20;
   // Startstedet til en klubbtur lenker til flystedet det er koblet til (prefs.extSites), en egen tur til sitt eget flysted
-  const xSiteHref = (f) => siteHrefOf(f.own ? f.own.siteId : flSiteMap()[f.startId]);
-  const xUsedHref = (u) => siteHrefOf(u.startId != null ? flSiteMap()[u.startId] : null);
+  // Startstedet hos kilden: flystedet det er koblet til, ellers siden for startstedet (#/flysted/fl-<id>)
+  const extStartHref = (startId) => siteHrefOf(flSiteMap()[startId]) || (/^\d{1,9}$/.test(String(startId ?? '')) ? '#/flysted/fl-' + startId : null);
+  const xSiteHref = (f) => (f.own ? siteHrefOf(f.own.siteId) : extStartHref(f.startId));
+  const xUsedHref = (u) => (u.startId != null ? extStartHref(u.startId) : null);
   const fetchedAgo = (t) => { const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `${fmtDate(new Date(t).toISOString().slice(0, 10))}`; };
   async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     const prefs = Store.LS.get('prefs', {});
@@ -3767,7 +3772,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Klubbpilotene fra kilden finnes bare hos den som har hentet dem, og kan da vises i stedet for de delte turene
     const xclubs = (await xP).filter((c) => c.pilots > 0);
     if (stale()) return;
-    if (xclubs.length && Store.LS.get('prefs', {}).clubSrc === 'x') return pageClubExt(cl, join, xclubs, yearArg, stale);
+    // Har du hentet klubbpiloter, viser klubbsiden dem som standard (alle i klubben, ikke bare brukerne av Flylogg).
+    // «Delte turer» velges i bryteren øverst, og valget huskes.
+    if (xclubs.length && (Store.LS.get('prefs', {}).clubSrc ?? 'x') === 'x') return pageClubExt(cl, join, xclubs, yearArg, stale);
     const everything = await allP;
     if (stale()) return;
     const all = everything.filter(shared);
@@ -5525,9 +5532,88 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   }
 
   // Ett flysted: alle turer derfra (dine og de du kan se), med kart og tall
+  // ---------- Søk: piloter og flysteder på ett sted (#/sok?q=) ----------
+  // Brukerne som viser statistikken sin for deg, flystedene du kjenner, og (når du har hentet dem) klubbpilotene og
+  // startstedene hos kilden. Listene hentes første gang du skriver, og søket skjer her i nettleseren.
+  async function pageSearch() {
+    const stale = pageToken();
+    const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+    view.innerHTML = `<header class="page-head"><div><h1>Søk</h1><div class="muted">Piloter og flysteder</div></div></header>
+      <p><input type="search" id="sq" placeholder="Navn på pilot eller flysted" aria-label="Søk etter pilot eller flysted" autocomplete="off" value="${esc(q0)}"></p>
+      <div id="sres" class="sres" aria-live="polite"></div>`;
+    loadSites();
+    let data = null;
+    const load = () => (data ||= (async () => {
+      const [users, xclubs] = await Promise.all([Store.members.pilots().then((r) => r.pilots).catch(() => []), Store.ext.clubs().catch(() => [])]);
+      const ext = hasExtPilots(xclubs) ? await Promise.all([Store.ext.pilots('').then((r) => r.pilots).catch(() => []), Store.ext.siteStats({}).catch(() => [])]) : [[], []];
+      const map = flSiteMap();
+      return {
+        pilots: [...users.map((p) => ({ name: p.name, href: '#/piloter/' + encodeURIComponent(p.id), note: [p.club, 'i Flylogg'].filter(Boolean).join(' · '), n: p.n })),
+          ...ext[0].map((p) => ({ name: p.name, alt: p.aliases.map((a) => a.name).join(' '), href: '#/klubbpiloter/' + p.id, note: (p.clubs?.length ? p.clubs : p.club ? [p.club] : []).map((c) => c.short).join(', '), n: p.n }))],
+        sites: [...SITE_IDS.map((id) => ({ name: siteName(id), href: '#/flysted/' + encodeURIComponent(id), note: '' })),
+          ...ext[1].filter((x) => x.startId && !(map[x.startId] && siteMain(map[x.startId])))
+            .map((x) => ({ name: x.name || `Startsted ${x.startId}`, href: '#/flysted/fl-' + x.startId, note: `${flCountry(x.countryId)} · ${nOf(x.starts || 0, 'start', 'starter')}`, n: x.starts || 0 }))],
+      };
+    })());
+    // Uten forskjell på store og små bokstaver og aksenter, og ø/æ/å som o/ae/a, så «hoyfjell» finner «Høyfjell»
+    const norm = (t) => String(t || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const list = (title, items, v) => {
+      const hits = items.filter((x) => norm(x.name + ' ' + (x.alt || '')).includes(v)).sort((a, b) => (norm(a.name).startsWith(v) ? 0 : 1) - (norm(b.name).startsWith(v) ? 0 : 1) || (b.n || 0) - (a.n || 0) || a.name.localeCompare(b.name, 'nb'));
+      return `<section class="card flush"><div class="card-head pad"><h2>${title}</h2><span class="sp"></span><span class="muted small">${num(hits.length)}</span></div>
+        ${hits.length ? `<ul>${hits.slice(0, 30).map((x) => `<li><a href="${esc(x.href)}">${esc(x.name)}</a>${x.note ? ` <span class="muted small">${esc(x.note)}</span>` : ''}</li>`).join('')}</ul>${hits.length > 30 ? `<p class="muted small pad">Og ${num(hits.length - 30)} til. Skriv mer.</p>` : ''}` : '<p class="muted pad">Ingen treff.</p>'}</section>`;
+    };
+    const run = async () => {
+      const raw = $('#sq')?.value.trim() || '', v = norm(raw);
+      history.replaceState(null, '', '#/sok' + (raw ? '?q=' + encodeURIComponent(raw) : ''));
+      if (v.length < 2) { $('#sres').innerHTML = '<p class="muted">Skriv minst to bokstaver.</p>'; return; }
+      const d = await load();
+      if (stale() || norm($('#sq')?.value.trim()) !== v) return; // du har skrevet mer imens
+      $('#sres').innerHTML = list('Piloter', d.pilots, v) + list('Flysteder', d.sites, v);
+    };
+    $('#sq').oninput = run;
+    $('#sq').focus();
+    run();
+  }
+
+  // Klubbturene fra startstedene hos kilden, nyeste først, med lenke til turen og piloten. Bare for den som har hentet
+  // klubbpiloter (Store.ext). Tabellen viser de 100 første, og en knapp viser resten.
+  function extStartTable(box, list) {
+    const tid = (f) => String(f.tripId ?? String(f.id || '').slice(3));
+    let shown = 100;
+    const draw = () => {
+      box.innerHTML = !list.length ? '<p class="muted pad">Ingen klubbturer herfra.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr><th>Dato</th><th>Pilot</th><th>Klubb</th><th>Klasse</th><th class="r">Tid</th><th class="r">km</th></tr></thead><tbody>
+        ${list.slice(0, shown).map((f) => `<tr><td class="nowrap" data-m="a">${/^\d{1,9}$/.test(tid(f)) ? `<a class="rowlink" href="#/tur/x-${tid(f)}">${extDate(f.date)}</a>` : extDate(f.date)}${f.time ? ` <span class="muted small">${esc(f.time)}</span>` : ''}</td>
+          <td data-m="b">${/^fl-\d{1,9}$/.test(f.pilotId || '') ? `<a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot || '')}</a>` : esc(f.pilot || '')}</td><td>${esc(f.club || '')}</td>
+          <td>${esc(EXT_CLS[f.cls] || f.cls || '')}</td><td class="r">${f.durationSec ? fmtDur(f.durationSec) : ''}</td><td class="r">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td></tr>`).join('')}</tbody></table></div>
+        ${list.length > shown ? `<p class="pad2"><button class="btn sm" data-more>Vis alle ${num(list.length)}</button></p>` : ''}`;
+      const more = $('[data-more]', box); if (more) more.onclick = () => { shown = Infinity; draw(); };
+    };
+    draw();
+  }
+  // Et startsted hos kilden som ikke er koblet til et flysted i Flylogg (#/flysted/fl-<id>): alle klubbturene derfra.
+  // Er det koblet, går adressen til flystedet.
+  async function pageExtStart(startId) {
+    const own = flSiteMap()[startId];
+    if (own && siteMain(own)) { location.replace('#/flysted/' + encodeURIComponent(own)); return; }
+    const stale = pageToken();
+    view.innerHTML = '<section class="card"><p class="muted">Henter turene herfra …</p></section>';
+    const { flights } = await Store.ext.flights({ start: startId, all: '1', limit: 5000 }).catch(() => ({ flights: [] }));
+    if (stale()) return;
+    const f0 = flights[0], name = f0?.takeoff || `Startsted ${startId}`;
+    const pilots = new Set(flights.map((f) => f.pilotId)).size, sec = flights.reduce((a, f) => a + (f.durationSec || 0), 0);
+    const best = flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
+    view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
+        <h1>${esc(name)}</h1><div class="muted">Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg. Klubbturene er bare synlige for deg.</div></div>
+        <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
+      <section class="kpis">${kpi('Turer', num(flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
+        ${kpi('Lengste', best?.distanceKm ? num(best.distanceKm, 1) + ' km' : '–', best?.distanceKm ? esc(best.pilot || '') : '')}</section>
+      <section class="card flush"><div class="card-head pad"><h2>Alle turene herfra</h2><span class="sp"></span><span class="muted small">nyeste først</span></div><div id="xstrows"></div></section>`;
+    extStartTable($('#xstrows'), flights);
+  }
   async function pageSite(id) {
     loadSites();
     id = decodeURIComponent(id || '');
+    if (/^fl-\d{1,9}$/.test(id)) return pageExtStart(id.slice(3));
     const m = siteMain(id);
     if (!m) { view.innerHTML = '<header class="page-head"><h1>Flysted</h1></header><p>Fant ikke flystedet.</p>'; return; }
     const everything = await Store.allFlights();
@@ -5555,7 +5641,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <section class="card flush"><div class="card-head pad"><h2>Alle turer herfra</h2><span class="sp"></span>
           <div class="seg" id="stf" role="group" aria-label="Vis"><button class="on" data-f="" aria-pressed="true">Alle</button><button data-f="mine" aria-pressed="false">Mine</button></div></div>
         <div class="hscroll" id="strows"></div>
-        <p class="muted small pad">Dine turer og turene andre har delt med deg. Klubbpiloter fra ${EXT_NAME} står under Klubb.</p></section>`;
+        <p class="muted small pad">Dine turer og turene andre har delt med deg.</p></section>
+      <div id="xstcard"></div>`;
     const rowsHtml = (list) => '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th></tr></thead><tbody>' + list.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, fmtDate(f.date) + (f.start ? ' ' + fmtClock(f.start) : ''))}</td>
         <td>${esc(pilotName(f))}</td><td>${catBadge(f.category)}${hikeBadge(f)} ${esc(f.stats?.score?.type || '')}</td><td class="r">${fmtDur(f.duration)}</td>
         <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="6" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>';
@@ -5571,6 +5658,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
     const flIds = Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k);
     ExtSite.show($('#stmap')?.closest('.grid2'), flIds, { map, alive: () => !!$('#stmap') });
+    // Klubbturene fra startstedene hos kilden som er koblet til flystedet: alle piloter, nyeste først
+    if (flIds.length) {
+      const stale = pageToken();
+      Store.ext.flights({ start: flIds.slice(0, 20).join(','), all: '1', limit: 5000 }).then(({ flights }) => {
+        if (stale() || !$('#xstcard')) return;
+        $('#xstcard').innerHTML = `<section class="card flush"><div class="card-head pad"><h2>Klubbturene herfra</h2><span class="sp"></span><span class="muted small">${num(flights.length)} turer · ${num(new Set(flights.map((f) => f.pilotId)).size)} piloter · bare synlig for deg</span></div><div id="xstrows"></div></section>`;
+        extStartTable($('#xstrows'), flights);
+      }).catch(() => {});
+    }
     if (!g) lookupRegions([id], { done: (n) => { if (n) pageSite(encodeURIComponent(id)); } });
   }
 
@@ -5796,7 +5892,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     view.innerHTML = '<section class="card"><p class="muted">Sjekker avvik …</p></section>';
     const x = await Store.ext.issues();
     const noPos = (x.nocoord || []).filter((s) => s.lat == null);
-    const head = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter">Klubbpiloter</a></div><h1>Avvik</h1></div><span class="muted">det vi har, mot det ${EXT_NAME} har</span></header>`;
+    const head = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter">Piloter</a></div><h1>Avvik</h1></div><span class="muted">det vi har, mot det ${EXT_NAME} har</span></header>`;
     const flTable = (l, extra) => `<div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th>${extra ? `<th>${extra[0]}</th>` : ''}<th></th></tr></thead><tbody>
       ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '–')}</td>
         ${extra ? `<td>${extra[1](f)}</td>` : ''}<td><a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></td></tr>`).join('')}</tbody></table></div>
@@ -6053,7 +6149,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // turene. For alle år eller ett år (#/klubbpiloter/<id>/<år>), og for alle klasser eller én (?klasse=SPG).
   async function pageClubPilot(pid, yearArg) {
     const stale = pageToken();
-    if (!/^fl-\d{1,9}$/.test(pid)) { view.innerHTML = '<header class="page-head"><h1><a class="crumb" href="#/klubbpiloter">Klubbpiloter</a></h1></header><p>Finner ikke piloten.</p>'; return; }
+    if (!/^fl-\d{1,9}$/.test(pid)) { view.innerHTML = '<header class="page-head"><h1><a class="crumb" href="#/klubbpiloter">Piloter</a></h1></header><p>Finner ikke piloten.</p>'; return; }
     view.innerHTML = '<section class="card"><p class="muted">Henter piloten …</p></section>';
     // all=1: også piloter utenfor klubbene, som dem fra samme startsted samme dag
     const [{ pilots }, { flights }] = await Promise.all([Store.ext.pilots('', { id: pid }), Store.ext.flights({ hidden: '1', all: '1', limit: 20000, pilot: pid })]);

@@ -918,6 +918,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden, p.fl_club AS fl_club, CASE WHEN COALESCE(f.sec, 0) = 0 THEN ${SEC_SQL} END AS track_sec FROM ${from} ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
     if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); sql += ` AND p.id IN ${IN_CLUB(args.length)}`; }
     if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); sql += ` AND f.pilot_id = ?${args.length}`; }
+    // ?start=: turene fra startstedene hos kilden (høyst 20, kommaskilt), til siden for et flysted
+    const starts = (q.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, 20);
+    if (starts.length) { args.push(JSON.stringify(starts)); sql += ` AND f.start_id IN (SELECT value FROM json_each(?${args.length}))`; }
     if (/^\d{1,9}$/.test(q.get('trip') || '')) { args.push('fl-' + q.get('trip')); sql += ` AND f.id = ?${args.length}`; } else sql += ' AND f.copy_of IS NULL'; // en kopi åpnes bare med sin egen adresse
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '')) { args.push(q.get('date')); sql += ` AND f.date = ?${args.length}`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '')) { args.push(q.get('from')); sql += ` AND f.date >= ?${args.length}`; }

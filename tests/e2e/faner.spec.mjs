@@ -94,7 +94,7 @@ test('andre brukere ser brukerne under Piloter, og fanene får plass på smal sk
   await expect(page.locator('#view a[href="#/klubbpiloter"]')).toHaveCount(0);
   // «Mer» bygges av sidemenyen: uten sidene som er blitt faner, og markert når du er på en av dem
   await page.locator('#tabmore').click();
-  await expect(page.locator('#moremenu a[data-nav]')).toHaveText(['Utstyr', 'Oppgaver', 'Klubb', 'Konkurranser', 'Flysteder', 'Innstillinger']);
+  await expect(page.locator('#moremenu a[data-nav]')).toHaveText(['Utstyr', 'Oppgaver', 'Søk', 'Klubb', 'Konkurranser', 'Flysteder', 'Innstillinger']);
   await page.keyboard.press('Escape');
   await tabs(page).filter({ hasText: 'Piloter' }).click();
   await expect(page.locator('#view h1')).toHaveText('Piloter');

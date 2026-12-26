@@ -44,14 +44,14 @@ test('siste turer: nyeste først, 20 om gangen, og lenker til turen og piloten',
   const dates = await rows.locator('td:first-child a').allTextContents();
   expect(dates.length).toBe(20);
   await expect(page.locator('#xrecent .card-head')).toContainText('hentet');
-  // Startstedet lenker til flystedet det er koblet til, og bare da
+  // Startstedet lenker til flystedet det er koblet til, ellers til siden for startstedet hos kilden
   await page.evaluate(() => {
     Store.LS.set('sites', [...Store.LS.get('sites', []).filter((x) => x.site !== 'proveheia-k'), { site: 'proveheia-k', siteName: 'Prøveheia', lat: 61.2, lon: 10.4, ele: 900, source: 'eget', custom: true }]);
     Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { 9975001: 'proveheia-k' } });
     location.hash = '#/klubb'; location.hash = '#/klubb/2025';
   });
   await expect(rows.first().locator('a[href="#/flysted/proveheia-k"]')).toHaveText('Prøveheia');
-  await expect(rows.nth(1).locator('a[href^="#/flysted/"]')).toHaveCount(0);
+  await expect(rows.nth(1).locator('a[href^="#/flysted/fl-"]')).toHaveCount(1);
   await expect(page.locator('#xtops .top', { hasText: 'Mest brukte startsteder' }).locator('a[href="#/flysted/proveheia-k"]')).toHaveCount(1);
   await page.click('#xrecentm');
   await expect(rows).toHaveCount(27);

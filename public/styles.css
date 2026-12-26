@@ -46,7 +46,16 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .actions { display: flex; gap: 8px; }
-.dayfilt { flex-wrap: wrap; margin: -8px 0 14px; }
+.dayfilt { margin: -8px 0 14px; }
+.dayfilt > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; min-height: 24px; }
+.dayfilt > .actions { flex-wrap: wrap; margin-top: 6px; }
+.daynav { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
+.daynav .dshort { display: none; }
+@media (max-width: 600px) {
+  .daynav { width: 100%; justify-content: space-between; }
+  .daynav .dlong { display: none; }
+  .daynav .dshort { display: inline; }
+}
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: var(--r); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .btn:hover { border-color: var(--blue); }
 .btn.primary { background: var(--marine); color: #fff; border-color: var(--marine); }
@@ -1036,6 +1045,13 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
    Menylinja nederst på smal skjerm
    ===================================================================== */
 .tabbar { display: none; }
+/* Søket står i menyen på PC, og som ikon øverst på smal skjerm */
+.me .searchlink { display: none; }
+@media (max-width: 1000px) { .me .searchlink { display: inline-flex; align-items: center; padding: 4px; border-radius: 6px; } }
+.sres .card-head { padding-bottom: 0; }
+.sres ul { list-style: none; margin: 0; padding: 6px 18px 14px; }
+.sres li { padding: 6px 0; border-bottom: 1px solid var(--line, rgb(127 127 127 / .2)); }
+.sres li:last-child { border-bottom: 0; }
 @media (max-width: 1000px) {
   :root { --bar-h: calc(60px + env(safe-area-inset-bottom)); }
   /* Det som får fokus eller rulles til, havner ikke bak linjene øverst og nederst */
@@ -1189,3 +1205,4 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .notam-list ol { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; }
 .notam-list li { padding: 6px 0; border-top: 1px solid var(--line, rgba(127, 127, 127, 0.3)); }
 .notam-text { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 11px; }
+#sq { width: 100%; max-width: 520px; }
