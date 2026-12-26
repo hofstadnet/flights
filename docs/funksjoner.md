@@ -141,12 +141,13 @@ turene med et bokmerke til de får det. Appen og kilden ligger under «Innstilli
   svarer med de sporene og startstedene den mangler. Bare de hentes. Turene som kobles, lagres seks om gangen.
 - Vinge og klasse fra kilden er fasit, også for turer som finnes her fra før. En vinge som mangler under
   Utstyr, opprettes som inaktiv, med første tur som «i bruk fra», og som lånt hvis den ikke står i vingelista din der.
-- Turer med spor hentes som KML og går gjennom vanlig import. Har en tur her ikke spor, men kilden har det, legges sporet til turen.
-- Dine egne nye turer vises så snart sporene og startstedene deres er hentet, før klubbene (`flylogg-own-done`), så de
-  ikke venter på klubbsporene, som kan ta timer. Trykker du på Importer mens klubbene hentes, spør siden først: hentingen
-  fra klubbene stopper og fortsetter der den slapp neste gang du trykker på bokmerket. Turene uten spor kan lagres uten
-  at hentingen stopper. Et bokmerke med all koden fra før dette viser egne turer først når alt er hentet.
-- Turer uten spor kan lagres som manuelle turer med dato (norsk tid), starttid (valgfri), flytid, antall starter,
+- Dine egne nye turer lagres av seg selv, uten gjennomgang, så snart sporene og startstedene deres er hentet og før
+  klubbene (`flylogg-own-done`). Du trenger bare å trykke på bokmerket. Turer med spor går gjennom den samme analysen
+  som importen på Logg tur, men uten å bytte side, så hentingen fra klubbene går videre. En tur som finnes her (samme spor
+  eller starttid innen 2 minutter), hoppes over. Har en tur her ikke spor, men kilden har det, legges sporet til turen,
+  og en tur du har ført for hånd samme dag og tid, får sporet. Et bokmerke med all koden fra før dette lagrer egne turer
+  først når alt er hentet. Turer gitt til deg av andre (under) vises med knappene «Importer» og «Lagre».
+- Turer uten spor lagres som manuelle turer med dato (norsk tid), starttid (valgfri), flytid, antall starter,
   klasse, startsted, vinge og notat. Et startsted som ikke finnes, skrives inn under «＋ Nytt startsted …» og lagres som
   navn uten posisjon. «Lagre og legg inn en til» lagrer og lar dato, gren, sted, vinge og synlighet stå til neste tur.
   Turer med ugyldig dato hos kilden (f.eks. «2024-01-00») listes for retting der.

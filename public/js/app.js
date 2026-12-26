@@ -6032,7 +6032,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <p><span class="muted small" id="xsn">Teller …</span> <button class="btn" id="xsgo" hidden>Analyser sporene</button></p>
         <p class="muted small">Klubbenes turer er alle de offentlige turene til pilotene i klubbene du velger på ${EXT_NAME}, med pilot, vinge, startsted og spor.
           Første gang hentes hele historikken til hver pilot (alle sider, alle år og land). Senere hentes bare nye turer fra klubbens turliste,
-          og hele historikken til nye piloter. Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.
+          og hele historikken til nye piloter. Bare de avhukede klubbene får pilotene og turlistene sine hentet, så huk av alle for å få alle pilotene.
+          Sporene hentes for alle turene som er lagret, også fra klubber du har fjernet valget på, høyst 20 000 per kjøring, klubbpilotene og de nyeste først.
+          Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.
           Første gang tar det lang tid med mange klubber. Lukker du vinduet, fortsetter bokmerket der det slapp neste gang.</p>
         <p class="muted small">Bokmerket kjører på ${EXT_NAME} i din egen økt, også for private turer, og flyloggen ser aldri innloggingen din.
           Det laster ned eksporten med alle turene, og henter bare de startstedene og sporene (KML) som mangler her.
@@ -6131,7 +6133,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         } finally { clearInterval(beat); }
       } else if (d.type === 'flylogg-start') { total = (+d.sites || 0) + (+d.tracks || 0); }
       // Egne turer er hentet. De vises med en gang, så nye turer ikke venter på klubbene, som kan ta timer.
-      else if (d.type === 'flylogg-own-done' && plan && !ownShown) { ownShown = true; await review(); }
+      else if (d.type === 'flylogg-own-done' && plan && !ownShown) { ownShown = true; await review(true); }
       else if (d.type === 'flylogg-site' && d.site && /^\d+$/.test(String(d.site.startId))) siteInfo.set(String(d.site.startId), d.site);
       else if (d.type === 'flylogg-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
         kml.set(String(d.tripId), d.kml);
@@ -6193,7 +6195,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       } else if (d.type === 'flylogg-fail') fails.push(`${esc(String(d.id))}: ${esc(String(d.message || ''))}`);
       else if (d.type === 'flylogg-error') { flRunAt = 0; res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`; }
       else if (d.type === 'flylogg-done' && plan) { flRunAt = 0; window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone, clubsPrev).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {});
-        if (!ownShown) { ownShown = true; await review(); }
+        if (!ownShown) { ownShown = true; await review(true); }
         const clubMsg = `Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`;
         if (clubOn) show(clubMsg); else res.innerHTML = '';
         if (clubOn && clubSaved) xsRun(); if (clubOn) toast(clubMsg); }
@@ -6349,14 +6351,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       return { created, linkedSites, fromPg, filled, smap };
     }
 
-    async function review() {
+    // auto: turene fra bokmerket lagres med en gang, uten gjennomgang og uten å bytte side, så hentingen fra klubbene går videre.
+    // Turene som er gitt deg av andre (sharedFromOthers), vises med knappene.
+    async function review(auto = false) {
       own.innerHTML = '<section class="card"><p class="muted">Kobler startsteder …</p></section>';
       const st = await saveFlSites();
       const byId = new Map(list.map((x) => [String(x.tripId), x]));
       const trackRows = plan.tracks.filter((id) => kml.has(id) && /<coordinates>|<gx:coord>/.test(kml.get(id))).map((id) => ({ x: byId.get(id), fill: plan.fill.get(id) || null }));
       const fillN = trackRows.filter((r) => r.fill).length;
       const siteOf = (x) => (x.startId && st.smap[x.startId]) || '';
-      const busy = flRunning() && clubOn;
       own.innerHTML = `
         <div class="kpis">
           ${kpi(`Turer på ${EXT_NAME}`, num(list.length), `${plan.twice.length ? `${plan.twice.length} ført to ganger der` : ''}`)}
@@ -6365,33 +6368,44 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${kpi('Uten spor', num(plan.manual.length), 'lagres som manuelle turer')}
         </div>
         <section class="card">
-          <p>${trackRows.length ? `<button class="btn primary" id="flimp">Importer ${trackRows.length} med spor</button> ` : ''}${plan.manual.length ? `<button class="btn" id="flman">Lagre ${plan.manual.length} uten spor</button>` : ''}${!trackRows.length && !plan.manual.length ? 'Alle turene finnes her fra før.' : ''}</p>
+          ${auto ? `<p id="flauto">${trackRows.length || plan.manual.length ? `Lagrer ${num(trackRows.length + plan.manual.length)} nye turer …` : 'Alle turene finnes her fra før.'}</p>` : `<p>${trackRows.length ? `<button class="btn primary" id="flimp">Importer ${trackRows.length} med spor</button> ` : ''}${plan.manual.length ? `<button class="btn" id="flman">Lagre ${plan.manual.length} uten spor</button>` : ''}${!trackRows.length && !plan.manual.length ? 'Alle turene finnes her fra før.' : ''}</p>`}
           <p class="muted small">Startsteder: ${st.linkedSites} koblet til flysteder her, ${st.created} nye (${st.fromPg} fra ${APP_NAME}, ${st.created - st.fromPg} fra ${EXT_NAME}).${st.filled ? ` ${st.filled} turer uten startsted fikk det.` : ''}
-            Turer med spor går gjennom importen, der du ser over før lagring. Turer uten spor får dato, flytid, antall starter, klasse, startsted, vinge og notat fra ${EXT_NAME}.</p>
-          ${busy && trackRows.length ? '<p class="muted small" id="flbusy">Klubbene hentes fortsatt. Importerer du nå, stopper den hentingen, og den fortsetter der den slapp neste gang du trykker på bokmerket. Du kan også vente til den er ferdig.</p>' : ''}
+            ${auto ? `Nye turer lagres med en gang, med vinge, klasse, startsted og notat fra ${EXT_NAME}. Du kan endre dem under Turer.` : `Turer med spor går gjennom importen, der du ser over før lagring. Turer uten spor får dato, flytid, antall starter, klasse, startsted, vinge og notat fra ${EXT_NAME}.`}</p>
         </section>
         ${plan.manual.length ? `<details class="card"><summary>${plan.manual.length} turer uten spor</summary><div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Startsted</th><th>Vinge</th><th>Klasse</th><th class="r">Tid</th><th class="r">Starter</th></tr></thead><tbody>
           ${plan.manual.map((x) => `<tr><td class="nowrap">${esc(x.date || '')}</td><td>${esc(x.takeoff || '–')}</td><td>${esc(x.glider || '–')}</td><td>${esc(flCat(x))}</td><td class="r">${fmtDur(x.durationSec)}</td><td class="r">${x.starts}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
         ${plan.badDate.length ? `<details class="card"><summary>${plan.badDate.length} turer har ugyldig dato på ${EXT_NAME}</summary><p class="muted small">Rett datoen der og hent på nytt: ${plan.badDate.map((x) => `<a href="${flUrl(esc(String(x.tripId)))}" target="_blank" rel="noopener">${esc(String(x.date || 'uten dato'))}</a>`).join(' · ')}</p></details>` : ''}
         ${fails.length ? `<details class="card"><summary>${fails.length} kunne ikke hentes</summary><p class="muted small">${fails.join('<br>')}</p></details>` : ''}`;
       if ($('#flimp')) $('#flimp').onclick = () => {
-        // Importen er en annen side. Mens klubbene hentes, står denne siden, så hentingen stoppes først.
-        if (flRunning()) {
-          if (!confirm('Hentingen fra klubbene stopper, og fortsetter der den slapp neste gang du trykker på bokmerket. Importere nå?')) return;
-          flRunAt = 0; window.removeEventListener('message', onMsg);
-          window.opener?.postMessage({ type: 'flylogg-error', message: 'Stoppet for å importere turene dine. Trykk på bokmerket igjen, så fortsetter hentingen fra klubbene der den slapp.' }, FL);
-        }
-        pendingImport = trackRows.map(({ x, fill }) => {
-          const site = String(x.takeoff || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
-          const name = `${(x.date || '').replace(' ', '_').replace(':', '-')} - ${site}${x.glider ? ` (${String(x.glider).replace(/[\\/:*?"<>|()]/g, '')})` : ''}.kml`;
-          const file = new File([kml.get(String(x.tripId))], name); file.relPath = 'ext/' + x.tripId + '/' + name;
-          EXT.set(file.relPath, { fill, notes: flNotes(x), glider: x.glider || null, cat: flCat(x), siteId: siteOf(x) || null, extRef: { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null } });
-          return file;
-        });
+        pendingImport = trackRows.map(fileOf);
         location.hash = '#/logg';
       };
       if ($('#flman')) $('#flman').onclick = async () => {
         const btn = $('#flman'); btn.disabled = true;
+        const k = await saveManual((i) => { btn.textContent = `Lagrer ${i} av ${plan.manual.length} …`; });
+        toast(`${k} turer uten spor er lagret`); btn.textContent = 'Lagret';
+      };
+      if (auto && (trackRows.length || plan.manual.length)) {
+        const out = $('#flauto'), say = (t) => { if (out) out.textContent = t; };
+        let k = 0, r = { saved: 0, dupes: 0, failed: [] };
+        try {
+          if (plan.manual.length) k = await saveManual((i) => say(`Lagrer turer uten spor … ${i} av ${plan.manual.length}`));
+          if (trackRows.length) r = await saveTracks(trackRows.map(fileOf), (i) => say(`Lagrer turer med spor … ${i} av ${trackRows.length}`));
+        } catch (e) { r.failed.push(e.message); }
+        const msg = `${nOf(r.saved + k, 'ny tur', 'nye turer')} lagret (${num(r.saved)} med spor, ${num(k)} uten)${r.dupes ? `, ${num(r.dupes)} fantes fra før` : ''}`;
+        say(msg + (r.failed.length ? `. ${num(r.failed.length)} kunne ikke lagres og prøves igjen neste gang: ${r.failed.slice(0, 5).join(' · ')}` : '.'));
+        toast(msg);
+      }
+      // KML-fila for en tur fra kilden, med det kilden vet om turen (EXT), som importen bruker
+      function fileOf({ x, fill }) {
+        const site = String(x.takeoff || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+        const name = `${(x.date || '').replace(' ', '_').replace(':', '-')} - ${site}${x.glider ? ` (${String(x.glider).replace(/[\\/:*?"<>|()]/g, '')})` : ''}.kml`;
+        const file = new File([kml.get(String(x.tripId))], name); file.relPath = 'ext/' + x.tripId + '/' + name;
+        EXT.set(file.relPath, { fill, notes: flNotes(x), glider: x.glider || null, cat: flCat(x), siteId: siteOf(x) || null, extRef: { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null } });
+        return file;
+      }
+      // Turene uten spor som manuelle turer, seks om gangen. Gir antallet.
+      async function saveManual(onProgress) {
         let k = 0; const todo = [...plan.manual];
         await Promise.all(Array.from({ length: 6 }, async () => {
           while (todo.length) {
@@ -6403,12 +6417,35 @@ Promise.all([Store.ready, Src.ready]).then(function () {
               duration: +x.durationSec || 0, starts: x.starts || 1, track: null, stats: null, notes: flNotes(x), wind: '', rating: 0, visibility: defaultVis(),
               extRef: { tripId: x.tripId, url: flUrl(x.tripId), startId: x.startId || null }, createdAt: Date.now(),
             }).catch((e) => { if (!e.duplicate) throw e; }); // lagret fra før, for eksempel fra en annen fane
-            btn.textContent = `Lagrer ${++k} av ${plan.manual.length} …`;
+            onProgress(++k);
           }
         }));
         await Store.flush();
-        toast(`${k} turer uten spor er lagret`); btn.textContent = 'Lagret';
-      };
+        return k;
+      }
+    }
+    // Lagrer turer med spor fra kilden uten gjennomgangen på Logg tur, med de samme reglene: en tur som finnes (samme spor
+    // eller starttid), hoppes over, og et spor til en tur uten spor (fra kilden eller ført for hånd) legges til den.
+    async function saveTracks(files, onProgress) {
+      const existing = await Store.allFlights(), attached = new Set(), failed = [];
+      let saved = 0, dupes = 0, i = 0;
+      for (const file of files) {
+        onProgress(++i);
+        try {
+          const text = await file.text();
+          const c = await buildCandidate(file.name, text, false, { ...fileHints(file.relPath), relPath: file.relPath });
+          const dupe = existing.find((f) => f.track && isMine(f) && (f.track.hash === c.f.track.hash || (f.start && c.f.start && Math.abs(f.start - c.f.start) < 120000)));
+          if (dupe) { dupes++; continue; }
+          const fill = EXT.get(file.relPath)?.fill, fillTo = fill ? existing.find((f) => f.id === fill && !f.track) : null;
+          const manual = fillTo ? null : manualMatch(existing, c.f, attached);
+          if (fillTo) c.replaces = fillTo;
+          else if (manual) { attached.add(manual.id); c.replaces = manual; c.attach = manual; }
+          await saveCandidate(c);
+          existing.push(c.f); saved++;
+        } catch (e) { if (e.duplicate) dupes++; else failed.push(`${file.name}: ${e.message}`); }
+      }
+      await Store.flush();
+      return { saved, dupes, failed };
     }
   }
   // Startsted ut fra navnet, når kilden ikke ga koordinater

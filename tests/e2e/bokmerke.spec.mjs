@@ -31,8 +31,6 @@ function xlsx(rows) {
     [cols, ...rows.map((r) => cols.map((k) => r[k]))].map((v, i) => line(v, i + 1)).join('')}</sheetData></worksheet>`;
   return Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'xl/worksheets/sheet1.xml': strToU8(xml) }));
 }
-const OWN_KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Testtur</name>
-<LineString><coordinates>10.40,61.20,900 10.41,61.21,1100 10.42,61.22,1000</coordinates></LineString></Placemark></Document></kml>`;
 
 // To klubber. Testpilot En er med i begge, og jeg (ME) er med i den første.
 const CLUBS = { 901: ['Testdal Paragliderklubb', [[ME, 'Meg Selv'], ['9101', 'Testpilot En'], ['9102', 'Testpilot To'], ['9103', 'Testpilot Tre'], ['9104', 'Testpilot Fire'], ['9105', 'Testpilot Fem']]],
@@ -74,10 +72,9 @@ const TRACKS = new Set(['82001', '83001', '82101', '84001', ...PILOTS.map((_, i)
 let ctx, app, fl, problems = [], hits = [], active = 0, peak = 0, loaderFails = false, loaderHits = 0;
 // Holder igjen forespørslene holdIf velger (først klubbsporene, ikke sporet mitt) til testen slipper dem, så hentingen
 // står midt i
-const CLUB_TRACKS = (q) => q.get('rqtid') === '19' && q.get('trip_id') !== '60001';
+const CLUB_TRACKS = (q) => q.get('rqtid') === '19' && !OWN.some((r) => r.id === q.get('trip_id'));
 let hold = null, holdIf = CLUB_TRACKS;
-// Testen som trykker på Importer midt i hentingen, svarer ja på spørsmålet om å stoppe den
-let acceptDialog = false;
+
 const BM = readFileSync(new URL('../../public/js/bokmerke.js', import.meta.url), 'utf8');
 
 // Den oppdiktede kilden. Hvert svar tar litt tid, så samtidige forespørsler kan telles.
@@ -95,7 +92,9 @@ async function fakeSource(route) {
   active--;
   if (q.get('rqtid') === '19') {
     const id = q.get('trip_id');
-    if (id === '60001') return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', body: OWN_KML });
+    // Mine spor: hver tur sin dag, så de ikke er samme tur
+    const mine = OWN.find((r) => r.id === id && r.track_stats);
+    if (mine) return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', body: kml(track({ minutes: 20, seed: +id, t0: Date.parse(mine.tripdate + 'T10:00:00Z') })) });
     if (TRACKS.has(id)) return route.fulfill({ status: 200, contentType: 'application/vnd.google-earth.kml+xml', body: kml(track({ minutes: 5, seed: +id })) });
     return route.fulfill({ status: 404, body: '' });
   }
@@ -125,10 +124,7 @@ async function run(href, page = fl, timeout = 120_000) {
 function watch(p) {
   p.on('pageerror', (e) => problems.push(`pageerror (${new URL(p.url()).host}): ${e.message}`));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text()); });
-  p.on('dialog', (d) => {
-    if (acceptDialog && d.type() === 'confirm') { d.accept().catch(() => {}); return; }
-    problems.push('dialog: ' + d.message()); d.dismiss().catch(() => {});
-  });
+  p.on('dialog', (d) => { problems.push('dialog: ' + d.message()); d.dismiss().catch(() => {}); });
 }
 const count = (re) => hits.filter((h) => re.test(h)).length;
 
@@ -173,9 +169,11 @@ test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre fores
   await expect(app.locator('#flbmfull')).toHaveCount(0);
   const popup = await run(href);
 
-  // Egne turer: én med spor, én uten
-  await expect(popup.locator('#flimp')).toHaveText('Importer 1 med spor');
-  await expect(popup.locator('#flman')).toHaveText('Lagre 1 uten spor');
+  // Egne turer: én med spor og én uten, lagret av seg selv uten gjennomgang
+  await expect(popup.locator('#flauto')).toContainText('2 nye turer lagret (1 med spor, 1 uten)');
+  await expect(popup.locator('#flimp')).toHaveCount(0);
+  const mine = await popup.evaluate(async () => (await Store.allFlights()).filter((f) => f.extRef).map((f) => ({ trip: f.extRef.tripId, track: !!f.track, glider: f.gliderInFile })).sort((a, b) => a.trip.localeCompare(b.trip)));
+  expect(mine).toEqual([{ trip: '60001', track: true, glider: 'Testvinge 2' }, { trip: '60002', track: false, glider: 'Testvinge 2' }]);
 
   // Hver pilot hentes én gang, også den som er med i begge klubbene, og min egen turliste hentes aldri
   for (const u of PILOTS) expect(count(new RegExp(`a=28&user_id=${u}(&|$)`)), `pilot ${u}`).toBe(1);
@@ -206,7 +204,8 @@ test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt'
   const popup = await run(await app.locator('#flbm').getAttribute('href'));
   expect(count(/a=28&/)).toBe(0);
   expect(count(/a=42&/)).toBe(0);
-  expect(count(/rqtid=19/)).toBe(1); // bare sporet mitt, som ikke er importert ennå
+  expect(count(/rqtid=19/)).toBe(0); // sporet mitt ble lagret forrige gang
+  await expect(popup.locator('#flauto')).toContainText('Alle turene finnes her fra før');
   // Fjorårets turliste hentes hver gang i januar–mars, ellers når den er eldre enn en uke
   expect(count(new RegExp(`a=43&year=${YY}(&|$)`))).toBe(2);
   expect(count(new RegExp(`a=43&year=${YY - 1}(&|$)`))).toBe(new Date().getMonth() < 3 ? 2 : 0);
@@ -220,26 +219,23 @@ test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt'
 test('vinduet med flyloggen blir på siden mens hentingen pågår, og andre sider åpnes i en ny fane', async () => {
   await app.goto('/#/kilde');
   const href = await app.locator('#flbm').getAttribute('href');
+  // Klubbenes turlister holdes igjen (alle sporene er hentet fra før)
   let release;
-  hold = new Promise((r) => { release = r; });
+  hold = new Promise((r) => { release = r; }); holdIf = (q) => q.get('a') === '43';
   hits = []; peak = 0;
   await fl.goto('https://kilde.example.invalid/side?l=1&a=1');
   await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
   const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
   watch(popup);
-  await expect.poll(() => count(/rqtid=19/), { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect.poll(() => count(/a=43&/), { timeout: 60_000 }).toBeGreaterThan(0);
   await expect(popup.locator('#flres')).toContainText('La dette vinduet stå på denne siden');
-  // Feil fra drift: nye egne turer kom først når alle klubbsporene var hentet, som kan ta timer. Nå vises de med en
-  // gang, mens klubbene fortsatt hentes.
-  await expect(popup.locator('#flimp')).toHaveText('Importer 1 med spor');
-  await expect(popup.locator('#flbusy')).toContainText('Klubbene hentes fortsatt');
 
   const [other] = await Promise.all([ctx.waitForEvent('page'), popup.evaluate(() => { location.hash = '#/turer'; })]);
   await expect.poll(() => other.url()).toMatch(/#\/turer$/);
   await other.close();
   await expect(popup).toHaveURL(/#\/kilde$/);
 
-  release(); hold = null;
+  release(); hold = null; holdIf = CLUB_TRACKS;
   await expect(fl.locator('body')).toContainText(/Flylogg: (Ferdig|Feil)/, { timeout: 120_000 });
   expect(await fl.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
   await expect(popup.locator('#flown')).toContainText('Turer på Turkilden', { timeout: 60_000 });
@@ -295,10 +291,13 @@ test('hentingen venter ikke på tidtakere, så den går like fort med fanen i ba
   await bg.close();
 });
 
-test('egne turer kan importeres mens klubbene hentes, og da stopper hentingen til neste gang', async () => {
+// Feil fra drift: nye egne turer kom først når alle klubbsporene var hentet, som kan ta timer, og måtte importeres for
+// hånd. Nå lagres de med en gang, mens klubbene fortsatt hentes.
+test('en ny egen tur lagres av seg selv mens klubbene fortsatt hentes', async () => {
+  OWN.push({ ...OWN[0], id: '60003', tripdate: `${YY - 1}-06-20`, triptime: '13:30:00', description: 'Ny oppdiktet tur' });
   await app.goto('/#/kilde');
   const href = await app.locator('#flbm').getAttribute('href');
-  // Klubbenes turlister holdes igjen, så hentingen fra klubbene fortsatt pågår når jeg importerer
+  // Klubbenes turlister holdes igjen, så hentingen fra klubbene står midt i
   let release;
   hold = new Promise((r) => { release = r; }); holdIf = (q) => q.get('a') === '43';
   hits = []; peak = 0;
@@ -306,16 +305,15 @@ test('egne turer kan importeres mens klubbene hentes, og da stopper hentingen ti
   await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
   const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
   watch(popup);
-  await expect(popup.locator('#flimp')).toHaveText('Importer 1 med spor', { timeout: 60_000 });
   await expect.poll(() => count(/a=43&/), { timeout: 60_000 }).toBeGreaterThan(0);
-  acceptDialog = true;
-  await popup.click('#flimp');
-  await expect(popup).toHaveURL(/#\/logg$/);
-  await expect(fl.locator('body')).toContainText('Stoppet for å importere turene dine', { timeout: 30_000 });
-  acceptDialog = false;
+  await expect(popup.locator('#flauto')).toContainText('1 ny tur lagret (1 med spor, 0 uten)', { timeout: 60_000 });
+  const n = () => popup.evaluate(async () => (await Store.allFlights()).filter((f) => f.extRef?.tripId === '60003' && f.track).length);
+  expect(await n()).toBe(1);
   release(); hold = null; holdIf = CLUB_TRACKS;
-  // Importen av sporet mitt er i gang på Logg tur
-  await expect(popup.locator('#review')).not.toBeEmpty({ timeout: 30_000 });
+  await expect(fl.locator('body')).toContainText(/Flylogg: (Ferdig|Feil)/, { timeout: 120_000 });
+  expect(await fl.evaluate(() => document.body.innerText)).toContain('Flylogg: Ferdig');
+  // Ikke lagret to ganger
+  expect(await n()).toBe(1);
   expect(problems).toEqual([]);
   await popup.close();
 });
