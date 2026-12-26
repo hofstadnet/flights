@@ -19,7 +19,8 @@ const CONTROLLED = new Set(['CTR', 'TMA', 'CTA', 'ATZ', 'MATZ', 'MCTR']);
 export const groupOf = (z) => (CONTROLLED.has(z.type) ? z.cls || z.type : GROUP[z.type] || z.type);
 
 // En sone fra tjenesten til formatet oppgavene og termikken bruker ({ name, cls, lo, hi, poly })
-export const toTask = (z) => ({ name: z.name, cls: groupOf(z), lo: z.lo, hi: z.hi, ...(z.loGnd ? { loGnd: true } : {}), poly: z.poly });
+// Soner som bare finnes i kontrollkilden, får det i navnet, så varselet i oppgavesjekken sier det.
+export const toTask = (z) => ({ name: z.unconfirmed ? `${z.name} (ubekreftet, sjekk AIP)` : z.name, cls: groupOf(z), lo: z.lo, hi: z.hi, ...(z.loGnd ? { loGnd: true } : {}), poly: z.poly });
 
 // En sone fra tjenesten til GeoJSON for kartene
 export const toFeature = (z) => ({
@@ -27,7 +28,7 @@ export const toFeature = (z) => ({
   geometry: { type: 'Polygon', coordinates: [[...z.poly, z.poly[0]]] },
   properties: {
     id: z.id, name: z.name, type: z.type, typeLabel: z.typeLabel, class: z.cls, lower: z.lower, upper: z.upper,
-    byNotam: !!z.byNotam, onRequest: !!z.onRequest, ...(z.activity ? { activity: z.activity } : {}), ...(z.check ? { check: z.check } : {}),
+    byNotam: !!z.byNotam, onRequest: !!z.onRequest, ...(z.activity ? { activity: z.activity } : {}), ...(z.check ? { check: z.check } : {}), ...(z.unconfirmed ? { unconfirmed: true } : {}),
   },
 });
 
@@ -37,7 +38,7 @@ function bboxOf(q) {
   if (b.length !== 4 || b.some((x) => !Number.isFinite(x)) || b[2] < b[0] || b[3] < b[1]) return null;
   return b.map((x) => Math.round(x * 1000) / 1000);
 }
-const meta = (r) => ({ at: r.at ?? null, credit: r.credit || null, notice: r.notice || null });
+const meta = (r) => ({ at: r.at ?? null, credit: r.credit || null, controlCredit: r.controlCredit || null, notice: r.notice || null });
 
 // Spør tjenesten, og husk svaret. Feiler den, brukes det siste svaret for samme spørsmål.
 async function ask(env, key, call, { caches: cs = globalThis.caches, now = Date.now() } = {}) {
@@ -76,7 +77,7 @@ export async function airspaceRoute(env, url, h, opts) {
     if (!r) return h.json({ at: null, missing: true, ceiling: null, zones: [] });
     if (r.bad) return h.err(400, r.error);
     const c = r.ceiling;
-    return h.json({ ...meta(r), stale: r.stale, ceiling: c ? { ceiling: c.m, gnd: !!c.gnd, name: c.name, cls: c.cls } : null, zones: (r.zones || []).map(({ name, lo, hi, ...z }) => ({ name, cls: groupOf(z), lo, hi })) });
+    return h.json({ ...meta(r), stale: r.stale, ceiling: c ? { ceiling: c.m, gnd: !!c.gnd, name: c.name, cls: c.cls, ...(c.unconfirmed ? { unconfirmed: true } : {}) } : null, zones: (r.zones || []).map(({ name, lo, hi, ...z }) => ({ name, cls: groupOf(z), lo, hi })) });
   }
   const b = bboxOf(q);
   if (!b) return h.err(400, 'Mangler område (bbox) eller punkt (lat og lon)');

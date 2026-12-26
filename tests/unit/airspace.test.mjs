@@ -91,3 +91,12 @@ test('utganger like under taket i kontrollert luftrom merkes, men ikke de som sl
   assert.deepEqual(hits.map((x) => [x.t.s, x.name, x.ceiling]), [[1, 'Prøve TMA', 1372]]);
   assert.equal(Airspace.exitsAtCeiling(z, [{ s: 4, lat: 60.2, lon: 10.2, endAlt: 1500 }]).length, 0);
 });
+
+test('soner som bare finnes i kontrollkilden, merkes i navnet til oppgavene og på kartet, med krediteringen for den', async () => {
+  const x = zone('x-1', 'Bare der D', 'D', null, 0, 600, sq(12, 60, 12.2, 60.2), { unconfirmed: true, check: { about: 'only' } });
+  assert.equal(toTask(x).name, 'Bare der D (ubekreftet, sjekk AIP)');
+  const env = { AIRSPACE: { async zones() { return { ...META, controlCredit: { label: 'Kontrollen', href: 'https://kontroll.example.invalid/' }, zones: [x] }; } } };
+  const g = await airspaceGeo(env, u('?bbox=11,59,13,61'), h, { caches: cacheStore() });
+  assert.equal(g.features[0].properties.unconfirmed, true);
+  assert.equal(g.controlCredit.label, 'Kontrollen');
+});
