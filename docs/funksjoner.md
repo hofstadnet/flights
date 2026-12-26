@@ -142,6 +142,10 @@ turene med et bokmerke til de får det. Appen og kilden ligger under «Innstilli
 - Vinge og klasse fra kilden er fasit, også for turer som finnes her fra før. En vinge som mangler under
   Utstyr, opprettes som inaktiv, med første tur som «i bruk fra», og som lånt hvis den ikke står i vingelista din der.
 - Turer med spor hentes som KML og går gjennom vanlig import. Har en tur her ikke spor, men kilden har det, legges sporet til turen.
+- Dine egne nye turer vises så snart sporene og startstedene deres er hentet, før klubbene (`flylogg-own-done`), så de
+  ikke venter på klubbsporene, som kan ta timer. Trykker du på Importer mens klubbene hentes, spør siden først: hentingen
+  fra klubbene stopper og fortsetter der den slapp neste gang du trykker på bokmerket. Turene uten spor kan lagres uten
+  at hentingen stopper. Et bokmerke med all koden fra før dette viser egne turer først når alt er hentet.
 - Turer uten spor kan lagres som manuelle turer med dato (norsk tid), starttid (valgfri), flytid, antall starter,
   klasse, startsted, vinge og notat. Et startsted som ikke finnes, skrives inn under «＋ Nytt startsted …» og lagres som
   navn uten posisjon. «Lagre og legg inn en til» lagrer og lar dato, gren, sted, vinge og synlighet stå til neste tur.
