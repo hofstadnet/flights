@@ -28,6 +28,14 @@ export const MAIN = [
       }
     },
   },
+  {
+    // Som steget over, for klubbene til pilotene (ext_pilot_clubs), som kom etter at steget over var kjørt
+    id: '2026-12-26-slett-gamle-klubbmedlemskap',
+    run: async (db) => {
+      const mode = await db.prepare(`SELECT value FROM app_kv WHERE key = 'ext:db'`).first();
+      if (mode && JSON.parse(mode.value).mode === 'ext') await db.prepare('DROP TABLE IF EXISTS ext_pilot_clubs').run();
+    },
+  },
 ];
 
 /** Stegene for databasen med klubbdataene (EXT_DB, eller DB før flyttingen og lokalt). */
@@ -51,6 +59,16 @@ export const EXT = [
       await db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE sums IS NOT NULL AND (owner, id) IN
         (SELECT f.owner, f.pilot_id FROM ext_track_stats s CROSS JOIN ext_flights f ON f.owner = s.owner AND f.id = s.id
           WHERE COALESCE(f.sec, 0) = 0 AND json_extract(s.data, '$.dur') > 0)`).run();
+    },
+  },
+  {
+    // En pilot kan høre til flere klubber (ext_pilot_clubs i src/ext.js). Klubben hver pilot har i dag (fl_club), blir
+    // første medlemskap. De andre klubbene kommer med neste kjøring av bokmerket, som alt henter medlemslista til hver klubb.
+    id: '2026-12-26-piloter-i-flere-klubber',
+    heavy: true,
+    run: async (db) => {
+      await db.prepare(`INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id, seen) SELECT owner, id, fl_club, ?1 FROM ext_pilots
+        WHERE fl_club IS NOT NULL AND scope IS NULL ON CONFLICT(owner, pilot_id, club_id) DO NOTHING`).bind(Date.now()).run();
     },
   },
 ];

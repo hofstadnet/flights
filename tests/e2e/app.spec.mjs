@@ -623,6 +623,33 @@ test('klubbene fra kilde.example.invalid: velg klubber og se pilotene i én klub
   await expect.poll(harvested).toEqual([]);
   await expect(page.locator('#flclubn')).toContainText('Ingen klubber valgt');
 
+  // Klubber i et annet land: Testpilot To er også med i en svensk klubb. Piloten står i begge klubbene, men telles én gang.
+  await page.evaluate(async (x) => {
+    await Store.ext.page({ kind: 'clubs', countryId: '203', html: x.catalogue });
+    await Store.ext.page({ kind: 'club', club: '903', html: x.c });
+  }, { catalogue: `<html><head><title>Turkilde - Pilots/Clubs - Sweden</title></head><body><table>
+    <tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=203&a=26&club_id=903'>Provberget Skärmflygklubb</a></td><td bgcolor='white'>7</td></tr></table></body></html>`,
+  c: club('Provberget Skärmflygklubb', [['9102', 'Testpilot To']]) });
+  const counts = () => page.evaluate(async () => Object.fromEntries((await Store.ext.clubs()).map((c) => [c.id, c.pilots])));
+  await expect.poll(counts).toEqual({ 901: 2, 902: 1, 903: 1 });
+  await go('#/oversikt');
+  await go('#/kilde');
+  await expect(page.locator('#flclubs tr[data-name]')).toHaveCount(3);
+  await expect(page.locator('#flclubs tr', { hasText: 'Provberget' })).toContainText('Sverige');
+  await page.locator('#flcland').selectOption('203');
+  await expect(page.locator('#flclubs tr[data-name]:visible')).toHaveCount(1);
+  // Landene for klubblista: Norge som standard, og et land til lagres i innstillingene
+  await expect(page.locator('#flcountries summary')).toHaveText('Klubblista hentes fra: Norge');
+  await page.locator('#flcountries summary').click();
+  await page.locator('[data-flland="203"]').check();
+  await expect.poll(() => page.evaluate(() => Store.LS.get('prefs', {}).flClubCountries)).toEqual(['160', '203']);
+  await go('#/klubbpiloter?klubb=903');
+  await expect(page.locator('#view table.tbl a[href^="#/klubbpiloter/"]')).toHaveText(['Testpilot To']);
+  await go('#/klubbpiloter?klubb=');
+  await expect(page.locator('#view .kpi').first()).toContainText('Piloter3');
+  await expect(page.locator('#view table.tbl tr', { hasText: 'Testpilot To' })).toContainText(', ');
+  await page.evaluate(() => Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), flClubCountries: ['160'] }));
+
   // Klubbpiloter: pilotene i én klubb, med kortnavnet, og valget av klubb øverst
   const short = await page.evaluate(async () => (await Store.ext.clubs()).find((c) => c.id === '901').short);
   await go('#/klubbpiloter?klubb=901');

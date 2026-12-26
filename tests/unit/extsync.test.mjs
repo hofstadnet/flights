@@ -61,7 +61,8 @@ function fakeD1() {
       hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, full_at INTEGER, merged_into TEXT, scope TEXT, fl_club TEXT, sums TEXT, PRIMARY KEY (owner, id));
     CREATE TABLE ext_flights (id TEXT NOT NULL, owner TEXT NOT NULL, pilot_id TEXT NOT NULL, date TEXT, time TEXT, data TEXT NOT NULL,
       has_track INTEGER DEFAULT 0, track_saved INTEGER DEFAULT 0, updated_at INTEGER, PRIMARY KEY (owner, id));
-    CREATE TABLE ext_blocked (owner TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (owner, id));`);
+    CREATE TABLE ext_blocked (owner TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (owner, id));
+    CREATE TABLE ext_pilot_clubs (owner TEXT NOT NULL, pilot_id TEXT NOT NULL, club_id TEXT NOT NULL, seen INTEGER, PRIMARY KEY (owner, pilot_id, club_id)) WITHOUT ROWID;`);
   const stmt = (sql, a = []) => ({ sql, a, bind: (...b) => stmt(sql, b), all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => db.prepare(sql).run(...a) });
   return { prepare: (sql) => stmt(sql), batch: async (l) => l.map((x) => db.prepare(x.sql).run(...x.a)), raw: db };
 }
@@ -79,6 +80,28 @@ test('piloter utenfor klubben får scope start, og blir klubbpiloter hvis de duk
   assert.equal(db.raw.prepare('SELECT count(*) n FROM ext_flights').get().n, 3);
   await importExt(db, 'eier', [{ extId: '222', name: 'Kari Nordmann', club: 'Klubb E' }], [], null);
   assert.equal(p('222').scope, null);
+});
+
+// En pilot kan være med i flere klubber, også i et annet land. Første klubb står på piloten, og hver klubb lagres for seg.
+// Neste kjøring skriver ingenting: klubben på piloten byttes ikke fram og tilbake.
+test('en pilot i to klubber beholder den første, og begge klubbene lagres', async () => {
+  const db = fakeD1();
+  const a = { extId: '501', name: 'Pilot i to klubber', club: 'Klubb A', flClub: '8' }, b = { ...a, club: 'Klubb Utland', flClub: '9001' };
+  await importExt(db, 'eier', [a], []);
+  await importExt(db, 'eier', [b], []);
+  const p = () => ({ ...db.raw.prepare(`SELECT club, fl_club, updated_at FROM ext_pilots WHERE id = 'fl-501'`).get() });
+  assert.deepEqual([p().club, p().fl_club], ['Klubb A', '8']);
+  const clubs = () => db.raw.prepare(`SELECT club_id FROM ext_pilot_clubs WHERE pilot_id = 'fl-501' ORDER BY club_id`).all().map((x) => x.club_id);
+  assert.deepEqual(clubs(), ['8', '9001']);
+  db.raw.exec('UPDATE ext_pilots SET updated_at = 1');
+  const changes = () => db.raw.prepare('SELECT total_changes() AS n').get().n;
+  const before = changes();
+  await importExt(db, 'eier', [a], []); await importExt(db, 'eier', [b], []);
+  assert.equal(changes(), before);
+  assert.equal(p().updated_at, 1);
+  // En pilot som bare er sett på et startsted, blir ikke medlem av klubben derfra
+  await importExt(db, 'eier', [{ extId: '502', name: 'Gjest', club: 'Klubb A', flClub: '8' }], [], 'start');
+  assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilot_clubs WHERE pilot_id = 'fl-502'`).get().n, 0);
 });
 
 // Hver kjøring sender årets og fjorårets turlister på nytt. Bare nye og endrede turer skrives, og første punkt i sporet
@@ -303,7 +326,8 @@ test('flystedene til klubbpilotene: per startsted, filtrert på klubb eller pilo
   db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, fl_club) VALUES ('fl-1', 'eier', 'ext', '1', 'Ola Test', '7'), ('fl-2', 'eier', 'ext', '2', 'Kari Test', '8');
     INSERT INTO ext_pilots (id, owner, source, ext_id, name, fl_club, hidden) VALUES ('fl-3', 'eier', 'ext', '3', 'Skjult Test', '7', 1);
     INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon) VALUES ('s10', '10', '160', 'Testheia', 68.1, 16.1);
-    INSERT INTO fl_nocoord (start_id, country_id, name, lat, lon, n) VALUES ('20', '160', 'Prøvefjell', 68.2, 16.2, 2);`);
+    INSERT INTO fl_nocoord (start_id, country_id, name, lat, lon, n) VALUES ('20', '160', 'Prøvefjell', 68.2, 16.2, 2);
+    INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id) SELECT owner, id, fl_club FROM ext_pilots;`);
   const fl = (id, pilot, sid, date, starts = 1) => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, data) VALUES (?, 'eier', ?, ?, ?)`)
     .run(id, pilot, date, JSON.stringify({ startId: sid, countryId: '160', takeoff: sid === '10' ? 'Testheia' : sid === '20' ? 'Prøvefjell' : 'Ukjent topp', starts, durationSec: 600 }));
   fl('fl-a', 'fl-1', '10', '2025-06-01', 2); fl('fl-b', 'fl-2', '10', '2026-07-01'); fl('fl-c', 'fl-1', '20', '2026-08-01'); fl('fl-d', 'fl-2', '30', '0000-00-00'); fl('fl-e', 'fl-3', '10', '2026-09-01');

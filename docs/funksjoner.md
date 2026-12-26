@@ -410,14 +410,23 @@ Bokmerket kan også hente alle de offentlige turene til pilotene i klubbene du v
 som ikke har konto i flyloggen. Velg klubbene under Innstillinger › bokmerket. Formålet er statistikk (hvor og når
 på året det flys), og navn på pilotene når du sammenligner turer du selv var med på.
 
-- Lista over klubbene i landet hentes hver gang bokmerket kjøres, og lagres i `ext_clubs`: navn, antall piloter, om
+- Lista over klubbene hentes hver gang bokmerket kjøres, for landene som er krysset av over tabellen (Norge som
+  standard, `flClubCountries` i innstillingene, ett oppslag per land). Klubber i flere land står i samme tabell med
+  landet, og kan snevres inn på land. Et land i lista gir ingen henting av turer før du velger klubber der. Lista lagres
+  i `ext_clubs`: navn, antall piloter, om
   klubben skal hentes (`harvest`) og når den sist ble hentet. Valget lagres med en gang du krysser av, og tabellen har
   «Velg alle» og «Fjern alle» (for klubbene som vises etter søket, `PUT /api/ext/sync/clubs`)
   og søk. Første gang er lista tom til bokmerket har kjørt én gang.
 - Klubbene knyttes til klubbregisteret ut fra navnet (`regMatch` i `src/club.js`): samme navn, ellers samme første ord (stedet)
   når det bare er én slik klubb i hver liste. Kortnavnet kommer fra klubbregisteret, ellers lages det av navnet.
-- Hver pilot hører til klubben sin hos kilden (`fl_club`). Pilotene som var hentet før det gikk an å velge flere
-  klubber, ble knyttet til den klubben som var valgt da (én gang, mens `ext_clubs` var tom).
+- En pilot kan høre til flere klubber, også i flere land. Hver klubb piloten er sett i (medlemslista eller klubbens
+  turliste), lagres i `ext_pilot_clubs`, for kontoen hos kilden, så sammenslåing ikke må flytte noe. Klubben piloten
+  ble hentet fra først, står også på piloten (`fl_club`) og byttes ikke når piloten dukker opp i en annen klubb.
+  Piloten vises i hver klubb, men telles én gang når alle klubbene vises. Pilotlista viser alle klubbene. Piloter som
+  bare er sett på et startsted, blir ikke medlem av klubben derfra. Klubbene fra før kom med i migreringen
+  `2026-12-26-piloter-i-flere-klubber`, de andre klubbene til en pilot kommer med neste kjøring av bokmerket.
+- Pilotene som var hentet før det gikk an å velge flere klubber, ble knyttet til den klubben som var valgt da (én gang,
+  mens `ext_clubs` var tom).
 - To klubber hentes om gangen, og to piloter om gangen i hver klubb. En pilot som er med i flere klubber, hentes én gang.
   Feiler en klubb eller en pilot, fortsetter bokmerket med de andre. Et bokmerke fra før det kunne hente flere klubber,
   henter ingen klubber, og siden ber deg legge det inn på nytt.
