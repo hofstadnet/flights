@@ -185,6 +185,29 @@ med spor:
 - **Start til landing:** rett linje fra start til landing delt på høydeforskjellen, bare for turer uten løft
   (topp til bunn). Avhenger av hvor du lander.
 
+### Vingeregisteret
+
+Flylogg har et eget register over vinger på markedet (`src/wingdata.js`): produsent, modell og klasse (EN-A til EN-D,
+CCC, tandem, speed, mini, akro og paramotor), også nyere modeller som ennå ikke finnes i turene. Klassen er den
+vanligste for modellen; står den tom, er den ikke kontrollert. Nye modeller legges inn i fila, med test i
+`tests/unit/wings.test.mjs` ([beslutning 0033](decisions/0033-vingeregister.md)).
+
+- **Egne vinger:** under Utstyr › Ny vinge eller Endre velges modellen fra registeret, og navn, klasse og gren fylles
+  inn. Finnes ikke vingen, skrives navnet inn som før. Vinger uten modell kobles av seg selv når navnet bare kan bety
+  én modell (`model` på vingen i kv «wings»). Velger du bort modellen, kobles den ikke igjen (`modelSet`).
+- **Klubbpilotene:** vingen på turene hos kilden er fritekst, skrevet på mange måter («Ozone Zeolite 2 MS», «zeolite2»).
+  Teksten lagres som den er. Summene per pilot har turer, timer, lengste tur og siste dato per vingetekst (`sums.g`),
+  og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
+  står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
+  (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
+- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
+  Hver vinge (`#/vinger/<id>`) viser pilotene som flyr den, med størrelse og lenke til pilotsiden. Samme innsyn som
+  Klubbpiloter: bare for den som hentet dataene, uten skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
+- **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
+  merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
+  med teksten med en gang.
+- `GET /api/wings/models` gir registeret til valget under Utstyr, og koblingen for navn (`?name=`, høyst 50).
+
 Vinger kan merkes som miniwing eller single skin under Utstyr. De vises bare når vingetypen er valgt, så de ikke
 blandes med vanlige vinger. Tall utenfor 1–20 regnes som feil og holdes utenfor. Siden viser median og de midterste 50 % per vinge, alle turene
 over tid farget etter vinge, og en tabell over startsteder der minst to vinger har minst to turer. Vekt, trim,

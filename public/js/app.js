@@ -584,7 +584,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // alltid til siden for kilden.
   if (/[?&]fl=/.test(location.search) && pageOf(location.hash) !== 'kilde') history.replaceState(null, '', location.pathname + location.search + '#/kilde');
   // Undersidene markerer hovedsiden de hører til
-  const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
+  const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
   function markNav(page) {
     const at = NAV_PARENT[page] || page;
     $$('[data-nav]').forEach((a) => {
@@ -706,7 +706,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     markNav(page);
     if (!/^(turer|tur|dag|flysted)$/.test(page)) flightsState = null;
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps, oppgaver: pageTasks };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps, oppgaver: pageTasks };
     // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
     if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
@@ -720,12 +720,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // menyen markerer hovedsiden (NAV_PARENT). hide: faner som ikke skal vises for denne brukeren.
   const PAGE_TABS = {
     oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling']],
-    klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Klubbpiloter']],
+    klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Klubbpiloter'], ['vinger', 'Vinger']],
   };
   const pageTabs = (group, at, hide = []) => `<nav class="tabs pagetabs" aria-label="Faner i ${PAGE_TABS[group][0][1]}">${PAGE_TABS[group].filter(([k]) => !hide.includes(k))
     .map(([k, t]) => `<a class="tab${k === at ? ' active' : ''}" href="#/${k}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
   // Klubbpiloter vises for eieren av siden, og for andre som selv har hentet klubbpiloter. clubs: fra Store.ext.clubs()
-  const clubTabs = (at, clubs = []) => pageTabs('klubb', at, Store.me?.owner || clubs.some((c) => c.pilots > 0) ? [] : ['klubbpiloter']);
+  const clubTabs = (at, clubs = []) => pageTabs('klubb', at, Store.me?.owner || clubs.some((c) => c.pilots > 0) ? [] : ['klubbpiloter', 'vinger']);
   // Et kort som kan foldes sammen. Kortene er lukket til de åpnes, og valget huskes i prefs (folds).
   const foldCard = (key, title, hint, body) => `<details class="card fold" data-fold="${key}"${Store.LS.get('prefs', {}).folds?.[key] ? ' open' : ''}><summary><h2>${title}</h2><span class="muted small">${hint}</span></summary>${body}</details>`;
   const bindFolds = () => $$('[data-fold]', view).forEach((d) => d.addEventListener('toggle', () => {
@@ -4411,6 +4411,27 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Eldre verdier (laant, demo) regnes som andre.
   const OWNERSHIP = { egen: 'Min vinge', annen: 'Annen vinge (lånt, demo o.l.)' };
   const ownOf = (w) => (!w.ownership || w.ownership === 'egen' ? 'egen' : 'annen');
+  // Vinger uten modell kobles til vingeregisteret ut fra navnet og skrivemåtene, når koblingen er sikker. Vinger der
+  // brukeren selv har valgt eller fjernet modellen (modelSet), røres ikke. Navnene på modellene huskes til lenkene.
+  async function linkModels(stale) {
+    const ws = wings(), todo = ws.filter((w) => !w.model && !w.modelSet).slice(0, 50);
+    const known = Store.LS.get('prefs', {}).wingModelNames || {};
+    const missing = ws.some((w) => w.model && !known[w.model]);
+    if (!todo.length && !missing) return;
+    const r = await Store.wingModels(todo.length ? todo.map((w) => w.name) : ws.filter((w) => w.model).map((w) => w.name).slice(0, 1)).catch(() => null);
+    if (!r || stale()) return;
+    const names = { ...known };
+    for (const m of r.models) if (ws.some((w) => w.model === m.id)) names[m.id] = `${m.brand} ${m.model}`;
+    let n = 0;
+    (r.match || []).forEach((x, i) => {
+      const w = todo[i]; if (!w || !x.id) return;
+      w.model = x.id; n++;
+      const m = r.models.find((y) => y.id === x.id); if (m) names[m.id] = `${m.brand} ${m.model}`;
+    });
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingModelNames: names });
+    if (n) Store.saveWings(ws);
+    if (n || Object.keys(names).length !== Object.keys(known).length) route();
+  }
   async function pageGear() {
     const stale = pageToken();
     const all = await myFlights();
@@ -4439,7 +4460,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <td><select data-lw="${i}" aria-label="Koble ${esc(g.name)} til vinge"><option value="__new">＋ Opprett som ny vinge</option>${ws.map((w) => `<option value="${w.id}" ${m && m.id === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></td>
           <td class="r"><button class="btn sm" data-lwgo="${i}">Koble</button></td></tr>`; }).join('')}
         </tbody></table></div><p class="muted small pad">Navnene står i sporfilene, men turene har ingen vinge, så de mangler i statistikken per vinge og i sjekkvarselet. Er navnet en sele eller et instrument, kan du la det stå.</p></section>` : '';
-    const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}`;
+    // Modellen i vingeregisteret (w.model): valgt i skjemaet, eller koblet ut fra navnet når koblingen er sikker (linkModels)
+    const reg = (Store.LS.get('prefs', {}).wingModelNames || {});
+    const regLink = (w) => (w.model ? ` <a class="muted small" href="#/vinger/${encodeURIComponent(w.model)}" title="Alle klubbpilotene som flyr modellen">${esc(reg[w.model] || 'i registeret')}</a>` : '');
+    const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}${regLink(w)}`;
     const ownRows = own.map((w) => {
       const i = info(w), late = w.active && i.due && i.due < today;
       return `<tr class="${w.active ? '' : 'retired'}"><td>${nameCell(w)}${w.active ? '' : ' <span class="badge">pensjonert</span>'}</td>
@@ -4466,6 +4490,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       ${gearCard(today)}
       <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
         <h2 class="wide" id="wft">Ny vinge</h2>
+        <label class="wide">Modell i vingeregisteret<input name="wmodel" list="wmodels" placeholder="Skriv merke eller modell, f.eks. Ozone Rush 6" autocomplete="off"><span class="muted small" id="wmhint">Velg fra lista, så fylles klassen inn. Finnes ikke vingen, skriver du navnet under.</span></label>
+        <datalist id="wmodels"></datalist>
         <label class="wide">Navn<input name="wname" required placeholder="Produsent og modell"></label>
         <label>Eierskap<select name="ownership">${Object.entries(OWNERSHIP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>Gren<select name="category">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
@@ -4481,6 +4507,22 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </form></dialog>`;
     let editing = null;
     const form = $('#wf');
+    // Vingeregisteret til valget av modell. Navnet i lista er «Merke Modell».
+    let regModels = [];
+    const regName = (m) => `${m.brand} ${m.model}`;
+    Store.wingModels().then((r) => {
+      regModels = r.models || [];
+      const dl = $('#wmodels'); if (dl) dl.innerHTML = regModels.map((m) => `<option value="${esc(regName(m))}"></option>`).join('');
+    }).catch(() => {});
+    const REG_CLS = { A: 'EN-A', B: 'EN-B', C: 'EN-C', D: 'EN-D', CCC: 'CCC' };
+    form.elements.wmodel.onchange = () => {
+      const m = regModels.find((x) => regName(x).toLowerCase() === form.elements.wmodel.value.trim().toLowerCase());
+      if (!m) return;
+      if (!form.elements.wname.value.trim() || !editing) form.elements.wname.value = regName(m);
+      if (REG_CLS[m.cls]) form.elements.cls.value = REG_CLS[m.cls];
+      if (m.kind === 'SPG' || m.kind === 'PG') form.elements.category.value = m.kind === 'SPG' ? 'SPG' : 'PG';
+      if (m.cls === 'M') form.elements.type.value = 'mini';
+    };
     const syncOwn = () => $$('#wf [data-own]').forEach((el) => { el.hidden = form.elements.ownership.value !== 'egen'; });
     form.elements.ownership.onchange = syncOwn;
     const openWing = (w) => {
@@ -4489,6 +4531,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const v = w || { ownership: 'egen', category: 'PG', since: today, lastCheck: today, checkMonths: 24, aliases: [] };
       form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'ld']) form.elements[k].value = v[k] ?? '';
       form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
+      const cur = v.model && regModels.find((x) => x.id === v.model);
+      form.elements.wmodel.value = cur ? regName(cur) : '';
       syncOwn(); $('#dlg').showModal();
     };
     $('#add').onclick = () => openWing(null);
@@ -4509,6 +4553,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       let w = editing && list.find((x) => x.id === editing);
       if (!w) { w = { id: 'w-' + Store.uid() }; list.push(w); }
       const egen = d.ownership === 'egen';
+      const pick = regModels.find((x) => regName(x).toLowerCase() === String(d.wmodel || '').trim().toLowerCase());
+      // Tomt felt fjerner koblingen, og den kobles ikke av seg selv igjen
+      if (pick) { w.model = pick.id; w.modelSet = true; } else if (!String(d.wmodel || '').trim() && w.model) { delete w.model; w.modelSet = true; }
       Object.assign(w, { name: d.wname.trim(), ownership: d.ownership, ownershipSet: true, category: d.category, cls: d.cls.trim(), type: d.type || '', ld: d.ld ? +d.ld : null,
         aliases: d.aliases.split(',').map((x) => x.trim()).filter(Boolean),
         since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
@@ -4517,6 +4564,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
     $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); toast('Sjekk registrert i dag'); route(); });
     bindGear();
+    linkModels(stale);
   }
 
   // ---------- Flysteder ----------
@@ -5674,6 +5722,81 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Et nytt klikk på samme kolonne snur rekkefølgen. En ny kolonne sorterer stigende hvis den står i asc, ellers synkende.
   const sortClick = (s, k, asc) => { s.dir = s.sort === k ? -s.dir : asc.includes(k) ? 1 : -1; s.sort = k; };
   const byVal = (v, dir) => (a, b) => { const x = v(a), y = v(b); return (typeof x === 'string' ? x.localeCompare(y, 'nb') : x - y) * dir; };
+
+  // ---------- Vinger ----------
+  // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js). Vingeteksten fra kilden er fritekst; koblingen
+  // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
+  const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
+  const wingCls = (w) => (w.cls ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : '');
+  async function pageWings(id) {
+    const stale = pageToken();
+    const tabs = pageTabs('klubb', 'vinger');
+    view.innerHTML = tabs + '<section class="card"><p class="muted">Henter vingene …</p></section>';
+    if (id) return pageWing(decodeURIComponent(id), tabs, stale);
+    const d = await Store.ext.wings().catch((e) => ({ error: e.message }));
+    if (stale()) return;
+    if (d.error) { view.innerHTML = tabs + `<section class="card"><p class="bad">Kunne ikke hente vingene: ${esc(d.error)}</p></section>`; return; }
+    const st = { q: '', kind: 'PG', ...(Store.LS.get('prefs', {}).wingList || {}) };
+    const head = `${tabs}<header class="page-head"><h1>Vinger</h1><span class="muted">klubbpilotene fra ${EXT_NAME} · bare synlig for deg</span></header>`;
+    if (!d.wings.length && !d.unknown.length) {
+      view.innerHTML = head + `<section class="card"><p class="muted">Ingen vinger ennå. ${d.waiting ? `Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp nå, prøv igjen om noen minutter.` : 'Vingene kommer fra turene til klubbpilotene. Hent klubbpiloter først.'}</p></section>`;
+      return;
+    }
+    const share = d.total ? Math.round((d.linked / d.total) * 100) : 0;
+    const draw = () => {
+      const q = st.q.trim().toLowerCase();
+      const list = d.wings.filter((w) => (st.kind === 'alle' || w.kind === st.kind) && (!q || w.name.toLowerCase().includes(q)));
+      $('#wl').innerHTML = list.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Vinge</th><th>Klasse</th><th class="r">Piloter</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Sist</th></tr></thead><tbody>
+        ${list.slice(0, 400).map((w) => `<tr data-href="#/vinger/${encodeURIComponent(w.id)}"><td data-l="Vinge"><a class="rowlink" href="#/vinger/${encodeURIComponent(w.id)}"><b>${esc(w.name)}</b></a></td>
+          <td data-l="Klasse">${wingCls(w) || '<span class="muted">–</span>'}</td><td class="r" data-l="Piloter">${num(w.pilots)}</td><td class="r" data-l="Turer">${num(w.n)}</td>
+          <td class="r" data-l="Timer">${hours(w.sec)}</td><td class="r" data-l="Lengste">${w.maxKm ? num(w.maxKm, 0) + ' km' : '–'}</td><td class="nowrap" data-l="Sist">${extDate(w.last)}</td></tr>`).join('')}
+        </tbody></table></div>${list.length > 400 ? `<p class="muted small pad">Viser 400 av ${num(list.length)}. Søk for å finne flere.</p>` : ''}` : '<p class="muted pad">Ingen vinger med det navnet.</p>';
+      $$('#wl tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = tr.dataset.href; });
+    };
+    view.innerHTML = head + `
+      <section class="card flush"><div class="card-head pad"><h2>Vingene som flys</h2><span class="sp"></span>
+        <input id="wq" type="search" placeholder="Søk etter merke eller modell" aria-label="Søk etter vinge" value="${esc(st.q)}">
+        <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div id="wl"></div>
+        <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
+      ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
+        ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
+          <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>
+          ${d.canFix ? `<td data-l="Koble til"><input list="wmodels" data-wfix="${i}" aria-label="Vinge for ${esc(u.text)}" placeholder="Merke og modell"> <button class="btn sm" data-wnone="${i}" title="Teksten er ikke en vinge (sele, skolevinge o.l.)">Ikke en vinge</button></td>` : ''}</tr>`).join('')}
+        </tbody></table></div><datalist id="wmodels"></datalist>`) : ''}`;
+    $('#wq').oninput = (e) => { st.q = e.target.value; draw(); };
+    $('#wk').onchange = (e) => { st.kind = e.target.value; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { kind: st.kind } }); draw(); };
+    draw(); bindFolds();
+    if (d.canFix && d.unknown.length) {
+      const reg = await Store.wingModels().catch(() => ({ models: [] }));
+      if (stale()) return;
+      const byName = new Map(reg.models.map((m) => [`${m.brand} ${m.model}`.toLowerCase(), m.id]));
+      $('#wmodels').innerHTML = reg.models.map((m) => `<option value="${esc(m.brand + ' ' + m.model)}"></option>`).join('');
+      const save = async (i, mid, el) => {
+        try { const r = await Store.ext.fixWing(d.unknown[i].text, mid); el.closest('tr').classList.add('retired'); toast(r.match.id ? 'Koblet. Gjelder alle turene med teksten.' : 'Merket som ikke en vinge'); } catch (e) { toast('Kunne ikke lagre: ' + e.message); }
+      };
+      $$('[data-wfix]').forEach((el) => el.onchange = () => { const mid = byName.get(el.value.trim().toLowerCase()); if (mid) save(+el.dataset.wfix, mid, el); else if (el.value) toast('Velg en vinge fra lista'); });
+      $$('[data-wnone]').forEach((b) => b.onclick = () => save(+b.dataset.wnone, '', b));
+    }
+  }
+  async function pageWing(id, tabs, stale) {
+    const d = await Store.ext.wing(id).catch((e) => ({ error: e.message }));
+    if (stale()) return;
+    if (d.error) { view.innerHTML = tabs + `<section class="card"><p class="bad">${esc(d.error)}</p><p><a href="#/vinger">Alle vinger</a></p></section>`; return; }
+    const w = d.wing, ps = d.pilots, tot = ps.reduce((x, p) => ({ n: x.n + p.n, sec: x.sec + p.sec, km: Math.max(x.km, p.maxKm || 0) }), { n: 0, sec: 0, km: 0 });
+    const mine = wings().filter((x) => x.model === id);
+    view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
+      <section class="kpis">${kpi('Piloter', num(ps.length), '')}${kpi('Turer', num(tot.n), '')}${kpi('Flytid', hours(tot.sec) + ' t', '')}${kpi('Lengste tur', tot.km ? num(tot.km, 0) + ' km' : '–', '')}</section>
+      ${mine.length ? `<p class="small">Du har ${mine.map((x) => `<a href="#/turer/vinge/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(', ')} under <a href="#/utstyr">Utstyr</a>.</p>` : ''}
+      <section class="card flush"><div class="card-head pad"><h2>Pilotene</h2><span class="sp"></span><span class="muted small">fra ${EXT_NAME} · bare synlig for deg</span></div>
+        ${ps.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Størrelse</th><th>Sist</th></tr></thead><tbody>
+        ${ps.map((p) => `<tr data-href="#/klubbpiloter/${esc(p.id)}"><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
+          <td data-l="Klubb">${p.club ? `<span title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</span>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
+          <td class="r" data-l="Lengste">${p.maxKm ? num(p.maxKm, 0) + ' km' : '–'}</td><td data-l="Størrelse">${esc(p.sizes.join(', ')) || '<span class="muted">–</span>'}</td><td class="nowrap" data-l="Sist">${extDate(p.last)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>'}
+        <p class="muted small pad">Tallene gjelder turene der vingen er ført hos ${EXT_NAME}. Turer registrert flere ganger er telt én gang.</p></section>`;
+    $$('tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = tr.dataset.href; });
+  }
 
   async function pageClubPilots(pid, arg2) {
     if (pid === 'avvik') return pageClubIssues();

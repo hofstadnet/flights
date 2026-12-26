@@ -1,0 +1,238 @@
+// Vingeregisteret: produsenter og modeller av paraglidere, speedvinger og tandemvinger med klasse.
+// Satt sammen fra produsentenes modellnavn. Klassen er den vanligste for modellen (EN 926 / LTF) og er ikke kontrollert
+// mot hvert sertifikat; noen størrelser kan være sertifisert i en annen klasse. «?» betyr at klassen er ukjent.
+//
+// Format: én blokk per produsent. Første linje er «Navn = andre skrivemåter» (kommaseparert). Linjene under starter
+// med klassen og lister modellene:
+//   A, B, C, D: EN-klassen · CCC: konkurranse · T: tandem · S: speedvinge · X: akro · M: minivinge eller enkeltflate
+//   P: paramotorvinge · ?: klassen er ikke kontrollert
+// «Mantra M7 / M7» er modellen med en annen skrivemåte etter skråstreken. «Rush 2-6» blir Rush 2, Rush 3 … Rush 6, og «Buzz Z3-7» blir Buzz Z3 … Buzz Z7. Første generasjon står uten tall.
+// Ulike utgaver (GT, Light, X-Alps, RS) er egne modeller og må stå hver for seg, ellers blir de stående som ukjent.
+// Nye modeller legges til her. Tester: tests/unit/wings.test.mjs.
+export const REGISTER = `
+Ozone = ozon, osone, ozone paragliders
+A: Mojo, Mojo 2-6, Element, Element 2-3, Atom, Atom 2-3, Moxie, Electron
+B: Buzz, Buzz Z, Buzz Z3 / Buzz 3, Buzz Z4 / Buzz 4, Buzz Z5 / Buzz 5, Buzz Z6 / Buzz 6, Buzz Z7 / Buzz 7, Rush, Rush 2-6, Swift, Swift 2-6, Geo, Geo 2-7, Vibe, Vibe GT
+C: Alpina, Alpina 2-5, Delta, Delta 2-4, Photon, Vulcan, Octane 2
+D: Zeno, Zeno 2, Zeno 3, Zeolite / Zeolight, Zeolite 2 / Zeolight 2, Mantra, Mantra 2, Mantra 3, Mantra 5, Mantra M4 / M4 / Mantra 4, Mantra M6 / M6 / Mantra 6, Mantra M7 / M7 / Mantra 7, Octane, Proton, Proton GT
+CCC: Enzo, Enzo 2, Enzo 3, R10 / Mantra R10, R10.2 / Mantra R10.2, R11 / Mantra R11, R12 / Mantra R12
+T: Magnum, Magnum 2-4, Mag2lite, Mag2lite 2, Swiftmax, Swiftmax 2
+S: Rapido, Rapido 2-4, Rapi-Dos, Fazer, Fazer 2, Fazer 3, Litespeed, Firefly, Firefly 2, Firefly 3
+M: XXLite, XXLite 2, Ultralite, Ultralite 2-5
+X: Addict, Addict 2, Addict R, Trickster, Trickster 2
+P: Viper, Viper 2-6, Spyder, Spyder 2, Spyder 3, Roadster, Roadster 2-4, Speedster, Speedster 2, Speedster 3, Slalom, Mojo PWR
+?: Zeolite GT / Zeolight GT, Zeolite 2 GT / Zeolight 2 GT, Mantra M3, LM4, LM5, LM6, LM7, Z-Alps
+
+Advance = advanced
+A: Alpha / Alfa, Alpha 2 / Alfa 2, Alpha 3 / Alfa 3, Alpha 4 / Alfa 4, Alpha 5 / Alfa 5, Alpha 6 / Alfa 6, Alpha 7 / Alfa 7, Alpha 8 / Alfa 8, Pi, Pi 2, Pi 3
+B: Epsilon, Epsilon 3-9, Epsilon DLS, Iota, Iota 2, Iota DLS, Xi
+C: Sigma, Sigma 3-11, Sigma DLS
+D: Omega, Omega 3-8, Omega ULS, Omega XAlps, Omega XAlps 2 / Omega XAlp 2, Omega XAlps 3, Omega XAlps 4
+T: Bibeta, Bibeta 2-6, Tau, Tau DLS
+
+Nova = nova performance paragliders
+A: Prion, Prion 2-5, Aonic, Pheron
+B: Ion, Ion 2-7, Ion 3 Light, Ion 4 Light, Ion 5 Light, Ion 6 Light, Ion 7 Light, Mentor, Mentor 2-7, Mentor 3 Light, Mentor 4 Light, Mentor 5 Light, Mentor 6 Light, Mentor 7 Light, Flux, Mamboo, Syntax, Tattoo
+C: Tycoon, Phantom
+D: Supernova, Xenon
+T: Bion, Bion 2, Bion 3
+?: Triton 2 Light, Artax, Factor, Factor 2, Factor 3, Triton, Triton 2, Triton Light, Codex, Ibex, Ibex 2, Ibex 3, Rookie, Sector, Carbon, Doubleskin
+
+Gin = gin gliders
+A: Bolero, Bolero 2-7
+B: Atlas, Atlas 2, Atlas 3, Camino, Camino 2, Carrera, Explorer, Explorer 2, Sprint, Sprint 2-4, Sprint EVO, Escape, Oasis, Calypso, Evora, Yeti, Yeti 2-5
+C: Bonanza, Bonanza 2, Bonanza 3, Rebel, Zoom
+D: Boomerang, Boomerang 2-12, Boomerang Sport, Boomerang GTO, Zoom Race
+T: Fuse, Fuse 2, Fuse 3
+S: Bobcat, Nano, Nano 2, Nano 3, Fluid, Fluid 2
+P: Vantage, Vantage 2, Vantage 3
+?: Pegasus, Pegasus 2, Pegasus 3, Carrera Plus, Leopard, Zulu, Puma, GTO, GTO 2, Bandit, Boomerang X
+
+Niviuk = niuvik
+A: Koyot, Koyot 2-6
+B: Hook, Hook 2-6, Hook 4P, Hook 5P, Ikuma, Ikuma 2, Ikuma 2P, Ikuma 3, Kode, Kode P
+C: Artik, Artik 2 / A2, Artik 3 / A3, Artik 4 / A4, Artik 5 / A5, Artik 6, Artik P, Artik R
+D: Peak, Peak 2-6
+CCC: Icepeak, Icepeak 2, Icepeak 3, Icepeak 4 / IP4, Icepeak 5 / IP5, Icepeak 6 / IP6, Icepeak 7 / IP7, Icepeak 8 / IP8, Icepeak 9, Icepeak X-One
+T: Takoo, Takoo 2-5
+M: Skin, Skin P, Skin 2, Skin 3
+P: Link, Link 2, Kougar, Kougar 2, Kougar 3, Dobermann, Dobermann 2
+?: Klimber, Klimber 2P, Klimber 3P, Skate, Skate 2
+
+Skywalk = sky walk
+A: Arriba, Arriba 2-5, Mescal, Mescal 2-6
+B: Chili, Chili 2-6, Tequila, Tequila 2-6
+C: Cayenne, Cayenne 2-6, Spice
+D: Poison, Poison 2, Poison 3, Poison 4, Poison X-Alps, X-Alps, X-Alps 2-6
+T: Join'T, Join'T 2-4
+?: Arak, Arak 2, Arak Air, Arak Air 2, Cumeo, Cumeo 2
+
+Gradient = gradient paragliders
+A: Bliss, Bliss 2, Bliss 3, Bright, Bright 2-5
+B: Golden, Golden 2-5, Delite, Delite 2-4
+C: Aspen, Aspen 2-6
+D: Bionyx, Bionyx 2
+T: Bi Golden, Bi Golden 2-4
+?: Freestyle, Freestyle 2, Freestyle 3, Nevada, Avax, Avax XC, Avax XC2, Onyx, Montana
+
+UP = up paragliders, up international
+A: Ascent, Ascent 2-5, Pulse, Kibo, Kibo 2, Kibo 3, Makalu, Makalu 2-4
+B: Kantega, Kantega 2, Kantega 3, Kantega XC, Kantega XC2
+C: Trango, Trango 2, Trango 3, Trango XC, Trango XC2, Trango XC3
+D: Trango X-Race / Trango X Race
+T: Stellar Bi, Sherpa, Sherpa 2
+?: Dena, Rimo, Summit, Summit 2-5, Summit XC, Summit XC2, Summit XC3, Summit XC4, Targa, Lhotse
+
+Swing = sving, swing paragliders
+B: Arcus, Arcus 2-8, Arcus RS, Arcus RS Lite, Sensis, Nexus, Astral, Astral 2-7
+C: Sinus
+T: Twin, Twin 2-4, Twin RS, Twinlite
+S: Spitfire, Spitfire 2, Spitfire 3, Spitfire 2 RS, Mirage, Mirage 2, Mirage RS, Mirage RS Plus, Mirage 2 RS
+?: Discus, Mito, Mistral, Mistral 2-8, Nyos, Nyos RS, Agera, Agera RS, Mythos, Stratus, Stratus 2-10
+
+BGD = bdg, bruce goldsmith design, bruce goldsmith
+A: Adam, Hope, Hope 2, Echo, Echo 2
+B: Base, Base 2, Epic, Epic 2, Wasp, Lynx
+C: Cure, Cure 2, Tigra
+D: Diva, Diva 2
+T: Dual, Dual 2
+?: Magic, Riot
+
+Mac Para = mac, macpara, mcpara, mac-para
+A: Muse, Muse 2-5
+B: Eden, Eden 2-8
+C: Elan, Elan 2, Elan 3
+D: Magus, Magus 2, Magus 3, Magus XC, Magus XC2
+T: Pasha, Pasha 2-6
+X: Intox, Intox 2
+?: Trance, Trance 2, Velvia, Velvia 2, Envy, Envy 2, Marvel, Marvel 2
+
+Sky = sky paragliders, sky cz
+A: Fides, Fides 2-5, Kea, Kea 2, Kea 3
+B: Atis, Atis 2-6
+?: Ares, Kudos, Anakis, Anakis 2-4, Apollo, Apollo 2, Apollo 2 Light, Brontes, Brontes 2, Gaia, Gaia 2
+
+U-Turn = uturn, u turn
+A: Bodyguard
+B: Blacklight, Blacklight 2, Infinity, Infinity 2-6
+C: Blackout
+T: Twinforce, Twinforce 2-4
+X: Freeforce, G-Force, G-Force 360
+?: Crossrock, Evolution, Eternity, Vision, Passion, Emotion, Emotion 2-4, Obsession, Obsession 2, Lightning
+
+Phi = phi-air, phi air
+A: Viola, Symphonia, Symphonia 2
+B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light
+C: Tenor, Tenor Light, Allegro
+D: Scala
+?: Maestro X-Alps, Allegro X-Alps, Beat
+
+Supair = sup'air, sup air
+A: Step, Eona, Eona 2, Eona 3
+B: Leaf, Leaf 2, Leaf 2 Light, Leaf 3, Eiko
+T: Sora, Sora 2, Sora 3
+?: Birdy
+
+Independence = independence paragliding
+A: Pioneer, Pioneer 2, Pioneer 3
+?: Dragon 3, Geronimo 2, Avalon, Akron, Merlin, Garuda, Mountain, Voyager, Cruiser, Cruiser 2, Tensing, Geronimo, Dragon, Dragon 2
+
+Edel
+?: Confidence / Confidense, Excel, Prime, Live, Promise, Atlas, Quantum, Control, Space, Rainbow, Unity, Saber, Response, Sector, Prism
+
+Airwave = air wave
+B: Sport, Sport 2-4
+?: Wave, Combi, Kiss, Magic, Magic 2-5, Mustang, Mustang 2, Mustang 3, Rave, Rave 2, FR3
+
+Firebird
+?: Grid, Z-One, Choice, Eagle, Matrix, Ignition, Ignition 2, Chiron, Hornet, Navajo, Grand Prix
+
+Apco = apco aviation
+T: Fiesta Bi
+?: Zephira, Futura, Fun, Fun 2, Lift, Lift EZ, Lift EZ 2, Bagheera, Hybrid, Allegra, Presta, Presta HQ, Vista, Vista 2, Vista 3, Simba, Sierra, Thrust, Karma, Keara, Salsa, Lambada, Prima, Fiesta, Fiesta 2
+
+Sol = sol paragliders
+A: Ellus / Elus, Ellus 2-5
+B: Synergy, Synergy 2-6
+C: Tracer, Tracer 2
+T: Kangaroo, Kangaroo 2-5
+?: Torck, Torck 2, Torck 3, Supersonic, Sonic, Sonic 2, Prymus, Lunix
+
+Icaro = icaro paragliders, icaro 2000
+?: Instinct, Gravis, Gravis 2, Cyber, Cyber TE, Wildcat, Wildcat TE, Wildcat 2, Nikita, Nikita 2-5, Maverick, Maverick 2, Maverick 3, Pandion, Falco, Incanto, Aura
+
+Axis = axis paragliders
+?: Venus, Venus 2-4, Vega, Vega 2-5, Mercury, Comet, Comet 2, Comet 3, Pluto, Pluto 2, Pluto 3
+
+Triple Seven = 777, triple 7, tripple seven, trippel seven, 777 gliders
+A: Pawn
+B: Knight, Knight 2, Rook, Rook 2-4, R-Light, R-Light 2-4, K-Light
+C: Queen, Queen 2, Queen 3, Q-Light
+D: King
+
+Dudek = dudek paragliders
+A: Nemo, Nemo 2-4
+P: Nucleon, Nucleon 2-4, Snake, Universal
+?: Run&Fly, Run&Fly 2, Hadron, Hadron 2, Hadron 3, Coden
+
+Aircross = air cross
+?: U Fly / U-Fly, U Fly 2 / U-Fly 2, U Fly 3 / U-Fly 3, U Cross / U-Cross, U Sport / U-Sport / USport, U Prime / U-Prime, U Prime 2 / U-Prime 2
+
+Little Cloud = littlecloud
+S: Spiruline, Spiruline EZ, Superfly, Gracchio, Gracchio MK2
+
+Flow = flow paragliders
+C: Fusion
+D: XC Racer, XC Racer 2
+T: Freedom, Freedom 2
+?: Cosmos, Cosmos 2, Mystic, Spectra, Spectra 2
+
+AirDesign = air design, airdesign gliders
+A: Vita, Vita 2, Vita 3
+M: Ufo, Ufo 2
+?: Rise, Rise 2-5, Volt, Volt 2-5, Vivo, Vivo 2, Soar, Pure, Pure 2-4
+
+Freex = free x
+?: Flair, Arcane, Arcane 2, Spot, Moon, Lift, Duster, Frontier
+
+Aerodyne = aérodyne
+?: Yogi, Totem, Jumbe, Shaman, Shaman Race, Dune
+
+Windtech = wind tech
+?: Ruka, Serak, Kinetik, Quarx, Quarx 2, Pulsar, Zenith
+
+Team5 = team 5
+?: Green, Green 2, Blue, Blue 2, Blue 3, Red, Red 2, Black
+
+Pro-Design = prodesign, pro design
+T: Jalpa, Jalpa 2, Jalpa 3
+?: Accura, Accura 2-4, Thema, Thema 2, Compact, Masala, Effect, Effect 2, Cuga
+
+ITV = itv parapentes
+?: Boxer, Boxer 2, Jedi, Dolpo, Dolpo 2-5, Bi Bolero, Pilpit
+
+Skyman = skyman paragliders
+?: Sir Edmund, Sir Edmund 2, Sir Edmund Race, Cross Alps, Cross Alps 2
+
+Flare = flare paragliders
+S: Moustache, Moustache 2, Line, Line 2
+
+Davinci = davinci gliders, da vinci
+T: Tango, Tango 2, Tango 3
+?: Rondo, Rondo 2, Funky, Ruby
+
+Paramania
+P: Revo, Revo 2, Revo 3, Action, Action GT, Fusion, GTR, GTR 2, Gearbox
+
+Air G = airg, air g products
+?: Emilie, Emilie Peace, Emilie Peace 2, Sophie, Sophie High
+
+Flight Design = flightdesign
+?: A4, A6, B4
+
+Flying Planet
+?: Syrius, Spirit
+
+Perche = perché
+?: Sonic
+`;
