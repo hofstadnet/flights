@@ -49,8 +49,11 @@ DEV_LOGIN=1
 - Streng CSP med Trusted Types, og alle biblioteker fra egen opprinnelse
   ([0003](docs/decisions/0003-streng-csp-og-egne-biblioteker.md)).
 - Data om klubbpiloter bare for brukeren som har hentet dem ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
-- Ingen åpen registrering: bare eieren og adressene eieren har gitt tilgang i appen (eller i secreten `ALLOWED_USERS`)
-  slipper inn ([0005](docs/decisions/0005-flere-brukere-med-tilgangsliste.md), [0008](docs/decisions/0008-tilgang-gis-i-appen.md)).
+- Ingen åpen registrering: bare eieren og de som har Flylogg i den felles kontoen
+  ([hofstadnet/account](https://github.com/hofstadnet/account), binding `ACCOUNT`, `src/konto.js`) slipper inn. Konto
+  vises under `/konto/`. Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. De gamle listene
+  (tilganger i appen og secreten `ALLOWED_USERS`) gjelder fortsatt til alle er flyttet
+  ([0005](docs/decisions/0005-flere-brukere-med-tilgangsliste.md), [0008](docs/decisions/0008-tilgang-gis-i-appen.md)).
 - Logger uten IP, nettleserinfo og innhold fra forespørselen. Se [SECURITY.md](SECURITY.md).
 
 ## Lisens

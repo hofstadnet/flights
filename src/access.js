@@ -113,7 +113,28 @@ export async function emailHasAccess(env, email) {
   if (env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase()) return true;
   if (allowedUsers(env).has(email)) return true;
   const inv = await env.DB.prepare('SELECT 1 AS ok FROM access_invites WHERE email_hash = ?').bind(await emailHash(email)).first();
-  return !!inv;
+  if (inv) return true;
+  return !!(await kontoAccess(env, email));
+}
+
+// Den felles kontoen (hofstadnet/account) over service binding ACCOUNT. Gir svaret fra Konto når personen har tilgang
+// til Flylogg, ellers null. Et ja huskes høyst 60 s, et nei ikke. Feil eller ok: false gir null: da slipper bare eieren
+// og de gamle listene inn, aldri flere. De gamle listene (ALLOWED_USERS, access_invites) fjernes når alle er flyttet.
+const KONTO_TTL_MS = 60 * 1000;
+const kontoCache = new Map();
+/** Bare for testene. */
+export const clearKontoCache = () => kontoCache.clear();
+export async function kontoAccess(env, email) {
+  if (!env.ACCOUNT?.access) return null;
+  email = String(email || '').trim().toLowerCase();
+  const hit = kontoCache.get(email);
+  if (hit && Date.now() - hit.at < KONTO_TTL_MS) return hit.r;
+  let r;
+  try { r = await env.ACCOUNT.access(email, 'flylogg'); } catch { return null; }
+  if (!r?.ok || !r.allowed) { kontoCache.delete(email); return null; }
+  if (kontoCache.size > 500) kontoCache.clear();
+  kontoCache.set(email, { at: Date.now(), r });
+  return r;
 }
 
 /** Har brukeren fortsatt tilgang? Brukes for tokener, som ikke går gjennom innloggingen. */
@@ -158,6 +179,11 @@ export async function accessUser(req, env) {
   if (!entry) {
     const inv = await env.DB.prepare('SELECT name, club FROM access_invites WHERE email_hash = ?').bind(hash).first();
     if (inv) entry = { name: inv.name || null, club: CLUB_ID.test(String(inv.club || '')) ? inv.club : null };
+  }
+  // Ellers den felles kontoen. Klubben styres da i appen (undefined: røres ikke).
+  if (!entry) {
+    const k = await kontoAccess(env, email);
+    if (k) entry = { name: typeof k.name === 'string' && k.name.trim() ? k.name.trim().slice(0, 80) : null, club: undefined };
   }
   if (!entry) return null;
   const { name, club } = entry;
