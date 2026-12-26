@@ -11,6 +11,7 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { staticFile } from './files.js';
+import { traceFrom, traceFields, shortId } from './trace.js';
 import { appSchema, appRoutes } from './applink.js';
 import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { backup } from './backup.js';
@@ -475,10 +476,13 @@ async function answer(req, env, url) {
     if (e.status) return err(e.status, e.message);
     // Databasen er overbelastet: appen prøver igjen om litt (public/js/store.js)
     const route = '/api/' + (areaOf(url.pathname.slice(4)) || ''); // «ext/pilots», aldri id-er eller spørrestreng
-    const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200) });
-    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return err(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
+    // Sporings-ID-en fra nettleseren (src/trace.js), så feilkoden på siden kan slås opp i loggene fra statussiden
+    const trace = traceFrom(req.headers.get('traceparent'));
+    const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200), ...traceFields(trace) });
+    const withCode = (status, message) => json({ error: message, trace_id: trace.trace_id, code: shortId(trace.trace_id) }, status);
+    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return withCode(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
     log('Feil i API', 'api.failed', 500); // ingen innhold fra forespørselen i loggen
-    return err(500, 'Noe gikk galt');
+    return withCode(500, 'Noe gikk galt');
   }
 }
 

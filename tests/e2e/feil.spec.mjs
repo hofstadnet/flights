@@ -11,9 +11,13 @@ const login = async (page) => { await page.goto('/'); await page.click('[data-us
 test('feiler en side, vises en melding med nytt forsøk, og fanen har navnet på siden', async ({ page }) => {
   await login(page);
   await expect(page).toHaveTitle(/ – Flylogg$/);
-  await page.route('**/api/pilots', (r) => r.fulfill({ status: 500, json: { error: 'Noe gikk galt' } }));
+  // Sporings-ID-en: feilkoden fra svaret vises, så den kan slås opp på statussiden
+  let sent = null;
+  await page.route('**/api/pilots', (r) => { sent = r.request().headers().traceparent; r.fulfill({ status: 500, json: { error: 'Noe gikk galt', code: 'abcdef12' } }); });
   await page.goto('/#/piloter');
   await expect(page.locator('#view h1')).toHaveText('Siden kunne ikke vises');
+  await expect(page.locator('#view [role=alert]')).toContainText('feilkode abcdef12');
+  expect(sent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
   await page.unroute('**/api/pilots');
   await page.click('#retry');
   await expect(page.locator('#view h1')).toContainText('Piloter');
