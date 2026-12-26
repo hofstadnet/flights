@@ -748,7 +748,7 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   // Piloter: for eieren er brukerne og klubbpilotene én side, med søk i klubbpilotene
   await go('#/piloter');
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter');
-  await expect(page.locator('.pagetabs a')).toHaveText(['Klubb', 'Piloter']);
+  await expect(page.locator('.pagetabs a')).toHaveText(['Klubb', 'Piloter', 'Vinger']);
   await expect(page.locator('#view h2', { hasText: 'I Flylogg' })).toBeVisible();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));
   await go('#/klubbpiloter?klubb=');
