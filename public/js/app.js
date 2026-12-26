@@ -757,7 +757,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     : f.pilot?.id ? '#/piloter/' + encodeURIComponent(f.pilot.id) : '');
   const siteHrefOf = (siteId) => (siteId ? '#/flysted/' + encodeURIComponent(siteId) : '');
   const nameLink = (href, html) => (href ? `<a class="inlink" href="${esc(href)}">${html}</a>` : html);
-  const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Offentlig' };
+  const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Alle i Flylogg' };
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
   const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'offentlig';
@@ -874,7 +874,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <li><b>Last opp turene dine.</b> Dra hele mappa eller arkivet fra appen eller instrumentet. Startsted, landing og vinge kobles automatisk. <a class="btn primary sm" href="#/logg">Last opp spor</a>${whereFiles(false)}</li>
         <li><b>Bli med i klubben.</b> ${club ? `Du er medlem av ${esc(Store.me.clubShort || 'klubben')}. ✓` : `Da ser du klubbens turer og topplister. <a href="#/klubb">Be om å bli med</a>`}</li>
         <li><b>Velg hvem som ser turene.</b> <label class="inline">Nye turer <select id="wvis">${visOpts(defaultVis())}</select></label>
-          <div class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle som kan logge inn i Flylogg. Notater og vurderinger vises aldri til andre.</div></li>
+          <div class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle som kan logge inn i Flylogg, ikke åpent på nettet. Notater og vurderinger vises aldri til andre.</div></li>
       </ol></section>`;
   }
   async function pageOverview(periodArg) {
@@ -1088,7 +1088,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
       </div>
       <details class="card visbar"><summary><b>Hvem ser turene?</b> <span class="muted small">Nye turer: <span id="vnow">${esc(VIS_TEXT[defaultVis()])}</span></span></summary>
-        <div> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle innloggede. Notater, det du lærte, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporet med tid, posisjon og høyde, også før avgang og etter landing. Resten av sporfilen får bare du.</span></div>
+        <div> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle innloggede. Notater, det du lærte, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporet med tid, posisjon og høyde, også før avgang og etter landing. Resten av sporfilen får bare du.</span></div>
         <div class="visctl">
           <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
           <label>De <b id="vn">0</b> turene som vises <select id="vbulk">${visOpts('')}</select></label>
@@ -1514,7 +1514,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       best.sort((a, b) => (a.tr.points[0]?.t || 0) - (b.tr.points[0]?.t || 0));
       // 3. Analyser
       const existing = await Store.allFlights();
-      firstImport = !existing.some(isMine); visAll = defaultVis();
+      firstImport = askFirst || !existing.some(isMine); askFirst = false; visAll = defaultVis();
       const attached = new Set();
       for (const [i, { en, tr, hints }] of best.entries()) {
         if (await breathe()) progress('Analyserer turer', i, best.length, en.relPath);
@@ -1551,7 +1551,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // 4. Startsteder som ikke finnes i registeret
       await resolveSites();
       renderReview(); toReview();
-      if (autoSave) { autoSave = false; $('#saveAll')?.click(); }
+      // Første import stopper ved valget av hvem som skal se turene, også for turer som er gitt til brukeren
+      if (autoSave) { autoSave = false; if (!firstImport) $('#saveAll')?.click(); }
     }
 
     // Klynger av ukjente startsteder (innenfor 1,2 km) slås opp én gang hver
@@ -1661,7 +1662,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${warnings.map((w) => `<div class="alert">${esc(w)}</div>`).join('')}
         ${sel.length ? `<section class="card visask${firstImport ? ' first' : ''}"><h2>Hvem skal se turene?</h2>
           <div class="seg" role="group" aria-label="Synlighet for turene som lagres">${Object.entries(VIS_TEXT).map(([v, t]) => { const on = sel.every((c) => c.f.visibility === v); return `<button data-vis="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${VIS_ICON[v]} ${t}</button>`; }).join('')}</div>
-          <p class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Offentlig: alle som kan logge inn i Flylogg. Notater og vurderinger vises aldri til andre. ${firstImport ? `Valget blir også standarden for nye turer, og kan endres under Turer og Innstillinger.` : `Gjelder turene i denne importen. Hver tur kan også endres i lista under.`}</p></section>` : ''}
+          <p class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle som kan logge inn i Flylogg, ikke åpent på nettet. Notater og vurderinger vises aldri til andre. ${firstImport ? `Andre ser vingen og sporet med tid og posisjon, også før avgang og etter landing. Valget blir også standarden for nye turer, og kan endres under Turer og Innstillinger.` : `Gjelder turene i denne importen. Hver tur kan også endres i lista under.`}</p></section>` : ''}
         ${usedNew.length ? `<section class="card flush"><div class="card-head"><h2>Nye startsteder <span class="muted">${nOf(usedNew.length, 'sted', 'steder')} som ikke finnes på ${REG_NAME}</span></h2></div>
           <div class="hscroll"><table class="tbl sitetbl cards"><thead><tr><th>Navn</th><th>Kilde</th><th class="r">Høyde</th><th class="r">Turer</th><th>Posisjon</th><th>Slå sammen med</th></tr></thead><tbody>
           ${usedNew.map((x) => { const n = cands.filter((c) => c.f.siteId === x.site).length; return `<tr>
@@ -2646,7 +2647,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <h3 class="wide fsec">Logg</h3>
         ${windFields(f)}
         <label>Vurdering<select name="rating">${[0, 1, 2, 3, 4, 5].map((r) => `<option value="${r}" ${r === +f.rating ? 'selected' : ''}>${r ? '★'.repeat(r) : '–'}</option>`).join('')}</select></label>
-        <label>Synlighet<select name="visibility">${opt([['privat', 'Bare meg'], ['klubb', 'Klubben'], ['offentlig', 'Offentlig']], f.visibility)}</select></label>
+        <label>Synlighet<select name="visibility">${opt([['privat', 'Bare meg'], ['klubb', 'Klubben'], ['offentlig', 'Alle i Flylogg']], f.visibility)}</select></label>
         <label>Hendelse<select name="incident">${opt([['', 'Ingen'], ['Klapp', 'Klapp'], ['Reserve', 'Reserve'], ['Hard landing', 'Hard landing'], ['Annet', 'Annet']], f.incident || '')}</select></label>
         <label class="wide">Notat<textarea name="notes" rows="3">${esc(f.notes || '')}</textarea></label>
         <label class="wide">Lærte og gjør annerledes <span class="muted">(valgfritt, bare du ser det)</span><textarea name="lesson" rows="2" maxlength="2000" placeholder="Hva gikk bra, hva vil du øve på neste gang …">${esc(f.lesson || '')}</textarea></label>
@@ -5667,7 +5668,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // («fra:pilot»), og autoSave lagrer turene med spor når importen har analysert dem. sharePending er turene som venter
   // på at lagringen av sporene er ferdig: først da merkes de som importert (sharedDone), så en import som stopper
   // underveis (nettbrudd, lukket fane) tas igjen neste gang. Turer som alt er lagret, hoppes over da.
-  let autoShared = null, autoSave = false, sharePending = null;
+  // askFirst: turene som er gitt, er brukerens første, så importen viser valget av synlighet selv om turene uten spor
+  // alt er lagret
+  let autoShared = null, autoSave = false, sharePending = null, askFirst = false;
   const shareKey = (x) => `${x.from}:${x.pilotId}`;
   const markShared = (key) => { const prefs = Store.LS.get('prefs', {}); return Store.LS.save('prefs', { ...prefs, sharedDone: { ...(prefs.sharedDone || {}), [key]: Date.now() } }); };
   async function checkShared() {
@@ -6456,8 +6459,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           if (auto) {
             // Første gang: lagres uten gjennomgang. Knappen over kan brukes igjen, og turer som finnes, kobles bare.
             // Merket om at turene er importert, lagres først når serveren har tatt imot turene.
+            const first = !(await Store.allFlights()).some(isMine);
             if ($('#flman')) await $('#flman').onclick();
-            if ($('#flimp')) { autoSave = true; sharePending = shareKey(x); $('#flimp').onclick(); } else { await markShared(shareKey(x)); toast('Turene er importert'); }
+            if ($('#flimp')) { autoSave = true; askFirst = first; sharePending = shareKey(x); $('#flimp').onclick(); } else { await markShared(shareKey(x)); toast('Turene er importert'); }
           }
         } catch (err) { res.innerHTML = `<div class="alert">Importen stoppet: ${esc(err?.message || String(err))}</div>`; }
         finally { $$('#flold [data-share]').forEach((y) => { y.disabled = false; }); }
