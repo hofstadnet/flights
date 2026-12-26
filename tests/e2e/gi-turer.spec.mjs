@@ -38,6 +38,9 @@ test('eieren gir en klubbpilots turer til en bruker, og de importeres av seg sel
   await expect.poll(async () => guest.evaluate(async () => (await Store.allFlights()).filter((f) => f.extRef).map((f) => [f.extRef.tripId, !!f.track, f.visibility]).sort()),
     { timeout: 120_000 }).toEqual([['8001', true, 'offentlig'], ['8002', false, 'offentlig']]);
 
+  // Merket om at turene er importert, settes først når turene er lagret
+  await expect.poll(() => guest.evaluate(() => Object.keys(Store.LS.get('prefs', {}).sharedDone || {}).length)).toBe(1);
+
   // Eieren beholder klubbpiloten og turene
   const mine = await owner.evaluate(async () => (await Store.ext.flights({ pilot: 'fl-7001', all: '1', hidden: '1' })).flights.length);
   expect(mine).toBe(2);

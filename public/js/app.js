@@ -1756,6 +1756,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           }
         }));
         await Store.flush();
+        // Turer gitt av en annen bruker: merket settes bare når alt er lagret
+        if (sharePending) { const key = sharePending; sharePending = null; if (!failed.length) await markShared(key).catch(() => {}); }
         if (failed.length) { alert(`${failed.length} turer ble ikke lagret:\n` + failed.slice(0, 10).join('\n')); }
         loadSites();
         toast(`${toSave.length - dupes - failed.length} turer lagret${dupes ? `, ${dupes} fantes fra før` : ''}${used.length ? `, ${used.length} nye startsteder` : ''}${created.length ? `, ${nOf(created.length, 'ny vinge', 'nye vinger')}` : ''}`);
@@ -5602,9 +5604,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   }
   let pendingImport = null;
   // Turer en annen bruker har gitt deg, importeres av seg selv første gang: autoShared er turene som skal importeres
-  // («fra:pilot»), og autoSave lagrer turene med spor når importen har analysert dem.
-  let autoShared = null, autoSave = false;
+  // («fra:pilot»), og autoSave lagrer turene med spor når importen har analysert dem. sharePending er turene som venter
+  // på at lagringen av sporene er ferdig: først da merkes de som importert (sharedDone), så en import som stopper
+  // underveis (nettbrudd, lukket fane) tas igjen neste gang. Turer som alt er lagret, hoppes over da.
+  let autoShared = null, autoSave = false, sharePending = null;
   const shareKey = (x) => `${x.from}:${x.pilotId}`;
+  const markShared = (key) => { const prefs = Store.LS.get('prefs', {}); return Store.LS.save('prefs', { ...prefs, sharedDone: { ...(prefs.sharedDone || {}), [key]: Date.now() } }); };
   async function checkShared() {
     let shares = [];
     try { shares = await Store.ext.shared(); } catch { return; }
@@ -6312,10 +6317,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           res.innerHTML = '';
           if (auto) {
             // Første gang: lagres uten gjennomgang. Knappen over kan brukes igjen, og turer som finnes, kobles bare.
-            const prefs = Store.LS.get('prefs', {});
-            await Store.LS.save('prefs', { ...prefs, sharedDone: { ...(prefs.sharedDone || {}), [shareKey(x)]: Date.now() } });
+            // Merket om at turene er importert, lagres først når serveren har tatt imot turene.
             if ($('#flman')) await $('#flman').onclick();
-            if ($('#flimp')) { autoSave = true; $('#flimp').onclick(); } else toast('Turene er importert');
+            if ($('#flimp')) { autoSave = true; sharePending = shareKey(x); $('#flimp').onclick(); } else { await markShared(shareKey(x)); toast('Turene er importert'); }
           }
         } catch (err) { res.innerHTML = `<div class="alert">Importen stoppet: ${esc(err?.message || String(err))}</div>`; }
         finally { $$('#flold [data-share]').forEach((y) => { y.disabled = false; }); }
