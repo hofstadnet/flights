@@ -15,8 +15,8 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    # .github/flytting: krypteringen i arbeidsflyten Flytting
-    directories: ["/", "/.github/flytting"]
+    # scripts/flytting: krypteringen i arbeidsflyten Flytting
+    directories: ["/", "/scripts/flytting"]
     schedule:
       interval: monthly
     labels: ["dependencies"]
