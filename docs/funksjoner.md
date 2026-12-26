@@ -503,7 +503,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Kortnavnet til klubben står også ved navnet i «I lufta samtidig», i dagsvisningen og på turer fra kilden. En pilot kan skjules (ikke med i statistikk og sammenligning) eller slettes med alle
   turer og spor. En slettet pilot står igjen bare som ID i `ext_blocked`, slik at senere hentinger hopper over piloten.
 - Hver pilot har en oversikt som forsiden (`#/klubbpiloter/<id>`, med år `#/klubbpiloter/<id>/<år>` og klasse
-  `?klasse=SPG`): nøkkeltall, rekorder (lengste tur, lengste distanse, første og siste tur), flytimer per år eller per
+  `?klasse=SPG`): klubbene piloten er medlem av, med lenke til klubbsiden (`#/klubb?klubb=<id>` velger klubben), nøkkeltall, rekorder (lengste tur, lengste distanse, første og siste tur), flytimer per år eller per
   måned, startsteder, tall per år, vinger, klasser og land, og turene. Startsteder, tall per år, vinger og turer
   sorteres med knappene i overskriftene (klikk igjen for å snu). Lange lister viser de første 10 startstedene og 8
   vingene, med en knapp for resten, og summen for alle år står alltid nederst. Piloter utenfor
