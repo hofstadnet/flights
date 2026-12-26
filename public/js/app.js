@@ -4718,6 +4718,38 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     }
     return zoneCache.get(k);
   }
+  // NOTAM rundt en oppgave (GET /api/notams). Mangler de eller er de gamle, står det, aldri at det ikke finnes noen.
+  // Bygd som elementer, og teksten settes som tekst.
+  function notamBox(n) {
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const box = mk('div', 'notams');
+    const utc = (iso) => new Date(iso).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+    const tail = () => {
+      box.append(' ', n?.notice || 'Sjekk alltid offisielle NOTAM før flyging.');
+      if (n?.credit?.label) { const a = mk(n.credit.href ? 'a' : 'span', null, n.credit.label); if (n.credit.href) { a.href = n.credit.href; a.target = '_blank'; a.rel = 'noopener'; } box.append(' ', a, '.'); }
+    };
+    if (!n || n.missing) { box.append(mk('b', null, 'NOTAM mangler nå: tjenesten svarer ikke.')); tail(); return box; }
+    if (!n.available) { box.append(mk('b', null, 'NOTAM vises ikke her ennå.')); tail(); return box; }
+    const age = n.updatedAt ? `oppdatert kl. ${new Date(n.updatedAt).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}` : 'aldri oppdatert';
+    if (n.stale) box.append(mk('b', null, `NOTAM kan være utdatert (${age}).`), ' ');
+    if (!n.notams.length) box.append(`Fant ingen NOTAM rundt oppgaven i våre data${n.stale ? '' : ` (${age})`}, men de kan mangle.`);
+    else {
+      const d = mk('details', 'notam-list');
+      d.append(mk('summary', null, `${n.notams.length}${n.truncated ? '+' : ''} NOTAM rundt oppgaven${n.stale ? '' : ` (${age})`}`));
+      const ol = mk('ol');
+      for (const x of n.notams) {
+        const li = mk('li');
+        li.append(mk('b', null, [x.number, x.loc].filter(Boolean).join(' ')));
+        li.append(mk('div', 'muted', `${x.starts ? utc(x.starts) : '?'} til ${x.ends ? utc(x.ends) + (x.estimated ? ' (anslått)' : '') : 'permanent'}${x.schedule ? ' · ' + x.schedule : ''}${x.lower || x.upper ? ` · ${x.lower ?? '?'}–${x.upper ?? '?'}` : ''}`));
+        li.append(mk('div', 'notam-text', x.text));
+        ol.append(li);
+      }
+      d.append(ol);
+      box.append(d);
+    }
+    tail();
+    return box;
+  }
   async function airForRoute(pts) {
     const ks = airCells(pts.filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon)));
     const parts = await Promise.all(ks.slice(0, AIR_CELLS).map(airCell));
@@ -4865,6 +4897,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div class="taskside">
           <div id="tsum" class="sumline"></div>
           <p id="tair" class="muted small" aria-live="polite"></p>
+          <div id="tnotam" class="small tnotam"></div>
           <section class="card flush" id="tpts"></section>
           <p class="muted small">TAKEOFF er avgangen, SSS er start på tidtakingen, TP1, TP2 … er vendepunktene, ESS er slutt på tidtakingen og GOAL er mål.
             Punkter uten eget navn får disse navnene, også i QR-koden og fila.</p>
@@ -4881,7 +4914,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     topoLayer().addTo(map);
     cleanup.push(() => map.remove());
     const airLayer = L.layerGroup().addTo(map), layer = L.layerGroup().addTo(map), known = L.layerGroup().addTo(map);
-    let air = null, airAt = null;
+    let air = null, airAt = null, notamAt = null;
     // Luftrommet: kontrollert luftrom med heltrukken kant, andre soner stiplet. Bare tegnet, klikk går til kartet.
     function drawAir() {
       airLayer.clearLayers();
@@ -4998,6 +5031,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const airLine = () => { $('#tair').textContent = t.tps.length && air ? airText(air, t, t.tps[0]?.alt) + (air.failed ? '' : ' ' + asNote(air)) : ''; };
       if (key === airAt) airLine();
       else { airAt = key; airForRoute(pts).then((a) => { if (airAt !== key) return; air = a; if (a.why === 'en del ble ikke hentet' || a.failed) airAt = null; drawAir(); airLine(); }); }
+      // NOTAM rundt oppgaven, hentet på nytt når området endrer seg
+      const nb = bboxOf(pts), nkey = [nb[1] - 0.2, nb[0] - 0.1, nb[3] + 0.2, nb[2] + 0.1].map((v) => v.toFixed(1)).join(',');
+      if (nkey !== notamAt) {
+        notamAt = nkey;
+        fetch('/api/notams?bbox=' + nkey, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { missing: true })).catch(() => ({ missing: true }))
+          .then((n) => { if (notamAt !== nkey) return; if (n.missing) notamAt = null; $('#tnotam').replaceChildren(notamBox(n)); });
+      }
     }
     $('#tpts').addEventListener('change', (e) => {
       const el = e.target;

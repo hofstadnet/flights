@@ -959,6 +959,11 @@ Beslutning 0026. Koden er i `src/stations.js`.
   14 dager) med `stale: true`, og ellers `missing: true`, så siden sier at luftrommet mangler. Soner der kildene er
   uenige om klasse eller nedre grense, er merket (`check`), og siden ber om å sjekke AIP. Geometrien er felles for
   nettleseren og Workeren (`public/js/airspace.js`: `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
+  Høydene vises med meter i tillegg til fot og FL (rundet til 10, «ca.» for FL).
+- NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
+  oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
+  tjenesten. Mangler de (`missing`), er de ikke slått på (`available: false`) eller gamle (`stale`), står det, aldri at
+  det ikke finnes noen. Flyloggen lagrer ikke NOTAM.
 - Debriefen på tursiden: når du gikk ut av termikken mens det fortsatt steg (innsikten «early»), sjekkes det om
   toppen av termikken lå fra 150 m under til 50 m over taket i kontrollert luftrom der (`exitsAtCeiling`). Da står det at
   luftrommet kan forklare utgangen, med sonen og taket. Termikken kappes ikke ved grensen, og klarering kan gi et annet tak.

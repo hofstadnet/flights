@@ -2,6 +2,7 @@
 // AirspaceApi, kopien av kontrakten i contracts/rpc/AirspaceApi.json). Flyloggen henter ikke luftrom selv.
 //   GET /api/airspace?bbox=vest,sør,øst,nord         sonene som GeoJSON, til kartene og 3D
 //   GET /api/airspace/zones?bbox=…  eller ?lat=&lon= sonene i formatet til public/js/airspace.js, og taket over et punkt
+//   GET /api/notams?bbox=…                           NOTAM i området (se notamsRoute)
 // Svarer tjenesten ikke, gis det siste svaret for samme område (Cache API, høyst 14 dager), med tidspunktet og
 // stale: true, så siden kan si hvor gammelt det er. Finnes ikke noe, sier svaret at luftrommet mangler.
 // Ingenting om brukeren sendes videre: bare området eller punktet.
@@ -88,4 +89,27 @@ export async function airspaceRoute(env, url, h, opts) {
   if (!r) return h.json({ at: null, missing: true, zones: [] });
   if (r.bad) return h.err(400, r.error);
   return h.json({ ...meta(r), stale: r.stale, zones: (r.zones || []).map(toTask) });
+}
+
+// GET /api/notams?bbox=… : NOTAM i området fra den samme tjenesten (RPC notams). Bare veiledende. available: false
+// eller missing: true betyr at NOTAM mangler, og siden sier det, aldri at det ikke finnes noen. NOTAM lagres ikke her.
+const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace('.000Z', 'Z') : null);
+const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
+const icao = (v) => (typeof v === 'string' && /^[A-Z0-9]{3,4}$/.test(v) ? v : null);
+export const toNotam = (x) => ({
+  id: String(x.id).slice(0, 60), number: [str(x.series, 4), str(x.number, 12)].filter(Boolean).join('') || null, loc: icao(x.loc), fir: icao(x.fir),
+  starts: iso(x.starts), ends: iso(x.ends), estimated: x.estimated === true, schedule: str(x.schedule, 200), lower: str(x.lower, 12), upper: str(x.upper, 12), text: str(x.text, 4000) || '',
+});
+export async function notamsRoute(env, url, h) {
+  const b = bboxOf(url.searchParams);
+  if (!b) return h.err(400, 'Mangler område (bbox=vest,sør,øst,nord)');
+  if (b[2] - b[0] > 8.5 || b[3] - b[1] > 8.5) return h.err(400, 'Området er for stort');
+  let r = null;
+  try { r = env.AIRSPACE?.notams ? await env.AIRSPACE.notams({ bbox: b }) : null; } catch { r = null; }
+  const empty = { available: false, reason: null, updatedAt: null, stale: true, credit: null, notice: null, truncated: false, notams: [] };
+  if (!r || r.ok === false) return h.json({ ...empty, missing: true });
+  const credit = r.credit && typeof r.credit.label === 'string' ? { label: r.credit.label.slice(0, 80), href: /^https:\/\//.test(r.credit.href || '') ? r.credit.href : null } : null;
+  const ok = r.available === true;
+  return h.json({ missing: false, available: ok, reason: ok ? null : str(r.reason, 120) || 'NOTAM vises ikke ennå', updatedAt: iso(r.updatedAt), stale: r.stale !== false,
+    credit, notice: str(r.notice, 300), truncated: !!r.truncated, notams: ok ? (r.notams || []).slice(0, 500).map(toNotam) : [] });
 }

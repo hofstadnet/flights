@@ -28,6 +28,10 @@ test.beforeAll(async ({ browser }) => {
   // Oppdiktet luftrom: en TMA fra 1372 moh over hele området
   const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
   await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: Date.UTC(2026, 11, 26), credit: { label: 'Prøvekilden', license: 'CC BY-NC 4.0' }, notice: 'Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.', coverage: 'full', zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
+  // Oppdiktede NOTAM rundt oppgaven
+  await page.route('**/api/notams?*', (r) => r.fulfill({ json: { missing: false, available: true, reason: null, updatedAt: '2026-12-26T18:00:00Z', stale: false,
+    credit: { label: 'Offisielle NOTAM: Prøvekilden', href: 'https://notam.example.invalid/' }, notice: 'Prøvemerknad.', truncated: false,
+    notams: [{ id: 'n1', number: 'A0001/26', loc: 'XXBB', fir: 'XXAA', starts: '2026-12-26T06:00:00Z', ends: null, estimated: false, schedule: null, lower: null, upper: null, text: 'OPPDIKTET <b>PRØVE</b>' }] } }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
@@ -64,6 +68,12 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   await expect(page.locator('#tair')).toContainText('Laveste tak i kontrollert luftrom langs oppgaven: 1 372 moh (Prøve TMA), 472 m over start.');
   // Kilden, lisensen, når det ble hentet og at AIP og NOTAM gjelder, står ved teksten
   await expect(page.locator('#tair')).toContainText('Luftrom fra Prøvekilden, CC BY-NC 4.0 (hentet 26. des. 2026). Luftrommet kan være ufullstendig. AIP og NOTAM gjelder alltid.');
+  await expect(page.locator('#tnotam summary')).toHaveText(/^1 NOTAM rundt oppgaven \(oppdatert kl\. \d\d:\d\d\)$/);
+  await page.locator('#tnotam summary').click();
+  await expect(page.locator('#tnotam li')).toContainText('A0001/26 XXBB');
+  await expect(page.locator('#tnotam .notam-text')).toHaveText('OPPDIKTET <b>PRØVE</b>');
+  await expect(page.locator('#tnotam')).toContainText('Prøvemerknad.');
+  await expect(page.locator('#tnotam a')).toHaveAttribute('href', 'https://notam.example.invalid/');
   await page.getByRole('button', { name: 'Vis QR-kode' }).click();
   await expect(page.locator('#tqrbox')).toBeVisible();
   expect(await page.locator('#tqrc').evaluate((c) => c.width)).toBeGreaterThan(100);
