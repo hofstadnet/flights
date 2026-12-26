@@ -745,13 +745,33 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   await expect(page.locator('#ptrips tbody tr').first()).toContainText('Prøvetoppen');
   await noProblems();
 
-  // Piloter: finn en klubbpilot uten å gå via Klubb
+  // Piloter: for eieren er brukerne og klubbpilotene én side, med søk i klubbpilotene
   await go('#/piloter');
-  await page.locator('#xpq').fill('beta');
-  const hit = page.locator('#xpres a', { hasText: 'Prøvepilot Beta' });
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter');
+  await expect(page.locator('.pagetabs a')).toHaveText(['Klubb', 'Piloter', 'Vinger']);
+  await expect(page.locator('#view h2', { hasText: 'I Flylogg' })).toBeVisible();
+  await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));
+  await go('#/klubbpiloter?klubb=');
+  await page.locator('#psq').fill('beta');
+  const hit = page.locator('#ptbl a', { hasText: 'Prøvepilot Beta' });
   await expect(hit).toBeVisible();
   await hit.click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubbpiloter/fl-97102');
+  // Din egen konto hos kilden kobler pilotsiden og profilen i Flylogg begge veier, ikke navnet
+  await page.evaluate(async () => {
+    await Store.ext.import([{ extId: 97109, name: 'Prøvepilot Selv', flClub: 9971 }], [{ tripId: 9710009, pilotExtId: 97109, date: '2025-05-02', time: '12:00', durationSec: 900, distanceKm: 1, takeoff: 'Prøveheia', cls: 'PG', glider: 'Prøvevinge 1', starts: 1 }]);
+    await Store.ext.setSync({ selfId: '97109' });
+  });
+  await go('#/klubbpiloter/fl-97109');
+  const prof = page.locator('#puser a', { hasText: 'Profilen i Flylogg' });
+  await expect(prof).toBeVisible();
+  await prof.click();
+  await expect(page.locator('#pext a')).toHaveAttribute('href', '#/klubbpiloter/fl-97109');
+  await go('#/klubbpiloter/fl-97101');
+  await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toBeVisible();
+  await expect(page.locator('#puser a')).toHaveCount(0);
+  await page.evaluate((id) => Store.ext.remove(id), 'fl-97109');
+  await go('#/klubbpiloter/fl-97102');
   await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toContainText('1,5');
   await noProblems();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));

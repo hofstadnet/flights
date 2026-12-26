@@ -724,12 +724,25 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // menyen markerer hovedsiden (NAV_PARENT). hide: faner som ikke skal vises for denne brukeren.
   const PAGE_TABS = {
     oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling']],
-    klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Klubbpiloter'], ['vinger', 'Vinger']],
+    // Piloter: brukerne av Flylogg, og for den som har hentet klubbpiloter, samme side som klubbpilotene (#/klubbpiloter)
+    klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Piloter'], ['vinger', 'Vinger']],
   };
   const pageTabs = (group, at, hide = []) => `<nav class="tabs pagetabs" aria-label="Faner i ${PAGE_TABS[group][0][1]}">${PAGE_TABS[group].filter(([k]) => !hide.includes(k))
     .map(([k, t]) => `<a class="tab${k === at ? ' active' : ''}" href="#/${k}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
-  // Klubbpiloter vises for eieren av siden, og for andre som selv har hentet klubbpiloter. clubs: fra Store.ext.clubs()
-  const clubTabs = (at, clubs = []) => pageTabs('klubb', at, Store.me?.owner || clubs.some((c) => c.pilots > 0) ? [] : ['klubbpiloter', 'vinger']);
+  // Én fane for piloter. Eieren og den som har hentet klubbpiloter, får dem og brukerne på samme side (#/klubbpiloter), andre får
+  // brukerne (#/piloter). clubs: fra Store.ext.clubs()
+  const hasExtPilots = (clubs = []) => !!Store.me?.owner || clubs.some((c) => c.pilots > 0);
+  const clubTabs = (at, clubs = []) => hasExtPilots(clubs) ? pageTabs('klubb', at === 'piloter' ? 'klubbpiloter' : at, ['piloter']) : pageTabs('klubb', at, ['klubbpiloter', 'vinger']);
+  // Brukerne av Flylogg som viser statistikken sin for deg (fra Store.members.pilots)
+  const usersTable = (pilots) => pilots.length ? `<table class="tbl rows"><thead><tr><th></th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th><th>Siste tur</th></tr></thead><tbody>
+      ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell" data-m="v">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
+        <td data-m="a" data-go><a class="rowlink" href="#/piloter/${encodeURIComponent(p.id)}"><b>${esc(p.name)}</b></a>${p.me ? ` <span class="muted small">(${esc(STATS_VIS[p.statsVis])})</span>` : ''}</td><td>${esc(p.club || '–')}</td>
+        <td class="r" data-m="b" data-u="${p.n === 1 ? 'tur' : 'turer'}">${p.n}</td><td class="r" data-u="timer">${hours(p.sec)}</td><td class="r" data-u="km XC">${num(p.km, 0)}</td><td class="r${p.best ? '' : ' m-hide'}" data-l="Lengste">${p.best ? num(p.best, 1) + ' km' : '–'}</td>
+        <td class="nowrap" data-l="Siste">${p.last ? fmtDate(p.last) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Ingen piloter viser statistikken sin ennå.</p>';
+  // Klubbpiloten som er samme person som brukeren: koblet av eieren (linkedUser) eller, for deg selv, din egen konto hos
+  // kilden (selfId). Aldri ut fra navnet. pilots: fra Store.ext.pilots, sync: fra Store.ext.sync
+  const extPilotOf = (userId, pilots, sync, isMe) => pilots.find((x) => x.linkedUser === userId)
+    || (isMe && sync?.selfId ? pilots.find((x) => x.extId === String(sync.selfId) || x.aliases?.some((a) => a.extId === String(sync.selfId))) : null) || null;
   // Et kort som kan foldes sammen. Kortene er lukket til de åpnes, og valget huskes i prefs (folds).
   const foldCard = (key, title, hint, body) => `<details class="card fold" data-fold="${key}"${Store.LS.get('prefs', {}).folds?.[key] ? ' open' : ''}><summary><h2>${title}</h2><span class="muted small">${hint}</span></summary>${body}</details>`;
   const bindFolds = () => $$('[data-fold]', view).forEach((d) => d.addEventListener('toggle', () => {
@@ -3410,33 +3423,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   async function pagePilots(id) {
     const stale = pageToken();
     if (id) return pagePilot(id);
-    const [{ pilots }, xclubs] = await Promise.all([Store.members.pilots(), Store.me?.owner ? [] : Store.ext.clubs().catch(() => [])]);
+    const [{ pilots }, xclubs] = await Promise.all([Store.members.pilots(), Store.ext.clubs().catch(() => [])]);
     if (stale()) return;
+    // Har du hentet klubbpiloter, står brukerne og klubbpilotene på samme side
+    if (hasExtPilots(xclubs)) { location.replace('#/klubbpiloter'); return; }
     view.innerHTML = `${clubTabs('piloter', xclubs)}
-      <header class="page-head"><div><h1>Piloter</h1><div class="muted">Pilotene som viser statistikken sin for deg</div></div>
-        ${Store.me?.owner ? `<div class="actions"><input type="search" id="xpq" placeholder="Finn klubbpilot" aria-label="Finn klubbpilot" autocomplete="off"></div>` : ''}</header>
-      <div id="xpres"></div>
-      <section class="card flush"><div class="hscroll" id="plist"></div>
+      <header class="page-head"><div><h1>Piloter</h1><div class="muted">Pilotene som viser statistikken sin for deg</div></div></header>
+      <section class="card flush"><div class="hscroll" id="plist">${usersTable(pilots)}</div>
         <p class="muted small pad">Hver pilot velger selv hvem som ser statistikken, under Innstillinger › Pilotprofil. Statistikken teller alle turene, også private, men selve turene vises bare slik piloten har delt dem.</p></section>`;
-    $('#plist').innerHTML = pilots.length ? `<table class="tbl rows"><thead><tr><th></th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th><th>Siste tur</th></tr></thead><tbody>
-      ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell" data-m="v">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
-        <td data-m="a" data-go><a class="rowlink" href="#/piloter/${encodeURIComponent(p.id)}"><b>${esc(p.name)}</b></a>${p.me ? ` <span class="muted small">(${esc(STATS_VIS[p.statsVis])})</span>` : ''}</td><td>${esc(p.club || '–')}</td>
-        <td class="r" data-m="b" data-u="${p.n === 1 ? 'tur' : 'turer'}">${p.n}</td><td class="r" data-u="timer">${hours(p.sec)}</td><td class="r" data-u="km XC">${num(p.km, 0)}</td><td class="r${p.best ? '' : ' m-hide'}" data-l="Lengste">${p.best ? num(p.best, 1) + ' km' : '–'}</td>
-        <td class="nowrap" data-l="Siste">${p.last ? fmtDate(p.last) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Ingen piloter viser statistikken sin ennå.</p>';
-    // Søk blant klubbpilotene, så en pilot kan åpnes uten å gå via Klubb. Lista hentes først når du skriver.
-    if (!$('#xpq')) return;
-    let ext = null;
-    $('#xpq').oninput = async (e) => {
-      const v = e.target.value.trim().toLowerCase(), box = $('#xpres');
-      if (!v) { box.innerHTML = ''; return; }
-      ext = ext || Store.ext.pilots('').then((r) => r.pilots).catch(() => { ext = null; return []; }); // prøv igjen ved neste tegn
-      const all = await ext;
-      if (stale() || $('#xpq').value.trim().toLowerCase() !== v) return; // du har skrevet mer imens
-      const hits = all.filter((p) => [p.name, ...p.aliases.map((a) => a.name)].join(' ').toLowerCase().includes(v)).sort((a, b) => b.n - a.n);
-      box.innerHTML = `<section class="card flush">${hits.length ? `<div class="hscroll"><table class="tbl small"><thead><tr><th>Klubbpilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th>Siste tur</th></tr></thead><tbody>
-        ${hits.slice(0, 20).map((p) => `<tr><td><a href="#/klubbpiloter/${esc(p.id)}">${esc(p.name)}</a></td><td>${p.club ? `<span title="${esc(p.club.name || '')}">${esc(p.club.short)}</span>` : ''}</td><td class="r">${num(p.n)}</td><td class="r">${hours(p.sec)}</td><td class="nowrap">${extDate(p.last)}</td></tr>`).join('')}</tbody></table></div>
-        ${hits.length > 20 ? `<p class="muted small pad">Og ${num(hits.length - 20)} til. Skriv mer av navnet.</p>` : ''}` : '<p class="muted pad">Ingen klubbpiloter med det navnet.</p>'}</section>`;
-    };
   }
   async function pagePilot(id) {
     let d;
@@ -3445,7 +3439,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const rat = ratingsLine(p.ratings);
     view.innerHTML = `
       <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
-        <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div></header>
+        <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div><div class="actions" id="pext"></div></header>
       ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
       <section class="kpis">
         ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
@@ -3460,6 +3454,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
       ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
     $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${esc(x.name)}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
+    // Er brukeren koblet til en klubbpilot du har hentet, lenker profilen dit (samme person, alle turene fra kilden)
+    const stale = pageToken();
+    const xclubs = await Store.ext.clubs().catch(() => []);
+    if (!hasExtPilots(xclubs) || stale()) return;
+    const [xp, sync] = await Promise.all([Store.ext.pilots('').then((r) => r.pilots).catch(() => []), p.me ? Store.ext.sync().catch(() => null) : null]);
+    const x = extPilotOf(p.id, xp, sync, p.me);
+    if (x && !stale() && $('#pext')) $('#pext').innerHTML = `<a class="btn" href="#/klubbpiloter/${esc(x.id)}">Alle turene fra ${EXT_NAME} →</a>`;
   }
 
   // Medlemmer som viser profilen for klubben, og (for den som driver siden) navn, kortnavn og logo
@@ -5801,7 +5802,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const wingCls = (w) => (!w.cls ? '' : w.checked ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : `<span class="badge muted" title="${UNCHECKED}">${esc(w.clsName || w.cls)}?</span>`);
   async function pageWings(id) {
     const stale = pageToken();
-    const tabs = pageTabs('klubb', 'vinger');
+    const tabs = pageTabs('klubb', 'vinger', ['piloter']);
     view.innerHTML = tabs + '<section class="card"><p class="muted">Henter vingene …</p></section>';
     if (id) return pageWing(decodeURIComponent(id), tabs, stale);
     const d = await Store.ext.wings().catch((e) => ({ error: e.message }));
@@ -5873,7 +5874,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (pid === 'avvik') return pageClubIssues();
     if (pid) return pageClubPilot(pid, arg2);
     const stale = pageToken();
-    const tabs = pageTabs('klubb', 'klubbpiloter');
+    const tabs = pageTabs('klubb', 'klubbpiloter', ['piloter']);
     view.innerHTML = tabs + '<section class="card"><p class="muted">Henter klubbpilotene …</p></section>';
     // Klubben som vises: fra adressen (?klubb=), sist valgte, klubben din, ellers alle
     const clubs = (await Store.ext.clubs().catch(() => [])).filter((c) => c.pilots > 0);
@@ -5887,13 +5888,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     st.pyear = okYear(st.pyear); st.pcls = okCls(st.pcls, 'alle');
     // Tallene i pilotlista gjelder året og klassen som er valgt der
     const pq = () => ({ stats: 1, ...(st.pyear ? { year: st.pyear } : {}), ...(st.pcls !== 'alle' ? { cls: st.pcls } : {}) });
-    const [{ pilots, years: pyears = [] }, cs] = await Promise.all([Store.ext.pilots(club, pq()),
-      Store.ext.clubStats({ ...(club ? { club } : {}), ...(st.cls !== 'alle' ? { cls: st.cls } : {}) })]);
+    const [{ pilots, years: pyears = [] }, cs, users] = await Promise.all([Store.ext.pilots(club, pq()),
+      Store.ext.clubStats({ ...(club ? { club } : {}), ...(st.cls !== 'alle' ? { cls: st.cls } : {}) }),
+      Store.members.pilots().then((r) => r.pilots).catch(() => [])]);
     if (stale()) return;
     const clubSel = clubs.length < 2 ? '' : `<select id="xclub" aria-label="Klubb"><option value="">Alle klubber</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === club ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)} (${num(c.pilots)})</option>`).join('')}</select>`;
-    const head = `${tabs}<header class="page-head"><h1>Klubbpiloter</h1><span class="muted">fra ${EXT_NAME} · bare synlig for deg</span><span class="sp"></span>${clubSel}<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot ${EXT_NAME}</a></header>`;
+    const head = `${tabs}<header class="page-head"><h1>Piloter</h1><span class="muted">klubbpilotene fra ${EXT_NAME} er bare synlige for deg</span><span class="sp"></span>${clubSel}<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot ${EXT_NAME}</a></header>`;
+    // Brukerne av Flylogg øverst, så alle pilotene finnes på én side
+    const usersCard = users.length ? `<section class="card flush"><div class="card-head pad"><h2>I Flylogg</h2><span class="sp"></span><span class="muted small">brukerne som viser statistikken sin for deg</span></div><div class="hscroll" id="plist">${usersTable(users)}</div></section>` : '';
     if (!pilots.length) {
-      view.innerHTML = head + `<section class="card"><p>Ingen klubbpiloter ennå. Velg klubben under <a href="#/kilde">Innstillinger › ${EXT_NAME}</a> og kjør bokmerket.</p></section>`;
+      view.innerHTML = head + usersCard + `<section class="card"><p>Ingen klubbpiloter ennå. Velg klubben under <a href="#/kilde">Innstillinger › ${EXT_NAME}</a> og kjør bokmerket.</p></section>`;
       return;
     }
     // Statistikk for synlige piloter, regnet ut av serveren: de 30 mest brukte startstedene per måned og år, og starter per
@@ -5910,6 +5914,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     view.innerHTML = head + `
       <div class="kpis">${kpi('Piloter', num(pilots.length), `${num(pilots.filter((p) => p.hidden).length)} skjult`)}${kpi('Turer', num(total.n), `${num(total.tracks)} med spor, ${num(total.saved)} lagret`)}
         ${kpi('Flytid', hours(total.sec) + ' t', 'alle piloter')}${kpi('Fra', extDate(total.first), 'første tur')}</div>
+      ${usersCard}
       <section class="card flush"><div class="card-head pad"><h2>Startsteder ${yearly ? 'per år' : 'gjennom året'}</h2><span class="sp"></span>
         <div class="seg" id="cview" role="group" aria-label="Fordelt på"><button data-v="måned" class="${yearly ? '' : 'on'}" aria-pressed="${!yearly}">Måned</button><button data-v="år" class="${yearly ? 'on' : ''}" aria-pressed="${yearly}">År</button></div>
         <div class="seg" id="ccls" role="group" aria-label="Klasse">${[['PG', 'PG'], ['SPG', 'SPG'], ['TANDEM', 'PG tandem'], ['HG', 'Hang'], ['HG2', 'Hang (stiv)'], ['PPG', 'Paramotor'], ['SEIL', 'Seilfly'], ['alle', 'Alle']].map(([k, l]) => `<button data-v="${k}" class="${k === st.cls ? 'on' : ''}" aria-pressed="${k === st.cls}">${l}</button>`).join('')}</div></div>
@@ -5923,7 +5928,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <tr><th>Piloter</th>${yTot.map((t) => `<td class="c">${t.pilots || ''}</td>`).join('')}<td></td></tr>
         <tr><th>Timer</th>${yTot.map((t) => `<td class="c">${t.sec ? hours(t.sec) : ''}</td>`).join('')}<td></td></tr>
         </tbody></table></div><p class="muted small pad">Starter per land og år, og hvor mange piloter som fløy og hvor mange timer, med klassen som er valgt over. Uten skjulte piloter.</p></section>` : ''}
-      <section class="card flush"><div class="card-head pad"><h2>Piloter</h2><span class="sp"></span>
+      <section class="card flush"><div class="card-head pad"><h2>Klubbpiloter</h2><span class="sp"></span>
         <select id="pyear" aria-label="År for tallene"><option value="">Alle år</option>${[...new Set([...pyears, ...(st.pyear ? [st.pyear] : [])])].sort().reverse().map((y) => `<option value="${esc(y)}" ${y === st.pyear ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
         <select id="pcls" aria-label="Klasse for tallene"><option value="alle">Alle klasser</option>${Object.entries(EXT_CLS).filter(([k]) => k !== 'PPG-T').map(([k, t]) => `<option value="${esc(k)}" ${k === st.pcls ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <input type="search" id="psq" placeholder="Finn pilot" aria-label="Finn pilot">
@@ -6049,9 +6054,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const yearSel = `<select id="pyr" aria-label="År"><option value="">Alle år</option>${years.map((y) => `<option value="${esc(y)}" ${y === year ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>`;
     const clsSel = classes.length > 1 ? `<select id="pkl" aria-label="Klasse"><option value="">Alle klasser</option>${classes.map((c) => `<option value="${esc(c)}" ${c === cls ? 'selected' : ''}>${esc(EXT_CLS[c] || c)}</option>`).join('')}</select>` : '';
     const sum = (x, label, href) => `<tr class="sum"><th>${href ? `<a href="${esc(href)}">${label}</a>` : label}</th><td class="r"><b>${num(x.n)}</b></td><td class="r"><b>${num(x.dates.size)}</b></td><td class="r"><b>${hours(x.sec)}</b></td><td class="r"><b>${x.km ? num(x.km, 0) : ''}</b></td><td class="r"><b>${x.maxSec ? fmtDur(x.maxSec) : ''}</b></td></tr>`;
-    view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Klubbpiloter</a></div>
+    view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Piloter</a></div>
         <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1></div>
-        <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
+        <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}<span id="puser"></span></div></header>
       <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
       <section class="kpis">
         ${kpi('Turer', num(T.n), `${num(T.starts)} starter · ${num(T.dates.size)} flydager`)}
@@ -6080,6 +6085,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
           <p class="muted">Når piloten har fått tilgang under Innstillinger › Brukere, kan du gi turene du har hentet, til den brukeren, også før første innlogging.
             Det er en kopi: du beholder dine. Turene importeres i loggen til piloten første gang piloten åpner Flylogg, med spor, vinge og startsted, men uten kommentarer.</p>` : ''}</div></section>` : ''}`;
+    // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, lenker siden til profilen i Flylogg
+    if (p) Promise.all([Store.members.pilots().then((r) => r.pilots).catch(() => []), Store.ext.sync().catch(() => null)]).then(([users, sync]) => {
+      const u = users.find((x) => extPilotOf(x.id, [p], sync, x.me));
+      if (u && !stale() && $('#puser')) $('#puser').innerHTML = ` <a class="btn sm" href="#/piloter/${encodeURIComponent(u.id)}">Profilen i Flylogg →</a>`;
+    });
     // Startsteder, år og vinger, sortert på kolonnen du klikker på. Lange lister viser de første og en knapp for resten.
     const gval = (k) => ({ k: ([key]) => key, days: ([, x]) => x.dates.size, last: ([, x]) => x.last || '' }[k] || (([, x]) => x[k] || 0));
     function sortTable(id, cols, rows, st, row, { limit = Infinity, foot = '' } = {}) {

@@ -186,7 +186,7 @@ test('Piloter, Flysteder og Dagsvisning: ingen sidelengs rulling', async () => {
   // Navnet på en klubbpilot går til siden til piloten, også når hele raden er en lenke til turen
   await page.locator('.daytbl tbody td[data-m="a"] a.inlink[href^="#/klubbpiloter/fl-"]').first().click();
   await expect.poll(hash).toMatch(/^#\/klubbpiloter\/fl-\d+$/);
-  await expect(page.locator('#view .page-head .crumbs')).toContainText('Klubbpiloter');
+  await expect(page.locator('#view .page-head .crumbs')).toContainText('Piloter');
 });
 
 test('månedstabellen på Klubbpiloter kan rulles, og første kolonne står fast', async () => {
