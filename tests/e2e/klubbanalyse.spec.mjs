@@ -53,6 +53,23 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await page.goto('/#/flysted/analyseheia');
   await expect(page.locator('#xsite')).toContainText('Fra klubbsporene (3 spor)');
   await expect(page.locator('#xsite svg[role="img"]').first()).toHaveAttribute('aria-label', /Startretning: flest fra/);
+  // Klubbturene herfra: alle pilotene, nyeste først, med lenke til turen og piloten
+  await expect(page.locator('#xstcard')).toContainText('Klubbturene herfra');
+  await expect(page.locator('#xstrows tbody tr')).toHaveCount(3);
+  await expect(page.locator('#xstrows tbody tr').first()).toContainText('12. juni 2025');
+  await expect(page.locator('#xstrows a[href="#/klubbpiloter/fl-870001"]').first()).toHaveText('Analyse Testpilot');
+  await expect(page.locator('#xstrows a[href="#/tur/x-970003"]')).toHaveCount(1);
+  // Adressen til startstedet hos kilden går til flystedet det er koblet til
+  await page.evaluate(() => Store.LS.save('prefs', Store.LS.get('prefs', {})));
+  await page.goto('/#/flysted/fl-870099');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/flysted/analyseheia');
+  // Et startsted som ikke er koblet til et flysted, får sin egen side med turene derfra
+  await page.evaluate(() => Store.ext.import([{ extId: '870002', name: 'Annen Testpilot', club: 'Testklubb' }],
+    [{ tripId: '970020', pilotExtId: '870002', date: '2025-08-01', time: '13:00', durationSec: 1200, starts: 1, distanceKm: 2, cls: 'PG', takeoff: 'Ukoblet topp', startId: '870098', countryId: '160' }]));
+  await page.goto('/#/flysted/fl-870098');
+  await expect(page.locator('#view h1')).toHaveText('Ukoblet topp');
+  await expect(page.locator('#xstrows tbody tr')).toHaveCount(1);
+  await expect(page.locator('#xstrows a[href="#/klubbpiloter/fl-870002"]')).toHaveText('Annen Testpilot');
 });
 
 test('klubbsiden viser hvor mange klubbspor som mangler analyse, og forsvinner når de er analysert', async ({ page }) => {

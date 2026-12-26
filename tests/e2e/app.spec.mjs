@@ -801,6 +801,13 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   await go('#/klubbpiloter/fl-97102');
   await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toContainText('1,5');
   await noProblems();
+  // Søk: klubbpilotene og brukerne på ett sted, også uten aksenter, med lenke til pilotsiden
+  await go('#/sok');
+  await page.locator('#sq').fill('provepilot be');
+  await expect(page.locator('#sres a', { hasText: 'Prøvepilot Beta' })).toHaveAttribute('href', '#/klubbpiloter/fl-97102');
+  await expect(page.locator('#sres a', { hasText: 'Prøvepilot Alfa' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/sok?q=provepilot%20be');
+  await noProblems();
   await page.evaluate(() => Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), clubStats: {} }));
 });
 

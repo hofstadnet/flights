@@ -658,6 +658,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   alltid ytterst til høyre. Tema, design og personvern ligger under Innstillinger › Konto.
 - **Lenker til de andre sidene:** under «Hofstad.NET» i sidemenyen, sist i «Mer» på smal skjerm, og nederst på
   forsiden: Været, Status og hofstad.net. De andre sidene lenker hit fra sine menyer.
+- **Søk** (`#/sok?q=`, i menyen og som forstørrelsesglass øverst på mobil): piloter og flysteder på ett sted.
+  Brukerne som viser statistikken sin for deg, flystedene du kjenner, og når du har hentet klubbpiloter, også dem og
+  startstedene hos kilden (`#/flysted/fl-<id>`). Listene hentes første gang du skriver, og søket skjer i nettleseren,
+  uten forskjell på store og små bokstaver og aksenter, og ø, æ og å kan skrives o, ae og a.
 - **Faner mellom sider som hører sammen.** Øverst på Oversikt står fanene Oversikt og Utvikling, og øverst på Klubb
   står Klubb og Piloter. Eieren og den som selv har hentet klubbpiloter, får brukerne av Flylogg («I Flylogg») og
   klubbpilotene på samme side (`#/klubbpiloter`, og `#/piloter` sendes dit). Andre får brukerne (`#/piloter`).
@@ -794,6 +798,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   under nøkkelen `siteRegions`.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
+- Har du hentet klubbpiloter, viser flystedet også «Klubbturene herfra»: alle turene fra startstedene hos kilden som er
+  koblet til flystedet, fra alle piloter, nyeste først, med lenke til turen og piloten (`GET /api/ext/flights?start=`,
+  høyst 20 startsteder). Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
+  (`#/flysted/fl-<start-id>`) med de samme turene. Er det koblet, går den adressen til flystedet.
 - «Hvem» på Flysteder (bare når du har hentet klubbpiloter): Meg, Alle klubbpiloter, én klubb eller én pilot. Adressen
   er `#/flysteder?klubb=<id>`, `?pilot=fl-<id>` eller `?alle=1`. Tallene kommer fra `GET /api/ext/site-stats` (starter,
   eventuelt bare for ett år med `?year=`,
@@ -814,6 +822,9 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
+- Øverst i Dagsvisning står forrige dag, Kalender og neste dag på én linje (på mobil «Forrige» og «Neste»). Flysted,
+  område, klubb, pilot, dato og Samlinger står under «Utvalg», som er åpent på PC og lukket på mobil, med antall valg
+  som er i bruk.
 - Dagsvisningen åpner den siste dagen med spor. «Kalender» viser en måned der dagene med turer er uthevet (egne
   turer sterkt, bare klubbturer svakere), og « » hopper til forrige eller neste måned med turer. ← → går mellom dager
   med turer, også dager med bare klubbspor. Den viser også klubbpiloter
@@ -1084,7 +1095,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - Kartet på klubbsiden viser startstedene som ble brukt det året (oransje, større jo flere turer) og de andre kjente
   flystedene (grå, fra startstedsregisteret og dine egne), med lenke til flystedet. Kartet kan vises i fullskjerm. Er det ikke flyttet,
   tilpasses det startstedene på nytt når størrelsen endres, så de fyller skjermen.
-- Har du hentet klubbpiloter fra kilden, kan klubbsiden vise dem i stedet for de delte turene («Delte turer» /
+- Har du hentet klubbpiloter fra kilden, viser klubbsiden dem som standard i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
   på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
   (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
