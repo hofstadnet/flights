@@ -261,7 +261,8 @@ test('et nytt besøk henter ingen skript eller stilark på nytt, og en gammel ad
   // transferSize er 0 når nettleseren brukte sin egen kopi uten å spørre serveren
   const files = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\.(js|css)$/.test(r.name)).map((r) => [new URL(r.name).pathname, r.transferSize]));
   expect(files.length).toBeGreaterThan(15);
-  expect(files.filter(([p, n]) => n > 0 || !p.startsWith('/v/'))).toEqual([]);
+  // Nivåmerket i menyen (konto/shell/) kommer fra den felles kontoen med kort hurtiglager, ikke fra v/<sum>/
+  expect(files.filter(([p, n]) => !p.startsWith('/konto/shell/') && (n > 0 || !p.startsWith('/v/')))).toEqual([]);
   const app = files.find(([p]) => p.endsWith('/js/app.js'))[0], now = await request.get(app), old = await request.get('/v/000000000000/js/app.js'), none = await request.get('/v/000000000000/js/finnes-ikke.js');
   expect(now.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
   expect([old.status(), old.headers()['cache-control'], (await old.text()) === (await now.text())]).toEqual([200, 'no-cache', true]);
