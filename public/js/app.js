@@ -3587,6 +3587,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     return used;
   }
 
+  // Hvor mange rader Siste turer viser om gangen, og hvor lenge siden klubbturene sist ble hentet med bokmerket
+  const RECENT_ROWS = 20;
+  const fetchedAgo = (t) => { const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `${fmtDate(new Date(t).toISOString().slice(0, 10))}`; };
   async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     const prefs = Store.LS.get('prefs', {});
     const mine = cl.club?.reg?.id ? xclubs.find((c) => c.reg === cl.club.reg.id) : null;
@@ -3633,10 +3636,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${kpi('Piloter', num(new Set(F.map((f) => f.pilotId)).size), `av ${num(x.pilots + (x === mine ? 1 : 0))} i klubben`)}
         ${kpi('Distanse', num(F.reduce((t, f) => t + kmOf(f), 0), 0) + ' km', `${nOf(F.filter((f) => kmOf(f) >= 15).length, 'tur', 'turer')} over 15 km`)}
       </section>
+      <section class="card flush" id="xrecent"><div class="card-head pad"><h2>Siste turer${year !== String(new Date().getFullYear()) ? ' ' + year : ''}</h2>
+          <span class="muted small">${x.lastRun ? `hentet ${esc(fetchedAgo(x.lastRun))}` : 'ikke hentet ennå'}</span><span class="sp"></span>
+          <a class="btn sm" href="${esc('#/klubbpiloter?klubb=' + x.id)}">Alle ${num(x.pilots)} pilotene</a></div>
+        <div id="xrecentl"></div></section>
       <section class="card flush"><h2 class="pad">Lengste turer ${year}</h2>
-        ${longest.length ? `<div class="hscroll"><table class="tbl small" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '')}</td>
-            <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r"><b>${num(kmOf(f), 1)}</b></td><td class="r">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
+        ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
+          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '')}</td>
+            <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted pad">Ingen turer med distanse dette året.</p>'}</section>
       <div class="grid2">
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
@@ -3654,13 +3661,25 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${top('Lengste tur', 'maxSec', (v) => fmtDur(v))}
           ${top('Mest distanse i alt', 'km', (v) => num(v, 0) + ' km')}
           <div class="top"><h3>Mest brukte startsteder</h3><ol>${used.slice(0, 5).map((u) => `<li><div><span>${esc(u.name || '')}</span><b>${nOf(u.n, 'tur', 'turer')}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>
-        </div></section>
-      <section class="card flush"><div class="card-head pad"><h2>Siste turer</h2><span class="sp"></span><a class="btn sm" href="${esc('#/klubbpiloter?klubb=' + x.id)}">Alle ${num(x.pilots)} pilotene</a></div>
-        <div class="recent">${F.slice(0, 6).map((f) => `<a href="${esc(tripHref(f))}"><b>${esc(f.pilot)}</b><span>${esc(f.takeoff || '')} · ${extDate(f.date)}${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ', ' + f.time : ''}</span>
-          <em>${secOf(f) ? fmtDur(secOf(f)) : ''}${kmOf(f) ? ' · ' + num(kmOf(f), 1) + ' km' : ''}</em></a>`).join('') || '<p class="muted pad">Ingen turer dette året.</p>'}</div></section>`;
+        </div></section>`;
 
     bindClubSrc(); bindJoin(); autoDarkLogos();
     clubStatsNote(stale);
+    // Siste turer: de nyeste først, som en tabell. Flere rader legges til med knappen, uten å hente noe nytt.
+    let shown = RECENT_ROWS;
+    const recentRows = () => {
+      const l = F.slice(0, shown), box = $('#xrecentl');
+      if (!box) return;
+      box.innerHTML = l.length ? `<div class="hscroll"><table class="tbl small rows" id="xrecentt"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
+          ${l.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ` <span class="muted">${esc(f.time)}</span>` : ''}</td>
+            <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '')}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
+            <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
+        </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`
+        : `<p class="muted pad">Ingen turer i ${year}.</p>`;
+      const more = $('#xrecentm');
+      if (more) more.onclick = () => { shown += RECENT_ROWS; recentRows(); };
+    };
+    recentRows();
     $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
     const xs = $('#xclub');
     if (xs) xs.onchange = () => { const c = xclubs.find((v) => String(v.id) === xs.value); Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: c ? String(c.id) : '' }); route(); };

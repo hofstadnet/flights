@@ -1032,8 +1032,10 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - Har du hentet klubbpiloter fra kilden, kan klubbsiden vise dem i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
   på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
-  (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder) og de siste turene, med lenker til
-  turene og pilotene. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
+  (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
+  Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
+  klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
+  bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes. Turene derfra har ikke XC-poeng eller høyde, så de listene er ikke med. Tallene kommer fra
   `GET /api/ext/pilots?stats=1&year=`, `GET /api/ext/flights?club=&from=&to=` og `GET /api/ext/site-stats?club=&year=`,
   som bare gir eierens egne data. Andre brukere ser bare de delte turene. Bokmerket henter ikke dine egne turer, så i
   din egen klubb legges de til fra loggen din, også de private, med XC-distansen fra sporet. En tur som finnes begge

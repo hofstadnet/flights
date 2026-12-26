@@ -1110,7 +1110,11 @@ test('klubb: mine egne turer er med blant klubbpilotene i min klubb, og telles b
   await expect(me.locator('a')).toHaveAttribute('href', '#/turer');
   // Samme startsted slås sammen, og min egen tur lenker til turen i loggen
   await expect(page.locator('#xtops .top', { hasText: 'Mest brukte startsteder' }).locator('li', { hasText: 'Prøvetoppen' })).toContainText('2 turer');
-  await expect(page.locator(`#view .recent a[href="#/tur/${own.id}"]`)).toHaveCount(1);
+  // Siste turer er en tabell med de nyeste først, og sier når klubbturene sist ble hentet
+  await expect(page.locator(`#xrecentt a[href="#/tur/${own.id}"]`)).toHaveCount(1);
+  await expect(page.locator('#xrecentt tbody tr').first()).toContainText(own.name);
+  await expect(page.locator('#xrecentt tbody tr', { hasText: 'Prøvepilot Epsilon' }).locator('a[href="#/tur/x-9740001"]')).toHaveCount(1);
+  await expect(page.locator('#xrecent .card-head')).toContainText(/hentet/);
 
   // Finnes en av turene også blant klubbturene, telles den én gang
   await page.evaluate(async (id) => {
