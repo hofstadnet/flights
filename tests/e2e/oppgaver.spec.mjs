@@ -27,7 +27,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   // Oppdiktet luftrom: en TMA fra 1372 moh over hele området
   const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-  await page.route('**/api/airspace?*', (r) => r.fulfill({ json: { at: 1, zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
+  await page.route('**/api/airspace/zones?*', (r) => r.fulfill({ json: { at: 1, zones: [{ name: 'Prøve TMA', cls: 'C', lo: 1372, hi: 2895, poly: sq(START.lon - 1, START.lat - 1, START.lon + 1, START.lat + 1) }] } }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
@@ -50,6 +50,12 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   await page.setInputFiles('#timp', { name: 'Østover.xctsk', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(xctsk)) });
   await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
   await expect(page.locator('#th')).toHaveText('Østover');
+  // Feil fra drift: et langt startstedsnavn gjorde at «Startsted» gikk inn under «Start» på bred skjerm
+  await page.evaluate(() => { const o = document.createElement('option'); o.textContent = 'Et veldig langt navn på et oppdiktet startsted som ikke får plass'; document.querySelector('[name=tsite]').append(o); });
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const [site, start] = await page.evaluate(() => ['tsite', 'trace'].map((n) => document.querySelector(`[name=${n}]`).getBoundingClientRect().toJSON()));
+  expect(site.right).toBeLessThanOrEqual(start.left);
+  await page.setViewportSize({ width: 1000, height: 700 });
   await expect(page.locator('#tsum')).toContainText('Optimert lengde fra start til mål: 4,6 km');
   await expect(page.locator('#tpts tbody tr')).toHaveCount(4);
   await expect(page.locator('#tpts tbody tr').last()).toContainText('Mål');
@@ -123,4 +129,18 @@ test('forslag for dagen: uten varsel sier siden fra i stedet for å foreslå noe
   await page.getByRole('button', { name: 'Lag forslag' }).click();
   await expect(page.locator('#sgout')).toHaveText('Fant ikke noe varsel for dagen på dette stedet.');
   await page.unroute('**/api/forecast?*');
+});
+
+// Feil fra drift: langt nord ble området for luftrommet over 3° bredt, så serveren svarte 400 og siden sa «Fikk ikke
+// hentet luftrommet». Og sonene for oppgavene tok over adressen til klubbens luftrom, som kartene bruker.
+test('luftrommet hentes også for oppgaver langt nord, og klubbens luftrom har fortsatt sin egen adresse', async () => {
+  await page.unroute('**/api/airspace/zones?*');
+  const north = { ...xctsk, turnpoints: xctsk.turnpoints.map((p, i) => ({ ...p, waypoint: { ...p.waypoint, lat: 69.5, lon: 18 + i * 0.03 } })) };
+  await page.evaluate(() => { location.hash = '#/oppgaver'; });
+  await page.setInputFiles('#timp', { name: 'Nord.xctsk', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(north)) });
+  await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
+  // Den lokale serveren har ikke hentet luftrommet, men svarer uten feil
+  await expect(page.locator('#tair')).toContainText('Luftrommet er ikke hentet ennå.');
+  const club = await page.evaluate(async () => { const r = await fetch('/api/airspace'); return { status: r.status, body: await r.json() }; });
+  expect(club.body.zones).toBeUndefined();
 });

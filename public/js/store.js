@@ -301,7 +301,7 @@
     putTrack: (t) => call('PUT', '/tracks/' + encodeURIComponent(t.id), t),
     // Modellværet for ruta og dagen (src/weather.js): { day, at } (at: timen som er spurt etter) eller { day: null, queued | later }
     // Luftromssonene i et område (src/airspace.js): [vest, sør, øst, nord] i grader
-    airspace: (b) => call('GET', '/airspace?bbox=' + b.map((x) => (+x).toFixed(3)).join(',')),
+    airspace: (b) => call('GET', '/airspace/zones?bbox=' + b.map((x) => (+x).toFixed(3)).join(',')),
     // Værvarsel for en dag på et sted (src/forecast.js), til forslagene på Oppgaver
     forecast: (lat, lon, date) => call('GET', '/forecast?' + new URLSearchParams({ lat: (+lat).toFixed(2), lon: (+lon).toFixed(2), date })),
     wx: (lat, lon, date, hour) => call('GET', '/wx?' + new URLSearchParams({ lat: (+lat).toFixed(2), lon: (+lon).toFixed(2), date, hour })),

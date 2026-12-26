@@ -37,7 +37,7 @@ async function load(env) {
 }
 const num = (v, lo, hi) => { const x = Number(v); return v !== null && v !== '' && Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
 
-// GET /api/airspace?bbox=minLon,minLat,maxLon,maxLat (høyst 3° hver vei) og GET /api/airspace?lat=&lon= (taket over punktet)
+// GET /api/airspace/zones?bbox=minLon,minLat,maxLon,maxLat (høyst 3° hver vei) og ?lat=&lon= (taket over punktet)
 export async function airspaceRoute(env, url, h) {
   const q = url.searchParams, data = await load(env);
   if (!data) return h.json({ at: null, zones: [], ceiling: null });

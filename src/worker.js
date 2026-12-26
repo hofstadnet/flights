@@ -341,8 +341,9 @@ async function api(req, env, url) {
 
   // Modellvær for en rute og en dag (src/weather.js)
   if (path === '/wx' && m === 'GET') return wxRoute(env, url, { json, err }, me);
-  // Luftrommet (src/airspace.js): sonene i et område eller taket over et punkt, for alle innloggede
-  if (path === '/airspace' && m === 'GET') return airspaceRoute(env, url, { json, err });
+  // Luftrommet (src/airspace.js): sonene i et område eller taket over et punkt, for alle innloggede. Egen adresse, så den
+  // ikke tar over /airspace under, som gir klubbens luftrom til kartene.
+  if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)

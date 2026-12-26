@@ -4590,7 +4590,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   function airAround(p) {
     const k = p.lat.toFixed(1) + ':' + p.lon.toFixed(1);
     if (!zoneCache.has(k)) {
-      const dl = 0.6, dn = 0.6 / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180));
+      // Om lag 60 km hver vei, men høyst 1,4° øst–vest, så området holder seg under grensen på 3° også langt nord
+      const dl = 0.6, dn = Math.min(1.4, 0.6 / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180)));
       zoneCache.set(k, Store.airspace([p.lon - dn, p.lat - dl, p.lon + dn, p.lat + dl]).then((j) => ({ at: j.at, zones: j.zones || [] }), () => { zoneCache.delete(k); return { at: null, zones: [], failed: true }; }));
     }
     return zoneCache.get(k);
