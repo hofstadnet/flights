@@ -618,7 +618,11 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - **Lenker til de andre sidene:** under «Hofstad.NET» i sidemenyen, sist i «Mer» på smal skjerm, og nederst på
   forsiden: Været, Status og hofstad.net. De andre sidene lenker hit fra sine menyer.
 - **Faner mellom sider som hører sammen.** Øverst på Oversikt står fanene Oversikt og Utvikling, og øverst på Klubb
-  står Klubb, Piloter og Klubbpiloter. Klubbpiloter vises bare for eieren, og for den som selv har hentet klubbpiloter.
+  står Klubb og Piloter. Eieren og den som selv har hentet klubbpiloter, får brukerne av Flylogg («I Flylogg») og
+  klubbpilotene på samme side (`#/klubbpiloter`, og `#/piloter` sendes dit). Andre får brukerne (`#/piloter`).
+  Er en bruker og en klubbpilot samme person, lenker profilen i Flylogg og pilotsiden for klubbpiloten til hverandre.
+  Koblingen er sikker, aldri ut fra navnet: eieren har gitt klubbpilotens turer til brukeren (`linked_user`), eller det
+  er din egen konto hos kilden (`self_id` i oppsettet for hentingen).
   Hver fane er en lenke til en egen side (`pageTabs` i `js/app.js`), så gamle lenker (`#/utvikling/<periode>`,
   `#/piloter/<id>`, `#/klubbpiloter/<id>`) virker som før. Menyen har bare hovedsidene, og markerer Oversikt eller
   Klubb på alle fanene og undersidene.
