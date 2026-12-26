@@ -209,3 +209,11 @@ test('vendepunktene legges på termikk fra turene når den er nær', () => {
   const tp = r.levels[0].task.tps[2];
   assert.match(tp.name, /^Termikk \(5 ganger\)$/);
 });
+
+test('punktene får kortnavnene fra konkurranser når de ikke har eget navn, også i fila', () => {
+  const t = { ...task(), tps: task().tps.map((p, i) => ({ ...p, name: ['', 'Punkt 2', 'Bua', 'tp9'][i] })) };
+  assert.deepEqual(Tasks.labels(t), ['TAKEOFF', 'SSS', 'TP1', 'GOAL']);
+  assert.deepEqual(Tasks.labels({ ...essTask() }), ['TAKEOFF', 'SSS', 'TP1', 'ESS', 'GOAL']);
+  assert.deepEqual(Tasks.toXctsk(t).turnpoints.map((p) => p.waypoint.name), ['TAKEOFF', 'SSS', 'Bua', 'GOAL']);
+  assert.deepEqual(JSON.parse(Tasks.toQr(t).slice(6)).t.map((p) => p.n), ['TAKEOFF', 'SSS', 'Bua', 'GOAL']);
+});

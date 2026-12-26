@@ -19,7 +19,9 @@ Run workflow) for svar med en gang, også etter at en feil er rettet.
 Den felles statussiden (status.hofstad.net) leser også `/api/v1/health`. I tillegg sender Workeren et sammendrag dit hvert
 femte minutt (`sendStatus` i `src/status.js`, kontrakten `hofstadnet-status/1`, beskrevet i wx: `docs/status.md`) over
 service binding `STATUS`. Uten bindingen sendes ingenting. Sammendraget har bare tilstander og tall (jobbene, kall, feil,
-mål, sikkerhetskopi og størrelse), aldri brukere, piloter, turer eller feiltekst. Sendingen er en egen jobb (`job:report`)
+mål, sikkerhetskopi og størrelse), aldri brukere, piloter eller turer. Feltet `detail` gir grafene, jobboversikten og den
+samlede loggen i Avansert der: kall per dag og del, størrelse per dag, jobbene med kort feiltekst uten adresser, og
+revisjonsloggen siste 30 dager med bare handlingen og om det var eieren (`owner`) eller en annen bruker (`user`). Sendingen er en egen jobb (`job:report`)
 som ikke er med i `JOBS`, så en feil der aldri gjør helsesjekken rød eller stopper andre jobber.
 
 Kallene til andre Workere har kontrakter i `contracts/`: `contracts/status/v1.json` (skjemaet for sammendraget, eies av

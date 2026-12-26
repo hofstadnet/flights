@@ -115,7 +115,8 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   const raw = new DatabaseSync(':memory:');
   raw.exec(`CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE metrics_api (day TEXT, area TEXT, n INTEGER, errors INTEGER, slow INTEGER, ms INTEGER, max_ms INTEGER, last_error INTEGER, PRIMARY KEY (day, area));
-    CREATE TABLE metrics_daily (day TEXT PRIMARY KEY, data TEXT, at INTEGER);`);
+    CREATE TABLE metrics_daily (day TEXT PRIMARY KEY, data TEXT, at INTEGER);
+    CREATE TABLE audit (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT NOT NULL, action TEXT NOT NULL, target TEXT);`);
   const stmt = (sql, a = []) => ({ bind: (...b) => stmt(sql, b), first: async () => raw.prepare(sql).get(...a) ?? null,
     all: async () => ({ results: raw.prepare(sql).all(...a) }), run: async () => raw.prepare(sql).run(...a), _run: () => raw.prepare(sql).run(...a) });
   const DB = { prepare: (sql) => stmt(sql), batch: async (l) => l.map((s) => s._run()) };
@@ -124,6 +125,16 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   raw.prepare("INSERT INTO app_kv VALUES ('job:report', ?)").run(JSON.stringify({ at: now, ok: null, error: 'tidsavbrudd' }));
   raw.prepare("INSERT INTO metrics_api VALUES (?, 'flights', 100, 0, 2, 12000, 900, NULL)").run(day);
   raw.prepare("INSERT INTO metrics_daily VALUES (?, ?, ?)").run(day, JSON.stringify({ dbBytes: 5000, flights: 10, extFlights: 90, users: 3 }), now);
+  raw.prepare("INSERT OR REPLACE INTO app_kv VALUES ('job:weather', ?)").run(JSON.stringify({ at: now - 6e4, ok: now - 4e6, error: 'svar 503 fra https://kilde.example.invalid/x?y=1' }));
+  raw.prepare("INSERT INTO audit (at, user_id, action, target) VALUES (?, 'u-eier', 'token.create', 'Hemmelig navn')").run(now - 1000);
+  raw.prepare("INSERT INTO audit (at, user_id, action, target) VALUES (?, 'u-annen', 'flight.delete', 'Pilot Testesen')").run(now - 2000);
+  const s0 = await snapshot({ DB, OWNER_ID: 'u-eier' }, now);
+  // Detaljene: jobbene med feiltekst uten adresse, og revisjonen uten hvem eller hva
+  assert.equal(s0.detail.jobs.find((j) => j.id === 'weather').error, 'svar 503 fra [adresse]');
+  assert.deepEqual(s0.detail.events.filter((e) => e.kind === 'audit').map((e) => [e.action, e.by]), [['token.create', 'owner'], ['flight.delete', 'user']]);
+  assert.equal(s0.detail.api_days[0].requests, 100);
+  for (const bad of ['Hemmelig', 'Testesen', 'u-eier', 'example.invalid']) assert.ok(!JSON.stringify(s0).includes(bad), bad);
+  raw.exec("DELETE FROM audit; UPDATE app_kv SET value = '" + JSON.stringify({ at: now - 6e4, ok: now - 6e4, error: null }) + "' WHERE key = 'job:weather'");
   const s = await snapshot({ DB }, now);
   assert.equal(s.schema, 'hofstadnet-status/1');
   assert.equal(s.service, 'flights');
@@ -135,8 +146,8 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   assert.deepEqual(s.size, { db_bytes: 5000, rows: 100 });
   assert.deepEqual(s.backup, { state: 'ok', age_h: 0 });
   assert.equal(s.sources, null);
-  assert.ok(!JSON.stringify(s).includes('users') && JSON.stringify(s).length < 16 * 1024);
-  assert.deepEqual(Object.keys(s).sort(), ['api_24h', 'at', 'backup', 'errors', 'jobs', 'ok', 'schema', 'service', 'size', 'slo_28d', 'sources', 'state', 'version']);
+  assert.ok(!JSON.stringify(s).includes('users') && JSON.stringify(s).length < 48 * 1024);
+  assert.deepEqual(Object.keys(s).sort(), ['api_24h', 'at', 'backup', 'detail', 'errors', 'jobs', 'ok', 'schema', 'service', 'size', 'slo_28d', 'sources', 'state', 'version']);
   // Skjemaet eies av wx. Kopien i contracts/status/ holdes lik av den daglige kontrollen i hofstadnet/operations.
   const { default: Ajv } = await import('ajv/dist/2020.js');
   const { default: addFormats } = await import('ajv-formats');
@@ -144,6 +155,7 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   addFormats(ajv);
   const valid = ajv.compile(JSON.parse(readFileSync(new URL('../../contracts/status/v1.json', import.meta.url))));
   assert.ok(valid(s), JSON.stringify(valid.errors));
+  assert.ok(valid(s0), JSON.stringify(valid.errors));
   // Uten data: ingen kjøringer, kall eller målinger ennå
   raw.exec('DELETE FROM app_kv; DELETE FROM metrics_api; DELETE FROM metrics_daily;');
   const bare = await snapshot({ DB }, now);

@@ -1,7 +1,8 @@
 // Bokmerke for kilden (til de har et API). Kjører hos kilden i pilotens egen, innloggede økt.
 // 1. Laster ned eksporten «Export all flights to excel» (alle turene i én xlsx) og leser den.
 // 2. Sender turlisten til flyloggen, som svarer med hvilke spor og startsteder den mangler.
-// 3. Henter bare de startstedsidene og KML-sporene, og sender dem med postMessage.
+// 3. Henter bare de startstedsidene og KML-sporene, og sender dem med postMessage. Så sier det fra (flylogg-own-done), og
+//    flyloggen viser de nye turene dine med en gang.
 // 4. Klubbene og startstedene der du har fløyet: sidene sendes til flyloggen, som tolker og lagrer dem.
 // Høyst tre forespørsler mot kilden går samtidig, så hentingen går raskere uten å belaste kilden mer enn en
 // person som blar. Svarer kilden med en feil, venter bokmerket og prøver igjen.
@@ -89,7 +90,8 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
     if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
     if (e.data.type === 'flylogg-busy') { busyAt = Date.now(); return; }
     if (e.data.type === 'flylogg-club-saved') { acked = Math.max(acked, +e.data.n || 0); ackAt = Date.now(); return; }
-    if (e.data.type === 'flylogg-error') { appErr = String(e.data.message || 'Ukjent feil'); return; }
+    // Vises med en gang, også om en forespørsel mot kilden står og venter. Hentingen stopper når den er ferdig.
+    if (e.data.type === 'flylogg-error') { appErr = String(e.data.message || 'Ukjent feil'); say(appErr); return; }
     if (e.data.type === 'flylogg-club-want' && Array.isArray(e.data.tracks)) { clubWant = e.data; return; }
     if (e.data.type !== 'flylogg-ready' || started) return;
     started = true;
@@ -220,6 +222,8 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
     await pool(sites, async function (s) { return { type: 'flylogg-site', site: await site(s) }; });
     await pool(tracks, async function (id) { return { type: 'flylogg-track', tripId: id, kml: await get(P + '?rqtid=19&trip_id=' + id) }; });
     check();
+    // Dine egne turer er hentet: flyloggen viser dem med en gang, så de kan importeres uten å vente på klubbene
+    send({ type: 'flylogg-own-done' });
     // Flystedsdatabase: alle startsteder i de valgte landene, fra KML-eksporten (én forespørsel per land, én om gangen)
     var countries = (want.countries || []).map(String).filter(function (x) { return x === 'all' || /^\d+$/.test(x); });
     if (countries.indexOf('all') >= 0) {

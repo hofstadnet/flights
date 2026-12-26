@@ -215,7 +215,7 @@ export async function snapshot(env, now = Date.now()) {
   await flush(db).catch(() => {});
   const [jobRows, api, day] = await Promise.all([
     db.prepare("SELECT key, value FROM app_kv WHERE key LIKE 'job:%'").all(),
-    db.prepare('SELECT day, area, n, errors, slow, ms, last_error FROM metrics_api WHERE day > ?').bind(dayOf(now - SLO_DAYS * DAY)).all(),
+    db.prepare('SELECT day, area, n, errors, slow, ms, max_ms, last_error FROM metrics_api WHERE day > ?').bind(dayOf(now - Math.max(SLO_DAYS, 30) * DAY)).all(),
     db.prepare('SELECT data FROM metrics_daily ORDER BY day DESC LIMIT 1').first(),
   ]);
   const last = Object.fromEntries(jobRows.results.map((x) => [x.key.slice(4), JSON.parse(x.value)]));
@@ -235,8 +235,60 @@ export async function snapshot(env, now = Date.now()) {
     errors,
     backup: b?.ok ? { state: bs === 'ok' ? 'ok' : 'late', age_h: Math.max(0, Math.round((now - b.ok) / 36e5)) } : null,
     size: d ? { db_bytes: Number.isInteger(d.dbBytes) ? d.dbBytes : null, rows: Number.isInteger(d.flights) && Number.isInteger(d.extFlights) ? d.flights + d.extFlights : null } : null,
+    detail: await detail(env, rows, last, now),
   };
 }
+// ---- Detaljene til Avansert på statussiden (detail i hofstadnet-status/1) ----
+const DETAIL_DAYS = 30;
+const isoMs = (t) => (Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : null);
+const ms0 = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+const int0 = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+/** Feiltekst fra en jobb uten adresser, kort nok for kontrakten. */
+export function cleanError(e) {
+  return String(e || 'feil').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[adresse]')
+    .replace(/\b[\w.-]+\.(?:no|com|net|org|se|fi|invalid|io|dev|app)\b\S*/gi, '[adresse]').slice(0, 120);
+}
+const ACTION = /^[a-z][a-z0-9._/-]{0,40}$/;
+
+/**
+ * Grafdata, jobbene og den samlede loggen: kall per dag og del, størrelse per dag, jobbene med siste kjøring, og
+ * revisjonsloggen siste 30 dager (bare handlingen og om det var eieren, aldri hvem eller hva den gjaldt).
+ */
+export async function detail(env, rows, last, now = Date.now()) {
+  const db = env.DB, from = dayOf(now - DETAIL_DAYS * DAY), week = dayOf(now - 7 * DAY);
+  const [days, audits] = await Promise.all([
+    db.prepare('SELECT day, data FROM metrics_daily WHERE day >= ? ORDER BY day').bind(from).all().then((r) => r.results).catch(() => []),
+    db.prepare('SELECT at, user_id, action FROM audit WHERE at >= ? ORDER BY at DESC LIMIT 60').bind(now - DETAIL_DAYS * DAY).all().then((r) => r.results).catch(() => []),
+  ]);
+  const byDay = new Map(), byArea = new Map();
+  for (const d of rows) {
+    const x = byDay.get(d.day) || { requests: 0, errors: 0, slow: 0, ms: 0 };
+    x.requests += d.n; x.errors += d.errors; x.slow += d.slow; x.ms += d.ms || 0;
+    byDay.set(d.day, x);
+    if (d.day <= week) continue;
+    const a = byArea.get(d.area) || { requests: 0, errors: 0, slow: 0, ms: 0, max: 0, last: 0 };
+    a.requests += d.n; a.errors += d.errors; a.slow += d.slow; a.ms += d.ms || 0; a.max = Math.max(a.max, d.max_ms || 0); a.last = Math.max(a.last, d.last_error || 0);
+    byArea.set(d.area, a);
+  }
+  const areas = [...byArea].filter(([area]) => /^[a-z0-9][a-z0-9/_-]{0,40}$/.test(area)).sort((a, b) => b[1].requests - a[1].requests).slice(0, 40);
+  const events = [
+    ...audits.filter((a) => ACTION.test(a.action)).map((a) => ({ at: isoMs(a.at), kind: 'audit', action: a.action, by: a.user_id === env.OWNER_ID ? 'owner' : 'user' })),
+    ...Object.entries(last).filter(([, j]) => j?.error && j.at >= now - DETAIL_DAYS * DAY).map(([id, j]) => ({ at: isoMs(j.at), kind: 'error', action: `job.${id}`, by: 'system' })),
+    ...areas.filter(([, a]) => a.last).map(([area, a]) => ({ at: isoMs(a.last), kind: 'error', action: `api.${area}`.slice(0, 41), by: 'system' })),
+  ].filter((e) => e.at && ACTION.test(e.action)).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 100);
+  return {
+    api_days: [...byDay].filter(([day]) => day >= from).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-31)
+      .map(([day, x]) => ({ day, requests: x.requests, errors: x.errors, slow: x.slow, avg_ms: x.requests ? Math.round(x.ms / x.requests) : null })),
+    areas_7d: areas.map(([area, a]) => ({ area, requests: a.requests, errors: a.errors, slow: a.slow, avg_ms: a.requests ? Math.round(a.ms / a.requests) : null, max_ms: ms0(a.max), last_error_at: isoMs(a.last) })),
+    size_days: days.slice(-31).map((x) => { const d = JSON.parse(x.data); return { day: x.day, db_bytes: int0(d.dbBytes), rows: Number.isInteger(d.flights) && Number.isInteger(d.extFlights) ? d.flights + d.extFlights : null }; }),
+    jobs: Object.keys(JOBS).filter((id) => id !== 'move' || last.move?.error).map((id) => {
+      const j = last[id];
+      return { id, state: jobState(id, j, now), last_at: isoMs(j?.at), ok_at: isoMs(j?.ok), ms: ms0(j?.ms), every_h: JOBS[id] <= 26 ? JOBS[id] : null, error: j?.error ? cleanError(j.error) : null };
+    }),
+    events,
+  };
+}
+
 /** Sender sammendraget. Uten binding sendes ingenting. Egen frist, så sendingen aldri holder på resten. */
 export async function sendStatus(env, { now = Date.now(), timeoutMs = 10e3 } = {}) {
   if (!env.STATUS?.report) return 'ingen binding';
