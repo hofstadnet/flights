@@ -242,7 +242,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const AS_COLOR = (q) => (['R', 'P'].includes(q.type) ? '#e8364f' : q.type === 'D' || q.type === 'MTA' || q.type === 'TSA' || q.type === 'TRA' ? '#ff8a3d' : ['CTR', 'TMA', 'CTA', 'ATZ', 'MCTR'].includes(q.type) ? '#3b82f6' : q.type === 'TIZ' || q.type === 'TIA' || q.type === 'RMZ' || q.type === 'TMZ' ? '#a855f7' : q.type === 'ASRA' || q.type === 'GLIDING' ? '#4cc38a' : '#8a94a6');
   const AS_CHECK = { cls: 'klassen', lo: 'nedre grense' };
   // Siste svar: kreditering, merknad og tidspunkt til teksten ved kartene
-  const asMeta = { credit: null, notice: null, at: null, stale: false, missing: false };
+  const asMeta = { credit: null, controlCredit: null, notice: null, at: null, stale: false, missing: false };
   const asCache = new Map();
   // b: [minLat, minLon, maxLat, maxLon]. Området utvides litt og holdes under grensen hos tjenesten (8° hver vei).
   function loadAirspace(b) {
@@ -251,11 +251,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const key = box.join(',');
     if (!asCache.has(key)) asCache.set(key, fetch('/api/airspace?bbox=' + key, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : { features: [], missing: true }))
       .then((j) => {
-        Object.assign(asMeta, { credit: j.credit || asMeta.credit, notice: j.notice || asMeta.notice, at: j.at ?? null, stale: !!j.stale, missing: !!j.missing });
+        Object.assign(asMeta, { credit: j.credit || asMeta.credit, controlCredit: j.controlCredit || asMeta.controlCredit, notice: j.notice || asMeta.notice, at: j.at ?? null, stale: !!j.stale, missing: !!j.missing });
         return (j.features || []).map((ft) => {
           const q = ft.properties;
           const lo = asM(q.lower), hi = asM(q.upper);
-          const chk = q.check ? ` · kildene er uenige om ${AS_CHECK[q.check.about] || 'sonen'}, sjekk AIP` : '';
+          const chk = q.unconfirmed ? ' · ubekreftet: finnes bare i den andre kilden, sjekk AIP'
+            : q.check?.about === 'lo' ? ' · kildene er uenige om nedre grense, den laveste vises, sjekk AIP'
+              : q.check ? ` · kildene er uenige om ${AS_CHECK[q.check.about] || 'sonen'}, sjekk AIP` : '';
           return { ...ft, properties: { ...q, lo, hi, color: AS_COLOR(q), source: j.credit?.label || '', label: `${q.typeLabel || q.type}${q.class ? ', klasse ' + q.class : ''} · ${asText(q.lower)} – ${asText(q.upper)}${q.byNotam ? ' · aktiveres ved NOTAM' : ''}${chk}` } };
         });
       }).catch(() => { asCache.delete(key); asMeta.missing = true; return []; }));
@@ -277,12 +279,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const c = asMeta.credit;
     if (!c?.label) return '';
     const link = (t, h) => (h && /^https:\/\//.test(h) ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t));
-    return 'Luftrom: ' + link(c.label, c.href) + (c.license ? ' (' + link(c.license, c.licenseHref) + ')' : '');
+    const u = asMeta.controlCredit;
+    return 'Luftrom: ' + link(c.label, c.href) + (c.license ? ' (' + link(c.license, c.licenseHref) + ')' : '') + (u?.label ? ', ubekreftede soner: ' + link(u.label, u.href) : '');
   };
   function airspaceLayer(features) {
     return L.geoJSON({ type: 'FeatureCollection', features: features.filter((ft) => ft.properties.lo.m <= AS_MAX) }, {
       attribution: asAttr(),
-      style: (ft) => ({ color: ft.properties.color, weight: 1.5, fillColor: ft.properties.color, fillOpacity: 0.1, dashArray: ft.properties.byNotam ? '5 5' : null }),
+      style: (ft) => ({ color: ft.properties.color, weight: 1.5, fillColor: ft.properties.color, dashArray: ft.properties.unconfirmed ? '2 4' : ft.properties.byNotam ? '5 5' : null, fillOpacity: ft.properties.unconfirmed ? 0.04 : 0.1 }),
       onEachFeature: (ft, l) => l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}<br><span class="muted">${esc(asNote())}</span>`, { sticky: true }),
     });
   }

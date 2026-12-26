@@ -912,7 +912,9 @@ Beslutning 0026. Koden er i `src/stations.js`.
   - Grenseverdiene er forsiktige og står i koden. Teksten sier at forslagene ikke er en vurdering av om det er trygt.
 - Luftrom: kommer fra den felles luftromstjenesten (hofstadnet/airspace, Workeren `hofstadnet-airspace`) over service
   binding `AIRSPACE` ([beslutning 0032](decisions/0032-luftrom-fra-felles-tjeneste.md)). Den henter luftrommet for
-  Norge, Sverige og Finland én gang i døgnet og kontrollerer det mot en annen kilde. Flyloggen henter ikke luftrom selv.
+  Norge, Sverige og Finland én gang i døgnet og kontrollerer det mot en annen kilde. Er kildene uenige om nedre grense,
+  gjelder den laveste. Soner som bare finnes i den andre kilden, vises prikket og merket «ubekreftet, sjekk AIP», også i
+  oppgavesjekken, med krediteringen for den kilden (`controlCredit`). Flyloggen henter ikke luftrom selv.
   `GET /api/airspace/zones?bbox=vest,sør,øst,nord` (høyst 8°) gir sonene i et område, og `?lat=&lon=` taket over et punkt,
   til oppgavene og termikken. `GET /api/airspace?bbox=…` gir sonene som GeoJSON til kartene og 3D (bare soner som
   starter under 6000 m). Svarene har kreditering (`credit`), merknaden om at AIP og NOTAM gjelder (`notice`) og når
