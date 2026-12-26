@@ -18,7 +18,8 @@ function fakeD1() {
   const run = (sql, a) => { const r = db.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; };
   const stmt = (sql, a = []) => ({
     sql, a,
-    bind: (...b) => stmt(sql, b.map(val)),
+    // D1 tillater høyst 100 parametere i én spørring
+    bind: (...b) => { if (b.length > 100) throw new Error('D1_ERROR: too many SQL variables'); return stmt(sql, b.map(val)); },
     first: async (col) => { const r = db.prepare(sql).get(...a) ?? null; return col && r ? r[col] : r; },
     all: async () => ({ results: db.prepare(sql).all(...a) }),
     run: async () => run(sql, a),
@@ -750,4 +751,26 @@ test('en eldre sikkerhetskopi legges inn: nøklene mot doble turer fylles når s
   await flightKeySchema(db);
   const got = db.raw.prepare('SELECT * FROM flights').get();
   assert.deepEqual([got.track_hash, got.fl_trip, got.pg_id, got.data], ['abc', '7', null, row.data]);
+});
+
+test('turlista: flere enn 100 andre eiere med delte turer gir vingenavnene, uten å sprenge grensen for parametere i D1', async () => {
+  const db = env.DB.raw;
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  assert.ok(cols.includes('id') && cols.includes('name'));
+  for (let i = 0; i < 101; i++) {
+    const id = `mange-${i}`;
+    db.prepare(`INSERT INTO users (id, name, full_name) VALUES (?, ?, ?)`).run(id, `Pilot ${i}`, `Test Pilot ${i}`);
+    db.prepare(`INSERT INTO flights (id, owner, visibility, data, updated_at) VALUES (?, ?, 'offentlig', ?, 1)`)
+      .run(`mange-tur-${i}`, id, JSON.stringify({ ...flight(`mange-tur-${i}`, 'offentlig'), wingId: 'v1' }));
+    db.prepare(`INSERT INTO kv (user_id, key, value) VALUES (?, 'wings', ?)`).run(id, JSON.stringify([{ id: 'v1', name: `Testvinge ${i}` }]));
+  }
+  try {
+    const r = await call(MEDLEM, '/flights');
+    assert.equal(r.status, 200);
+    const mine = r.json.flights.filter((f) => String(f.id).startsWith('mange-tur-'));
+    assert.equal(mine.length, 101);
+    assert.equal(mine.find((f) => f.id === 'mange-tur-100').gliderInFile, 'Testvinge 100', 'vingen til den 101. eieren er med');
+  } finally {
+    db.exec(`DELETE FROM flights WHERE id LIKE 'mange-tur-%'; DELETE FROM kv WHERE user_id LIKE 'mange-%'; DELETE FROM users WHERE id LIKE 'mange-%'`);
+  }
 });

@@ -214,11 +214,12 @@ async function listFlights(me, env) {
       WHERE f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2)`,
   ).bind(me.id, me.club).all();
   const others = [...new Set(results.filter((r) => r.owner !== me.id).map((r) => r.owner))];
-  // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn
+  // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn. Eierne sendes som én JSON-liste,
+  // fordi D1 tillater høyst 100 parametere i en spørring, og det kan være flere eiere enn det
   const wingsOf = {}, sitesOf = {};
   if (others.length) {
-    const q = `SELECT user_id, key, value FROM kv WHERE key IN ('wings','sites') AND user_id IN (${others.map(() => '?').join(',')})`;
-    const { results: kv } = await env.DB.prepare(q).bind(...others).all();
+    const q = `SELECT user_id, key, value FROM kv WHERE key IN ('wings','sites') AND user_id IN (SELECT value FROM json_each(?1))`;
+    const { results: kv } = await env.DB.prepare(q).bind(JSON.stringify(others)).all();
     for (const r of kv) { try { (r.key === 'wings' ? wingsOf : sitesOf)[r.user_id] = listOf(JSON.parse(r.value)); } catch { /* hopp over */ } }
   }
   const sites = new Map();
