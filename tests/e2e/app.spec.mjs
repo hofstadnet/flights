@@ -937,6 +937,8 @@ test('klubb: statistikk fra klubbpilotene, og mørke kart i mørkt tema', async 
   await page.evaluate(() => Theme.set('dark'));
   const filter = () => page.evaluate(() => { const el = document.querySelector('#cmap .topo-tiles'); return el ? getComputedStyle(el).filter : ''; });
   await expect.poll(filter).toContain('invert');
+  // Lisensen krever at endringen nevnes i krediteringen
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('#cmap .leaflet-control-attribution'), '::after').content)).toContain('farger snudd');
   await page.evaluate((t) => Theme.set(t), theme);
 
   // Tilbake til de delte turene, og valget huskes

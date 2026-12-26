@@ -844,6 +844,8 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   hentes hver flis bare fra `tiles.topo`. Flyfoto (`tiles.sat`) dekker hele verden.
 - I mørkt tema blir topokartet og verdenskartet mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
+  Krediteringen nederst får «farger snudd i mørk visning» så lenge et slikt lag vises (lisensen krever at endringer
+  nevnes). Været bruker det samme filteret.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
 
 ## Vær og vind på turene
