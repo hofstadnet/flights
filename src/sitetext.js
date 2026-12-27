@@ -33,13 +33,24 @@ const decode = (s) => String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) 
   if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }
   return ENT[e.toLowerCase()] ?? m;
 });
-/** Ren tekst fra en bit HTML: uten tagger, med avsnitt som linjeskift, høyst max tegn. */
-export const plain = (html, max = 2000) => decode(String(html ?? '')
-  .replace(/<(script|style|svg|template)\b[\s\S]*?<\/\1>/gi, '')
-  .replace(/<span class="visually-hidden">[\s\S]*?<\/span>/gi, '')
-  .replace(/<\/(p|li|div)>|<br\s*\/?>/gi, '\n')
-  .replace(/<[^>]+>/g, ''))
-  .split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, max);
+/** Ren tekst fra en bit HTML: uten tagger, med avsnitt som linjeskift, høyst max tegn. Ingen «<» eller «>» blir igjen. */
+export const plain = (html, max = 2000) => {
+  const marked = String(html ?? '')
+    .replace(/<\/(p|li|div)\s*>|<br\s*\/?>/gi, '\n')
+    .replace(/<span class="visually-hidden">[^<]*<\/span>/gi, '');
+  // Alt fra «<» til «>» fjernes (innholdet i script, style og svg er aldri tekst vi trenger)
+  let out = '', skip = null;
+  for (const [i, part] of marked.split('<').entries()) {
+    if (!i) { out += part; continue; }
+    const end = part.indexOf('>'), tag = (end < 0 ? part : part.slice(0, end)).toLowerCase();
+    const name = /^\/?([a-z0-9]+)/.exec(tag)?.[1];
+    if (skip) { if (tag.startsWith('/' + skip)) skip = null; continue; }
+    if (['script', 'style', 'svg', 'template'].includes(name) && !tag.startsWith('/')) { skip = name; continue; }
+    out += end < 0 ? '' : part.slice(end + 1);
+  }
+  return decode(out).replace(/[<>]/g, '')
+    .split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, max);
+};
 const paras = (html, max) => plain(html, max).split('\n').filter(Boolean);
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? decode(m[1]) : null; };
 const num = (v) => (Number.isFinite(+v) ? +v : null);
