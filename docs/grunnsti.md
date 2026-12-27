@@ -40,3 +40,5 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 - Adressene er sidene i Flylogg etter `#` (`#/turer`), relative til `/flylogg/`. Radene i Mine siste turer lenker til
   hver tur (`#/tur/<id>`).
 - `Cache-Control: private, max-age=60`. Søketeksten logges aldri.
+- Menyen har ikoner fra fellespakken (`icon`), og den samme menyen brukes i det felles toppfeltet på flights.hofstad.net
+  (`public/js/shell.js`, [beslutning 0035](decisions/0035-felles-utseende-fra-konto.md)).
