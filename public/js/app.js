@@ -636,7 +636,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // alltid til siden for kilden.
   if (/[?&]fl=/.test(location.search) && pageOf(location.hash) !== 'kilde') history.replaceState(null, '', location.pathname + location.search + '#/kilde');
   // Undersidene markerer hovedsiden de hører til
-  const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
+  const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
   function markNav(page) {
     const at = NAV_PARENT[page] || page;
     $$('[data-nav]').forEach((a) => {
@@ -763,7 +763,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     markNav(page);
     if (!/^(turer|tur|dag|flysted)$/.test(page)) flightsState = null;
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch };
     // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
     if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
@@ -5537,7 +5537,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0 };
     view.innerHTML = `
       <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra ${REG_NAME} · ${ownN} egne</div></div>
-        <a class="btn" href="#/startsteder">Bygg opp startsteder</a>
+        <a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
         <select id="swho" aria-label="Hvem" hidden><option value="meg">Meg</option></select>
         <div class="seg" id="sf" role="group" aria-label="Vis"><button data-sf="alle">Alle</button><button data-sf="mine">Der jeg har fløyet</button><button data-sf="egne">Egne steder</button></div></header>
       <div class="grid2 sites">
@@ -5731,20 +5731,52 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (own && siteMain(own)) { location.replace('#/flysted/' + encodeURIComponent(own)); return; }
     const stale = pageToken();
     view.innerHTML = '<section class="card"><p class="muted">Henter turene herfra …</p></section>';
-    const { flights } = await Store.ext.flights({ start: startId, all: '1', limit: 5000 }).catch(() => ({ flights: [] }));
+    // Hører starten til et sted, vises hele stedet: stedet i registeret har egen side, ellers samles startene her
+    const place = await Store.places.byStart([startId]).then((r) => r.places?.[0] || null).catch(() => null);
     if (stale()) return;
-    const f0 = flights[0], name = f0?.takeoff || `Startsted ${startId}`;
+    if (place && siteMain(place.id)) { location.replace('#/flysted/' + encodeURIComponent(place.id) + (location.hash.includes('?') ? '?' + location.hash.split('?')[1] : '')); return; }
+    const ids = place ? place.starts.map((s) => s.startId).slice(0, 20) : [startId];
+    const { flights } = await Store.ext.flights({ start: ids.join(','), all: '1', limit: 5000 }).catch(() => ({ flights: [] }));
+    if (stale()) return;
+    const f0 = flights[0], name = place?.name || f0?.takeoff || `Startsted ${startId}`;
     const pilots = new Set(flights.map((f) => f.pilotId)).size, sec = flights.reduce((a, f) => a + (f.durationSec || 0), 0);
     const best = flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
     view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
-        <h1>${esc(name)}</h1><div class="muted">Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg. Klubbturene er bare synlige for deg.</div></div>
+        <h1>${esc(name)}${Places.area(place)}</h1><div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. Klubbturene er bare synlige for deg.</div></div>
         <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
       <section class="kpis">${kpi('Turer', num(flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
         ${kpi('Lengste', best?.distanceKm ? num(best.distanceKm, 1) + ' km' : '–', best?.distanceKm ? esc(best.pilot || '') : '')}</section>
+      <div id="stdirs"></div>
       <section class="card flush"><div class="card-head pad"><h2>Alle turene herfra</h2><span class="sp"></span><span class="muted small">nyeste først</span></div><div id="xstrows"></div></section>
+      ${Places.sourceCard(place, EXT_NAME)}
       <div id="sttext"></div>`;
     extStartTable($('#xstrows'), flights);
-    siteText(null, null, stale, [startId]);
+    siteText(null, null, stale, ids);
+    placeDirs(place, stale);
+  }
+  // Turer per retning for stedet (bare eieren, fra klubbturene): fyller #stdirs når svaret kommer
+  function placeDirs(place, stale) {
+    if (!place || !Store.me?.owner) return;
+    Store.places.directions(place.id).then((d) => { if (!stale() && $('#stdirs')) $('#stdirs').innerHTML = Places.dirCard(d, place); }).catch(() => {});
+  }
+  // Eierens liste over forslag til steder (#/stedsnavn): ett sted per fjell, med startene hos kilden under (src/places.js)
+  async function pageNames() {
+    if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Stedsnavn</h1></header><section class="card"><p>Bare eieren av siden ordner stedene.</p></section>'; return; }
+    const stale = pageToken();
+    view.innerHTML = '<header class="page-head"><h1><a class="crumb" href="#/flysteder">Flysteder</a> › Stedsnavn</h1></header><section class="card"><p class="muted">Lager forslagene …</p></section>';
+    const [sug, saved] = await Promise.all([Store.places.suggestions(), Store.places.all()]);
+    if (stale()) return;
+    view.innerHTML = `<header class="page-head"><div><h1><a class="crumb" href="#/flysteder">Flysteder</a> › Stedsnavn</h1>
+        <div class="muted">Ett sted per fjell, med startene under. Navnet er stedsnavnet, og kommunen kommer fra posisjonen. Turene beholder ID-en hos ${EXT_NAME}.</div></div></header>
+      <p class="muted small">${num(sug.total)} forslag: stedene i registeret og startstedene med minst ${num(sug.min)} klubbturer, med startene rundt som har samme navn.</p>
+      ${Places.manage(sug.suggestions, saved.places || [], EXT_NAME)}`;
+    $$('[data-ok]').forEach((b) => b.onclick = async () => {
+      const i = +b.dataset.ok, sec = b.closest('[data-i]'), p = Places.readForm(sec, sug.suggestions[i]);
+      if (!p.name || !p.starts.length) { toast('Stedet må ha navn og minst én start'); return; }
+      b.disabled = true;
+      try { await Store.places.save(p); toast(`${p.name} er lagret`); sec.hidden = true; } catch (e) { toast(e.message); b.disabled = false; }
+    });
+    $$('[data-del]').forEach((b) => b.onclick = async () => { try { await Store.places.remove(b.dataset.del); route(); } catch (e) { toast(e.message); } });
   }
   async function pageSite(id) {
     loadSites();
@@ -5753,6 +5785,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const m = siteMain(id);
     if (!m) { view.innerHTML = '<header class="page-head"><h1>Flysted</h1></header><p>Fant ikke flystedet.</p>'; return; }
     const everything = await Store.allFlights();
+    // Stedet med startene under (js/places.js): kommunen ved navnet, navnet hos kilden og turer per retning
+    const place = await Store.places.byId(id).then((r) => r.places?.[0] || null).catch(() => null);
     const l = sortFlights(everything.filter((f) => f.siteId === id));
     const mine = l.filter(isMine);
     const g = regionOf(id);
@@ -5762,7 +5796,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const years = [...new Set(l.map((f) => f.date.slice(0, 4)))].sort();
     view.innerHTML = `
       <header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
-        <h1>${esc(m.siteName)}</h1><div class="muted">${m.ele != null ? num(m.ele) + ' moh · ' : ''}${m.custom ? esc(m.source || 'eget sted') : `${REG_NAME}`}${windText(m.wind)}</div></div>
+        <h1>${esc(m.siteName)}${Places.area(place)}</h1><div class="muted">${m.ele != null ? num(m.ele) + ' moh · ' : ''}${m.custom ? esc(m.source || 'eget sted') : `${REG_NAME}`}${windText(m.wind)}</div></div>
         <div class="actions">${m.url ? `<a class="btn" id="stdesc" href="${esc(m.url)}" target="_blank" rel="noopener">Se beskrivelsen ↗</a>` : ''}</div></header>
       <div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
       <div id="st-info" role="tabpanel">
@@ -5772,8 +5806,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div class="st-left"><section class="card flush"><div id="stmap" class="cmap"></div></section><div id="stair"></div><div id="stphotos"></div></div>
         <div id="sttext"></div>
       </div>
+      ${Places.sourceCard(place, EXT_NAME)}
       </div>
       <div id="st-stat" role="tabpanel" hidden>
+      <div id="stdirs"></div>
       <section class="kpis">
         ${kpi('Turer', num(l.length), `${num(mine.length)} av dem dine`)}
         ${kpi('Flytid', hours(l.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
@@ -5822,7 +5858,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     siteAirspace(m, pageToken());
     siteNow(m, pageToken());
     // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
-    const flIds = Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k);
+    const flIds = [...new Set([...Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k), ...(place?.starts || []).map((s) => s.startId)])];
+    placeDirs(place, pageToken());
     // Teksten om stedet fra startstedsregisteret (src/sitetext.js): ingress og «Før du starter» øverst, resten nederst.
     // Har registeret lite tekst, kommer beskrivelsen fra startstedsdatabasen i tillegg.
     siteText(m.custom ? null : id, map, pageToken(), [...flIds, m.extStartId].filter(Boolean));

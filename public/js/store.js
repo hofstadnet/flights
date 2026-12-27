@@ -288,6 +288,10 @@
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),
       suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
+    // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning
+    places: { byStart: (ids) => call('GET', '/places?start=' + ids.join(',')), byId: (id) => call('GET', '/places?id=' + encodeURIComponent(id)), all: () => call('GET', '/places'),
+      suggestions: (min = 20) => call('GET', '/places/suggestions?min=' + min), save: (p) => call('POST', '/places', p), remove: (id) => call('POST', '/places/delete', { id }),
+      directions: (id) => call('GET', '/places/directions?id=' + encodeURIComponent(id)) },
     profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
     club: {
       get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo'),

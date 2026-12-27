@@ -148,6 +148,31 @@ export async function search(env, me, q) {
   const sites = await sitesFor(env, me);
   const steder = [...sites.values()].filter((s) => norm(s.name).includes(v))
     .map((s) => ({ kind: 'sted', label: s.name, sub: join('Flysted', s.ele != null ? `${s.ele} moh` : ''), href: '#/flysted/' + encodeURIComponent(s.id) }));
+  // Stedene med startene under (src/places.js): navnet, aliasene og navnene hos kilden treffer, og kommunen står ved
+  // navnet. Startene som hører til et sted, vises ikke for seg selv etterpå.
+  const placed = new Set();
+  try {
+    const words = String(q).trim().slice(0, LIMITS.qMax).split(/[\s,]+/).filter((w) => w.length >= LIMITS.qMin).slice(0, 4);
+    if (words.length) {
+      const hay = "(p.name || ' ' || COALESCE(p.aliases, '') || ' ' || COALESCE((SELECT group_concat(f.name, ' ') FROM place_starts s JOIN fl_sites f ON f.start_id = s.start_id WHERE s.place_id = p.id), ''))";
+      const { results } = await env.DB.prepare(`SELECT p.id, p.name, p.municipality, (SELECT group_concat(start_id) FROM place_starts s WHERE s.place_id = p.id) AS starts
+        FROM places p WHERE ${words.map((_, i) => `${hay} LIKE ?${i + 1}`).join(' AND ')} ORDER BY length(p.name) LIMIT 20`).bind(...words.map((w) => `%${w}%`)).all();
+      const names = new Set(steder.map((x) => norm(x.label)));
+      for (const r of results) {
+        const ids = String(r.starts || '').split(',').filter((x) => /^\d{1,9}$/.test(x));
+        ids.forEach((x) => placed.add(x));
+        if (!ids.length) continue;
+        const reg = sites.get(r.id);
+        if (reg) {
+          const href = '#/flysted/' + encodeURIComponent(r.id), hit = steder.find((x) => x.href === href);
+          if (hit) { if (r.municipality) hit.sub = join(hit.sub, text(r.municipality)); } else steder.push({ kind: 'sted', label: reg.name, sub: join('Flysted', text(r.municipality || '')), href });
+          continue;
+        }
+        if (names.has(norm(r.name))) continue;
+        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', text(r.municipality || '')), href: '#/flysted/fl-' + ids[0] });
+      }
+    }
+  } catch { /* uten stedene */ }
   // Startstedsregisteret (fl_sites), som søket i Flylogg (#/sok): hvert sted har egen side (#/flysted/fl-<startId>)
   try {
     const words = String(q).trim().slice(0, LIMITS.qMax).split(/[\s,]+/).filter((w) => w.length >= LIMITS.qMin).slice(0, 4);
@@ -156,7 +181,7 @@ export async function search(env, me, q) {
         .bind(...words.map((w) => `%${w}%`)).all();
       const names = new Set(steder.map((x) => norm(x.label)));
       for (const r of results) {
-        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name))) continue;
+        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name)) || placed.has(String(r.start_id))) continue;
         names.add(norm(r.name));
         steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
       }

@@ -1345,3 +1345,7 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-lb img { max-width: min(96vw, 1600px); max-height: calc(100dvh - 80px); object-fit: contain; border-radius: 6px; }
 .st-lb p { color: #fff; margin: 0; font-size: 14px; text-align: center; padding: 0 12px; }
 .st-lb-x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 20px; cursor: pointer; }
+/* Steder (js/places.js): kommunen dempet ved navnet, og feltene i eierens liste over forslag */
+.place-area { font-weight: 400; font-size: .6em; }
+td .place-area, li .place-area { font-size: inherit; }
+.grid2 > label { display: grid; gap: 4px; }
