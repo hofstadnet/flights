@@ -495,7 +495,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   color-scheme: light;
   --surface-2: #F8FAFB; --surface-3: #EEF2F4; --side-bg: rgb(255 255 255 / .75); --glass: rgb(255 255 255 / .82);
   --primary: var(--marine); --on-primary: #fff; --primary-hover: #1B4862; --link: #1F5A78;
-  --bar: #204F6D; --chart-grid: #EDF1F4; --chart-text: #546775; --chart-label: #0E2A3B; --sky: #bcd3e0;
+  --bar: #204F6D; --chart-grid: #EDF1F4; --chart-text: #546775; --chart-label: #0E2A3B; --sky-3d: #bcd3e0;
   --rec-a: #24597A; --rec-b: #12354A; --rec-c: #0B2433; --rec-text: #A9BED0;
   --badge-pg: #DCEBF2; --badge-pg-t: #1F5A78; --badge-spg: #FDE6D3; --badge-spg-t: #8A4310;
   --warn-bg: #FFF3E8; --warn-t: #7A3E0E; --demo-bg: #FFF6D6; --demo-t: #8A6700;
@@ -508,7 +508,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   --ink: #E8F0F4; --text: #C2D0D8; --soft: #8A9DA9; --rule: #26363F; --line: #1E2C36;
   --lime-soft: rgb(200 242 56 / .09); --side-bg: rgb(14 24 31 / .85); --glass: rgb(18 30 39 / .82);
   --primary: var(--lime); --on-primary: #0B2433; --primary-hover: #D6F76A; --link: #8FD0E6;
-  --bar: #73AABD; --chart-grid: #1F2E39; --chart-text: #7F94A1; --chart-label: #E8F0F4; --sky: #2A3B47;
+  --bar: #73AABD; --chart-grid: #1F2E39; --chart-text: #7F94A1; --chart-label: #E8F0F4; --sky-3d: #2A3B47;
   --rec-a: #1C3B4F; --rec-b: #142A38; --rec-c: #0E1D27; --rec-text: #91A9BA;
   --badge-pg: #17394B; --badge-pg-t: #9CD3EA; --badge-spg: #44280F; --badge-spg-t: #F5B47E;
   --warn-bg: #2E2114; --warn-t: #F5C69A; --demo-bg: #3A3110; --demo-t: #F2D46B;
@@ -528,7 +528,7 @@ a { color: var(--link); }
 .cat-SPG { background: var(--badge-spg); color: var(--badge-spg-t); }
 .alert { background: var(--warn-bg); color: var(--warn-t); }
 .bars rect { fill: var(--bar); }
-.viz-body { background: var(--sky); }
+.viz-body { background: var(--sky-3d); } /* ikke --sky, som er en merkefarge i fellespakken */
 .card.flush .tbl th { background: var(--surface-2); }
 
 :root[data-theme="dark"] .side nav a.active .ni { stroke: currentColor; }
@@ -1290,6 +1290,8 @@ body > [data-hn-top]:empty, .shell > [data-hn-nav]:empty { display: none; }
    Forsiden bruker klassene fra fellespakken (hn-pub, hn-hero, hn-feature …). Stilene for .pub* over står i :where(), så
    pakken vinner når den er lastet, og de er reserven når Konto ikke svarer. */
 body.hn-shell .pub-top { display: none; }
+/* Toppfeltet tar høyde, så bunnlinja på forsiden skal fortsatt komme innen skjermen */
+body.hn-shell .pub { min-height: calc(100vh - var(--hn-top-h, 56px)); }
 body.hn-shell .pub main { margin-left: auto; padding-bottom: clamp(20px, 4vw, 48px); }
 body.hn-shell .shell { display: block; }
 body.hn-shell .shell > .side, body.hn-shell #tabbar { display: none; }
