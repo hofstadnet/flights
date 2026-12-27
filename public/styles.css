@@ -677,6 +677,14 @@ details summary { cursor: pointer; padding: 4px 0; }
 .viz:fullscreen .viz-body { flex: 1 1 auto; height: auto; }
 .viz:fullscreen .player { flex: 0 0 auto; }
 .sites .card:fullscreen .smap, .fsmap:fullscreen .cmap { flex: 1 1 auto; height: auto !important; }
+.fsmap:fullscreen .leaflet-container, .fsmap.pseudo-fs .leaflet-container { flex: 1 1 auto; height: auto !important; }
+.fsmap.pseudo-fs { height: 100dvh; }
+/* Fullskjermknappen under zoomknappene, lik den i Været */
+.fsctl .fsicon { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: #fff; color: #12354A; cursor: pointer; border-radius: 4px; }
+.fsctl .fsicon:hover { background: #f4f4f4; }
+.fsctl .fsicon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme="dark"] .fsctl .fsicon { background: var(--surface); color: var(--ink); }
+@media (pointer: coarse) { .fsctl .fsicon { width: 44px; height: 44px; } }
 .live-others .lo { cursor: pointer; }
 .live-others .lo.following { outline: 2px solid var(--c); outline-offset: 1px; }
 
@@ -1261,13 +1269,16 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .st-photos figcaption { font-size: 12px; color: var(--soft); }
 .st-air-head { margin: 2px 0 0; font-size: 14px; }
 .st-air-head strong { font-size: 18px; }
-.st-air { width: 100%; height: auto; display: block; margin: 4px 0; }
-.st-air-band { fill: color-mix(in srgb, #3B82F6 28%, transparent); }
+.st-air { width: 100%; max-width: 520px; height: auto; display: block; margin: 6px 0 4px; }
+.st-air-band { fill: color-mix(in srgb, #3B82F6 24%, transparent); }
 .st-air-limit { stroke: #3B82F6; stroke-width: 2; }
-.st-air-terrain { fill: color-mix(in srgb, var(--soft) 35%, transparent); }
-.st-air-gapbar { fill: color-mix(in srgb, #C8F238 55%, transparent); }
-.st-air-gap { fill: var(--ink); font-size: 12px; font-weight: 700; }
-.st-air-small { fill: var(--soft); font-size: 10px; }
+.st-air-terrain { fill: color-mix(in srgb, var(--soft) 30%, transparent); stroke: color-mix(in srgb, var(--soft) 60%, transparent); stroke-width: 1; }
+.st-air-arrow { stroke: #C8F238; stroke-width: 2.5; }
+.st-air-headm { fill: #C8F238; }
+.st-air-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
+.st-air-gap { fill: var(--ink); font-size: 15px; font-weight: 700; }
+.st-air-label { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.st-air-small { fill: var(--soft); font-size: 10.5px; }
 .st-air-launch { fill: #C8F238; stroke: #12354A; stroke-width: 2; }
 .st-air-landing { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
 #st-info .grid2:has(> #sttext:empty) { grid-template-columns: minmax(0, 1fr); }
@@ -1325,3 +1336,12 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-now-group { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); margin: 8px 0 4px; }
 .st-now-group:first-of-type { margin-top: 0; }
 @media (max-width: 600px) { .st-now-list li:nth-child(n+3) { display: none; } }
+
+/* Bildene på stedssiden, store over siden */
+.st-zoom { display: block; cursor: zoom-in; }
+.st-lb { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100dvh; width: 100vw; height: 100dvh; margin: 0; }
+.st-lb::backdrop { background: rgba(5, 15, 25, 0.88); }
+.st-lb[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: zoom-out; }
+.st-lb img { max-width: min(96vw, 1600px); max-height: calc(100dvh - 80px); object-fit: contain; border-radius: 6px; }
+.st-lb p { color: #fff; margin: 0; font-size: 14px; text-align: center; padding: 0 12px; }
+.st-lb-x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 20px; cursor: pointer; }

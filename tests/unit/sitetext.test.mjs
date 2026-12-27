@@ -35,7 +35,7 @@ test('leser det nødvendige fra en side', () => {
   assert.equal(r.lead, 'Et rolig sted for «skliturer» & termikk.');
   assert.deepEqual(r.hazards, [{ title: 'Kabel', text: 'Strømkabel over dalen.' }]);
   assert.deepEqual(r.start.text, ['Stor slette.', 'Gress om sommeren.']);
-  assert.deepEqual(r.start.launches[0], { dirs: ['S', 'SW'], cats: ['PG'], text: 'Fra toppen. Ved varden.', ok: true });
+  assert.deepEqual(r.start.launches[0], { dirs: ['S', 'SW'], cats: ['PG'], text: 'Fra toppen. Ved varden.', ok: true, q: null });
   assert.equal(r.start.launches[1].ok, false);
   assert.equal(r.landing.glide, '2 km, 400 m ned');
   assert.deepEqual(r.landing.text, ['Jordet ved veien.']);
@@ -49,7 +49,7 @@ test('leser det nødvendige fra en side', () => {
   assert.deepEqual(r.startIds, ['4242']);
   assert.equal(r.points.route.length, 2);
   assert.equal(r.landingEle, 120);
-  assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, text: 'Ikke egnet.' }]);
+  assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, q: null, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, q: 'n', text: 'Ikke egnet.' }]);
   assert.ok(!JSON.stringify(r).includes('<'));
 });
 
