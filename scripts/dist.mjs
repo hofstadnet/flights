@@ -37,8 +37,9 @@ function versioned(path) {
   return to;
 }
 
+// konto/… leveres av den felles kontoen over bindingen (src/konto.js) og står ikke i public/
 for (const name of readdirSync(out).filter((n) => n.endsWith('.html'))) {
   const html = readFileSync(join(out, name), 'utf8');
-  writeFileSync(join(out, name), html.replace(/(<(?:script\b[^>]*\bsrc|link\b[^>]*\brel="stylesheet"[^>]*\bhref)=")([^"]+)(")/g, (m, a, u, z) => a + versioned(posix.join('/', u)).slice(1) + z));
+  writeFileSync(join(out, name), html.replace(/(<(?:script\b[^>]*\bsrc|link\b[^>]*\brel="stylesheet"[^>]*\bhref)=")([^"]+)(")/g, (m, a, u, z) => (u.startsWith('konto/') ? m : a + versioned(posix.join('/', u)).slice(1) + z)));
 }
 console.log(`dist: ${done.size} filer har fått adresse etter innholdet`);

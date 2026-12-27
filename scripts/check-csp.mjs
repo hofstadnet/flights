@@ -63,6 +63,8 @@ else {
   if (!list) errors.push('dist: fant ikke lista SCRIPTS_3D');
   else refs.push(...[...list.matchAll(/'([^']*)'/g)].map((m) => ['js/security.js', m[1]]));
   for (const [from, u] of refs) {
+    // konto/… leveres av den felles kontoen (src/konto.js) med kort hurtiglager, ikke fra dist/
+    if (u.startsWith('konto/shell/')) continue;
     // Relative adresser (v/<sum>/…), så siden også virker under en sti (docs/grunnsti.md)
     const sum = (u.match(/^v\/([0-9a-f]{12})\//) || [])[1];
     if (!sum) errors.push(`dist/${from}: ${u} har ikke summen av innholdet i adressen`);
