@@ -35,7 +35,8 @@ Etter første apply skal verdiene inn i `wrangler.jsonc` i en pull request:
 
 - `tofu output d1_database_id` → `database_id`
 - `tofu output d1_ext_database_id` → `database_id` for `EXT_DB`
-- `tofu output access_aud` → `ACCESS_AUD`
+- `tofu output access_aud` → `ACCESS_AUD`. Skal flere Access-apper slippe inn (for eksempel en samlet side på en annen
+  adresse), skrives mottakerne etter hverandre med komma. Det samme gjelder i Været og Status.
 
 Loggen fra apply-jobben viser begge under «Outputs».
 
