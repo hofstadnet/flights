@@ -336,7 +336,7 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 
 - Et token gjelder bare så lenge brukeren har tilgang til siden.
 - Tokenene (`fll_…`) kan bare lese. Bare SHA-256 lagres, og tokenet vises én gang. Utløp 30 dager, 90 dager eller
-  1 år (nye tokener har alltid utløp); høyst 20 per bruker. «Sist brukt» og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
+  1 år (alle tokener har utløp; de gamle uten utløp fikk 27.12.2027 i en engangsmigrering); høyst 20 per bruker. «Sist brukt» og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
 - Tokener fra den felles kontoen (`hn_…`, lages under Konto) godtas også. Konto sjekker dem for Flylogg med `api` eller
   `mcp` (`ACCOUNT.checkToken`) og gir SHA-256 av adressen, så Flylogg finner brukeren (eieren er `OWNER_ID`, de andre i
   `user_emails`). De gir det samme som brukerens egne tokener. Ukjent bruker gir 401, og svarer ikke Konto, gis 503.
