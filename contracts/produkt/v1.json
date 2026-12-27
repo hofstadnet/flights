@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hofstadnet-produkt/1",
+  "$comment": "Eies av hofstadnet/app. Kopier i delene holdes like. Svarene fra api/produkt/v1/meny, kort og sok til skallet på app.hofstad.net. Kontrakten er beskrevet i hofstadnet/app (docs/produkt.md, beslutning 0003). Bare tekst og tall, ingen HTML. Adressene er relative til delens prefiks.",
+  "title": "Meny, kort og søk fra en del av den samlede siden",
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+    "label": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^<>]*$" },
+    "note": { "type": "string", "maxLength": 160, "pattern": "^[^<>]*$" },
+    "href": { "type": "string", "maxLength": 200, "pattern": "^(?![a-z][a-z0-9+.-]*:)(?!//)(?!/)[^<>\\s]*$", "$comment": "Relativ: ingen skjema, ingen // og ingen / først" },
+    "tone": { "enum": ["ok", "warn", "bad", "calm"] },
+    "meny": {
+      "type": "object", "required": ["v", "items"], "additionalProperties": false,
+      "properties": {
+        "v": { "const": 1 },
+        "items": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["id", "label", "href"], "additionalProperties": false,
+          "properties": { "id": { "$ref": "#/$defs/id" }, "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" }, "primary": { "type": "boolean" } } } }
+      }
+    },
+    "row": { "type": "object", "required": ["label"], "additionalProperties": false,
+      "properties": { "label": { "$ref": "#/$defs/label" }, "value": { "$ref": "#/$defs/note" }, "tone": { "$ref": "#/$defs/tone" }, "href": { "$ref": "#/$defs/href" } } },
+    "card": {
+      "type": "object", "required": ["id", "title", "priority", "kind"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/label" },
+        "priority": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "kind": { "enum": ["list", "stat", "status"] },
+        "href": { "$ref": "#/$defs/href" },
+        "rows": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/row" } },
+        "value": { "type": ["string", "number"] }, "unit": { "$ref": "#/$defs/note" }, "note": { "$ref": "#/$defs/note" },
+        "tone": { "$ref": "#/$defs/tone" },
+        "hero": { "type": "boolean" },
+        "action": { "type": "object", "required": ["label", "href"], "additionalProperties": false, "properties": { "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" } } }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "list" } } }, "then": { "required": ["rows"] } },
+        { "if": { "properties": { "kind": { "const": "stat" } } }, "then": { "required": ["value"] } },
+        { "if": { "properties": { "kind": { "const": "status" } } }, "then": { "required": ["tone"] } }
+      ]
+    },
+    "kort": {
+      "type": "object", "required": ["v", "cards"], "additionalProperties": false,
+      "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } } }
+    },
+    "sok": {
+      "type": "object", "required": ["v", "hits"], "additionalProperties": false,
+      "properties": { "v": { "const": 1 }, "hits": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["kind", "label", "href"], "additionalProperties": false,
+        "properties": { "kind": { "$ref": "#/$defs/id" }, "label": { "$ref": "#/$defs/label" }, "sub": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" } } } } }
+    }
+  }
+}
