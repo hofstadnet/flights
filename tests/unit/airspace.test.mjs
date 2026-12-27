@@ -10,7 +10,7 @@ const zone = (id, name, type, cls, lo, hi, poly, extra = {}) => ({ id, country: 
 const ZONES = [
   zone('t', 'Prøve TMA', 'TMA', 'C', 1372, 2895, sq(10, 60, 11, 61)),
   zone('c', 'Prøve CTR', 'CTR', 'D', 0, 762, sq(10.4, 60.4, 10.6, 60.6), { loGnd: true }),
-  zone('d', 'EN-D999 Prøve', 'D', null, 0, 3000, sq(11, 60, 11.2, 60.2), { byNotam: true, check: { about: 'lo', other: 100 } }),
+  zone('d', 'EN-D999 Prøve', 'D', null, 0, 3000, sq(11, 60, 11.2, 60.2), { byNotam: true, check: { about: 'lo', other: 100 }, aip: { edition: 'e1', changed: ['omriss'] } }),
 ];
 const META = { ok: true, at: 1000, credit: { label: 'Testkilden', href: 'https://kilde.example.invalid/' }, notice: 'AIP og NOTAM gjelder.', maxBox: 8 };
 
@@ -64,6 +64,7 @@ test('kartene får GeoJSON med grensene slik AIP skriver dem, uten soner over 60
   assert.equal(d.geometry.coordinates[0].length, 5, 'ringen er lukket');
   assert.deepEqual(d.properties.check, { about: 'lo', other: 100 });
   assert.equal(d.properties.byNotam, true);
+  assert.deepEqual(d.properties.aip, { changed: ['omriss'] });
   assert.deepEqual(g.features[0].properties.lower, { value: 4501, unit: 'FT', ref: 'MSL' });
 });
 

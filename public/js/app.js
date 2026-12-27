@@ -261,7 +261,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           const lo = asM(q.lower), hi = asM(q.upper);
           const chk = q.unconfirmed ? ' · ubekreftet: finnes bare i den andre kilden, sjekk AIP'
             : q.check?.about === 'lo' ? ' · kildene er uenige om nedre grense, den laveste vises, sjekk AIP'
-              : q.check ? ` · kildene er uenige om ${AS_CHECK[q.check.about] || 'sonen'}, sjekk AIP` : '';
+              : q.check?.about === 'aip' ? (q.check.other === 'mangler' ? ' · står ikke i AIP (kan være et tillegg), sjekk AIP' : ` · avviker fra AIP${Number.isFinite(q.check.was) ? ` (opptil ${q.check.was} km)` : ''}, sjekk AIP`)
+                : q.check ? ` · kildene er uenige om ${AS_CHECK[q.check.about] || 'sonen'}, sjekk AIP`
+                  : q.aip?.changed?.length ? (q.aip.changed.includes('lagt til') ? ' · fra AIP' : ` · rettet etter AIP: ${q.aip.changed.join(', ')}`) : '';
           return { ...ft, properties: { ...q, lo, hi, color: AS_COLOR(q), source: j.credit?.label || '', label: `${q.typeLabel || q.type}${q.class ? ', klasse ' + q.class : ''} · ${asText(q.lower)} – ${asText(q.upper)}${q.byNotam ? ' · aktiveres ved NOTAM' : ''}${chk}` } };
         });
       }).catch(() => { asCache.delete(key); asMeta.missing = true; return []; }));
