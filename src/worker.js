@@ -44,6 +44,8 @@ import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
+import { siteWxRoutes, launchesNear } from './sitewx.js';
+import { loadSources, pick as cfgAt } from './sources.js';
 import { produktRoutes } from './produkt.js';
 
 const USERS = {
@@ -360,6 +362,8 @@ async function api(req, env, url) {
   // Teksten om flystedene fra startstedsregisteret, og bildene derfra (src/sitetext.js)
   const stx = await siteTextRoutes(path, m, env, url, { json, err });
   if (stx) return stx;
+  // Været nå rundt et sted: de nærmeste stasjonene og webkameraene fra værtjenesten (src/sitewx.js)
+  if (m === 'GET' && (path === '/sitewx' || path.startsWith('/sitewx/'))) { const r = await siteWxRoutes(env, path, url, { json, err }); if (r) return r; }
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
@@ -574,5 +578,10 @@ export default {
 export class FlightsAccess extends WorkerEntrypoint {
   async hasWeatherAccess(email) {
     return emailHasAccess(this.env, email);
+  }
+  /** Startstedene ved en værstasjon, for lenken fra stasjonssiden i Været (src/sitewx.js). Bare fra registeret. */
+  async launchesNear(lat, lon, km) {
+    const cfg = await loadSources(this.env);
+    return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined);
   }
 }
