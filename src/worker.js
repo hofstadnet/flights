@@ -580,8 +580,8 @@ export class FlightsAccess extends WorkerEntrypoint {
     return emailHasAccess(this.env, email);
   }
   /** Startstedene ved en værstasjon, for lenken fra stasjonssiden i Været (src/sitewx.js). Bare fra registeret. */
-  async launchesNear(lat, lon, km) {
+  async launchesNear(lat, lon, km, ele) {
     const cfg = await loadSources(this.env);
-    return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined);
+    return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined, ele ?? null);
   }
 }
