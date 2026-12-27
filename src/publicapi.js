@@ -59,12 +59,13 @@ export async function tokenRoutes(path, m, req, env, me, h) {
   if (path === '/tokens' && m === 'POST') {
     const b = await h.readBody(req, 1024);
     const name = String(b.name || '').trim().slice(0, 60) || 'Token';
-    const days = [30, 90, 365, 0].includes(+b.days) ? +b.days : 90;
+    // Alle nye tokener har utløp (høyst ett år)
+    const days = [30, 90, 365].includes(+b.days) ? +b.days : 90;
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?').bind(me.id).first();
     if (n.n >= MAX_TOKENS) return h.err(400, `Du kan ha høyst ${MAX_TOKENS} tokener`);
     const t = PREFIX + h.token(), id = h.token().slice(0, 12);
     await env.DB.prepare('INSERT INTO api_tokens (id, user_id, name, hash, hint, scope, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-      .bind(id, me.id, name, await h.sha256(t), t.slice(0, 8) + '…', 'read', Date.now(), days ? Date.now() + days * 864e5 : null).run();
+      .bind(id, me.id, name, await h.sha256(t), t.slice(0, 8) + '…', 'read', Date.now(), Date.now() + days * 864e5).run();
     note(req, name);
     return h.json({ id, token: t, name, scope: 'read' });
   }

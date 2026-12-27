@@ -802,3 +802,10 @@ test('tokener fra Konto: Konto avgjør, og Flylogg finner brukeren på hashen av
     assert.equal((await med()).status, 429, 'dagskvoten');
   } finally { delete env.ACCOUNT; }
 });
+
+test('nye tokener har alltid utløp, også når det bes om uten', async () => {
+  const r = await call(EIER, '/tokens', { method: 'POST', body: { name: 'uten', days: 0 } });
+  assert.equal(r.status, 200);
+  const row = env.DB.raw.prepare('SELECT expires_at FROM api_tokens WHERE id = ?').get(r.json.id);
+  assert.ok(row.expires_at > Date.now() + 80 * 864e5 && row.expires_at < Date.now() + 100 * 864e5, '90 dager');
+});
