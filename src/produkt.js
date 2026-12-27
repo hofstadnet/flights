@@ -74,7 +74,7 @@ async function myFlightsCard(env, me, sites, today) {
   if (!rows.length) return { id: 'mine-turer', title: 'Mine siste turer', priority: 30, kind: 'status', tone: 'calm', note: 'Ingen turer ennå. Logg den første.', href: '#/logg' };
   return {
     id: 'mine-turer', title: 'Mine siste turer', priority: rows[0].date === today ? 75 : 60, kind: 'list', href: '#/turer',
-    rows: rows.slice(0, LIMITS.rows).map((r) => ({ label: siteOf(sites, r.f), value: join(r.date === today ? 'I dag' : dmShort(r.date), dur(r.f.duration), km(r.f.stats?.score?.km)) })),
+    rows: rows.slice(0, LIMITS.rows).map((r) => ({ label: siteOf(sites, r.f), value: join(r.date === today ? 'I dag' : dmShort(r.date), dur(r.f.duration), km(r.f.stats?.score?.km)), href: '#/tur/' + encodeURIComponent(r.id) })),
   };
 }
 

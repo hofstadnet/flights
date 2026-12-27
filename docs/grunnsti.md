@@ -34,5 +34,6 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 - Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.
 - Det samme brukeren ser i Flylogg: turene etter synligheten på hver tur, pilotene etter valget for statistikken, og
   klubbpilotene bare for den som har hentet dem. Klubbkortet viser ingen navn.
-- Adressene er sidene i Flylogg etter `#` (`#/turer`), relative til `/flylogg/`.
+- Adressene er sidene i Flylogg etter `#` (`#/turer`), relative til `/flylogg/`. Radene i Mine siste turer lenker til
+  hver tur (`#/tur/<id>`).
 - `Cache-Control: private, max-age=60`. Søketeksten logges aldri.

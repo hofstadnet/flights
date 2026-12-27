@@ -120,6 +120,7 @@ test('kort: egne turer, klubben i dag og oppgaver, etter kontrakten', async () =
   const by = Object.fromEntries(r.json.cards.map((c) => [c.id, c]));
   assert.deepEqual(Object.keys(by).sort(), ['klubben-i-dag', 'mine-turer', 'oppgaver']);
   assert.deepEqual(by['mine-turer'].rows.map((x) => x.label), ['Prøvetoppen', 'Testlia'], 'nyeste først, navnet fra registeret');
+  assert.deepEqual(by['mine-turer'].rows.map((x) => x.href), ['#/tur/eier1', '#/tur/eier2'], 'hver rad lenker til turen');
   assert.match(by['mine-turer'].rows[0].value, /^I dag · 1 t 20 min · 12,4 km$/);
   // Medlemmets private tur telles ikke, klubbturen gjør det
   const club = by['klubben-i-dag'].rows;

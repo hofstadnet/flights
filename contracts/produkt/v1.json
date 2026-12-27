@@ -18,7 +18,7 @@
       }
     },
     "row": { "type": "object", "required": ["label"], "additionalProperties": false,
-      "properties": { "label": { "$ref": "#/$defs/label" }, "value": { "$ref": "#/$defs/note" }, "tone": { "$ref": "#/$defs/tone" } } },
+      "properties": { "label": { "$ref": "#/$defs/label" }, "value": { "$ref": "#/$defs/note" }, "tone": { "$ref": "#/$defs/tone" }, "href": { "$ref": "#/$defs/href" } } },
     "card": {
       "type": "object", "required": ["id", "title", "priority", "kind"], "additionalProperties": false,
       "properties": {
