@@ -4,7 +4,8 @@
 //
 // Bare siden selv (/ og /index.html) sendes videre. API-et (også det åpne API-et, MCP, innloggingen og koblingen til
 // appen), filene og bokmerket (js/bokmerke.js) blir. Forespørsler fra den samlede siden (overskriften X-HN-App over
-// bindingen) og ?egen (det som bare brukes her: tokener, administrasjon og koblingen til appen) sendes aldri videre.
+// bindingen), ?egen (det som bare brukes her: tokener, administrasjon og koblingen til appen) og ?fl= (vinduet
+// bokmerket åpner på egen adresse, som snakker med kilden med postMessage) sendes aldri videre.
 // /sw.js svarer med en service worker som tømmer egne mellomlagre og avregistrerer seg.
 
 export const APP_HEADER = 'X-HN-App';
@@ -24,7 +25,7 @@ export function appRedirect(req, env) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return null;
   const url = new URL(req.url);
   // Lokalt (npm run dev og nettlesertestene) er alt som før
-  if (url.searchParams.has('egen') || url.hostname === 'localhost' || url.hostname === '127.0.0.1') return null;
+  if (url.searchParams.has('egen') || url.searchParams.has('fl') || url.hostname === 'localhost' || url.hostname === '127.0.0.1') return null;
   if (url.pathname === '/sw.js') return new Response(KILL_SW, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (url.pathname !== '/' && url.pathname !== '/index.html') return null;
   return new Response(null, { status: 302, headers: { Location: `${base}/${url.search}`, 'Cache-Control': 'no-store' } });

@@ -42,13 +42,19 @@ export function pilotStats(rows) {
     const ys = years.get(y) || { year: y, n: 0, sec: 0, km: 0, best: 0 };
     ys.n++; ys.sec += d; ys.km += k; ys.best = Math.max(ys.best, k); years.set(y, ys);
     const site = String(f.launchName || '').slice(0, 80);
-    if (site) sites.set(site, (sites.get(site) || 0) + 1);
+    if (site) {
+      const x = sites.get(site) || { n: 0, siteId: null };
+      x.n++;
+      // Flystedet i Flylogg, så profilen kan lenke til det (samme id som i turene piloten viser)
+      if (!x.siteId && typeof f.siteId === 'string' && /^[\w:-]{1,80}$/.test(f.siteId)) x.siteId = f.siteId;
+      sites.set(site, x);
+    }
     const c = String(f.category || 'PG').slice(0, 10); cats.set(c, (cats.get(c) || 0) + 1);
   }
   return {
     n, sec: Math.round(sec), km: Math.round(km * 10) / 10, best: Math.round(best * 10) / 10, last,
     years: [...years.values()].sort((a, b) => b.year.localeCompare(a.year)).map((y) => ({ ...y, km: Math.round(y.km * 10) / 10, best: Math.round(y.best * 10) / 10 })),
-    sites: [...sites.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, n: count })),
+    sites: [...sites.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([name, x]) => ({ name, n: x.n, ...(x.siteId ? { siteId: x.siteId } : {}) })),
     cats: Object.fromEntries(cats),
   };
 }

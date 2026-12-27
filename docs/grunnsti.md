@@ -14,13 +14,18 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Service workeren** for «del til» registreres som `sw.js`, så omfanget blir mappen siden står i, og den regner
   adressene ut fra omfanget.
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
-- **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket lages med adressen
-  siden står på (`SITE_BASE` i `public/js/app.js`), så det henter koden og åpner vinduet under `/flylogg/` når det er
-  laget der. Koblingen til appen (`/api/app/connect`), tokenene og administrasjonen brukes på egen adresse. Under en sti
-  viser de sidene en lenke dit (`ownSiteNote`).
+- **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
+  Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.
+- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app.js`) lenker tokenene (API og
+  MCP), Brukere, Status, koblingen til appen og «Gi turene til brukeren» til flights.hofstad.net med ↗, i stedet for å
+  feile. Bokmerket lages med Flyloggs egen adresse, driftsprikken i toppfeltet vises ikke (api/v1/health er stoppet), og
+  lenkene til Været og Status på forsiden går til `../vaeret/` og `../status/` (`data-app-href`). Stasjonene på turen og
+  i dagsforslaget lenker til Været (`/vaeret/#/stasjon/<id>` under app, ellers wx.hofstad.net).
+  `tests/e2e/grunnsti.spec.mjs` prøver dette bak en oppdiktet vert.
 - **Overgangen fra flights.hofstad.net:** med `APP_REDIRECT` i `wrangler.jsonc` sender Workeren siden (`/` og
   `/index.html`) videre til `app.hofstad.net/flylogg/` med samme spørring (`src/redirect.js`). API-et, det åpne API-et,
-  MCP, filene og `js/bokmerke.js` blir. `?egen` og forespørsler fra den samlede siden (`X-HN-App`) sendes aldri videre,
+  MCP, filene og `js/bokmerke.js` blir. `?egen` (lenkene ↗ til egen adresse), `?fl=` (bokmerket, som fortsatt går til egen adresse) og forespørsler fra
+  den samlede siden (`X-HN-App`) sendes aldri videre,
   og lokalt er alt som før. `/sw.js` på egen adresse gir en service worker som rydder og avregistrerer seg, så «del
   til» må legges inn på nytt fra app.hofstad.net/flylogg/. Ta bort `APP_REDIRECT` og publiser for å gå tilbake.
 - **Lagring i nettleseren:** nøklene begynner med `flylogg.`, og mellomlageret og IndexedDB har `flylogg` i navnet, så de
@@ -39,7 +44,7 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 |---|---|
 | `api/produkt/v1/meny` | Som sidemenyen: Meg (Oversikt, Logg tur som pluss-knappen, Turer, Utstyr, Oppgaver, Innstillinger) og Fellesskap (Søk, Dagsvisning, Klubb, Konkurranser, Flysteder), med ikon og gruppe |
 | `api/produkt/v1/kort` | Mine siste turer, Klubben i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
-| `api/produkt/v1/sok?q=` | Flysteder, piloter og turer, høyst 8 treff |
+| `api/produkt/v1/sok?q=` | Flysteder (egne og fra startstedsregisteret, `#/flysted/fl-<id>`), piloter og turer, høyst 8 treff |
 
 - Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.
 - Det samme brukeren ser i Flylogg: turene etter synligheten på hver tur, pilotene etter valget for statistikken, og

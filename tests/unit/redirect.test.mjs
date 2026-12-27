@@ -7,7 +7,6 @@ const req = (path, init = {}) => new Request(`https://flylogg.example.invalid${p
 
 test('siden sendes videre til den samlede siden med samme spørring', () => {
   assert.equal(appRedirect(req('/'), env).headers.get('Location'), 'https://app.example.invalid/flylogg/');
-  assert.equal(appRedirect(req('/?fl=123'), env).headers.get('Location'), 'https://app.example.invalid/flylogg/?fl=123');
   assert.equal(appRedirect(req('/index.html'), env).status, 302);
 });
 
@@ -20,6 +19,7 @@ test('API, filer, bokmerket og innlogging blir på egen adresse', () => {
 
 test('?egen, den samlede siden, lokalt og uten bryter: som før', () => {
   assert.equal(appRedirect(req('/?egen'), env), null);
+  assert.equal(appRedirect(req('/?fl=123'), env), null);
   assert.equal(appRedirect(req('/', { headers: { 'X-HN-App': '1' } }), env), null);
   assert.equal(appRedirect(new Request('http://localhost:4341/'), env), null);
   assert.equal(appRedirect(req('/'), { APP_ORIGINS: 'https://app.example.invalid' }), null);

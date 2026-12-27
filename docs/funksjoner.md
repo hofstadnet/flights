@@ -864,6 +864,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 - I lista over pilotene i Dagsvisning går navnet til piloten og startstedet til flystedet (`#/flysted/<id>`). En
   klubbtur som ikke er nær et flysted i Flylogg, går til startstedet hos kilden (`#/flysted/fl-<id>`). Det samme
   gjelder startstedet på en klubbtur.
+- Flere steder lenker videre: datoen på turen går til dagen i Dagsvisning, startstedene fra registeret i lista og på
+  kartet under Flysteder går til flystedet i Flylogg (`#/flysted/fl-<id>?fane=info`), og «Mest brukte startsteder» på
+  pilotprofilen går til flystedet. Værstasjonene under «Målt ved værstasjonene» på turen og i dagsforslaget går til
+  stasjonen i Været.
 - Utvalg i dagsvisningen: område, klubb, pilot og flysted. Et område er turer som tok av innen 40 km fra hverandre,
   og heter etter flystedet med flest turer der. Som standard vises området der du fløy, ellers det med flest turer.
   «Alle områder» viser alle stedene. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot

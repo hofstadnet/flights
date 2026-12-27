@@ -147,7 +147,22 @@ export async function search(env, me, q) {
   if (v.length < LIMITS.qMin) return { v: 1, hits: [] };
   const sites = await sitesFor(env, me);
   const steder = [...sites.values()].filter((s) => norm(s.name).includes(v))
-    .map((s) => ({ kind: 'sted', label: s.name, sub: join('Flysted', s.ele != null ? `${s.ele} moh` : ''), href: '#/flysted/' + encodeURIComponent(s.id) })).sort(byRank(v));
+    .map((s) => ({ kind: 'sted', label: s.name, sub: join('Flysted', s.ele != null ? `${s.ele} moh` : ''), href: '#/flysted/' + encodeURIComponent(s.id) }));
+  // Startstedsregisteret (fl_sites), som søket i Flylogg (#/sok): hvert sted har egen side (#/flysted/fl-<startId>)
+  try {
+    const words = String(q).trim().slice(0, LIMITS.qMax).split(/[\s,]+/).filter((w) => w.length >= LIMITS.qMin).slice(0, 4);
+    if (words.length) {
+      const { results } = await env.DB.prepare(`SELECT start_id, name, ele FROM fl_sites WHERE ${words.map((_, i) => `name LIKE ?${i + 1}`).join(' AND ')} ORDER BY length(name) LIMIT 20`)
+        .bind(...words.map((w) => `%${w}%`)).all();
+      const names = new Set(steder.map((x) => norm(x.label)));
+      for (const r of results) {
+        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name))) continue;
+        names.add(norm(r.name));
+        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
+      }
+    }
+  } catch { /* uten registeret */ }
+  steder.sort(byRank(v));
 
   // Brukerne av Flylogg som viser statistikken sin for deg (samme regel som Piloter), og klubbpilotene du har hentet
   const { results: users } = await env.DB.prepare(`SELECT u.id, u.full_name, u.name, u.club, c.short AS club_short, k.value AS profile FROM users u

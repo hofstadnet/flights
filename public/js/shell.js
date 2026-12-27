@@ -8,7 +8,8 @@
 // - Svarer ikke Konto, får siden tomme filer (og en mountShell som ikke gjør noe), og det gamle står igjen.
 // - Med det felles toppfeltet står det som var nederst i sidemenyen og ikke er i menyen (Innstillinger, Personvern og
 //   Logg ut), i bunnteksten (#app-foot).
-// - Driftsprikken er Flyloggs egen helsesjekk (api/v1/health): ok eller noe som ikke virker.
+// - Driftsprikken er Flyloggs egen helsesjekk (api/v1/health): ok eller noe som ikke virker. Under den samlede siden
+//   (/flylogg/ på app.hofstad.net) stoppes api/v1/, så der vises ingen prikk.
 // Adressene regnes fra siden (document.baseURI), fordi denne fila ligger under v/<sum>/ i bygget (scripts/dist.mjs).
 
 const at = (p) => new URL(p, document.baseURI).href;
@@ -44,7 +45,8 @@ async function mount(items) {
   let mod;
   try { mod = await import(at('konto/shell/v1/shell.js')); } catch { return false; }
   if (typeof mod.mountShell !== 'function') return false;
-  try { await mod.mountShell({ part: 'flylogg', items, health, root: at('./') }); } catch { /* sjekkes under */ }
+  const inApp = /^\/flylogg\//.test(location.pathname);
+  try { await mod.mountShell({ part: 'flylogg', items, ...(inApp ? {} : { health }), root: at('./') }); } catch { /* sjekkes under */ }
   // Den tomme reserven fra src/konto.js gjør ingenting: da står det gamle igjen
   return document.body.classList.contains('hn-shell');
 }
