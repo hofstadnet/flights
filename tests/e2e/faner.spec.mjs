@@ -111,14 +111,17 @@ test('andre brukere ser brukerne under Piloter, og fanene får plass på smal sk
   await expect.poll(() => hash(page)).toBe('#/klubbpiloter');
   await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Vinger']);
   await page.unroute('**/api/ext/clubs');
-  // Eieren har alle tre fanene, på én rad
+  // Eieren har alle tre fanene, på én rad, i begge designene
   await login(page, 'kristoffer');
   await open(page, '#/klubbpiloter');
   await expect(tabs(page)).toHaveCount(3);
-  const box = await tabs(page).evaluateAll((l) => l.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, h: r.height }; }));
-  expect(new Set(box.map((b) => b.top)).size).toBe(1);
-  expect(Math.max(...box.map((b) => b.right))).toBeLessThanOrEqual(390);
-  expect(Math.min(...box.map((b) => b.h))).toBeGreaterThanOrEqual(24);
+  for (const design of ['flylogg', 'fjord']) {
+    await page.evaluate((d) => { document.documentElement.dataset.design = d; }, design);
+    const box = await tabs(page).evaluateAll((l) => l.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, h: r.height }; }));
+    expect(new Set(box.map((b) => b.top)).size, design).toBe(1);
+    expect(Math.max(...box.map((b) => b.right)), design).toBeLessThanOrEqual(390);
+    expect(Math.min(...box.map((b) => b.h)), design).toBeGreaterThanOrEqual(24);
+  }
   expect(problems).toEqual([]);
 });
 

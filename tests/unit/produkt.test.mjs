@@ -99,6 +99,10 @@ test('meny: følger kontrakten, høyst ett hovedpunkt, og kan mellomlagres priva
   assert.equal(r.status, 200);
   check('meny', r.json);
   assert.equal(r.json.items.filter((x) => x.primary).length, 1);
+  // Samme punkter og grupper som Flyloggs egen sidemeny, med ikon på alle
+  assert.deepEqual(r.json.items.map((x) => `${x.group}/${x.id}`), ['Meg/oversikt', 'Meg/logg', 'Meg/turer', 'Meg/utstyr', 'Meg/oppgaver',
+    'Fellesskap/sok', 'Fellesskap/dag', 'Fellesskap/klubb', 'Fellesskap/konkurranser', 'Fellesskap/flysteder']);
+  assert.ok(r.json.items.every((x) => x.icon));
   assert.equal(r.headers.get('Cache-Control'), 'private, max-age=60');
   assert.equal((await call(MEDLEM, '/produkt/v1/meny', { method: 'POST', body: {} })).status, 405);
 });

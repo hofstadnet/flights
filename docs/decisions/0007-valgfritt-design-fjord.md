@@ -1,6 +1,6 @@
 # 0007: Valgfritt design «Fjord» ved siden av standarddesignet
 
-- **Status:** Erstattet av [0035](0035-felles-utseende-fra-konto.md)
+- **Status:** Vedtatt
 
 ## Bakgrunn
 Det var ønske om å kunne se Flylogg i et annet, strammere uttrykk uten å miste dagens design: himmelblått og

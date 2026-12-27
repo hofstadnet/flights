@@ -30,7 +30,7 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 
 | Adresse | Svar |
 |---|---|
-| `api/produkt/v1/meny` | Oversikt, Logg tur (pluss-knappen), Turer, Flysteder, Klubb, Oppgaver, Dagsvisning og Utstyr |
+| `api/produkt/v1/meny` | Som sidemenyen: Meg (Oversikt, Logg tur som pluss-knappen, Turer, Utstyr, Oppgaver) og Fellesskap (Søk, Dagsvisning, Klubb, Konkurranser, Flysteder), med ikon og gruppe |
 | `api/produkt/v1/kort` | Mine siste turer, Klubben i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
 | `api/produkt/v1/sok?q=` | Flysteder, piloter og turer, høyst 8 treff |
 
@@ -40,5 +40,6 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 - Adressene er sidene i Flylogg etter `#` (`#/turer`), relative til `/flylogg/`. Radene i Mine siste turer lenker til
   hver tur (`#/tur/<id>`).
 - `Cache-Control: private, max-age=60`. Søketeksten logges aldri.
-- Menyen har ikoner fra fellespakken (`icon`), og den samme menyen brukes i det felles toppfeltet på flights.hofstad.net
-  (`public/js/shell.js`, [beslutning 0035](decisions/0035-felles-utseende-fra-konto.md)).
+- Menyen har ikoner fra fellespakken (`icon`) og gruppene fra sidemenyen (`group`). Flylogg selv bruker ikke det
+  felles toppfeltet ennå: det ble prøvd og tatt tilbake 27.12.2026, fordi siden mistet preget sitt. Det gjøres på nytt
+  når fellespakken ser ut som Flylogg.
