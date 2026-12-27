@@ -1,7 +1,7 @@
 # Under en sti
 
-Flylogg kan også stå under en sti på en annen adresse, for eksempel `/flylogg/` på en samlet side, i tillegg til på
-egen adresse. Det er forberedt, men ikke tatt i bruk. Den samlede siden sender da `/flylogg/…` videre hit uten stien,
+Flylogg kan også stå under en sti på en annen adresse, for eksempel `/flylogg/` på den samlede siden app.hofstad.net, i
+tillegg til på egen adresse. Den samlede siden sender da `/flylogg/…` videre hit uten stien,
 så Workeren ser de samme adressene som før. For at siden skal virke begge steder:
 
 - **Relative adresser i `public/`.** Egne filer og API-et skrives uten skråstrek først: `js/app.js`, `api/flights`,
@@ -21,3 +21,22 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Endringer fra den samlede siden:** CSRF-sjekken godtar også opphavene i `APP_ORIGINS` (`wrangler.jsonc`,
   `src/origin.js`), så lagring virker under `/flylogg/` på app.hofstad.net (beslutning 0002 i hofstadnet/app). Det åpne
   API-et, MCP, administrasjon og tokener stoppes av den samlede siden og brukes bare her.
+
+## Den samlede siden
+
+Skallet på app.hofstad.net henter meny, kort til «I dag» og treff i søket fra hver del, etter kontrakten i
+hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produkt.js`, og svarene følger skjemaet i
+`contracts/produkt/v1.json` (`tests/unit/produkt.test.mjs`):
+
+| Adresse | Svar |
+|---|---|
+| `api/produkt/v1/meny` | Oversikt, Logg tur (pluss-knappen), Turer, Flysteder, Klubb, Oppgaver, Dagsvisning og Utstyr |
+| `api/produkt/v1/kort` | Mine siste turer, Klubben i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
+| `api/produkt/v1/sok?q=` | Flysteder, piloter og turer, høyst 8 treff |
+
+- Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.
+- Det samme brukeren ser i Flylogg: turene etter synligheten på hver tur, pilotene etter valget for statistikken, og
+  klubbpilotene bare for den som har hentet dem. Klubbkortet viser ingen navn.
+- Adressene er sidene i Flylogg etter `#` (`#/turer`), relative til `/flylogg/`. Radene i Mine siste turer lenker til
+  hver tur (`#/tur/<id>`).
+- `Cache-Control: private, max-age=60`. Søketeksten logges aldri.

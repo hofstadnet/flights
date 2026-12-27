@@ -90,6 +90,7 @@ Publiseringen er beskrevet i [beslutning 0015](decisions/0015-publisering-etter-
 | Klubbturer fra kilden | `extsync.js`, `ext.js`, `extstats.js`, `clubstats.js`, `quality.js` |
 | Startsteder | `flsites.js` |
 | Åpent API og MCP | `publicapi.js` |
+| Meny, kort og søk til den samlede siden ([grunnsti.md](grunnsti.md#den-samlede-siden)) | `produkt.js` |
 | Koblinger ut | `sources.js` (oppsettet for kildene, [kilder.md](kilder.md)), `outbound.js`, `applink.js`, `weather.js`, `forecast.js`, `klaff.js`, `stations.js`, `competitions.js` |
 | Databasene | `db.js`, `extdb.js`, `migrate.js` |
 | Drift | `status.js`, `log.js`, `audit.js`, `backup.js` |

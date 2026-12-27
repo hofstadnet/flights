@@ -44,6 +44,7 @@ import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
+import { produktRoutes } from './produkt.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
@@ -306,6 +307,9 @@ async function api(req, env, url) {
   }
 
   const me = await currentUser(req, env, url);
+  // Meny, kort og søk til den samlede siden (src/produkt.js). Uten tilgang er svarene tomme, ikke 403, så skallet hopper over delen.
+  const prr = await produktRoutes(path, m, env, url, me, { json, err });
+  if (prr) return prr;
   // Access slipper inn alle som logger inn med Google (beslutning 0008). En gyldig innlogging uten tilgang får 403, så
   // forsiden kan si det i stedet for å be om innlogging på nytt.
   if (!me && !dev && await accessEmail(req, env)) return err(403, 'Kontoen har ikke tilgang til Flylogg');
