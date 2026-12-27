@@ -11,18 +11,21 @@ import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
-export const LIMITS = { items: 8, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
+export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
 
-// icon: navnet på ikonet i fellespakken (konto/shell/v1/icons.js i hofstadnet/account)
+// Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
+// (konto/shell/v1/icons.js i hofstadnet/account). Et ikon pakken ikke har ennå, vises ikke. group: overskriften i menyen.
 const MENU = [
-  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt', icon: 'graf' },
-  { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true, icon: 'pluss' },
-  { id: 'turer', label: 'Turer', href: '#/turer', icon: 'liste' },
-  { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'kart' },
-  { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'konto' },
-  { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'stjerne' },
-  { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'tid' },
-  { id: 'utstyr', label: 'Utstyr', href: '#/utstyr', icon: 'innstillinger' },
+  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt', icon: 'oversikt', group: 'Meg' },
+  { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true, icon: 'pluss', group: 'Meg' },
+  { id: 'turer', label: 'Turer', href: '#/turer', icon: 'liste', group: 'Meg' },
+  { id: 'utstyr', label: 'Utstyr', href: '#/utstyr', icon: 'utstyr', group: 'Meg' },
+  { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'oppgaver', group: 'Meg' },
+  { id: 'sok', label: 'Søk', href: '#/sok', icon: 'sok', group: 'Fellesskap' },
+  { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'dag', group: 'Fellesskap' },
+  { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
+  { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
+  { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'sted', group: 'Fellesskap' },
 ];
 
 /** Tomme svar: brukeren har ikke tilgang til Flylogg. */

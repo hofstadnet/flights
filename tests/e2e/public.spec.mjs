@@ -67,23 +67,42 @@ test('etter innloggingen åpnes siden man var på, og sidemenyen lenker til pers
   expect(problems).toEqual([]);
 });
 
-test('det valgfrie designet er tatt bort, og et gammelt valg ryddes', async ({ page }) => {
+test('designet kan byttes til Fjord og tilbake, og valget huskes på tvers av sidene', async ({ page }) => {
   const problems = watch(page);
   await offline(page);
-  await page.addInitScript(() => localStorage.setItem('flylogg.design', JSON.stringify('fjord')));
+  // Fargene under gjelder lys visning (mørk er standard)
+  await page.addInitScript(() => localStorage.setItem('flylogg.theme', JSON.stringify('light')));
   await page.goto('/');
   const html = page.locator('html');
-  await expect(html).not.toHaveAttribute('data-design', /.*/);
-  await expect(page.locator('[data-design-set]')).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('flylogg.design'))).toBeNull();
-  // Uten Konto (lokalt) er fellespakken tom, og siden har sine egne farger og sidemenyen som reserve
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
+  await expect(page.locator('.pub-foot [data-design-set="flylogg"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('.pub-foot [data-design-set="fjord"]').click();
+  await expect(html).toHaveAttribute('data-design', 'fjord');
+  await expect(page.locator('.pub-foot [data-design-set="fjord"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pub-hero')).toHaveCSS('background-color', 'rgb(11, 35, 64)');
+  await expect(page.locator('.pub-feature').first()).toHaveCSS('border-top-left-radius', '4px');
+
+  // Valget huskes når siden lastes på nytt
+  await page.reload();
+  await expect(html).toHaveAttribute('data-design', 'fjord');
+  await expect(page.locator('.pub-foot [data-design-set="fjord"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Inne i appen: velgeren i sidemenyen bytter tilbake
+  await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('gjest', 'Test'))]);
   await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('.side')).toHaveCSS('background-color', 'rgb(11, 35, 64)');
+  // Velgeren i sidemenyen vises på brede skjermer. På smale ligger den under Innstillinger › Konto.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.locator('.side')).toBeVisible();
-  await expect(page.locator('#app-foot')).toBeHidden();
-  await expect(page.locator('body')).not.toHaveClass(/hn-shell/);
+  await page.locator('.side-design [data-design-set="flylogg"]').click();
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('flylogg.design')))).toBe('flylogg');
+  // Et ukjent design i lagringen gir standarddesignet
+  await page.evaluate(() => localStorage.setItem('flylogg.design', JSON.stringify('ukjent')));
+  await page.reload();
+  await expect(html).toHaveAttribute('data-design', 'flylogg');
   expect(problems).toEqual([]);
 });
 
@@ -96,8 +115,8 @@ test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('gjest', 'Test'))]);
   await expect(page.locator('#app')).toBeVisible();
-  {
-    const design = 'standard';
+  for (const design of ['flylogg', 'fjord']) {
+    await page.evaluate((d) => Theme.setDesign(d), design);
     for (const width of [320, 390, 768, 1000, 1001, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       for (const sel of ['#logout', '.me .setlink']) {
@@ -112,13 +131,16 @@ test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det
   }
   await expect(page.locator('#logout')).toHaveAccessibleName('Logg ut');
 
-  // Tema og Logg ut finnes også under Innstillinger, som er veien til dem på smal skjerm
+  // Tema, design og Logg ut finnes også under Innstillinger, som er veien til dem på smal skjerm
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator('.me .setlink').click();
   await expect(page.locator('#setlogout')).toBeVisible();
   await page.locator('[data-theme-pick="dark"]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('[data-theme-pick="dark"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#view [data-design-set="flylogg"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-design', 'flylogg');
+  await expect(page.locator('#view [data-design-set="flylogg"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-theme-pick="auto"]').click();
 
   // En annen bruker i samme nettleser ser ikke tidene den forrige lagret
@@ -127,11 +149,11 @@ test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det
   await expect(page.locator('#app')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('flylogg.extAir'))).toBeNull();
 
-  // Utlogging sletter dem, mens temaet blir liggende
+  // Utlogging sletter dem, mens tema og design blir liggende
   await page.evaluate(() => Store.LS.set('extAir', { demo: [1000, 2000] }));
   await Promise.all([page.waitForEvent('load'), page.locator('#logout').click()]);
   await expect(page.locator('#login')).toBeVisible();
-  expect(await page.evaluate(() => [localStorage.getItem('flylogg.extAir'), JSON.parse(localStorage.getItem('flylogg.theme'))])).toEqual([null, 'auto']);
+  expect(await page.evaluate(() => [localStorage.getItem('flylogg.extAir'), JSON.parse(localStorage.getItem('flylogg.design'))])).toEqual([null, 'flylogg']);
   expect((await page.request.get('/api/me')).status()).toBe(401);
   expect(problems).toEqual([]);
 });

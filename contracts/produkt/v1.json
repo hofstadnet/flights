@@ -13,9 +13,10 @@
       "type": "object", "required": ["v", "items"], "additionalProperties": false,
       "properties": {
         "v": { "const": 1 },
-        "items": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["id", "label", "href"], "additionalProperties": false,
+        "items": { "type": "array", "maxItems": 12, "items": { "type": "object", "required": ["id", "label", "href"], "additionalProperties": false,
           "properties": { "id": { "$ref": "#/$defs/id" }, "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" }, "primary": { "type": "boolean" },
-            "icon": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "$comment": "Navnet på ikonet i fellespakken (konto/shell/v1/icons.js)" } } } }
+            "icon": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "$comment": "Navnet på ikonet i fellespakken (konto/shell/v1/icons.js)" },
+            "group": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^<>]*$", "$comment": "Overskriften punktet står under i menyen. Gruppene vises i den rekkefølgen de først dukker opp" } } } }
       }
     },
     "row": { "type": "object", "required": ["label"], "additionalProperties": false,

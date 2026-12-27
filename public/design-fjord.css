@@ -1,0 +1,157 @@
+/* =====================================================================
+   Design «Fjord»: et valgfritt design lagt over Flylogg.
+   Gjelder bare når <html data-design="fjord"> (velges i sidemenyen eller nederst på de åpne sidene, se js/theme.js).
+   Samme oppsett som standarddesignet; bare farger, skrift, etiketter, hjørner og linjer endres.
+   Himmelblått og marineblått i stedet for lime og marine, Inter Tight i tall og overskrifter, IBM Plex Mono i
+   etiketter, tynne linjer i stedet for skygger, og oransje bare som liten detalj.
+   ===================================================================== */
+:root[data-design="fjord"] {
+  --lime: #F2A33A; --orange: #F2A33A; --marine: #0B2340; --blue: #1569A8; --ice: #5FB0EA;
+  --bg: #EEF2F7; --surface: #fff; --surface-2: #F5F8FB; --surface-3: #E2EAF3; --hover: #E9EFF6;
+  --ink: #0E1B2B; --text: #2B3A4D; --soft: #56657A; --rule: #CCD7E4; --line: #E2EAF3;
+  --lime-soft: #E3EDF7; --side-bg: #0B2340; --glass: rgb(255 255 255 / .9);
+  --primary: #1569A8; --on-primary: #fff; --primary-hover: #0B2340; --link: #1569A8; --accent: #1569A8;
+  --bar: #1F86D1; --chart-grid: #E2EAF3; --chart-text: #56657A; --chart-label: #0E1B2B; --sky: #C9DBEA;
+  --rec-a: #16365C; --rec-b: #0B2340; --rec-c: #07182C; --rec-text: #CFE0EF;
+  --badge-pg: #D8E8F6; --badge-pg-t: #12507F; --badge-spg: #FBE3CC; --badge-spg-t: #8A4310;
+  --warn-bg: #FDF1E1; --warn-t: #7A4210; --demo-bg: #FDF1E1; --demo-t: #7A4210;
+  --r: 4px; --R: 4px;
+  --shadow: 0 0 0 1px var(--rule); --shadow-hi: 0 0 0 1px var(--blue);
+  --display: "Inter Tight", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter Tight", "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --side-text: #C9D6E2; --side-soft: #94AEC7; --side-hover: #16365C; --side-active: #1569A8;
+}
+:root[data-design="fjord"][data-theme="dark"] {
+  --marine: #07182C; --blue: #8CCAF4; --ice: #5FB0EA;
+  --bg: #0B131D; --surface: #111C29; --surface-2: #142233; --surface-3: #16263A; --hover: #1A2C42;
+  --ink: #E6EDF5; --text: #C3D0DE; --soft: #9AABBF; --rule: #24364B; --line: #1B2B3E;
+  --lime-soft: rgb(95 176 234 / .1); --side-bg: #07182C; --glass: rgb(17 28 41 / .9);
+  --primary: #5FB0EA; --on-primary: #07182C; --primary-hover: #8CCAF4; --link: #8CCAF4; --accent: #8CCAF4;
+  --bar: #5FB0EA; --chart-grid: #1B2B3E; --chart-text: #9AABBF; --chart-label: #E6EDF5; --sky: #16263A;
+  --rec-a: #1D3A58; --rec-b: #12273F; --rec-c: #0B1A2C; --rec-text: #B5C8DB;
+  --badge-pg: #17324D; --badge-pg-t: #9CD0F2; --badge-spg: #44280F; --badge-spg-t: #F5B47E;
+  --warn-bg: #2E2114; --warn-t: #F5C69A; --demo-bg: #2E2114; --demo-t: #F5C69A;
+  --side-text: #C3D0DE; --side-soft: #94AEC7; --side-hover: #12273F; --side-active: #5FB0EA;
+}
+
+/* Skrift: tette, kraftige overskrifter og tall */
+:root[data-design="fjord"] body { font-feature-settings: normal; }
+:root[data-design="fjord"] h1 { font-weight: 800; letter-spacing: -.045em; line-height: 1; }
+:root[data-design="fjord"] h2 { font-weight: 800; letter-spacing: -.03em; }
+:root[data-design="fjord"] .kpi-v, :root[data-design="fjord"] .rec b, :root[data-design="fjord"] .season b,
+:root[data-design="fjord"] .last-stats b, :root[data-design="fjord"] .gear-stats b, :root[data-design="fjord"] .live b { font-weight: 800; letter-spacing: -.045em; }
+
+/* Mono-etiketter over tall, tabeller og menygrupper */
+:root[data-design="fjord"] .kpi-l, :root[data-design="fjord"] .rec span, :root[data-design="fjord"] .navh,
+:root[data-design="fjord"] .tbl th, :root[data-design="fjord"] .crumbs, :root[data-design="fjord"] .badge,
+:root[data-design="fjord"] .last-stats span, :root[data-design="fjord"] .gear-stats span, :root[data-design="fjord"] .live span,
+:root[data-design="fjord"] .fgrid label {
+  font-family: var(--mono); font-weight: 600; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+}
+/* Tallboksene er smale: tettere etiketter, så lange navn som «Arbeidsstigning» får plass */
+:root[data-design="fjord"] .kpi-l, :root[data-design="fjord"] .rec span { font-size: 10px; letter-spacing: .05em; }
+:root[data-design="fjord"] .badge { font-size: 10px; letter-spacing: .08em; border-radius: 0; padding: 3px 6px; }
+:root[data-design="fjord"] .crumbs a { color: var(--soft); }
+
+/* Flater: tynne linjer og nesten firkantede hjørner i stedet for skygger */
+:root[data-design="fjord"] .card, :root[data-design="fjord"] .kpi, :root[data-design="fjord"] .rec,
+:root[data-design="fjord"] .pub-feature, :root[data-design="fjord"] .login-card, :root[data-design="fjord"] dialog { border-radius: var(--R); }
+:root[data-design="fjord"] .card, :root[data-design="fjord"] .kpi { border: 1px solid var(--rule); box-shadow: none; }
+:root[data-design="fjord"] .kpi:hover { transform: none; border-color: var(--blue); box-shadow: none; }
+:root[data-design="fjord"] .kpi::before { display: none; }
+:root[data-design="fjord"] .rec { background: var(--rec-b); box-shadow: none; }
+:root[data-design="fjord"] .rec:hover { transform: none; background: var(--rec-a); box-shadow: none; }
+:root[data-design="fjord"] .tbl tr[data-href]:hover td, :root[data-design="fjord"] .tbl tr[data-t]:hover td { background: var(--lime-soft); }
+
+/* Knapper og faner */
+:root[data-design="fjord"] .btn { border-width: 1.5px; box-shadow: none; font-weight: 700; }
+:root[data-design="fjord"] .btn:hover { border-color: var(--blue); background: var(--surface); }
+:root[data-design="fjord"] .btn.primary, :root[data-design="fjord"] .player-ctl .btn { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+:root[data-design="fjord"] .btn.primary:hover, :root[data-design="fjord"] .player-ctl .btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+:root[data-design="fjord"] .tabs { border-radius: var(--r); }
+:root[data-design="fjord"] .tab { border-radius: 3px; font-weight: 700; }
+:root[data-design="fjord"] .tab.active { box-shadow: none; }
+:root[data-design="fjord"] .viz-tabs .tab { border-radius: var(--r); }
+:root[data-design="fjord"] .viz-tabs .tab.active { background: var(--ink); color: var(--bg); }
+:root[data-design="fjord"] input, :root[data-design="fjord"] select, :root[data-design="fjord"] textarea { border-radius: var(--r); }
+:root[data-design="fjord"] .alert { border-radius: var(--r); border-color: #F2C98F; }
+:root[data-design="fjord"] .toast { border-radius: var(--r); }
+:root[data-design="fjord"] ::selection { background: #CFE3F4; color: var(--ink); }
+:root[data-design="fjord"][data-theme="dark"] ::selection { background: #1D3A58; color: #fff; }
+:root[data-design="fjord"][data-theme="dark"] .toast { background: var(--primary); color: var(--on-primary); }
+:root[data-design="fjord"][data-theme="dark"] input[type=checkbox] { accent-color: var(--primary); }
+:root[data-design="fjord"][data-theme="dark"] .alert { border-color: #5A3E1C; }
+
+/* Sidemenyen: marineblå, med mono-overskrifter og himmelblå markering */
+:root[data-design="fjord"] .side { background: var(--side-bg); backdrop-filter: none; border-right: 0; color: var(--side-text); }
+:root[data-design="fjord"] .side .brand { color: #fff; }
+:root[data-design="fjord"] .brand .logo { background: transparent; border-radius: 0; }
+:root[data-design="fjord"] .brand .logo svg { fill: var(--ice); }
+:root[data-design="fjord"] .pub .brand .logo svg { fill: #1F86D1; }
+:root[data-design="fjord"] .navh { color: var(--side-soft); font-size: 10px; letter-spacing: .16em; }
+:root[data-design="fjord"] .side nav a { color: var(--side-text); border-radius: var(--r); font-weight: 600; }
+:root[data-design="fjord"] .side nav a:hover { background: var(--side-hover); color: #fff; }
+:root[data-design="fjord"] .side nav a.active { background: var(--side-active); color: var(--on-primary); box-shadow: none; }
+:root[data-design="fjord"] .side nav a.active .ni { stroke: currentColor; }
+:root[data-design="fjord"] .side nav a.cta { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px #F2A33A; }
+:root[data-design="fjord"] .side nav a.cta .ni { stroke: #F2A33A; }
+:root[data-design="fjord"] .side nav a.cta:hover { background: var(--side-hover); }
+:root[data-design="fjord"] .side nav a.cta.active { background: #F2A33A; color: #0B2340; box-shadow: none; }
+:root[data-design="fjord"] .side nav a.cta.active .ni { stroke: currentColor; }
+:root[data-design="fjord"] .me { background: var(--side-hover); color: #fff; border-radius: var(--r); }
+:root[data-design="fjord"] .me .fine { color: var(--side-soft); }
+:root[data-design="fjord"] .me .link:hover { background: var(--side-bg); color: #fff; }
+:root[data-design="fjord"] .avatar { background: var(--ice); color: #0B2340; font-family: var(--mono); font-size: 12px; }
+:root[data-design="fjord"] .side-foot a { color: var(--side-soft); }
+:root[data-design="fjord"] .theme { background: var(--side-hover); border-radius: var(--r); }
+:root[data-design="fjord"] .theme button { color: var(--side-soft); border-radius: 3px; }
+:root[data-design="fjord"] .theme button:hover { color: #fff; }
+:root[data-design="fjord"] .theme button[aria-pressed="true"] { background: var(--side-bg); color: #fff; box-shadow: none; }
+
+/* Menylinja nederst på smal skjerm: samme farger som sidemenyen */
+:root[data-design="fjord"] .tabbar { background: var(--side-bg); border-top: 0; }
+:root[data-design="fjord"] .tabbar > a, :root[data-design="fjord"] .tabbar > button { color: var(--side-text); }
+:root[data-design="fjord"] .tabbar > a.active:not(.cta), :root[data-design="fjord"] .tabbar > button.active, :root[data-design="fjord"] .tabbar > button[aria-expanded="true"] { color: #fff; box-shadow: inset 0 3px 0 var(--ice); }
+:root[data-design="fjord"] .tabbar > a.cta { color: #fff; }
+:root[data-design="fjord"] .tabbar > a.cta.active .ni { box-shadow: 0 0 0 2px var(--side-bg), 0 0 0 4px #fff; }
+:root[data-design="fjord"] .tabbar a:focus-visible, :root[data-design="fjord"] .tabbar button:focus-visible { outline-color: var(--ice); }
+:root[data-design="fjord"] .moremenu a:focus-visible { outline-color: var(--link); }
+:root[data-design="fjord"] .moremenu a { border-radius: var(--r); }
+
+/* Designvelgeren (finnes i begge designene) */
+.design { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-3); }
+.design button { border: 0; background: transparent; color: var(--soft); border-radius: 8px; padding: 4px 10px; font: 600 var(--fs-sm) var(--body); cursor: pointer; }
+.design button:hover { color: var(--ink); }
+.design button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+.side-design { display: flex; }
+.side-design button { flex: 1; }
+:root[data-design="fjord"] .design { border-radius: var(--r); }
+:root[data-design="fjord"] .design button { font: 600 10.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; border-radius: 3px; }
+:root[data-design="fjord"] .side-design { background: var(--side-hover); }
+:root[data-design="fjord"] .side-design button { color: var(--side-soft); }
+:root[data-design="fjord"] .side-design button:hover { color: #fff; }
+:root[data-design="fjord"] .side-design button[aria-pressed="true"] { background: var(--side-bg); color: #fff; box-shadow: none; }
+
+/* De åpne sidene: marineblå boks med mono-etikett, og nummererte funksjoner */
+:root[data-design="fjord"] .pub-nav a { border-radius: 0; padding: 6px 2px; margin: 0 8px; font-weight: 700; color: var(--ink); border-bottom: 2px solid transparent; }
+:root[data-design="fjord"] .pub-nav a:hover { background: transparent; border-color: #1F86D1; }
+:root[data-design="fjord"] .pub-nav a[aria-current="page"] { background: transparent; border-color: #1F86D1; }
+:root[data-design="fjord"] .pub-hero { border-radius: 6px; background: #0B2340; color: #CFE0EF; }
+:root[data-design="fjord"] .pub-hero h1 { font-size: clamp(34px, 5vw, 58px); letter-spacing: -.05em; line-height: .98; }
+:root[data-design="fjord"] .pub-hero h1::before { content: "flights.hofstad.net"; display: block; margin-bottom: 14px; font: 600 11px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9FD3F5; }
+:root[data-design="fjord"] .pub-lead { color: #E5EEF7; }
+:root[data-design="fjord"] .pub-text .pub-lead { color: var(--text); }
+:root[data-design="fjord"] .pub .login-card { border-radius: 6px; }
+:root[data-design="fjord"] .pub .login-card h2 { font-size: 26px; }
+:root[data-design="fjord"] .pub .sso { border-width: 1.5px; border-radius: var(--r); }
+:root[data-design="fjord"] .pub .sso:hover { border-color: #1F86D1; }
+:root[data-design="fjord"] .pub-features { gap: 12px; counter-reset: feature; }
+:root[data-design="fjord"] .pub-feature { border: 1px solid var(--rule); box-shadow: none; counter-increment: feature; transition: border-color .2s; }
+:root[data-design="fjord"] .pub-feature:hover { border-color: #1F86D1; }
+:root[data-design="fjord"] .pub-feature::before { content: counter(feature, decimal-leading-zero); display: block; margin-bottom: 6px; font: 600 11px/1.3 var(--mono); letter-spacing: .14em; color: var(--link); }
+:root[data-design="fjord"] .pub-feature h2 { font-size: 22px; letter-spacing: -.035em; }
+:root[data-design="fjord"] .pub-feature p { color: var(--soft); }
+:root[data-design="fjord"] .pub-text h1 { font-size: clamp(32px, 5vw, 48px); }
+:root[data-design="fjord"] .pub-foot { font: 600 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { :root[data-design="fjord"] .pub-feature { transition: none; } }
