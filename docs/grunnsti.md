@@ -14,8 +14,15 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Service workeren** for «del til» registreres som `sw.js`, så omfanget blir mappen siden står i, og den regner
   adressene ut fra omfanget.
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
-- **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
-  Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.
+- **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket lages med adressen
+  siden står på (`SITE_BASE` i `public/js/app.js`), så det henter koden og åpner vinduet under `/flylogg/` når det er
+  laget der. Koblingen til appen (`/api/app/connect`), tokenene og administrasjonen brukes på egen adresse. Under en sti
+  viser de sidene en lenke dit (`ownSiteNote`).
+- **Overgangen fra flights.hofstad.net:** med `APP_REDIRECT` i `wrangler.jsonc` sender Workeren siden (`/` og
+  `/index.html`) videre til `app.hofstad.net/flylogg/` med samme spørring (`src/redirect.js`). API-et, det åpne API-et,
+  MCP, filene og `js/bokmerke.js` blir. `?egen` og forespørsler fra den samlede siden (`X-HN-App`) sendes aldri videre,
+  og lokalt er alt som før. `/sw.js` på egen adresse gir en service worker som rydder og avregistrerer seg, så «del
+  til» må legges inn på nytt fra app.hofstad.net/flylogg/. Ta bort `APP_REDIRECT` og publiser for å gå tilbake.
 - **Lagring i nettleseren:** nøklene begynner med `flylogg.`, og mellomlageret og IndexedDB har `flylogg` i navnet, så de
   ikke kolliderer med de andre sidene. Unntaket er `lite3d`, som får prefiks før en samlet side tas i bruk. Det som er lagret på egen adresse, følger ikke med til en annen adresse.
 - **Endringer fra den samlede siden:** CSRF-sjekken godtar også opphavene i `APP_ORIGINS` (`wrangler.jsonc`,

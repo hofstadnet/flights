@@ -6,6 +6,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const NARROW = '(max-width: 1000px)'; // samme grense som i styles.css
   const view = $('#view');
   const TZ = 'Europe/Oslo';
+  // Under en sti på den samlede siden (app.hofstad.net/flylogg/, docs/grunnsti.md): adressen til siden (SITE_BASE) og Flyloggs
+  // egen adresse (OWN_SITE) for det som bare brukes der: tokener, administrasjon og koblingen til appen. ?egen gjør at
+  // egen adresse ikke sender videre til den samlede siden (src/redirect.js).
+  const SITE_BASE = location.origin + location.pathname.replace(/\/[^/]*$/, '');
+  const UNDER_PATH = SITE_BASE !== location.origin;
+  const OWN_SITE = UNDER_PATH && location.hostname.startsWith('app.') ? `${location.protocol}//flights.${location.hostname.slice(4)}` : location.origin;
+  const ownSiteNote = (what, hash) => `<p>${what} brukes på Flyloggs egen adresse: <a href="${OWN_SITE}/?egen${hash}">${new URL(OWN_SITE).host} ↗</a></p>`;
   const CATS = { PG: 'Paraglider', SPG: 'Speedflying (SPG)', TANDEM: 'Tandem', HG: 'Hang' };
   // Vingetype innen grenen: mini- og single skin-vinger glir annerledes og holdes for seg i sammenligninger
   const WING_TYPES = { '': 'Vanlig vinge', mini: 'Miniwing', single: 'Single skin' };
@@ -3298,6 +3305,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
 
   // Eieren av siden: brukerne, forespørsler og klubber
   async function pageUsers() {
+    if (UNDER_PATH && Store.me?.owner) { view.innerHTML = `<header class="page-head"><h1>Brukere</h1></header>${ownSiteNote('Brukere og tilganger', '#/brukere')}`; return; }
     if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Brukere</h1></header><p>Bare for eieren av siden.</p>'; return; }
     const [{ users }, { clubs }, access] = await Promise.all([Store.members.users(), Store.members.clubs(), Store.members.access()]);
     const opts = (sel) => `<option value="">Ingen klubb</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)}</option>`).join('')}`;
@@ -3367,6 +3375,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const JOB_TEXT = { copies: 'Turer registrert flere ganger', sums: 'Summer for klubbpiloter', classes: 'Klasser på klubbturer', gzip: 'Komprimering av klubbspor', raw: 'Slettede piloter i rådataene', weather: 'Modellvær til turene', forecast: 'Værvarsel for i morgen', klaff: 'Flydager til «dager som kan klaffe»', sites: 'Posisjon på startsteder', move: 'Flytting av klubbdata', trackstats: 'Analyse av klubbspor', competitions: 'Konkurranser', status: 'Måling av størrelse', audit: 'Rydding i revisjonsloggen', backup: 'Sikkerhetskopi' };
   const JOB_STATE = { ok: ['ok', 'OK'], failed: ['bad', 'Feilet'], late: ['bad', 'Forsinket'], never: ['', 'Ikke kjørt ennå'] };
   async function pageStatus() {
+    if (UNDER_PATH && Store.me?.owner) { view.innerHTML = `<header class="page-head"><h1>Status</h1></header>${ownSiteNote('Driftsstatusen', '#/status')}`; return; }
     if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Status</h1></header><p>Bare for eieren av siden.</p>'; return; }
     const stale = pageToken();
     let [s, log] = await Promise.all([Store.members.status(), Store.members.audit()]);
@@ -5964,6 +5973,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     access_denied: `Du avslo tilgangen hos ${APP_NAME}.`,
   };
   async function pageApp() {
+    if (UNDER_PATH) { view.innerHTML = `<header class="page-head"><h1>${APP_NAME}</h1></header>${ownSiteNote('Koblingen til appen', '#/app')}`; return; }
     const stale = pageToken();
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
     let st = { connected: false };
@@ -6638,7 +6648,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   async function pageSource() {
     // Bokmerket laster koden fra flyloggen hver gang (beslutning 0009). Reserven har hele koden i lenken.
     const bm = { host: window.Src.get('ext.host') || '', name: window.Src.label('ext', ''), page: window.Src.get('ext.page') || '' };
-    const code = window.HN_BOOKMARK(location.origin, false, bm), full = window.HN_BOOKMARK(location.origin, true, bm);
+    const code = window.HN_BOOKMARK(SITE_BASE, false, bm), full = window.HN_BOOKMARK(SITE_BASE, true, bm);
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${EXT_NAME}</h1></header>
       <section class="card">
@@ -7211,7 +7221,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
             <td class="r"><a class="btn sm" href="#/kilde">Åpne</a></td></tr>
         </tbody></table>
       </section>
-      <section class="card"><h2>API og MCP</h2>
+      <section class="card" id="tkcard"><h2>API og MCP</h2>
         <p class="muted small">Med et personlig token kan andre apper og AI-assistenter lese turene dine. Tokenet kan bare lese, aldri endre eller slette, og
           ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenet vises bare én gang. Behandle det som et passord.</p>
         <p><input id="tkname" aria-label="Navn på tokenet" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays" aria-label="Utløper etter"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option></select>
@@ -7222,13 +7232,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <details><summary>Slik bruker du det</summary>
           <p class="small">REST (JSON), med <code>Authorization: Bearer fll_…</code>:</p>
           <ul class="small">
-            <li><code>GET ${esc(location.origin)}/api/v1/me</code></li>
+            <li><code>GET ${esc(OWN_SITE)}/api/v1/me</code></li>
             <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
             <li><code>GET /api/v1/flights/{id}</code> og <code>/api/v1/flights/{id}/track</code> (sporfila)</li>
             <li><code>GET /api/v1/wings</code>, <code>/api/v1/takeoffs</code>, <code>/api/v1/stats?year=2026</code></li>
             <li><code>GET /api/v1/sites?start=235,331</code>, <code>?q=Andøya</code>, <code>?lat=68.8&amp;lon=16.4&amp;km=10</code> eller <code>?country=160&amp;limit=500&amp;offset=0</code> (startstedsregisteret fra ${EXT_NAME}: ID, navn, posisjon, høyde og beskrivelse)</li>
           </ul>
-          <p class="small">MCP (for AI-assistenter): legg til <code>${esc(location.origin)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
+          <p class="small">MCP (for AI-assistenter): legg til <code>${esc(OWN_SITE)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
             Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
         </details>
       </section>
@@ -7246,8 +7256,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">Ingen tokener.</p>';
       $$('[data-revoke]').forEach((b) => b.onclick = async () => { if (!confirm('Trekke tilbake tokenet? Programmer som bruker det, mister tilgangen med en gang.')) return; await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
     };
-    loadTokens();
-    $('#tknew').onclick = async () => {
+    // Tokenene lages og trekkes tilbake på Flyloggs egen adresse, ikke under den samlede siden
+    if (UNDER_PATH) $('#tkcard').innerHTML = `<h2>API og MCP</h2>${ownSiteNote('Tokener', '#/innstillinger')}`;
+    else loadTokens();
+    if (!UNDER_PATH) $('#tknew').onclick = async () => {
       const r = await Store.tokens.create($('#tkname').value, +$('#tkdays').value);
       $('#tkshow').innerHTML = `<div class="alert ok"><p>Kopier tokenet nå. Det vises ikke igjen.</p><p><input id="tkval" aria-label="Token" readonly style="width:100%;font-family:monospace"></p><button class="btn sm" id="tkcopy">Kopier</button></div>`;
       $('#tkval').value = r.token; $('#tkname').value = '';
