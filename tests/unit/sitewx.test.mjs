@@ -54,3 +54,22 @@ test('kamerabildet kommer gjennom Workeren, bare som bilde', async () => {
   assert.equal((await siteWxRoutes(env, '/sitewx/cam/kam-3', null, h, NOW)).status, 404);
   assert.equal(await siteWxRoutes(env, '/sitewx/cam/../x', null, h, NOW), null);
 });
+
+test('startstedene ved en stasjon: hovedstarten innen 5 km, nærmest først, høyst tre', async () => {
+  const { launchesNear } = await import('../../src/sitewx.js');
+  const sites = [
+    { site: 'provefjell', siteName: 'Prøvefjell', kind: 'launch', main: false, lat: 61.01, lon: 10.0, ele: 500 },
+    { site: 'provefjell', siteName: 'Prøvefjell', kind: 'launch', main: true, lat: 61.0, lon: 10.0, ele: 520 },
+    { site: 'provefjell', siteName: 'Prøvefjell', kind: 'landing', lat: 61.0, lon: 10.01 },
+    { site: 'langtunna', siteName: 'Langt unna', kind: 'launch', main: true, lat: 61.2, lon: 10.0 },
+    { site: 'nabo', siteName: 'Nabo', kind: 'launch', main: true, lat: 61.03, lon: 10.0, url: 'https://example.invalid/nabo' },
+  ];
+  const r = launchesNear(sites, 61.0, 10.0);
+  assert.deepEqual(r, [
+    { id: 'provefjell', name: 'Prøvefjell', lat: 61.0, lon: 10.0, elevation_m: 520, distance_km: 0 },
+    { id: 'nabo', name: 'Nabo', lat: 61.03, lon: 10.0, elevation_m: null, distance_km: 3.3 },
+  ]);
+  assert.equal(launchesNear(sites, 61.0, 10.0, 15).length, 2);
+  assert.throws(() => launchesNear(sites, 61, 10, 50), RangeError);
+  assert.throws(() => launchesNear(sites, 'x', 10), RangeError);
+});

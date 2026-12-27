@@ -822,6 +822,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   over bindingen (RPC `stationsNear` og `cameraImage`, `src/sitewx.js`), bare stasjoner og kameraer alle innloggede
   ser der. `GET /api/sitewx?lat=&lon=` gir `{ stations, cameras }`, og `GET /api/sitewx/cam/<id>` bildet gjennom
   Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner.
+- Veien andre veien: Været viser startstedet øverst på stasjonssiden med lenke til Info på stedssiden. Regelen er felles:
+  en stasjon hører til et startsted når hovedstarten ligger innen 5 km i luftlinje. Været spør over bindingen
+  (RPC `FlightsAccess.launchesNear(lat, lon, km)`, `src/sitewx.js`) og får bare id, navn, posisjon og høyde fra
+  registeret, høyst tre, nærmest først.
 - Har registeret lite tekst om stedet (ingen farer og ingen tekst om starten), eller ikke noe om det i det hele tatt,
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under

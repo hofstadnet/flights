@@ -44,7 +44,8 @@ import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
-import { siteWxRoutes } from './sitewx.js';
+import { siteWxRoutes, launchesNear } from './sitewx.js';
+import { loadSources, pick as cfgAt } from './sources.js';
 import { produktRoutes } from './produkt.js';
 
 const USERS = {
@@ -577,5 +578,10 @@ export default {
 export class FlightsAccess extends WorkerEntrypoint {
   async hasWeatherAccess(email) {
     return emailHasAccess(this.env, email);
+  }
+  /** Startstedene ved en værstasjon, for lenken fra stasjonssiden i Været (src/sitewx.js). Bare fra registeret. */
+  async launchesNear(lat, lon, km) {
+    const cfg = await loadSources(this.env);
+    return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined);
   }
 }
