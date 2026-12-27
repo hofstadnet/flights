@@ -20,7 +20,7 @@ andre data.
 |---|---|
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
-| Tema (lyst, mørkt, som systemet; mørkt er standard). Farger, skrift, toppfelt og meny fra fellespakken i Konto (beslutning 0035) | localStorage i nettleseren. Temaet også i informasjonskapselen `hn_visning` på hele domenet, så Været, Status og hofstad.net viser det samme (beslutning 0014 i hofstadnet-web). Bakgrunnen er lik som i Været og Status, med den samme svake gløden øverst i mørk visning |
+| Tema (lyst, mørkt, som systemet; mørkt er standard) og design (Flylogg eller Fjord) | localStorage i nettleseren. Temaet også i informasjonskapselen `hn_visning` på hele domenet, så Været, Status og hofstad.net viser det samme (beslutning 0014 i hofstadnet-web). Bakgrunnen er lik som i Været og Status, med den samme svake gløden øverst i mørk visning |
 | Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<sjekksum>`) og svarer `same` når kopien er lik. Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 
@@ -861,6 +861,9 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   turer sterkt, bare klubbturer svakere), og « » hopper til forrige eller neste måned med turer. ← → går mellom dager
   med turer, også dager med bare klubbspor. Den viser også klubbpiloter
   fra kilden med lagret spor samme dag, fra alle startsteder, bare for den som har hentet dem.
+- I lista over pilotene i Dagsvisning går navnet til piloten og startstedet til flystedet (`#/flysted/<id>`). En
+  klubbtur som ikke er nær et flysted i Flylogg, går til startstedet hos kilden (`#/flysted/fl-<id>`). Det samme
+  gjelder startstedet på en klubbtur.
 - Utvalg i dagsvisningen: område, klubb, pilot og flysted. Et område er turer som tok av innen 40 km fra hverandre,
   og heter etter flystedet med flest turer der. Som standard vises området der du fløy, ellers det med flest turer.
   «Alle områder» viser alle stedene. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot
