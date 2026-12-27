@@ -5827,10 +5827,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const one = (v) => (v == null ? '' : (Math.round(v * 10) / 10).toLocaleString('nb-NO'));
     // Pila peker dit vinden blåser (fra retningen + 180°)
     const arrow = (d) => (Number.isFinite(d) ? `<svg class="st-now-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 L12 13 L8 10.5 L4 13 Z" transform="rotate(${Math.round(d + 180)} 8 8)"/></svg>` : '');
-    const wxLink = (s) => 'https://wx.hofstad.net/#/stasjon/' + encodeURIComponent(s.no || s.id);
+    // Under app.hofstad.net (/flylogg/) går lenkene til Været der (/vaeret/), ellers til wx.hofstad.net
+    const wxBase = /^\/flylogg\//.test(location.pathname) ? '/vaeret/' : 'https://wx.hofstad.net/';
+    const inApp = wxBase === '/vaeret/', tgt = inApp ? '' : ' target="_blank" rel="noopener"';
+    const wxLink = (s) => wxBase + '#/stasjon/' + encodeURIComponent(s.no || s.id);
     const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
-    $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="https://wx.hofstad.net/" target="_blank" rel="noopener">Været ↗</a></div>
-      ${r.stations.length ? `<ul class="st-now-list">${r.stations.map((s) => `<li><a href="${esc(wxLink(s))}" target="_blank" rel="noopener"><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
+    $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
+      ${r.stations.length ? `<ul class="st-now-list">${r.stations.map((s) => `<li><a href="${esc(wxLink(s))}"${tgt}><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
         <span class="st-now-val">${s.wind_ms != null ? `${arrow(s.dir_deg)}<strong>${one(s.wind_ms)}</strong>${s.gust_ms != null ? ` (${one(s.gust_ms)})` : ''} m/s ${esc(from(s.dir_deg))}` : ''}${s.temp_c != null ? ` · ${one(s.temp_c)} °C` : ''}</span><span class="muted">${mins(s.time)} siden</span></a></li>`).join('')}</ul>` : ''}
       ${r.cameras.length ? `<div class="st-now-cams">${r.cameras.map((c) => `<figure><a href="${esc(c.image)}" target="_blank" rel="noopener"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>` : ''}
       ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
