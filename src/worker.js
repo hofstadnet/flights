@@ -12,6 +12,7 @@
 import { allowedOrigin } from './origin.js';
 import { isKontoPath, konto } from './konto.js';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { appRedirect } from './redirect.js';
 import { staticFile } from './files.js';
 import { traceFrom, traceFields, shortId } from './trace.js';
 import { appSchema, appRoutes } from './applink.js';
@@ -526,6 +527,9 @@ function asData(res) {
 
 export default {
   async fetch(req, env, ctx) {
+    // Overgangen til den samlede siden (src/redirect.js). Uten APP_REDIRECT gjør den ingenting.
+    const moved = appRedirect(req, env);
+    if (moved) return moved;
     const url = new URL(req.url);
     // Den felles kontoen (src/konto.js): /konto/ og /api/konto/
     if (isKontoPath(url.pathname)) return konto(req, env);

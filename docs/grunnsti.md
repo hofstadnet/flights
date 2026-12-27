@@ -22,6 +22,12 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
   lenkene til Været og Status på forsiden går til `../vaeret/` og `../status/` (`data-app-href`). Stasjonene på turen og
   i dagsforslaget lenker til Været (`/vaeret/#/stasjon/<id>` under app, ellers wx.hofstad.net).
   `tests/e2e/grunnsti.spec.mjs` prøver dette bak en oppdiktet vert.
+- **Overgangen fra flights.hofstad.net:** med `APP_REDIRECT` i `wrangler.jsonc` sender Workeren siden (`/` og
+  `/index.html`) videre til `app.hofstad.net/flylogg/` med samme spørring (`src/redirect.js`). API-et, det åpne API-et,
+  MCP, filene og `js/bokmerke.js` blir. `?egen` (lenkene ↗ til egen adresse), `?fl=` (bokmerket, som fortsatt går til egen adresse) og forespørsler fra
+  den samlede siden (`X-HN-App`) sendes aldri videre,
+  og lokalt er alt som før. `/sw.js` på egen adresse gir en service worker som rydder og avregistrerer seg, så «del
+  til» må legges inn på nytt fra app.hofstad.net/flylogg/. Ta bort `APP_REDIRECT` og publiser for å gå tilbake.
 - **Lagring i nettleseren:** nøklene begynner med `flylogg.`, og mellomlageret og IndexedDB har `flylogg` i navnet, så de
   ikke kolliderer med de andre sidene. Unntaket er `lite3d`, som får prefiks før en samlet side tas i bruk. Det som er lagret på egen adresse, følger ikke med til en annen adresse.
 - **Endringer fra den samlede siden:** CSRF-sjekken godtar også opphavene i `APP_ORIGINS` (`wrangler.jsonc`,

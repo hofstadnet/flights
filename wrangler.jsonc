@@ -15,7 +15,7 @@
     // Workeren kjøres for /api/ og for siden selv (/), som får Content-Security-Policy fra oppsettet for kildene
     // (src/sources.js). Alt annet leveres som statiske filer med hodene i public/_headers. /sources.json finnes ikke som
     // fil, så den går også til Workeren.
-    "run_worker_first": ["/api/*", "/", "/index.html", "/konto", "/konto/*"]
+    "run_worker_first": ["/api/*", "/", "/index.html", "/konto", "/konto/*", "/sw.js"]
   },
   "routes": [{ "pattern": "flights.hofstad.net", "custom_domain": true }],
   // Siden skal bare nås via flights.hofstad.net, der Access står foran /api/, ikke på *.workers.dev.
@@ -31,7 +31,10 @@
     // Tom verdi betyr at ingen slipper inn.
     "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734,d790ae82d12e6d3069dc903fb1daf34bff4975dae888226ba3b27a282e12df29",
     // Den samlede siden, som også får sende endringer (src/origin.js). Skilt med komma.
-    "APP_ORIGINS": "https://app.hofstad.net"
+    "APP_ORIGINS": "https://app.hofstad.net",
+    // Overgangen til den samlede siden (src/redirect.js, docs/flytting.md i hofstadnet/app): siden på egen adresse sendes
+    // videre til app.hofstad.net/flylogg/. Ta bort APP_REDIRECT og publiser for å gå tilbake.
+    "APP_REDIRECT": "flylogg"
   },
   "d1_databases": [
     // database_id fra «tofu output d1_database_id» i infra/

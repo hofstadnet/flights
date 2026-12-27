@@ -50,13 +50,13 @@ test('under app: tokener, administrasjon og bokmerket går til Flyloggs egen adr
   await expect(page.locator('#view h1')).toHaveText('Innstillinger');
   // API og MCP: ingen «Henter …» som aldri blir ferdig, men en lenke dit tokenene lages
   await expect(page.locator('#tknew')).toHaveCount(0);
-  await expect(page.locator('#view a', { hasText: 'Åpne API og MCP' })).toHaveAttribute('href', OWN + '/#/innstillinger');
-  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', OWN + '/#/brukere');
-  await expect(page.locator('#view a', { hasText: 'Åpne status' })).toHaveAttribute('href', OWN + '/#/status');
+  await expect(page.locator('#view a', { hasText: 'Åpne API og MCP' })).toHaveAttribute('href', OWN + '/?egen#/innstillinger');
+  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', OWN + '/?egen#/brukere');
+  await expect(page.locator('#view a', { hasText: 'Åpne status' })).toHaveAttribute('href', OWN + '/?egen#/status');
   // Går man rett til administrasjonen, sier siden hvor den finnes, i stedet for en feil
   await page.evaluate(() => { location.hash = '#/brukere'; });
   await expect(page.locator('#view')).toContainText('finnes bare på Flyloggs egen adresse');
-  await expect(page.locator('#view a', { hasText: 'Åpne der' })).toHaveAttribute('href', OWN + '/#/brukere');
+  await expect(page.locator('#view a', { hasText: 'Åpne der' })).toHaveAttribute('href', OWN + '/?egen#/brukere');
   // Bokmerket henter koden fra Flyloggs egen adresse, ikke fra app.test (der finnes den ikke)
   await page.evaluate(() => { location.hash = '#/kilde'; });
   const href = decodeURIComponent(await page.locator('#flbm').getAttribute('href'));

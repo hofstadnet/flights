@@ -380,7 +380,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const WX_TGT = IN_APP ? '' : ' target="_blank" rel="noopener"';
   const wxStationHref = (s) => (s && (s.no || s.id) ? WX_BASE + '#/stasjon/' + encodeURIComponent(s.no || s.id) : '');
   const wxStationLink = (s, html) => { const h = wxStationHref(s); return h ? `<a class="inlink" href="${esc(h)}"${WX_TGT}>${html}</a>` : html; };
-  const ownOnly = (hash, text, cls = 'btn') => `<a class="${cls}" href="${esc(OWN + '/' + hash)}" target="_blank" rel="noopener">${text} ↗</a>`;
+  // ?egen: egen adresse sender ikke videre til den samlede siden (src/redirect.js)
+  const ownOnly = (hash, text, cls = 'btn') => `<a class="${cls}" href="${esc(OWN + '/?egen' + hash)}" target="_blank" rel="noopener">${text} ↗</a>`;
   // Lenkene til Været og Status i HTML-en går til de andre delene på samme side under app.hofstad.net
   if (IN_APP) {
     document.querySelectorAll('[data-app-href]').forEach((a) => { a.setAttribute('href', a.dataset.appHref); a.querySelector('.ext-mark')?.remove(); });
