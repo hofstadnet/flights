@@ -183,6 +183,10 @@ test('Piloter, Flysteder og Dagsvisning: ingen sidelengs rulling', async () => {
   await expect(page.locator('.daytbl tbody input').first()).not.toBeChecked();
   await page.locator('#dall').click();
   await expect.poll(hash).toMatch(/^#\/dag\//);
+  // Startstedet i hver rad går til flystedet, som navnet går til piloten. Klubbturer uten flysted i Flylogg går til
+  // startstedet hos kilden (flightSiteHref i app.js)
+  const rows = await page.locator('.daytbl tbody tr').count();
+  await expect(page.locator('.daytbl tbody tr a.inlink[href^="#/flysted/"]')).toHaveCount(rows);
   // Navnet på en klubbpilot går til siden til piloten, også når hele raden er en lenke til turen
   await page.locator('.daytbl tbody td[data-m="a"] a.inlink[href^="#/klubbpiloter/fl-"]').first().click();
   await expect.poll(hash).toMatch(/^#\/klubbpiloter\/fl-\d+$/);
