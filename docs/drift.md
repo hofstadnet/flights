@@ -62,7 +62,7 @@ Databasen kjører én spørring om gangen, så én tung spørring stopper alle a
 
 ## Gå tilbake til forrige versjon
 
-Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden, at `/personvern` sendes videre til den felles personvernsiden, `/api/v1/health` og at
+Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden (`/?egen`, som aldri sendes videre til den samlede siden), at `/personvern` sendes videre til den felles personvernsiden, `/api/v1/health` og at
 `/api/v1/me` svarer 401 uten token. Feiler den, går Workeren tilbake til versjonen fra før av seg selv, og Build blir rød.
 
 For hånd, uten lokal wrangler:
