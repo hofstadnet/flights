@@ -29,7 +29,7 @@ export const toFeature = (z) => ({
   geometry: { type: 'Polygon', coordinates: [[...z.poly, z.poly[0]]] },
   properties: {
     id: z.id, name: z.name, type: z.type, typeLabel: z.typeLabel, class: z.cls, lower: z.lower, upper: z.upper,
-    byNotam: !!z.byNotam, onRequest: !!z.onRequest, ...(z.activity ? { activity: z.activity } : {}), ...(z.check ? { check: z.check } : {}), ...(z.unconfirmed ? { unconfirmed: true } : {}),
+    byNotam: !!z.byNotam, onRequest: !!z.onRequest, ...(z.activity ? { activity: z.activity } : {}), ...(z.check ? { check: z.check } : {}), ...(z.unconfirmed ? { unconfirmed: true } : {}), ...(z.aip?.changed?.length ? { aip: { changed: z.aip.changed.slice(0, 10).map(String) } } : {}),
   },
 });
 
