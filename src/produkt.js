@@ -13,15 +13,16 @@ import { extDb } from './extdb.js';
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 export const LIMITS = { items: 8, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
 
+// icon: navnet på ikonet i fellespakken (konto/shell/v1/icons.js i hofstadnet/account)
 const MENU = [
-  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt' },
-  { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true },
-  { id: 'turer', label: 'Turer', href: '#/turer' },
-  { id: 'flysteder', label: 'Flysteder', href: '#/flysteder' },
-  { id: 'klubb', label: 'Klubb', href: '#/klubb' },
-  { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver' },
-  { id: 'dag', label: 'Dagsvisning', href: '#/dag' },
-  { id: 'utstyr', label: 'Utstyr', href: '#/utstyr' },
+  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt', icon: 'graf' },
+  { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true, icon: 'pluss' },
+  { id: 'turer', label: 'Turer', href: '#/turer', icon: 'liste' },
+  { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'kart' },
+  { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'konto' },
+  { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'stjerne' },
+  { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'tid' },
+  { id: 'utstyr', label: 'Utstyr', href: '#/utstyr', icon: 'innstillinger' },
 ];
 
 /** Tomme svar: brukeren har ikke tilgang til Flylogg. */
@@ -100,7 +101,7 @@ async function clubTodayCard(env, me, sites, today) {
   if (!me.club && !hasExt) return null;
   const list = [...by.values()].sort((a, b) => b.pilots.size - a.pilots.size || b.best - a.best);
   const pilots = new Set(list.flatMap((x) => [...x.pilots])).size;
-  if (!list.length) return { id: 'klubben-i-dag', title: 'Klubben i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb' };
+  if (!list.length) return { id: 'klubben-i-dag', title: 'Klubben i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
   const card = {
     id: 'klubben-i-dag', title: 'Klubben i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
     rows: list.slice(0, LIMITS.rows).map((x) => ({ label: x.site, value: join(nOf(x.pilots.size, 'pilot', 'piloter'), x.best > 0 ? 'lengste ' + km(x.best) : ''), tone: 'ok' })),

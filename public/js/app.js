@@ -599,6 +599,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (on) a.setAttribute('aria-current', page === at ? 'page' : 'true'); else a.removeAttribute('aria-current');
     });
     $('#tabmore')?.classList.toggle('active', !!$('#moremenu [data-nav].active'));
+    // Det felles toppfeltet (js/shell.js) markerer bare lik adresse. Her markeres hovedsiden også på undersider.
+    $$('.hn-nav a[href*="#/"]').forEach((a) => {
+      const on = a.getAttribute('href').split('#/')[1]?.split(/[/?]/)[0] === at;
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
   }
   // Menylinja nederst på smal skjerm: fire valg og «Mer» med resten av sidene. Lenkene kopieres fra sidemenyen, så
   // ikoner og navn bare står ett sted.
@@ -7136,7 +7141,6 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
         <div class="acct-look">
           <div><span class="muted small">Tema</span> <div class="design" role="group" aria-label="Tema">${[['light', 'Lyst'], ['auto', 'Som systemet'], ['dark', 'Mørkt']].map(([v, t]) => `<button type="button" data-theme-pick="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>
-          <div><span class="muted small">Design</span> <div class="design" role="group" aria-label="Design"><button type="button" data-design-set="flylogg" aria-pressed="false">Flylogg</button><button type="button" data-design-set="fjord" aria-pressed="false">Fjord</button></div></div>
         </div>
         <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="https://hofstad.net/personvern/#flylogg" target="_blank" rel="noopener">Personvern</a></p>
       </section>
@@ -7209,7 +7213,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
     if ($('#avdel')) $('#avdel').onclick = async () => { try { await Store.profile.removeAvatar(); setSidebarAvatar(null); route(); } catch (x) { toast(x.message); } };
     $('#setvis').onchange = (e) => saveDefaultVis(e.target, () => toast('Lagret'));
-    // Tema og design: de samme valgene som i sidemenyen, som er skjult på smal skjerm
+    // Tema: de samme valgene som i sidemenyen, som er skjult på smal skjerm og med det felles toppfeltet
     const markTheme = () => $$('[data-theme-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === Theme.pref())));
     $$('[data-theme-pick]').forEach((b) => b.onclick = () => { Theme.set(b.dataset.themePick); markTheme(); });
     markTheme(); Theme.apply();
@@ -7257,6 +7261,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     setSidebarAvatar(null);
     Store.profile.get().then((p) => setSidebarAvatar(p.avatar), () => {});
     $('#logout').onclick = () => { if (mayLeave()) Store.logout(); };
+    $('#app-logout').onclick = () => { if (mayLeave()) Store.logout(); };
     buildTabbar();
     $$('.theme [data-theme-set]').forEach((b) => b.onclick = () => Theme.set(b.dataset.themeSet));
     Theme.apply();
