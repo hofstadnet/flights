@@ -47,6 +47,7 @@ import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { loadSources, pick as cfgAt } from './sources.js';
+import { clubArea } from './clubarea.js';
 import { produktRoutes } from './produkt.js';
 
 const USERS = {
@@ -587,5 +588,9 @@ export class FlightsAccess extends WorkerEntrypoint {
   async launchesNear(lat, lon, km, ele) {
     const cfg = await loadSources(this.env);
     return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined, ele ?? null);
+  }
+  /** Området til klubben personen er med i (src/clubarea.js), så Flyvær i Været kan starte der. */
+  async clubArea(email) {
+    return clubArea(this.env, email, cfgAt(await loadSources(this.env), 'register.sites') || []);
   }
 }
