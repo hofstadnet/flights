@@ -1,0 +1,184 @@
+// Flylogg som del av den samlede siden på app.hofstad.net: meny, kort til «I dag» og treff i søket, etter kontrakten i
+// hofstadnet/app (docs/produkt.md, beslutning 0003). Skjemaet for svarene står i contracts/produkt/v1.json.
+//
+// Svarene er bare tekst og tall, og skallet bygger elementene selv. Adressene (href) er relative til delens prefiks, og
+// Flylogg bruker sidene i adressen etter # («#/turer»). Bare det brukeren ellers ser i Flylogg, er med: turene følger
+// synligheten på hver tur, pilotene valget for statistikken, og klubbpilotene bare for den som har hentet dem.
+// Søketeksten logges aldri.
+
+import { loadSources, pick } from './sources.js';
+import { canSeeStats, profileOf } from './members.js';
+import { extDb } from './extdb.js';
+
+const HEADERS = { 'Cache-Control': 'private, max-age=60' };
+export const LIMITS = { items: 8, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
+
+const MENU = [
+  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt' },
+  { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true },
+  { id: 'turer', label: 'Turer', href: '#/turer' },
+  { id: 'flysteder', label: 'Flysteder', href: '#/flysteder' },
+  { id: 'klubb', label: 'Klubb', href: '#/klubb' },
+  { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver' },
+  { id: 'dag', label: 'Dagsvisning', href: '#/dag' },
+  { id: 'utstyr', label: 'Utstyr', href: '#/utstyr' },
+];
+
+/** Tomme svar: brukeren har ikke tilgang til Flylogg. */
+export const EMPTY = { meny: { v: 1, items: [] }, kort: { v: 1, cards: [] }, sok: { v: 1, hits: [] } };
+
+// Datoen i dag i Norge (turene har lokal dato)
+export const osloDay = (now = Date.now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date(now));
+// Uten forskjell på store og små bokstaver og aksenter, og ø/æ/å som o/ae/a, som søket i Flylogg (pageSearch i app.js)
+export const norm = (t) => String(t || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const text = (v, max = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+const json = (v) => { try { return JSON.parse(v); } catch { return null; } };
+const dm = (d) => { const [y, m, dd] = String(d || '').split('-'); return y && m && dd ? `${+dd}.${+m}.${y}` : ''; };
+const dmShort = (d) => dm(d).replace(/\.\d{4}$/, '.');
+const km = (v) => (v > 0 ? `${(Math.round(v * 10) / 10).toLocaleString('nb-NO')} km` : '');
+function dur(sec) {
+  const m = Math.round((+sec || 0) / 60);
+  if (!m) return '';
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} t${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+}
+const join = (...p) => p.filter(Boolean).join(' · ');
+const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Flystedene: registeret i oppsettet for kildene og brukerens egne. Navnet på en tur kommer derfra, ellers fra turen.
+async function sitesFor(env, me) {
+  const reg = pick(await loadSources(env), 'register.sites');
+  const own = json((await env.DB.prepare(`SELECT value FROM kv WHERE user_id = ?1 AND key = 'sites'`).bind(me.id).first())?.value);
+  const map = new Map();
+  for (const s of [...(Array.isArray(reg) ? reg : []), ...(Array.isArray(own) ? own : [])]) {
+    if (!s || typeof s !== 'object' || s.kind === 'landing' || typeof s.site !== 'string' || !s.siteName) continue;
+    const had = map.get(s.site);
+    if (!had || (s.main && !had.main)) map.set(s.site, { id: s.site, name: text(s.siteName), ele: Number.isFinite(s.ele) ? Math.round(s.ele) : had?.ele ?? null, main: !!s.main });
+  }
+  return map;
+}
+const siteOf = (sites, f) => (f.siteId && sites.get(f.siteId)?.name) || text(f.launchName) || 'Ukjent startsted';
+
+// Turene brukeren kan se, med samme regel som turlista (listFlights i worker.js). mine: bare egne. day: bare den dagen.
+async function visibleFlights(env, me, { mine = false, day = null, club = false } = {}) {
+  const where = mine ? 'f.owner = ?1'
+    : `(f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2))${club ? ' AND ?2 IS NOT NULL AND u.club = ?2' : ''}`;
+  const { results } = await env.DB.prepare(`SELECT f.id, f.owner, f.date, f.data, u.full_name AS owner_full, u.name AS owner_name FROM flights f JOIN users u ON u.id = f.owner
+    WHERE ${where} AND (?3 IS NULL OR f.date = ?3)`).bind(me.id, me.club || null, day).all();
+  return results.map((r) => ({ ...r, f: json(r.data) || {} }));
+}
+const newest = (a, b) => String(b.date).localeCompare(String(a.date)) || (b.f.start || 0) - (a.f.start || 0);
+
+// ---------- Kort ----------
+async function myFlightsCard(env, me, sites, today) {
+  const rows = (await visibleFlights(env, me, { mine: true })).sort(newest);
+  if (!rows.length) return { id: 'mine-turer', title: 'Mine siste turer', priority: 30, kind: 'status', tone: 'calm', note: 'Ingen turer ennå. Logg den første.', href: '#/logg' };
+  return {
+    id: 'mine-turer', title: 'Mine siste turer', priority: rows[0].date === today ? 75 : 60, kind: 'list', href: '#/turer',
+    rows: rows.slice(0, LIMITS.rows).map((r) => ({ label: siteOf(sites, r.f), value: join(r.date === today ? 'I dag' : dmShort(r.date), dur(r.f.duration), km(r.f.stats?.score?.km)) })),
+  };
+}
+
+// Klubben i dag: turene fra medlemmene i klubben som brukeren kan se, og klubbturene brukeren selv har hentet. Bare antall
+// piloter og lengste tur per startsted, ingen navn.
+async function clubTodayCard(env, me, sites, today) {
+  const by = new Map();
+  const add = (site, pilot, dist) => {
+    const x = by.get(site) || { site, pilots: new Set(), best: 0 };
+    x.pilots.add(pilot); x.best = Math.max(x.best, +dist || 0); by.set(site, x);
+  };
+  if (me.club) for (const r of await visibleFlights(env, me, { day: today, club: true })) add(siteOf(sites, r.f), 'u:' + r.owner, r.f.stats?.score?.km);
+  let hasExt = false;
+  try {
+    const { db } = await extDb(env);
+    hasExt = !!await db.prepare('SELECT 1 FROM ext_pilots WHERE owner = ?1 AND scope IS NULL LIMIT 1').bind(me.id).first();
+    if (hasExt) {
+      const { results } = await db.prepare(`SELECT f.pilot_id, f.takeoff, f.km, p.linked_user FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+        WHERE f.owner = ?1 AND f.date = ?2 AND f.copy_of IS NULL AND p.hidden = 0 AND p.scope IS NULL`).bind(me.id, today).all();
+      for (const r of results) add(text(r.takeoff) || 'Ukjent startsted', r.linked_user ? 'u:' + r.linked_user : 'x:' + r.pilot_id, r.km);
+    }
+  } catch { /* uten klubbdata vises bare turene i Flylogg */ }
+  if (!me.club && !hasExt) return null;
+  const list = [...by.values()].sort((a, b) => b.pilots.size - a.pilots.size || b.best - a.best);
+  const pilots = new Set(list.flatMap((x) => [...x.pilots])).size;
+  if (!list.length) return { id: 'klubben-i-dag', title: 'Klubben i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb' };
+  const card = {
+    id: 'klubben-i-dag', title: 'Klubben i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
+    rows: list.slice(0, LIMITS.rows).map((x) => ({ label: x.site, value: join(nOf(x.pilots.size, 'pilot', 'piloter'), x.best > 0 ? 'lengste ' + km(x.best) : ''), tone: 'ok' })),
+  };
+  // Mange i lufta: kortet kan bli toppfeltet i «I dag»
+  if (pilots >= 3) Object.assign(card, { hero: true, action: { label: 'Se dagen', href: '#/dag/' + today } });
+  return card;
+}
+
+// Oppgavene for lokal flying (kv «tasks», bare egne): de sist brukte, og beste forsøk på hver
+async function tasksCard(env, me) {
+  const tasks = json((await env.DB.prepare(`SELECT value FROM kv WHERE user_id = ?1 AND key = 'tasks'`).bind(me.id).first())?.value);
+  if (!Array.isArray(tasks) || !tasks.length) return null;
+  const last = (t) => Math.max(t.updated || t.created || 0, ...(t.attempts || []).map((a) => Date.parse(a.date) || 0));
+  return {
+    id: 'oppgaver', title: 'Oppgaver', priority: 40, kind: 'list', href: '#/oppgaver',
+    rows: [...tasks].sort((a, b) => last(b) - last(a)).slice(0, LIMITS.rows).map((t) => {
+      const at = t.attempts || [], made = at.find((a) => a.made), best = at.reduce((b, a) => (!b || a.tagged > b.tagged ? a : b), null);
+      return made ? { label: text(t.name), value: 'Fullført', tone: 'ok' }
+        : best ? { label: text(t.name), value: `${best.tagged} av ${best.of} punkter`, tone: 'warn' }
+          : { label: text(t.name), value: 'Ikke prøvd', tone: 'calm' };
+    }),
+  };
+}
+
+export async function cards(env, me, now = Date.now()) {
+  const today = osloDay(now), sites = await sitesFor(env, me);
+  const got = await Promise.allSettled([myFlightsCard(env, me, sites, today), clubTodayCard(env, me, sites, today), tasksCard(env, me)]);
+  return { v: 1, cards: got.filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, LIMITS.cards) };
+}
+
+// ---------- Søk ----------
+const rank = (v) => (x) => [norm(x.label).startsWith(v) ? 0 : 1, -(x.n || 0), x.label];
+const byRank = (v) => (a, b) => { const [x, y] = [rank(v)(a), rank(v)(b)]; return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'nb'); };
+
+export async function search(env, me, q) {
+  const v = norm(String(q || '').trim().slice(0, LIMITS.qMax));
+  if (v.length < LIMITS.qMin) return { v: 1, hits: [] };
+  const sites = await sitesFor(env, me);
+  const steder = [...sites.values()].filter((s) => norm(s.name).includes(v))
+    .map((s) => ({ kind: 'sted', label: s.name, sub: join('Flysted', s.ele != null ? `${s.ele} moh` : ''), href: '#/flysted/' + encodeURIComponent(s.id) })).sort(byRank(v));
+
+  // Brukerne av Flylogg som viser statistikken sin for deg (samme regel som Piloter), og klubbpilotene du har hentet
+  const { results: users } = await env.DB.prepare(`SELECT u.id, u.full_name, u.name, u.club, c.short AS club_short, k.value AS profile FROM users u
+    LEFT JOIN clubs c ON c.id = u.club LEFT JOIN kv k ON k.user_id = u.id AND k.key = 'profile'`).all();
+  const seen = users.filter((u) => canSeeStats(me, u, profileOf(u.profile).statsVis || 'privat'));
+  const piloter = seen.filter((u) => norm(u.full_name || u.name).includes(v))
+    .map((u) => ({ kind: 'pilot', label: text(u.full_name || u.name), sub: join('Pilot i Flylogg', text(u.club_short, 20)), href: '#/piloter/' + encodeURIComponent(u.id) }));
+  try {
+    const { db } = await extDb(env), linked = new Set(seen.map((u) => u.id));
+    const { results } = await db.prepare(`SELECT id, name, linked_user FROM ext_pilots WHERE owner = ?1 AND hidden = 0 AND merged_into IS NULL AND scope IS NULL`).bind(me.id).all();
+    for (const p of results) {
+      if ((p.linked_user && linked.has(p.linked_user)) || !/^fl-\d{1,9}$/.test(p.id) || !norm(p.name).includes(v)) continue;
+      piloter.push({ kind: 'pilot', label: text(p.name), sub: 'Klubbpilot', href: '#/klubbpiloter/' + p.id });
+    }
+  } catch { /* uten klubbdata */ }
+  piloter.sort(byRank(v));
+
+  // Turene du kan se, etter startsted, landing eller dato (24.12.2026 eller 2026-12-24), nyeste først
+  const turer = (await visibleFlights(env, me)).filter((r) => norm([siteOf(sites, r.f), r.f.landingName, r.date, dm(r.date)].join(' ')).includes(v)).sort(newest)
+    .map((r) => {
+      const own = r.owner === me.id, pilot = own ? '' : r.f.pilot && r.f.pilot.me === false ? text(r.f.pilot.name) : text(r.owner_full || r.owner_name);
+      return { kind: 'tur', label: join(siteOf(sites, r.f), dm(r.date)), sub: join('Tur', dur(r.f.duration), km(r.f.stats?.score?.km), pilot), href: '#/tur/' + encodeURIComponent(r.id) };
+    });
+
+  // Høyst 8: først inntil tre steder og tre piloter, resten fylles med turer og så det som er igjen
+  const hits = [...steder.slice(0, 3), ...piloter.slice(0, 3)];
+  for (const x of [...turer, ...steder.slice(3), ...piloter.slice(3)]) { if (hits.length >= LIMITS.hits) break; hits.push(x); }
+  return { v: 1, hits: hits.slice(0, LIMITS.hits) };
+}
+
+/** /api/produkt/v1/meny, kort og sok. me: innlogget bruker med tilgang, eller null. null for andre adresser. */
+export async function produktRoutes(path, m, env, url, me, h) {
+  const r = /^\/produkt\/v1\/(meny|kort|sok)$/.exec(path);
+  if (!r) return null;
+  if (m !== 'GET') return h.err(405, 'Bare lesing');
+  if (!me) return h.json(EMPTY[r[1]], 200, HEADERS);
+  if (r[1] === 'meny') return h.json({ v: 1, items: MENU.slice(0, LIMITS.items) }, 200, HEADERS);
+  if (r[1] === 'kort') return h.json(await cards(env, me), 200, HEADERS);
+  return h.json(await search(env, me, url.searchParams.get('q')), 200, HEADERS);
+}

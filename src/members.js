@@ -25,9 +25,9 @@ export function membersSchema(db) {
   ]);
 }
 
-const profileOf = (raw) => { try { const p = JSON.parse(raw || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } };
+export const profileOf = (raw) => { try { const p = JSON.parse(raw || '{}'); return p && typeof p === 'object' ? p : {}; } catch { return {}; } };
 export const STATS_VIS = ['privat', 'klubb', 'alle'];
-const canSeeStats = (me, u, vis) => u.id === me.id || vis === 'alle' || (vis === 'klubb' && !!me.club && u.club === me.club);
+export const canSeeStats = (me, u, vis) => u.id === me.id || vis === 'alle' || (vis === 'klubb' && !!me.club && u.club === me.club);
 
 /** Tall for en pilot fra turene (data-JSON fra flights-tabellen). */
 export function pilotStats(rows) {
