@@ -1,0 +1,114 @@
+// Teksten om flystedene fra startstedsregisteret (src/sitetext.js). Oppdiktede steder og adresser på example.invalid.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, PER_RUN } from '../../src/sitetext.js';
+
+const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], lat: 61.10012, lon: 10.10034 }],
+  landings: [{ name: 'Jordet', lat: 61.09, lon: 10.12, primary: true }], parking: [{ name: 'Parkering', lat: 61.091, lon: 10.121 }],
+  routes: [{ line: [[61.091, 10.121], [61.1, 10.1]] }] };
+const page = (extra = {}) => `<!doctype html><html><body>
+<script type="application/json" id="site-data">${JSON.stringify({ ...data, ...extra.data })}</script>
+${extra.noLead ? '' : '<div class="lead"><p>Et rolig sted for &laquo;skliturer&raquo; &amp; termikk.</p></div>'}
+<section class="block block--notice"><h2 id="h-hazards">Før du starter</h2>
+<div class="hazard"><strong>Kabel</strong><span>Strømkabel over dalen. <script>alert(1)</script></span></div></section>
+<section class="block"><h2 id="h-launch">Start og landing</h2>
+<h3 id="h-launch-text">Start</h3><div class="prose"><p>Stor slette.</p><p>Gress om sommeren.</p></div>
+<ul class="launch-list launch-list--categories"><li data-dirs="S SW"><span class="launch-list__badges"><span class="direction direction--primary">S</span></span>
+<span class="launch-list__categories"><span class="tag">PG</span></span><span class="launch-list__texts"><span>Fra toppen.</span><span>Ved varden.</span></span></li>
+<li data-dirs="N"><span class="launch-list__badges"><span class="direction direction--none">N</span></span><span class="launch-list__texts"><span>Ikke egnet.</span></span></li></ul>
+<h3 id="h-landing">Landing</h3><p class="glide"><span class="glide__label">Glid til landing:</span> <strong>2 km, 400 m ned</strong></p><div class="prose"><p>Jordet ved veien.</p></div>
+</section><section class="block"><h2 id="h-access">Adkomst</h2><div class="access-stats"><div><strong>2</strong> <span>km</span><small>Gangrute</small></div></div>
+<dl><dt>Parkering</dt><dd>Ved veien.</dd></dl><a href="/flysteder/testheia/testheia-route.gpx" download>GPX</a></section>
+<div class="image-grid"><figure><a href="/img/t-1-2400-a.jpeg" class="lightbox-link" data-caption="Oversikt" data-alt="Oversikt over Testheia" data-credit="Ola Test" data-license="CC BY 4.0"
+ data-srcset-webp="/img/t-1-400-a.webp 400w, /img/t-1-800-a.webp 800w"></a></figure></div><a href="#">Se alle 4 bilder</a>
+<a href="https://example.invalid/fl.html?start_id=4242">Logg</a>
+<svg class="airspace-profile"><text class="airspace-profile__label">Landing 120 moh</text></svg>
+<dl class="metadata"><dt>Sist endret</dt><dd>01.02.2026 av Test</dd><dt>Gjennomgått</dt><dd>03.01.2026 av Test</dd></dl></body></html>`;
+
+test('plain gir ren tekst uten tagger og skript', () => {
+  assert.equal(plain('<p>a &amp; <b>b</b></p><p>c</p><script>x()</script>'), 'a & b\nc');
+});
+
+test('leser det nødvendige fra en side', () => {
+  const r = parseSitePage(page());
+  assert.equal(r.name, 'Testheia');
+  assert.equal(r.lead, 'Et rolig sted for «skliturer» & termikk.');
+  assert.deepEqual(r.hazards, [{ title: 'Kabel', text: 'Strømkabel over dalen.' }]);
+  assert.deepEqual(r.start.text, ['Stor slette.', 'Gress om sommeren.']);
+  assert.deepEqual(r.start.launches[0], { dirs: ['S', 'SW'], cats: ['PG'], text: 'Fra toppen. Ved varden.', ok: true });
+  assert.equal(r.start.launches[1].ok, false);
+  assert.equal(r.landing.glide, '2 km, 400 m ned');
+  assert.deepEqual(r.landing.text, ['Jordet ved veien.']);
+  assert.deepEqual(r.access.stats, [{ value: '2', unit: 'km', label: 'Gangrute' }]);
+  assert.deepEqual(r.access.facts, [{ label: 'Parkering', text: 'Ved veien.' }]);
+  assert.equal(r.access.gpx, '/flysteder/testheia/testheia-route.gpx');
+  assert.equal(r.photos[0].src, '/img/t-1-800-a.webp');
+  assert.equal(r.photosTotal, 4);
+  assert.equal(r.updated, '01.02.2026');
+  assert.equal(r.reviewed, '03.01.2026');
+  assert.deepEqual(r.startIds, ['4242']);
+  assert.equal(r.points.route.length, 2);
+  assert.equal(r.landingEle, 120);
+  assert.ok(!JSON.stringify(r).includes('<'));
+});
+
+test('endret oppbygning gir feil i stedet for halv tekst', () => {
+  assert.equal(parseSitePage('<html></html>').error, 'stedsdataene mangler');
+  assert.equal(parseSitePage(page({ noLead: true })).error, 'ingressen mangler');
+});
+
+test('sidene fra oppsettet: én per sted, bare https og samme opprinnelse', () => {
+  const pages = registerPages({ register: { sites: [
+    { site: 'a', url: 'https://reg.example.invalid/flysteder/a/' }, { site: 'a', url: 'https://reg.example.invalid/flysteder/a/' },
+    { site: 'b', url: 'http://reg.example.invalid/flysteder/b/' }, { site: 'c', url: 'https://other.example.invalid/c/' },
+    { site: 'd', url: 'https://reg.example.invalid/flysteder/d/?x=1' }] } });
+  assert.deepEqual(pages, [{ site: 'a', url: 'https://reg.example.invalid/flysteder/a/' }, { site: 'd', url: 'https://reg.example.invalid/flysteder/d/' }]);
+});
+
+// En liten falsk database med bare det jobben og API-et bruker
+function fakeDb() {
+  const rows = new Map();
+  return { rows, prepare(sql) {
+    let args = [];
+    const st = { bind: (...a) => { args = a; return st; },
+      all: async () => ({ results: [...rows.values()] }),
+      first: async () => (/FROM site_texts/.test(sql) ? rows.get(args[0]) || null : null),
+      run: async () => {
+        if (/^DELETE/.test(sql)) rows.delete(args[0]);
+        else if (/data, ok_at/.test(sql)) rows.set(args[0], { site: args[0], url: args[1], data: args[2], ok_at: args[3], tried_at: args[3], errors: 0 });
+        else { const o = rows.get(args[0]) || { site: args[0], errors: 0 }; rows.set(args[0], { ...o, url: args[1], tried_at: args[2], errors: o.errors + 1, error: args[3] }); }
+        return {};
+      } };
+    return st;
+  } };
+}
+const cfg = (n) => JSON.stringify({ register: { sites: Array.from({ length: n }, (_, i) => ({ site: 's' + i, url: `https://reg.example.invalid/flysteder/s${i}/` })) } });
+
+test('jobben henter rolig, beholder siste gode tekst og feiler når oppbygningen er endret', async () => {
+  const DB = fakeDb(), env = { DB, SOURCES: cfg(PER_RUN + 5) };
+  let calls = 0;
+  const ok = async () => { calls++; return new Response(page(), { status: 200 }); };
+  assert.match(await siteTextJob(env, { now: 1e12, fetcher: ok }), /20 sider/);
+  assert.equal(calls, PER_RUN);
+  await siteTextJob(env, { now: 1e12 + 3600e3, fetcher: ok });
+  assert.equal(calls, PER_RUN + 5); // bare de som ikke er hentet siste døgn
+  const before = DB.rows.get('s0').data;
+  const broken = async () => new Response('<html>ny side</html>', { status: 200 });
+  await assert.rejects(siteTextJob(env, { now: 1e12 + 30 * 3600e3, fetcher: broken }), /kunne ikke leses/);
+  assert.equal(DB.rows.get('s0').data, before);
+  assert.equal(DB.rows.get('s0').error, 'stedsdataene mangler');
+});
+
+test('API-et gir teksten med bildene gjennom Workeren og GPX som full adresse', async () => {
+  const DB = fakeDb(), env = { DB, SOURCES: cfg(1) };
+  await siteTextJob(env, { now: 1e12, fetcher: async () => new Response(page()) });
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
+  const err = (status, message) => json({ error: message }, status);
+  const res = await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=s0'), { json, err });
+  const j = await res.json();
+  assert.equal(j.text.photos[0].src, 'api/sitetext/img/t-1-800-a.webp');
+  assert.equal(j.text.access.gpx, 'https://reg.example.invalid/flysteder/testheia/testheia-route.gpx');
+  const none = await (await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=zz'), { json, err })).json();
+  assert.equal(none.text, null);
+  assert.equal(await siteTextRoutes('/sitetext/img/../x.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err }), null);
+});

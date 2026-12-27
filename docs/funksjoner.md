@@ -803,6 +803,18 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   under nøkkelen `siteRegions`.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
+- Flysteder fra startstedsregisteret (`register`) får teksten derfra på siden: ingressen og «Før du starter» øverst, og
+  under «Om stedet» farene, start per retning, landing, adkomst og opptil tre bilder, med lenke til hele siden og til
+  «Meld fra om endring» der. Starter, parkering og gangruten fra registeret tegnes på kartet. Teksten redigeres bare i
+  registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+  døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
+  siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
+  `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.
+  Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
+- Har registeret lite tekst om stedet (ingen farer og ingen tekst om starten), eller ikke noe om det i det hele tatt,
+  vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
+  med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
+  klubbpiloter og eget flysted. Siden for et startsted som ikke er koblet (`#/flysted/fl-<id>`), viser den også.
 - Har du hentet klubbpiloter, viser flystedet også «Klubbturene herfra»: alle turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter, nyeste først, med lenke til turen og piloten (`GET /api/ext/flights?start=`,
   høyst 20 startsteder). Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side

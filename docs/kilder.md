@@ -52,7 +52,7 @@ Adressene er maler der `{navn}` fylles inn. `box` er et område `[[sør, vest], 
 | `credits` | Kildene som vises under kart og oppslag | liste med `{ text, url }` |
 | `ext` | Kilden for klubbturene og startstedene | `label`, `origin`, `home`, `host`, `page`, `links.trip`, `links.start`, `links.pilot` (`{id}` `{country}`) |
 | `app` | Appkoblingen | `label`, `extPlatform` (kildenavnet appen bruker for turer importert fra `ext`) |
-| `register` | Startstedsregisteret til klubben | `label`, `short`, `sites` (startsteder og landinger) |
+| `register` | Startstedsregisteret til klubben | `label`, `short`, `sites` (startsteder og landinger). `url` på hvert sted er også siden Workeren leser teksten fra (`src/sitetext.js`) |
 | `clubs` | Klubbregisteret | `label`, `link` |
 | `server.forecast` | Værvarselet Workeren lagrer | `url`, `surface`, `upper` (modellene) |
 | `server.app` | Appkoblingen | `base` |

@@ -36,3 +36,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0031](0031-kildene-star-utenfor-repoet.md) | Navnene og adressene på kildene står utenfor repoet | Vedtatt |
 | [0032](0032-luftrom-fra-felles-tjeneste.md) | Luftrommet kommer fra den felles luftromstjenesten | Vedtatt |
 | [0033](0033-vingeregister.md) | Eget vingeregister, og vingeteksten kobles når den leses | Vedtatt |
+| [0034](0034-tekst-fra-startstedsregisteret.md) | Teksten om flystedene leses fra startstedsregisteret | Vedtatt |
