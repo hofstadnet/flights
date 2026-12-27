@@ -371,6 +371,21 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const EXT_NAME = esc(window.Src.label('ext', 'kilden'));
   // Navnet på appen i appkoblingen (app.label i oppsettet), som over
   const APP_NAME = esc(window.Src.label('app', 'appen'));
+  // Under den samlede siden (app.hofstad.net/flylogg/) stoppes det åpne API-et, MCP, tokenene og administrasjonen
+  // (docs/grunnsti.md). Valg som bare virker på Flyloggs egen adresse, lenker dit med ↗. Lenkene til Været går til
+  // /vaeret/ der, ellers til wx.hofstad.net.
+  const IN_APP = /^\/flylogg\//.test(location.pathname);
+  const OWN = IN_APP ? 'https://flights.hofstad.net' : location.origin;
+  const WX_BASE = IN_APP ? '/vaeret/' : 'https://wx.hofstad.net/';
+  const WX_TGT = IN_APP ? '' : ' target="_blank" rel="noopener"';
+  const wxStationHref = (s) => (s && (s.no || s.id) ? WX_BASE + '#/stasjon/' + encodeURIComponent(s.no || s.id) : '');
+  const wxStationLink = (s, html) => { const h = wxStationHref(s); return h ? `<a class="inlink" href="${esc(h)}"${WX_TGT}>${html}</a>` : html; };
+  const ownOnly = (hash, text, cls = 'btn') => `<a class="${cls}" href="${esc(OWN + '/' + hash)}" target="_blank" rel="noopener">${text} ↗</a>`;
+  // Lenkene til Været og Status i HTML-en går til de andre delene på samme side under app.hofstad.net
+  if (IN_APP) {
+    document.querySelectorAll('[data-app-href]').forEach((a) => { a.setAttribute('href', a.dataset.appHref); a.querySelector('.ext-mark')?.remove(); });
+    document.querySelectorAll('[data-app-hide]').forEach((x) => { x.hidden = true; });
+  }
   // Navnet på startstedsregisteret til klubben (register.label i oppsettet), som over
   const REG_NAME = esc(window.Src.label('register', 'startstedsregisteret'));
   // Klubbregisteret (clubs.label og clubs.link i oppsettet)
@@ -723,7 +738,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
     if (gen !== routeGen) return; // brukeren har gått videre imens
     if (/^(turer|flysted|klubbpiloter)$/.test(page)) prefetch3D(); // herfra åpnes gjerne en tur
+    if (IN_APP && OWN_ONLY[page]) { pageOwnOnly(page); return; }
     await (page === '' ? pageOverview : Object.hasOwn(pages, page) ? pages[page] : pageUnknown)(arg, arg2);
+  }
+  // Sider som bare virker på Flyloggs egen adresse: administrasjonen og koblingen til appen (docs/grunnsti.md)
+  const OWN_ONLY = { brukere: 'Brukere og klubber', status: 'Status for Flylogg', app: APP_NAME };
+  function pageOwnOnly(page) {
+    view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${OWN_ONLY[page]}</h1></header>
+      <section class="card"><p>Denne siden finnes bare på Flyloggs egen adresse.</p><p>${ownOnly(location.hash, 'Åpne der', 'btn primary')}</p></section>`;
   }
 
   // ---------- Felles ----------
@@ -780,6 +802,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const pilotHrefOf = (f) => (/^fl-\d{1,9}$/.test(f.pilotId || '') ? '#/klubbpiloter/' + f.pilotId : isMine(f) && Store.me?.id ? '#/piloter/' + encodeURIComponent(Store.me.id)
     : f.pilot?.id ? '#/piloter/' + encodeURIComponent(f.pilot.id) : '');
   const siteHrefOf = (siteId) => (siteId ? '#/flysted/' + encodeURIComponent(siteId) : '');
+  // Dagen turen ble fløyet, fra startstedet når det er kjent (Dagsvisning)
+  const dayHrefOf = (f) => (/^\d{4}-\d{2}-\d{2}$/.test(f.date || '') ? '#/dag/' + f.date + (f.siteId ? '/' + encodeURIComponent(f.siteId) : '') : '');
   const nameLink = (href, html) => (href ? `<a class="inlink" href="${esc(href)}">${html}</a>` : html);
   const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Alle i Flylogg' };
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
@@ -1868,8 +1892,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const head = `
       <header class="page-head flight-head">
         <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Piloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : `<a href="${esc(flightsState?.hash || '#/turer')}">Turer</a> /`}</div>
-          <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
-          <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${extDate(f.date)}` : fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
+          <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : f.ext ? nameLink(extStartHref(f.startId), flightTitle(f)) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
+          <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${nameLink(dayHrefOf(f), extDate(f.date))}` : nameLink(dayHrefOf(f), fmtDate(f.date))}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
             ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
           ${Array.isArray(f.capped) && isOwner(f) ? `<div class="muted">Serveren lagret ikke ${esc(f.capped.map((k) => CAPPED[k] || k).join(', '))}, fordi tallet ikke kan stemme med sporet eller er over grensen. De andre ser turen uten dem.</div>` : ''}</div>
         <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
@@ -2505,7 +2529,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     try { r = await Store.stations(an.takeoff.lat, an.takeoff.lon, at); } catch { return; }
     const box = $('#stday');
     if (!box || !box.isConnected || r.none) return;
-    const st = (x) => `${esc(x.name)} (${num(x.masl)} moh, ${num(x.km, 0)} km unna)`;
+    const st = (x) => `${wxStationLink(x, esc(x.name))} (${num(x.masl)} moh, ${num(x.km, 0)} km unna)`;
     const diff = r.base_m != null && Number.isFinite(an.maxAlt) ? ` (${an.maxAlt >= r.base_m ? num(an.maxAlt - r.base_m) + ' m over' : num(r.base_m - an.maxAlt) + ' m under'} skybasen)` : '';
     box.innerHTML = `<h3 class="small">Målt ved værstasjonene, kl. ${esc(fmtClock(at))}</h3>
       <dl class="kv small">
@@ -3479,7 +3503,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </div>`;
     $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
       ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
-    $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${esc(x.name)}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
+    $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${nameLink(siteHrefOf(x.siteId), esc(x.name))}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
     // Er brukeren koblet til en klubbpilot du har hentet, lenker profilen dit (samme person, alle turene fra kilden)
     const stale = pageToken();
     const xclubs = await Store.ext.clubs().catch(() => []);
@@ -4852,8 +4876,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const el = $('#sgst');
     if (!el || r.none) return;
     const parts = [];
-    if (r.base_m != null) parts.push(`skybase ca. ${num(r.base_m)} moh${r.base_station ? ` (duggpunktet på ${esc(r.base_station.name)})` : ''}`);
-    if (r.lapse_c_per_km != null && r.low && r.high) parts.push(`temperaturfall ${num(r.lapse_c_per_km, 1)} °C per km${r.air ? `, ${esc(r.air)}` : ''} (${esc(r.low.name)} til ${esc(r.high.name)})`);
+    const nm = (x) => wxStationLink(x, esc(x.name));
+    if (r.base_m != null) parts.push(`skybase ca. ${num(r.base_m)} moh${r.base_station ? ` (duggpunktet på ${nm(r.base_station)})` : ''}`);
+    if (r.lapse_c_per_km != null && r.low && r.high) parts.push(`temperaturfall ${num(r.lapse_c_per_km, 1)} °C per km${r.air ? `, ${esc(r.air)}` : ''} (${nm(r.low)} til ${nm(r.high)})`);
     if (parts.length) el.innerHTML = `<b>Målt nå ved stasjonene:</b> ${parts.join(', ')}. Er skybasen mye lavere enn i varselet, er varselet trolig for godt.`;
   }
   async function suggestDay(siteId, plus) {
@@ -5379,6 +5404,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   let flRegister = null;
   const flRegisterAll = () => (flRegister ||= Store.flSites.all().then(({ sites }) => sites.map(([key, startId, countryId, name, lat, lon, ele]) => ({ key, startId, countryId, name, lat, lon, ele })))
     .catch((e) => { flRegister = null; throw e; }));
+  // Et startsted fra registeret (id fl:<startId>) har egen side i Flylogg (#/flysted/fl-<startId>)
+  const regHref = (r) => { const m = /^fl:(\d{1,9})$/.exec(r.id || ''); return m ? '#/flysted/fl-' + m[1] + '?fane=info' : ''; };
   // Tabellen på Flysteder viser høyst så mange rader; kartet viser alle
   const SITES_TABLE_MAX = 400;
 
@@ -5514,7 +5541,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         const head = (g.country !== lastCountry && !state.country ? `<tr class="grp-country"><th colspan="${cols}">${esc(g.country)}</th></tr>` : '') +
           `<tr class="grp-county"><th colspan="${cols}">${esc(g.county || (g.country === 'Ukjent land' ? 'Ikke slått opp ennå' : 'Uten fylke'))} <span class="muted">${g.l.length}</span></th></tr>`;
         lastCountry = g.country;
-        return head + shown.map((r) => `<tr><td data-m="a" data-go>${r.fl ? esc(r.m.siteName) : `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>`}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
+        return head + shown.map((r) => `<tr><td data-m="a" data-go>${!r.fl ? `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>` : regHref(r) ? `<a href="${regHref(r)}">${esc(r.m.siteName)}</a>` : esc(r.m.siteName)}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
           <div class="site-meta">${regionFor(r)?.muni ? `<span class="muted small">${esc(regionFor(r).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.mapName && r.m.mapName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.mapName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
           <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r" data-m="b" data-u="${others ? (r.n === 1 ? 'start' : 'starter') : r.n === 1 ? 'tur' : 'turer'}">${r.n || ''}</td>${others ? `<td class="r" data-u="${r.pilots === 1 ? 'pilot' : 'piloter'}">${r.pilots || ''}</td>` : ''}<td class="r" data-u="timer">${r.n ? hours(r.sec) : ''}</td><td class="nowrap" data-l="Sist">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
       }).join('') + (gs.length ? '' : `<tr><td colspan="${cols}" class="muted">Ingen flysteder.</td></tr>`) + '</tbody></table>'
@@ -5522,7 +5549,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         + (others && nopos.length ? `<p class="muted small pad">Uten posisjon (${num(nopos.length)}): ${nopos.sort((a, b) => b.starts - a.starts).slice(0, 60).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name || x.startId)}</a> ${num(x.starts)}`).join(' · ')}${nopos.length > 60 ? ' …' : ''}. Se <a href="#/klubbpiloter/avvik">Avvik</a>.</p>` : '');
       layer.clearLayers();
       list.forEach((r) => L.circleMarker([r.m.lat, r.m.lon], r.reg ? { renderer: regCanvas, radius: 4, color: '#12354A', weight: 1, fillColor: '#fff', fillOpacity: 0.8 } : { radius: 5 + Math.min(10, Math.sqrt(r.n) * 2), color: r.m.custom ? '#F28B3D' : '#12354A', weight: r.m.custom ? 2.5 : 1.5, fillColor: r.n ? '#C8F238' : '#fff', fillOpacity: 0.9 })
-        .bindTooltip(r.reg ? `${esc(r.m.siteName)} (${EXT_NAME})` : `${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : r.fl ? ` (${EXT_NAME})` : ''}: ${r.n} ${others ? `${r.n === 1 ? 'start' : 'starter'}, ${nOf(r.pilots, 'pilot', 'piloter')}` : r.n === 1 ? 'tur' : 'turer'}`).on('click', () => { if (!r.fl) location.hash = '#/flysted/' + encodeURIComponent(r.id) + '?fane=info'; else if (r.m.url) window.open(r.m.url, '_blank', 'noopener'); }).addTo(layer));
+        .bindTooltip(r.reg ? `${esc(r.m.siteName)} (${EXT_NAME})` : `${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : r.fl ? ` (${EXT_NAME})` : ''}: ${r.n} ${others ? `${r.n === 1 ? 'start' : 'starter'}, ${nOf(r.pilots, 'pilot', 'piloter')}` : r.n === 1 ? 'tur' : 'turer'}`).on('click', () => { if (!r.fl) location.hash = '#/flysted/' + encodeURIComponent(r.id) + '?fane=info'; else if (regHref(r)) location.hash = regHref(r); else if (r.m.url) window.open(r.m.url, '_blank', 'noopener'); }).addTo(layer));
       // Kartet tilpasses flystedene over (ikke hele verden), med mindre det er søkt eller valgt land
       const fit = state.country || q ? list : list.filter((r) => !r.reg);
       if (fit.length && (!fitted || state.country || q || state.mode !== 'alle')) { map.fitBounds(L.latLngBounds(fit.map((r) => [r.m.lat, r.m.lon])), { padding: [20, 20], maxZoom: 11 }); fitted = true; }
@@ -5829,10 +5856,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const one = (v) => (v == null ? '' : (Math.round(v * 10) / 10).toLocaleString('nb-NO'));
     // Pila peker dit vinden blåser (fra retningen + 180°)
     const arrow = (d) => (Number.isFinite(d) ? `<svg class="st-now-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 L12 13 L8 10.5 L4 13 Z" transform="rotate(${Math.round(d + 180)} 8 8)"/></svg>` : '');
-    // Under app.hofstad.net (/flylogg/) går lenkene til Været der (/vaeret/), ellers til wx.hofstad.net
-    const wxBase = /^\/flylogg\//.test(location.pathname) ? '/vaeret/' : 'https://wx.hofstad.net/';
-    const inApp = wxBase === '/vaeret/', tgt = inApp ? '' : ' target="_blank" rel="noopener"';
-    const wxLink = (s) => wxBase + '#/stasjon/' + encodeURIComponent(s.no || s.id);
+    const wxBase = WX_BASE, inApp = IN_APP, tgt = WX_TGT, wxLink = wxStationHref;
     const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
     $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
       ${r.stations.length ? `<ul class="st-now-list">${r.stations.map((s) => `<li><a href="${esc(wxLink(s))}"${tgt}><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
@@ -6458,7 +6482,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       ${p ? `<section class="card"><h2>Kontoer</h2><div class="small">${p.aliases.length ? `<p>Slått sammen med: ${p.aliases.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} (${EXT_NAME} ${esc(a.extId)}) ↗</a> <button class="btn sm" data-unmerge="${esc(a.id)}">Skill ut</button>`).join(' · ')}</p>` : ''}
           <p><label>Samme person som <select id="pmerge"><option value="">Velg pilot …</option>${pilots.filter((x) => x.id !== p.id).sort((a, b) => a.name.localeCompare(b.name, 'nb')).map((x) => `<option value="${esc(x.id)}">${esc(x.name)} (${num(x.n)} turer)</option>`).join('')}</select></label>
           <button class="btn sm" id="pmergebtn">Slå sammen</button></p><p class="muted">Turene til piloten du velger, flyttes hit, og senere hentinger fra den kontoen havner også her.</p>
-          ${Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
+          ${Store.me?.owner && IN_APP ? `<p class="muted">Turene gis til en bruker på Flyloggs egen adresse. ${ownOnly(location.hash, 'Åpne der', 'small')}</p>` : Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
           <p class="muted">Når piloten har fått tilgang under Innstillinger › Brukere, kan du gi turene du har hentet, til den brukeren, også før første innlogging.
             Det er en kopi: du beholder dine. Turene importeres i loggen til piloten første gang piloten åpner Flylogg, med spor, vinge og startsted, men uten kommentarer.</p>` : ''}</div></section>` : ''}`;
     // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, lenker siden til profilen i Flylogg
@@ -6638,7 +6662,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   async function pageSource() {
     // Bokmerket laster koden fra flyloggen hver gang (beslutning 0009). Reserven har hele koden i lenken.
     const bm = { host: window.Src.get('ext.host') || '', name: window.Src.label('ext', ''), page: window.Src.get('ext.page') || '' };
-    const code = window.HN_BOOKMARK(location.origin, false, bm), full = window.HN_BOOKMARK(location.origin, true, bm);
+    // Bokmerket henter alltid koden fra Flyloggs egen adresse (OWN), også under den samlede siden
+    const code = window.HN_BOOKMARK(OWN, false, bm), full = window.HN_BOOKMARK(OWN, true, bm);
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${EXT_NAME}</h1></header>
       <section class="card">
@@ -6646,7 +6671,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <ol class="steps">
           <li>Dra knappen under til bokmerkelinja i nettleseren (én gang).</li>
           <li>Gå til ${linkTo(window.Src.get('ext.home'), EXT_NAME)} og logg inn.</li>
-          <li>Trykk på bokmerket. Det åpner flyloggen i et nytt vindu og sender turene hit.</li>
+          <li>Trykk på bokmerket. Det åpner flyloggen i et nytt vindu og sender turene hit.${IN_APP ? ` Bokmerket åpner Flylogg på ${esc(OWN.replace(/^https:\/\//, ''))}, og turene havner i den samme flyloggen.` : ''}</li>
         </ol>
         <p><a class="btn primary" id="flbm">Hent fra ${EXT_NAME}</a></p>
         ${code !== full ? `<p class="muted small">Bokmerket henter siste versjon fra flyloggen hver gang du bruker det, så du må bare dra det én gang.
@@ -7200,7 +7225,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="https://hofstad.net/personvern/#flylogg" target="_blank" rel="noopener">Personvern</a></p>
       </section>
       ${profileCard(pr)}
-      ${me.owner ? '<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p><a class="btn" href="#/brukere">Åpne brukere</a></section><section class="card"><h2>Status</h2><p class="muted">Størrelse og vekst, svartider, feil og revisjonslogg.</p><a class="btn" href="#/status">Åpne status</a></section>' : ''}
+      ${me.owner ? `<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p>${IN_APP ? ownOnly('#/brukere', 'Åpne brukere') : '<a class="btn" href="#/brukere">Åpne brukere</a>'}</section><section class="card"><h2>Status</h2><p class="muted">Størrelse og vekst, svartider, feil og revisjonslogg.</p>${IN_APP ? ownOnly('#/status', 'Åpne status') : '<a class="btn" href="#/status">Åpne status</a>'}</section>` : ''}
       <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>
         <table class="tbl"><tbody>
           <tr><td><b>${APP_NAME}</b><div class="muted small">Turer, sammenligning, startsteder og luftrom</div></td>
@@ -7211,7 +7236,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
             <td class="r"><a class="btn sm" href="#/kilde">Åpne</a></td></tr>
         </tbody></table>
       </section>
-      <section class="card"><h2>API og MCP</h2>
+      ${IN_APP ? `<section class="card"><h2>API og MCP</h2>
+        <p class="muted small">Personlige tokener for andre apper og AI-assistenter lages og trekkes tilbake på Flyloggs egen adresse.</p>
+        <p>${ownOnly('#/innstillinger', 'Åpne API og MCP')}</p></section>` : `<section class="card"><h2>API og MCP</h2>
         <p class="muted small">Med et personlig token kan andre apper og AI-assistenter lese turene dine. Tokenet kan bare lese, aldri endre eller slette, og
           ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenet vises bare én gang. Behandle det som et passord.</p>
         <p><input id="tkname" aria-label="Navn på tokenet" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays" aria-label="Utløper etter"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option></select>
@@ -7222,16 +7249,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <details><summary>Slik bruker du det</summary>
           <p class="small">REST (JSON), med <code>Authorization: Bearer fll_…</code>:</p>
           <ul class="small">
-            <li><code>GET ${esc(location.origin)}/api/v1/me</code></li>
+            <li><code>GET ${esc(OWN)}/api/v1/me</code></li>
             <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
             <li><code>GET /api/v1/flights/{id}</code> og <code>/api/v1/flights/{id}/track</code> (sporfila)</li>
             <li><code>GET /api/v1/wings</code>, <code>/api/v1/takeoffs</code>, <code>/api/v1/stats?year=2026</code></li>
             <li><code>GET /api/v1/sites?start=235,331</code>, <code>?q=Andøya</code>, <code>?lat=68.8&amp;lon=16.4&amp;km=10</code> eller <code>?country=160&amp;limit=500&amp;offset=0</code> (startstedsregisteret fra ${EXT_NAME}: ID, navn, posisjon, høyde og beskrivelse)</li>
           </ul>
-          <p class="small">MCP (for AI-assistenter): legg til <code>${esc(location.origin)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
+          <p class="small">MCP (for AI-assistenter): legg til <code>${esc(OWN)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
             Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
         </details>
-      </section>
+      </section>`}
       <section class="card"><h2>Eksporter dataene dine</h2>
         <p class="muted small">Alt flyloggen har om deg: turer med alle felter, sporfilene slik de ble lastet opp, vinger, egne startsteder og innstillinger.
           Koblinger til ${APP_NAME} og ${EXT_NAME} tas med som ID-er, aldri tokener.</p>
@@ -7246,8 +7273,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">Ingen tokener.</p>';
       $$('[data-revoke]').forEach((b) => b.onclick = async () => { if (!confirm('Trekke tilbake tokenet? Programmer som bruker det, mister tilgangen med en gang.')) return; await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
     };
-    loadTokens();
-    $('#tknew').onclick = async () => {
+    if (!IN_APP) loadTokens();
+    if ($('#tknew')) $('#tknew').onclick = async () => {
       const r = await Store.tokens.create($('#tkname').value, +$('#tkdays').value);
       $('#tkshow').innerHTML = `<div class="alert ok"><p>Kopier tokenet nå. Det vises ikke igjen.</p><p><input id="tkval" aria-label="Token" readonly style="width:100%;font-family:monospace"></p><button class="btn sm" id="tkcopy">Kopier</button></div>`;
       $('#tkval').value = r.token; $('#tkname').value = '';

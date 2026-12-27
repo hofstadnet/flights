@@ -160,6 +160,19 @@ test('søk: steder, piloter og turer etter synligheten', async () => {
   assert.match(andres.sub, /Test Medlem$/, 'andres turer viser piloten');
 });
 
+test('søk: startsteder fra registeret går til flystedet i Flylogg, uten dobbelt navn', async () => {
+  await call(EIER, '/produkt/v1/sok?q=xx'); // lager tabellene
+  env.DB.raw.exec(`CREATE TABLE IF NOT EXISTS fl_sites (key TEXT PRIMARY KEY, start_id TEXT, country_id TEXT, name TEXT, lat REAL, lon REAL, ele REAL)`);
+  const ins = env.DB.raw.prepare('INSERT OR REPLACE INTO fl_sites (key, start_id, country_id, name, lat, lon, ele) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  ins.run('k1', '4242', '160', 'Registerheia', 61.3, 10.3, 612.4);
+  ins.run('k2', '4243', '160', 'Prøvetoppen', 61.1, 10.1, 820);
+  const r = await call(GJEST, '/produkt/v1/sok?q=' + encodeURIComponent('registerh'));
+  check('sok', r.json);
+  assert.deepEqual(r.json.hits, [{ kind: 'sted', label: 'Registerheia', sub: 'Flysted · 612 moh', href: '#/flysted/fl-4242' }]);
+  const p = (await call(EIER, '/produkt/v1/sok?q=' + encodeURIComponent('prøvet'))).json.hits.filter((x) => x.kind === 'sted');
+  assert.deepEqual(p.map((x) => x.href), ['#/flysted/provetoppen'], 'samme navn som et eget flysted vises én gang');
+});
+
 test('søk: høyst 8 treff, og søketeksten havner ikke i loggen', async () => {
   const logged = [], orig = { log: console.log, error: console.error, warn: console.warn };
   for (const k of Object.keys(orig)) console[k] = (...a) => logged.push(a.join(' '));

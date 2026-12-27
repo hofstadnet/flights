@@ -16,6 +16,12 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
 - **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
   Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.
+- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app.js`) lenker tokenene (API og
+  MCP), Brukere, Status, koblingen til appen og «Gi turene til brukeren» til flights.hofstad.net med ↗, i stedet for å
+  feile. Bokmerket lages med Flyloggs egen adresse, driftsprikken i toppfeltet vises ikke (api/v1/health er stoppet), og
+  lenkene til Været og Status på forsiden går til `../vaeret/` og `../status/` (`data-app-href`). Stasjonene på turen og
+  i dagsforslaget lenker til Været (`/vaeret/#/stasjon/<id>` under app, ellers wx.hofstad.net).
+  `tests/e2e/grunnsti.spec.mjs` prøver dette bak en oppdiktet vert.
 - **Lagring i nettleseren:** nøklene begynner med `flylogg.`, og mellomlageret og IndexedDB har `flylogg` i navnet, så de
   ikke kolliderer med de andre sidene. Unntaket er `lite3d`, som får prefiks før en samlet side tas i bruk. Det som er lagret på egen adresse, følger ikke med til en annen adresse.
 - **Endringer fra den samlede siden:** CSRF-sjekken godtar også opphavene i `APP_ORIGINS` (`wrangler.jsonc`,
@@ -32,7 +38,7 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 |---|---|
 | `api/produkt/v1/meny` | Som sidemenyen: Meg (Oversikt, Logg tur som pluss-knappen, Turer, Utstyr, Oppgaver, Innstillinger) og Fellesskap (Søk, Dagsvisning, Klubb, Konkurranser, Flysteder), med ikon og gruppe |
 | `api/produkt/v1/kort` | Mine siste turer, Klubben i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
-| `api/produkt/v1/sok?q=` | Flysteder, piloter og turer, høyst 8 treff |
+| `api/produkt/v1/sok?q=` | Flysteder (egne og fra startstedsregisteret, `#/flysted/fl-<id>`), piloter og turer, høyst 8 treff |
 
 - Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.
 - Det samme brukeren ser i Flylogg: turene etter synligheten på hver tur, pilotene etter valget for statistikken, og
