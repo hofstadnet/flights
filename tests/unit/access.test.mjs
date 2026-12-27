@@ -51,6 +51,13 @@ test('feil mottaker, utsteder eller utløpt JWT avvises', async () => {
   assert.equal(await accessEmail(req(await sign(good({ nbf: now() + 3600 }))), env()), null);
 });
 
+test('ACCESS_AUD kan ha flere mottakere skilt med komma', async () => {
+  const many = env({ ACCESS_AUD: `annen-app, ${AUD}` });
+  assert.equal(await accessEmail(req(await sign(good())), many), 'eier@example.com');
+  assert.equal(await accessEmail(req(await sign(good({ aud: ['tredje-app'] }))), many), null);
+  assert.equal(await accessEmail(req(await sign(good({ aud: [''] }))), env({ ACCESS_AUD: `${AUD},` })), null);
+});
+
 test('signatur med en annen nøkkel eller annen algoritme avvises', async () => {
   assert.equal(await accessEmail(req(await sign(good(), { k: otherKeys })), env()), null);
   assert.equal(await accessEmail(req(await sign(good(), { kid: 'ukjent' })), env()), null);
