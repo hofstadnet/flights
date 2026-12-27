@@ -954,10 +954,10 @@ test('klubb: kartet kan vises i fullskjerm, og logoen har en egen versjon for m�
   // Kartet fyller skjermen i fullskjerm, og knappen lukker det igjen
   const box = page.locator('#cmapbox');
   const mapShare = () => page.evaluate(() => document.getElementById('cmap').getBoundingClientRect().height / innerHeight);
-  await box.locator('.fsbtn').click();
+  await box.locator('.fsicon').click();
   await page.waitForFunction(() => { const b = document.getElementById('cmapbox'); return document.fullscreenElement === b || b.classList.contains('pseudo-fs'); });
   await expect.poll(mapShare).toBeGreaterThan(0.9);
-  await box.locator('.fsbtn').click();
+  await box.locator('.fsicon').click();
   await page.waitForFunction(() => !document.fullscreenElement && !document.getElementById('cmapbox').classList.contains('pseudo-fs'));
   await expect.poll(mapShare).toBeLessThan(0.5);
 
@@ -1017,11 +1017,11 @@ test('klubbkartet tåler at siden tegnes på nytt rett etter fullskjerm', async 
   const theme = await page.evaluate(() => Theme.pref());
   await go('#/klubb');
   const box = page.locator('#cmapbox');
-  await box.locator('.fsbtn').click();
+  await box.locator('.fsicon').click();
   await page.waitForFunction(() => { const b = document.getElementById('cmapbox'); return document.fullscreenElement === b || b.classList.contains('pseudo-fs'); });
   // Tidsavbruddet som lukkingen setter, kommer etter 2 s. Siden tegnes på nytt før det.
   await page.evaluate(() => { const st = window.setTimeout; window.e2eSetTimeout = st; window.setTimeout = (f, ms, ...a) => st(f, Math.max(ms || 0, 2000), ...a); });
-  await box.locator('.fsbtn').click();
+  await box.locator('.fsicon').click();
   await page.waitForFunction(() => !document.fullscreenElement && !document.getElementById('cmapbox').classList.contains('pseudo-fs'));
   await page.evaluate((t) => { window.setTimeout = window.e2eSetTimeout; document.querySelector('#view h1').dataset.old = '1'; Theme.set(t === 'dark' ? 'light' : 'dark'); }, theme);
   await expect(page.locator('#view h1:not([data-old])')).toBeVisible();

@@ -648,6 +648,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   hull, og 3D-kartet sier hvor mange høydefliser som mangler. Før ble en manglende flis lest som −32 768 moh.
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
+- **Fullskjerm på alle kartene.** Kartene på stedssiden, flystedslista, klubben, termikken, oppgavene, konkurransene og
+  forslagene har en knapp under zoomknappene (fire hjørner, lik den i Været, `mapFullscreen` i `public/js/app.js`).
+  Turkartet har tekstknappen i raden med 3D og Kart.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
   som lukkes av et lite drag nedover. I fullskjerm er grafen nederst lavere og forklaringen skjult. Musehjulet over et
   kart eller 3D ruller siden. Med Ctrl (⌘ på Mac) eller i fullskjerm zoomer det. At Ctrl er holdt inne, følges også fra
@@ -808,9 +811,11 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 - Info for flysteder fra startstedsregisteret (`register`): ingressen og «Før du starter» øverst (teksten til hver fare
   bak et trykk), kartet, og «Om stedet» med elementene på stedet: hver start (S1, S2 …) med en liten vindrose for
   retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og veien til start med gangruten (GPX).
-  Merkene er de samme på kartet. Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
-  over starten som en lav stripe (landing, start, grensen og avstanden, fra den felles luftromstjenesten) og opptil tre
-  bilder. Lenke til hele siden og til «Meld fra om endring» der. Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+  Merkene er de samme på kartet, og hver start har vindretningene som sektorer rundt seg (grønn best, gul mulig, grå ikke
+  egnet, etter lista i registeret). Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
+  over starten som en tegning sett fra siden, som på flystedssiden: luftrommet som et bånd øverst med navn, klasse og
+  grense, terrenget med start og landing, og en pil fra starten opp til grensen med avstanden (fra den felles
+  luftromstjenesten). Så kommer opptil tre bilder. Bildene og webkamerabildene i «Nå» åpnes store over siden ved et trykk. Lenke til hele siden og til «Meld fra om endring» der. Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
   `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.

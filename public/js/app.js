@@ -137,8 +137,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Ekte fullskjerm der nettleseren tillater det, ellers fyller kortet hele vinduet. Esc lukker begge.
   // hud: { seek(brøk), pos() → brøk, label() → tekst }. Med hud får fullskjermen et valg for å skjule menyene, og da
   // en liten avspiller nederst med spoling. Mellomrom spiller av og pauser, piltastene spoler (Shift for lengre).
-  function fullscreenButton(section, onChange, hud) {
-    const b = document.createElement('button'); b.className = 'btn sm fsbtn'; b.type = 'button'; b.title = 'Fullskjerm (Esc for å gå ut)';
+  // icon: en rund ikonknapp under zoomknappene i stedet for tekst, lik den i Været (fire hjørner ut, og inn når den er på).
+  const FS_OPEN = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', FS_CLOSE = 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5';
+  function fullscreenButton(section, onChange, hud, icon) {
+    const b = document.createElement('button'); b.className = icon ? 'fsicon' : 'btn sm fsbtn'; b.type = 'button'; b.title = 'Fullskjerm (Esc for å gå ut)';
+    let iconPath = null;
+    if (icon) {
+      const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+      iconPath = document.createElementNS(NS, 'path'); svg.append(iconPath); b.append(svg);
+    }
     const isOn = () => document.fullscreenElement === section || section.classList.contains('pseudo-fs');
     let wasOn = false, bare = null, hudEl = null, sync = 0, idleT = 0;
     const setBare = (v, keep) => {
@@ -182,7 +190,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       document.addEventListener('keydown', keys); cleanup.push(() => document.removeEventListener('keydown', keys));
     }
     const update = () => {
-      b.textContent = isOn() ? '✕ Lukk' : '⛶ Fullskjerm'; document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs'));
+      if (iconPath) {
+        iconPath.setAttribute('d', isOn() ? FS_CLOSE : FS_OPEN);
+        b.title = isOn() ? 'Avslutt fullskjerm (Esc)' : 'Fullskjerm'; b.setAttribute('aria-label', isOn() ? 'Avslutt fullskjerm' : 'Fullskjerm');
+        b.setAttribute('aria-pressed', String(isOn()));
+      } else b.textContent = isOn() ? '✕ Lukk' : '⛶ Fullskjerm';
+      document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs'));
       // Bare kartet er standard på smale skjermer. Valget huskes til neste gang.
       if (hud && isOn() !== wasOn) { if (isOn()) setBare(Store.LS.get('fsBare', window.innerWidth < 700)); else { section.classList.remove('bare', 'idle'); } }
       wasOn = isOn();
@@ -203,6 +216,23 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     update();
     if (bare) { const f = document.createDocumentFragment(); f.append(bare, b); return f; }
     return b;
+  }
+  // Fullskjerm for et enkelt kart. Knappen står under zoomknappene, lik den i Været. section er det som fyller skjermen
+  // (et kort med overskrift, eller kartet alene); uten section legges kartet i en egen boks (.fsmap).
+  function mapFullscreen(el, map, section, onChange) {
+    if (!el || !map) return;
+    let box = section;
+    if (!box) {
+      box = el.parentElement;
+      if (!box?.classList.contains('fsmap') || box.children.length !== 1) {
+        box = document.createElement('div'); box.className = 'fsmap fsmap-auto';
+        el.before(box); box.append(el);
+      }
+    } else box.classList.add('fsmap');
+    const btn = fullscreenButton(box, onChange || (() => setTimeout(() => map.invalidateSize())), null, true);
+    const Ctl = L.Control.extend({ onAdd() { const w = L.DomUtil.create('div', 'leaflet-bar fsctl'); w.append(btn); L.DomEvent.disableClickPropagation(w); return w; } });
+    new Ctl({ position: map.zoomControl?.getPosition?.() || 'topleft' }).addTo(map);
+    map.invalidateSize();
   }
   // Musehjulet over et kart eller 3D ruller siden videre. Med Ctrl (⌘ på Mac) zoomer det, og i fullskjerm zoomer det alltid.
   // Knipe på styreflaten sender hjulet med Ctrl, så det zoomer som før. Om Ctrl er holdt inne, følges også fra tastene:
@@ -3283,7 +3313,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       climbLegend().addTo(map);
       const pts = th.length ? th : shown;
       map.fitBounds(L.latLngBounds(pts.map((x) => [x.lat, x.lon])), { padding: [20, 20], maxZoom: 13 });
-      $('#gmapcard').append(fullscreenButton($('#gmapcard'), () => setTimeout(() => map.invalidateSize())));
+      mapFullscreen($('#gmap'), map, $('#gmapcard'));
     }
     const a = $('#garea'); if (a) a.onchange = () => { location.hash = `#/samling/${g.id}?omr=${encodeURIComponent(a.value)}`; };
     $('#gsave').onclick = async () => {
@@ -3647,12 +3677,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Siden kan tegnes på nytt (temabytte, ny logo) før tidsavbruddet kommer. Da er kartet fjernet, og Leaflet feiler.
     let gone = false;
     const box = $('#cmapbox');
-    box.append(fullscreenButton(box, () => setTimeout(() => {
+    mapFullscreen($('#cmap'), map, box, () => setTimeout(() => {
       if (gone) return;
       const same = fitted && map.getZoom() === fitted.z && map.project(map.getCenter()).distanceTo(map.project(fitted.c)) < 3;
       map.invalidateSize({ animate: false });
       if (same) fit();
-    })));
+    }));
     cleanup.push(() => { gone = true; map.remove(); });
   }
 
@@ -4378,6 +4408,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Kart over forslagene
       const map = L.map('tmap');
       topoLayer().addTo(map);
+      mapFullscreen($('#tmap'), map);
       cleanup.push(() => map.remove());
       const mk = props.map((p) => L.circleMarker([p.lat, p.lon], { radius: 5 + Math.min(10, p.fl.length), color: p.sel ? '#2E7DAF' : '#8A939C', weight: 2, fillOpacity: 0.35 })
         .bindTooltip(`${esc(p.name || 'Uten navn')} · ${p.fl.length} turer`).addTo(map));
@@ -5025,6 +5056,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const form = $('#tform'), fe = form.elements;
     const map = L.map('taskmap');
     topoLayer().addTo(map);
+    mapFullscreen($('#taskmap'), map);
     cleanup.push(() => map.remove());
     const airLayer = L.layerGroup().addTo(map), layer = L.layerGroup().addTo(map), known = L.layerGroup().addTo(map);
     let air = null, airAt = null, notamAt = null;
@@ -5338,6 +5370,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         Samme konkurranse hos begge slås sammen. Eieren av siden kan også legge inn konkurranser for hånd. Sjekk alltid datoene og påmeldingen hos arrangøren.</p>`;
     const map = L.map('compmap', { scrollWheelZoom: false, worldCopyJump: true });
     topoLayer().addTo(map);
+    mapFullscreen($('#compmap'), map);
     const layer = L.layerGroup().addTo(map);
     cleanup.push(() => map.remove());
     // Besøket er registrert når siden forlates, så «ny» står så lenge siden er åpen
@@ -5532,7 +5565,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     L.control.layers(null, { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
     map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
     map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
-    $('.sites .card').append(fullscreenButton($('.sites .card'), () => setTimeout(() => map.invalidateSize())));
+    mapFullscreen($('#smap'), map, $('.sites .card'));
 
     const countries = () => {
       const c = new Map();
@@ -5778,6 +5811,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); $('#strows').innerHTML = rowsHtml(b.dataset.f ? mine : l); });
     const map = L.map('stmap');
     topoLayer().addTo(map);
+    mapFullscreen($('#stmap'), map);
     cleanup.push(() => map.remove());
     const pts = [];
     // Punktene fra startstedslista. Viker for de nummererte merkene når teksten om stedet har egne punkter (siteText).
@@ -5844,7 +5878,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       ${fl ? flCard(fl, true) : ''}
       <p class="muted small">Fra ${REG_NAME}${when ? ', ' + esc(when) : ''}${page ? ` · <a href="${esc(page)}#h-report" target="_blank" rel="noopener">Meld fra om endring ↗</a>` : ''}. Veiledende: hver pilot vurderer selv stedet og forholdene.</p></section>`;
     if (ph.length && $('#stphotos')) $('#stphotos').innerHTML = `<section class="card"><div class="card-head flushhead"><h2>Bilder</h2><span class="sp"></span>${page && t.photosTotal > ph.length ? `<a class="small" href="${esc(page)}#h-images" target="_blank" rel="noopener">Alle ${t.photosTotal} ↗</a>` : ''}</div>
-      <div class="st-photos">${ph.map((p) => `<figure><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+      <div class="st-photos">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
       ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
     // Punktene fra registeret på kartet, med de samme merkene som lista: S1.., L1.., P og gangruten
     if (!map || !$('#stmap')) return;
@@ -5853,6 +5887,23 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const num1 = (ll, label, cls) => marks.push({ ll: L.latLng(ll), line: L.polyline([ll, ll], { color: '#12354A', weight: 1.5, opacity: 0.9, interactive: false }).addTo(map),
       mk: L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
         .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map) });
+    // Vindretningene for hver start som sektorer på kartet, som på flystedssiden: 45° per retning, pekende mot der vinden
+    // kommer fra. Grønn er best, gul er mulig, grå er ikke egnet. Starter på samme punkt tegnes én gang per retning.
+    const SECT = { p: '#7CC242', m: '#F2C230', n: '#8A97A3' }, drawn = new Set();
+    for (const x of launches) {
+      if (x.lat == null) continue;
+      x.dirs.forEach((d, i) => {
+        const q = x.q?.[i] || (x.ok ? 'p' : 'n'), key = `${x.lat},${x.lon},${d}`, deg = WIND_DIRS.indexOf(d) * 45;
+        if (deg < 0 || drawn.has(key)) return;
+        drawn.add(key);
+        const R = 260, pts = [[x.lat, x.lon]];
+        for (let a = deg - 22.5; a <= deg + 22.5 + 1e-9; a += 7.5) {
+          const r = (a * Math.PI) / 180;
+          pts.push([x.lat + (R * Math.cos(r)) / 111320, x.lon + (R * Math.sin(r)) / (111320 * Math.cos((x.lat * Math.PI) / 180))]);
+        }
+        L.polygon(pts, { color: SECT[q], weight: 1, opacity: 0.9, fillColor: SECT[q], fillOpacity: q === 'n' ? 0.18 : 0.35, interactive: false }).addTo(map);
+      });
+    }
     if (pt.route?.length > 1) L.polyline(pt.route, { color: '#C8F238', weight: 3, dashArray: '6 6' }).bindTooltip('Gangrute til start').addTo(map);
     // Starter uten eget punkt ligger på hovedstarten: bare den første av dem får et merke, og aldri en som ikke er egnet
     let main = false;
@@ -5904,7 +5955,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
       ${onStart.length ? `<p class="st-now-group">På starten</p><ul class="st-now-list">${onStart.map(stRow).join('')}</ul>` : ''}
       ${near.length ? `<p class="st-now-group">I nærheten</p><ul class="st-now-list">${near.map(stRow).join('')}</ul>` : ''}
-      ${r.cameras.length ? `<div class="st-now-cams">${r.cameras.map((c) => `<figure><a href="${esc(c.image)}" target="_blank" rel="noopener"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>` : ''}
+      ${r.cameras.length ? `<div class="st-now-cams">${r.cameras.map((c) => `<figure><a class="st-zoom" href="${esc(c.image)}" data-cap="${esc(c.name)}"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>` : ''}
       ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
     // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
     $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
@@ -5922,24 +5973,51 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const ft = (x) => num(Math.round(x / 0.3048 / 100) * 100);
     let svg = '', title;
     if (c && !c.gnd && start != null) {
-      // Én lav stripe: høyden fra venstre mot høyre, med landing, start og grensen, og avstanden fra start til grensen
-      const gap = c.ceiling - start, lo = Math.max(0, Math.min(landEle ?? start, start) - 100), span = Math.max(c.ceiling * 1.06 - lo, 1);
-      const W = 360, x = (h) => 8 + (W - 16) * (h - lo) / span, xs = x(start), xc = x(c.ceiling), xl = landEle != null ? x(landEle) : null;
+      // Tegning sett fra siden, som på flystedssiden: luftrommet som et bånd øverst, terrenget med start og landing
+      // under, og en pil fra starten opp til grensen med avstanden. Høyden er i skala; terrenget mellom er bare antydet.
+      const gap = c.ceiling - start, land = landEle != null && landEle < start ? landEle : null;
+      const lo = Math.max(0, (land ?? start) - Math.max(80, gap * 0.15)), W = 360, H = 150, top = 40, bot = H - 8;
+      const y = (h) => +(bot - (bot - top) * (h - lo) / Math.max(c.ceiling - lo, 1)).toFixed(1);
+      const ys = y(start), yl = land != null ? y(land) : Math.min(bot - 4, ys + 40), xs = 110, xl = 262;
+      const ground = [[0, Math.min(bot - 2, ys + 26)], [55, ys + 10], [xs, ys], [180, (ys + yl) / 2 + 6], [xl, yl], [W, Math.min(bot - 2, yl + 4)]];
       title = `${c.name} begynner ${num(gap)} m over starten: grensen er ${num(c.ceiling)} moh, og starten ligger på ${num(start)} moh.`;
-      svg = `<svg class="st-air" viewBox="0 0 ${W} 52" role="img" aria-label="${esc(title)}">
-        <rect x="8" y="22" width="${W - 16}" height="8" rx="4" class="st-air-terrain"/>
-        <rect x="${xc}" y="14" width="${W - 8 - xc}" height="24" rx="3" class="st-air-band"/><line x1="${xc}" x2="${xc}" y1="10" y2="42" class="st-air-limit"/>
-        <rect x="${xs}" y="22" width="${xc - xs}" height="8" class="st-air-gapbar"/>
-        <text x="${(xs + xc) / 2}" y="16" text-anchor="middle" class="st-air-gap">${num(gap)} m</text>
-        ${xl != null ? `<circle cx="${xl}" cy="26" r="5" class="st-air-landing"/><text x="${Math.max(xl, 4)}" y="50" text-anchor="${xl < 40 ? 'start' : 'middle'}" class="st-air-small">Landing ${num(landEle)}</text>` : ''}
-        <circle cx="${xs}" cy="26" r="6" class="st-air-launch"/><text x="${xs}" y="50" text-anchor="middle" class="st-air-small">Start ${num(start)}</text>
-        <text x="${xc}" y="50" text-anchor="middle" class="st-air-small">${num(c.ceiling)} moh</text></svg>`;
+      const ya = (ys - 7 + top + 3) / 2;
+      svg = `<svg class="st-air" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
+        <defs><marker id="st-air-head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" class="st-air-headm"/></marker></defs>
+        <rect x="0" y="0" width="${W}" height="${top}" class="st-air-band"/><line x1="0" x2="${W}" y1="${top}" y2="${top}" class="st-air-limit"/>
+        <text x="10" y="17" class="st-air-name">${esc(c.name)}${c.cls ? ' · klasse ' + esc(c.cls) : ''}${c.unconfirmed ? ' · ubekreftet' : ''}</text>
+        <text x="10" y="32" class="st-air-small st-air-onband">fra ${num(c.ceiling)} moh (${ft(c.ceiling)} ft)</text>
+        <polygon points="${ground.map((p) => p.join(',')).join(' ')} ${W},${H} 0,${H}" class="st-air-terrain"/>
+        ${ys - top > 24 ? `<line x1="${xs}" x2="${xs}" y1="${ys - 7}" y2="${top + 3}" class="st-air-arrow" marker-start="url(#st-air-head)" marker-end="url(#st-air-head)"/>` : ''}
+        <text x="${xs - 10}" y="${ya + 4}" text-anchor="end" class="st-air-gap">${num(gap)} m</text>
+        <text x="${xs - 10}" y="${ya + 17}" text-anchor="end" class="st-air-small">over start</text>
+        ${land != null ? `<circle cx="${xl}" cy="${yl}" r="5" class="st-air-landing"/><text x="${xl}" y="${Math.max(top + 14, yl - 10)}" text-anchor="middle" class="st-air-label">Landing ${num(land)} moh</text>` : ''}
+        <circle cx="${xs}" cy="${ys}" r="5.5" class="st-air-launch"/><text x="${xs + 12}" y="${ys + 5}" class="st-air-label">Start ${num(start)} moh</text></svg>`;
     } else title = c?.gnd ? `${c.name} går helt ned til bakken her.` : c ? `${c.name} fra ${num(c.ceiling)} moh.` : a.coverage === 'full' ? 'Ingen kontrollert luftrom over starten.' : 'Luftrommet over starten er ikke kjent.';
-    const head = c && !c.gnd && start != null ? `<p class="st-air-head"><strong>${num(c.ceiling - start)} m</strong> over start til ${esc(c.name)}${c.cls ? ' (klasse ' + esc(c.cls) + ')' : ''}, fra ${num(c.ceiling)} moh / ${ft(c.ceiling)} ft${c.unconfirmed ? ', ubekreftet' : ''}</p>` : `<p class="st-air-head">${esc(title)}</p>`;
+    // Med tegning står navn, klasse og grense i den; uten tegning står svaret som tekst
+    const head = svg ? '' : `<p class="st-air-head">${esc(title)}</p>`;
     $('#stair').innerHTML = `<section class="card st-air-card"><div class="card-head flushhead"><h2>Luftrom over starten</h2><span class="sp"></span><a class="small" href="https://ippc.no" target="_blank" rel="noopener">IPPC ↗</a></div>
       ${head}${svg}<p class="muted small">${a.stale ? 'Siste kjente luftrom. ' : ''}Fra den felles luftromstjenesten. Veiledende: sjekk NOTAM og IPPC før du flyr.</p></section>`;
   }
 
+  // Bildene på stedssiden (fra flystedssiden og webkameraene) åpnes store i et vindu over siden. Trykk hvor som helst,
+  // ✕ eller Esc lukker. Lenken til bildet virker som før om skriptet ikke kjører.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a.st-zoom'); if (!a) return;
+    e.preventDefault();
+    let d = document.getElementById('st-lb');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'st-lb'; d.className = 'st-lb';
+      const img = document.createElement('img'), cap = document.createElement('p'), x = document.createElement('button');
+      x.type = 'button'; x.className = 'st-lb-x'; x.textContent = '✕'; x.title = 'Lukk (Esc)'; x.setAttribute('aria-label', 'Lukk');
+      d.append(x, img, cap); document.body.append(d);
+      d.addEventListener('click', () => d.close());
+    }
+    const img = d.querySelector('img');
+    img.src = a.getAttribute('href'); img.alt = a.querySelector('img')?.alt || '';
+    d.querySelector('p').textContent = a.dataset.cap || '';
+    d.showModal();
+  });
   // Liten vindrose for én start: sektorene for retningene er fylt
   const rose = (list, ok = true) => `<svg class="st-rose${ok ? '' : ' off'}" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" class="st-rose-bg"/>${WIND_DIRS.map((d, i) => {
     const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180, f = (v) => v.toFixed(2);

@@ -105,11 +105,15 @@ export function parseSitePage(html) {
     const dirs = dirsOf((attr(li, 'data-dirs') || '').split(/\s+/));
     const cats = [...li.matchAll(/<span class="tag">([^<]{1,8})<\/span>/g)].map((x) => decode(x[1]).trim());
     const texts = block(li, 'launch-list__texts');
-    return { dirs, cats, text: texts ? paras(texts.html.replace(/<\/span>/g, '</span>\n'), 800).join(' ') : null, ok: !/direction--none/.test(li) || /direction--(primary|possible)/.test(li) };
+    // Hvor god hver retning er, i samme rekkefølge som retningene: p (best), m (mulig) eller n (ikke egnet)
+    const cls = [...li.matchAll(/direction--(primary|possible|none)/g)].map((x) => ({ primary: 'p', possible: 'm', none: 'n' })[x[1]]);
+    return { dirs, cats, text: texts ? paras(texts.html.replace(/<\/span>/g, '</span>\n'), 800).join(' ') : null, ok: !/direction--none/.test(li) || /direction--(primary|possible)/.test(li),
+      q: cls.length === dirs.length ? cls.join('') : null };
   }).filter((x) => x.dirs.length).slice(0, 12);
 
   // Retningene som står som ikke egnet i lista; stedsdataene sier det ikke selv (kategoriene kan mangle)
   const unfit = new Set(launches.filter((l) => !l.ok).map((l) => l.dirs.join(' ')));
+  const quality = new Map(launches.filter((l) => l.q).map((l) => [l.dirs.join(' '), l.q]));
 
   const landPart = sectionAfter(html, 'h-landing') || '';
   const landProse = block(landPart, 'prose');
@@ -145,7 +149,7 @@ export function parseSitePage(html) {
     points: {
       // Hver start for seg: retningene, kategoriene og teksten. Uten eget punkt ligger den på hovedstarten.
       launches: (d.launches || []).map((l) => ({ ...(coord(l) || coord(d.launch) || {}), own: !!coord(l), dirs: dirsOf(l.directions), cats: Array.isArray(l.categories) ? l.categories.map((c) => cut(c, 8)).filter(Boolean) : [],
-        ok: !unfit.has(dirsOf(l.directions).join(' ')), text: cut(l.text, 800) })).filter((x) => x.dirs.length).slice(0, 12),
+        ok: !unfit.has(dirsOf(l.directions).join(' ')), q: quality.get(dirsOf(l.directions).join(' ')) || null, text: cut(l.text, 800) })).filter((x) => x.dirs.length).slice(0, 12),
       landings: (d.landings || []).map((l) => ({ ...coord(l), name: cut(l.name, 60), main: !!l.primary })).filter((x) => x.lat).slice(0, 8),
       parking: (d.parking || []).map((l) => ({ ...coord(l), name: cut(l.name, 60) })).filter((x) => x.lat).slice(0, 4),
       route: (d.routes || [])[0]?.line?.map((p) => coord({ lat: p[0], lon: p[1] })).filter(Boolean).map((p) => [p.lat, p.lon]).slice(0, 400) || [],
