@@ -302,7 +302,7 @@
     renderer.setPixelRatio(lite ? 0.5 : Math.min(2, window.devicePixelRatio));
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    const sky = (window.Theme && Theme.css('--sky')) || '#bcd3e0';
+    const sky = (window.Theme && Theme.css('--sky-3d')) || '#bcd3e0';
     scene.background = new THREE.Color(sky);
     scene.fog = new THREE.Fog(sky, Math.max(Wm, Hm) * 0.9, Math.max(Wm, Hm) * 2.2);
     const world = new THREE.Group();

@@ -15,17 +15,19 @@ export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80
 
 // Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
 // (konto/shell/v1/icons.js i hofstadnet/account). Et ikon pakken ikke har ennå, vises ikke. group: overskriften i menyen.
+// tab: i bunnmenyen på mobil, som Flyloggs egen menylinje (Oversikt, Turer, Logg tur, Dag og Mer).
 const MENU = [
-  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt', icon: 'oversikt', group: 'Meg' },
+  { id: 'oversikt', label: 'Oversikt', href: '#/oversikt', icon: 'oversikt', group: 'Meg', tab: true },
   { id: 'logg', label: 'Logg tur', href: '#/logg', primary: true, icon: 'pluss', group: 'Meg' },
-  { id: 'turer', label: 'Turer', href: '#/turer', icon: 'liste', group: 'Meg' },
+  { id: 'turer', label: 'Turer', href: '#/turer', icon: 'liste', group: 'Meg', tab: true },
   { id: 'utstyr', label: 'Utstyr', href: '#/utstyr', icon: 'utstyr', group: 'Meg' },
   { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'oppgaver', group: 'Meg' },
   { id: 'sok', label: 'Søk', href: '#/sok', icon: 'sok', group: 'Fellesskap' },
-  { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'dag', group: 'Fellesskap' },
+  { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'dag', group: 'Fellesskap', tab: true },
   { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
   { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
   { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'sted', group: 'Fellesskap' },
+  { id: 'innstillinger', label: 'Innstillinger', href: '#/innstillinger', icon: 'innstillinger', group: 'Meg' },
 ];
 
 /** Tomme svar: brukeren har ikke tilgang til Flylogg. */
