@@ -39,3 +39,28 @@ test('uten Konto får toppfeltet tomme filer, ikke feil', async () => {
   assert.equal(await c.text(), '');
   assert.equal((await konto(req('/konto/'), {})).status, 503);
 });
+
+test('fellespakken v1 får også tomme filer når Konto svikter, og siden har reserve for den', async () => {
+  const { EMPTY_MOUNT } = await import('../../src/konto.js');
+  const down = { ACCOUNT: { handle: async () => new Response('nede', { status: 503 }) } };
+  for (const p of ['/konto/shell/v1/shell.js', '/konto/shell/v1/tokens.css', '/konto/shell/v1/shell.css', '/konto/shell/v1/fonts/fonts.css']) {
+    const r = await konto(req(p), down);
+    assert.equal(r.status, 200, p);
+    assert.equal(await r.text(), p.endsWith('.js') ? EMPTY_MOUNT : '', p);
+  }
+  assert.equal((await konto(req('/konto/shell/v1/../../x.js'), down)).status, 503);
+  assert.equal(await (await konto(req('/konto/shell/chip.js'), down)).text(), 'export {};\n');
+  // Siden laster pakken før sine egne stiler, men har fargene og sidemenyen som reserve (js/shell.js, styles.css)
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL('../../public/' + f, import.meta.url), 'utf8');
+  const html = read('index.html'), css = read('styles.css'), js = read('js/shell.js');
+  assert.match(html, /href="konto\/shell\/v1\/tokens\.css"[\s\S]*href="konto\/shell\/v1\/shell\.css"[\s\S]*href="styles\.css"/);
+  assert.match(html, /<body class="hn">/);
+  assert.match(html, /<header data-hn-top><\/header>\s*<nav data-hn-nav><\/nav>\s*<aside class="side">/);
+  assert.doesNotMatch(html, /design-fjord|data-design-set/);
+  assert.match(css, /^:where\(:root\) \{/m);
+  assert.doesNotMatch(css, /^:root \{/m, 'ingen farger med vekt over fellespakken');
+  assert.doesNotMatch(css, /Barlow/);
+  assert.match(js, /typeof mod\.mountShell !== 'function'/);
+  assert.match(js, /classList\.contains\('hn-shell'\)/);
+});
