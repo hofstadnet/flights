@@ -827,6 +827,9 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   en stasjon hører til et startsted når hovedstarten ligger innen 500 m i luftlinje og høyden skiller høyst 150 m (når
   begge er kjent). Været spør over bindingen (RPC `FlightsAccess.launchesNear(lat, lon, km, ele)`, `src/sitewx.js`) og
   får bare id, navn, posisjon og høyde fra registeret, høyst tre, nærmest først.
+- Flyvær i Været starter i området til klubben din: Været spør `FlightsAccess.clubArea(email)` (`src/clubarea.js`) og får
+  kortnavnet på klubben og hovedstarten i registeret som klubbens turer oftest er fløyet fra (bare turer delt med klubben
+  eller alle, minst tre), eller null. Ingen turer, tall eller andre piloter går ut, og Været lagrer det ikke.
 - Har registeret lite tekst om stedet (ingen farer og ingen tekst om starten), eller ikke noe om det i det hele tatt,
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
