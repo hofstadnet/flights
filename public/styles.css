@@ -1277,3 +1277,22 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
   #stair { order: 3; }
   #stphotos { order: 4; }
 }
+
+/* Været nå på stedssiden (siteNow): én lav rad med stasjonene og webkameraene */
+.st-now { padding-top: 12px; padding-bottom: 12px; }
+.st-now-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.st-now-head h2 { margin: 0; }
+.st-now-head .sp { flex: 1; }
+.st-now-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 16px; }
+.st-now-list a { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; color: inherit; text-decoration: none; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rule); }
+.st-now-list a:hover { border-color: var(--soft); }
+.st-now-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-now-list a > .muted { white-space: nowrap; text-align: right; }
+.st-now-val { white-space: nowrap; }
+.st-now-arrow { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
+.st-now-cams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 720px; }
+.st-now-cams figure { margin: 0; min-width: 0; }
+.st-now-cams img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
+.st-now-cams figcaption { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-now-credit { font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 600px) { .st-now-list li:nth-child(n+3) { display: none; } }

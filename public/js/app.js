@@ -5669,6 +5669,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
       <div id="st-info" role="tabpanel">
       <div id="stlead"></div>
+      <div id="stnow"></div>
       <div class="grid2">
         <div class="st-left"><section class="card flush"><div id="stmap" class="cmap"></div></section><div id="stair"></div><div id="stphotos"></div></div>
         <div id="sttext"></div>
@@ -5708,10 +5709,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     topoLayer().addTo(map);
     cleanup.push(() => map.remove());
     const pts = [];
-    LAUNCHES.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 8, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.95 }).bindTooltip(esc(x.name || x.siteName) + ' (start)').addTo(map); });
-    LANDINGS.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 }).bindTooltip(esc(x.name) + ' (landing)').addTo(map); });
+    // Punktene fra startstedslista. Viker for de nummererte merkene når teksten om stedet har egne punkter (siteText).
+    map.stBase = L.layerGroup().addTo(map);
+    LAUNCHES.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 8, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.95 }).bindTooltip(esc(x.name || x.siteName) + ' (start)').addTo(map.stBase); });
+    LANDINGS.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 }).bindTooltip(esc(x.name) + ' (landing)').addTo(map.stBase); });
     if (pts.length > 1) { map.stBounds = L.latLngBounds(pts); map.fitBounds(map.stBounds, { padding: [30, 30], maxZoom: 13 }); } else map.setView(pts[0] || [m.lat, m.lon], 12);
     siteAirspace(m, pageToken());
+    siteNow(m, pageToken());
     // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
     const flIds = Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k);
     // Teksten om stedet fra startstedsregisteret (src/sitetext.js): ingress og «Før du starter» øverst, resten nederst.
@@ -5773,8 +5777,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
     // Punktene fra registeret på kartet, med de samme merkene som lista: S1.., L1.., P og gangruten
     if (!map || !$('#stmap')) return;
-    const num1 = (ll, label, cls) => L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
-      .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map);
+    if (launches.some((x) => x.lat != null) || pt.landings?.length) map.stBase?.clearLayers();
+    const marks = [];
+    const num1 = (ll, label, cls) => marks.push({ ll: L.latLng(ll), line: L.polyline([ll, ll], { color: '#12354A', weight: 1.5, opacity: 0.9, interactive: false }).addTo(map),
+      mk: L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
+        .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map) });
     if (pt.route?.length > 1) L.polyline(pt.route, { color: '#C8F238', weight: 3, dashArray: '6 6' }).bindTooltip('Gangrute til start').addTo(map);
     // Starter uten eget punkt ligger på hovedstarten: bare den første av dem får et merke, og aldri en som ikke er egnet
     let main = false;
@@ -5783,6 +5790,47 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     (pt.parking || []).forEach((x) => num1([x.lat, x.lon], 'P', 'p'));
     const all = [...launches.filter((x) => x.lat != null), ...(pt.landings || []), ...(pt.parking || [])].map((x) => [x.lat, x.lon]);
     if (all.length > 1) { map.stBounds = L.latLngBounds(all); map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }
+    // Merker som ligger oppå hverandre, flyttes ut i en ring rundt punktet med en strek tilbake dit, så alle kan leses.
+    // Regnes på nytt ved hver zoom, så de står på plass når det er plass.
+    const spread = () => {
+      const placed = [], R = 26;
+      for (const x of marks) {
+        const p = map.latLngToLayerPoint(x.ll);
+        let q = p;
+        for (let k = 0; k < 16 && placed.some((o) => o.distanceTo(q) < 22); k++) {
+          const a = (k * 2 * Math.PI) / 8 - Math.PI / 2, r = R * (k < 8 ? 1 : 1.9);
+          q = p.add([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]);
+        }
+        placed.push(q);
+        const at = q === p ? x.ll : map.layerPointToLatLng(q);
+        x.mk.setLatLng(at); x.line.setLatLngs([x.ll, at]);
+      }
+    };
+    map.on('zoomend', spread);
+    spread();
+  }
+
+  // Været nå: de nærmeste stasjonene med siste måling og webkameraene ved dem, fra Været (src/sitewx.js). Én lav rad.
+  async function siteNow(m, stale) {
+    if (m?.lat == null || m?.lon == null) return;
+    let r = null;
+    try { const x = await fetch('api/sitewx?' + new URLSearchParams({ lat: m.lat, lon: m.lon }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten været */ }
+    if (stale() || !$('#stnow') || !r || r.down || (!r.stations?.length && !r.cameras?.length)) return;
+    const pt = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const from = (d) => (Number.isFinite(d) ? WIND_NO[pt[Math.round(((d % 360) + 360) % 360 / 45) % 8]] : '');
+    const mins = (t) => { const n = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60e3)); return n < 60 ? `${n} min` : `${Math.round(n / 60)} t`; };
+    const one = (v) => (v == null ? '' : (Math.round(v * 10) / 10).toLocaleString('nb-NO'));
+    // Pila peker dit vinden blåser (fra retningen + 180°)
+    const arrow = (d) => (Number.isFinite(d) ? `<svg class="st-now-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 L12 13 L8 10.5 L4 13 Z" transform="rotate(${Math.round(d + 180)} 8 8)"/></svg>` : '');
+    const wxLink = (s) => 'https://wx.hofstad.net/#/stasjon/' + encodeURIComponent(s.no || s.id);
+    const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
+    $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="https://wx.hofstad.net/" target="_blank" rel="noopener">Været ↗</a></div>
+      ${r.stations.length ? `<ul class="st-now-list">${r.stations.map((s) => `<li><a href="${esc(wxLink(s))}" target="_blank" rel="noopener"><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
+        <span class="st-now-val">${s.wind_ms != null ? `${arrow(s.dir_deg)}<strong>${one(s.wind_ms)}</strong>${s.gust_ms != null ? ` (${one(s.gust_ms)})` : ''} m/s ${esc(from(s.dir_deg))}` : ''}${s.temp_c != null ? ` · ${one(s.temp_c)} °C` : ''}</span><span class="muted">${mins(s.time)} siden</span></a></li>`).join('')}</ul>` : ''}
+      ${r.cameras.length ? `<div class="st-now-cams">${r.cameras.map((c) => `<figure><a href="${esc(c.image)}" target="_blank" rel="noopener"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>` : ''}
+      ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
+    // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
+    $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
   }
 
   // Luftrommet over starten som en høydeprofil: start, landing og grensen for nærmeste luftrom over, fra den felles

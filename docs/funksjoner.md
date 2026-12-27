@@ -815,6 +815,13 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
   `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.
   Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
+  Starter som ikke er egnet (bare de lista i registeret merker slik), står grå og har ikke merke på kartet. Merker som
+  ville ligget oppå hverandre på kartet, flyttes ut i en ring med en strek tilbake til punktet.
+- «Nå» øverst på Info: de tre nærmeste værstasjonene innen 15 km med en måling fra de siste tre timene (vind, kast,
+  retning, temperatur og alder, lenke til stasjonen i Været) og opptil tre webkameraer ved dem. Alt kommer fra Været
+  over bindingen (RPC `stationsNear` og `cameraImage`, `src/sitewx.js`), bare stasjoner og kameraer alle innloggede
+  ser der. `GET /api/sitewx?lat=&lon=` gir `{ stations, cameras }`, og `GET /api/sitewx/cam/<id>` bildet gjennom
+  Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner.
 - Har registeret lite tekst om stedet (ingen farer og ingen tekst om starten), eller ikke noe om det i det hele tatt,
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
