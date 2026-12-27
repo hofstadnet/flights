@@ -7031,7 +7031,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <section class="card"><h2>API og MCP</h2>
         <p class="muted small">Med et personlig token kan andre apper og AI-assistenter lese turene dine. Tokenet kan bare lese, aldri endre eller slette, og
           ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenet vises bare én gang. Behandle det som et passord.</p>
-        <p><input id="tkname" aria-label="Navn på tokenet" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays" aria-label="Utløper etter"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option><option value="0">Uten utløp</option></select>
+        <p><input id="tkname" aria-label="Navn på tokenet" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays" aria-label="Utløper etter"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option></select>
           <button class="btn primary" id="tknew">Lag token</button></p>
         <div id="tkshow"></div>
         <div id="tklist"><p class="muted">Henter …</p></div>

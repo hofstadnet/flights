@@ -36,6 +36,16 @@ export const MAIN = [
       if (mode && JSON.parse(mode.value).mode === 'ext') await db.prepare('DROP TABLE IF EXISTS ext_pilot_clubs').run();
     },
   },
+  {
+    // Tokener uten utløp (valget «Uten utløp» ble fjernet 27.12.2026) får utløp ett år fram
+    id: '2026-12-27-tokener-far-utlop',
+    run: async (db) => {
+      const at = Date.parse('2027-12-27T00:00:00Z');
+      try { await db.prepare('UPDATE api_tokens SET expires_at = ?1 WHERE expires_at IS NULL').bind(at).run(); } catch (e) {
+        if (!/no such table/i.test(String(e?.message))) throw e;
+      }
+    },
+  },
 ];
 
 /** Stegene for databasen med klubbdataene (EXT_DB, eller DB før flyttingen og lokalt). */

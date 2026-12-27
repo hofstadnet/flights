@@ -335,8 +335,12 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 `src/publicapi.js`. Personlige tokener lages og trekkes tilbake under Innstillinger.
 
 - Et token gjelder bare så lenge brukeren har tilgang til siden.
-- Tokenene (`fll_…`) kan bare lese. Bare SHA-256 lagres, og tokenet vises én gang. Utløp 30 dager, 90 dager, 1 år
-  eller aldri; høyst 20 per bruker. «Sist brukt» og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
+- Tokenene (`fll_…`) kan bare lese. Bare SHA-256 lagres, og tokenet vises én gang. Utløp 30 dager, 90 dager eller
+  1 år (alle tokener har utløp; de gamle uten utløp fikk 27.12.2027 i en engangsmigrering); høyst 20 per bruker. «Sist brukt» og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
+- Tokener fra den felles kontoen (`hn_…`, lages under Konto) godtas også. Konto sjekker dem for Flylogg med `api` eller
+  `mcp` (`ACCOUNT.checkToken`) og gir SHA-256 av adressen, så Flylogg finner brukeren (eieren er `OWNER_ID`, de andre i
+  `user_emails`). De gir det samme som brukerens egne tokener. Ukjent bruker gir 401, og svarer ikke Konto, gis 503.
+  Dagskvoten telles i `konto_token_calls` med tokenets id hos Konto.
 - Grenser per token ([beslutning 0017](decisions/0017-grenser-for-api-et.md)): 120 kall i minuttet (bindingen `API_LIMIT`
   i `wrangler.jsonc`, telt per Cloudflare-sted, før databasen) og 5000 i døgnet (UTC, telt i `api_tokens`). Hvert kall i en
   MCP-batch teller som ett, og en batch har høyst 20 kall og 2 `get_track`. Over grensen kommer 429 med `Retry-After`

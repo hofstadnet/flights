@@ -9,8 +9,12 @@
 // - Grenser per token (beslutning 0017): høyst PER_MINUTE enheter i minuttet (bindingen API_LIMIT, per Cloudflare-sted)
 //   og DAILY i døgnet (UTC, telt i api_tokens). Et vanlig kall er én enhet, og hvert kall i en MCP-batch er én.
 //   Over grensen svarer API-et 429 med Retry-After. Per IP grenser regelen i sonen (infra/README.md).
+// - Tokener fra den felles kontoen (hn_…, hofstadnet/account) godtas også. Konto sjekker dem for siden «flylogg», med
+//   «api» for REST og «mcp» for MCP (ACCOUNT.checkToken), og gir SHA-256 av adressen, så Flylogg finner sin egen bruker
+//   (user_emails). Tokenet gir det samme som brukerens egne tokener. Finnes ikke brukeren her ennå (aldri logget inn i
+//   Flylogg), gis 401. Svarer ikke Konto, gis 503, aldri ja. Dagskvoten telles i konto_token_calls med tokenets id.
 
-import { hasAccess, isDev } from './access.js';
+import { hasAccess, isDev, emailHash } from './access.js';
 import { note } from './audit.js';
 import { latin1Encode, trackFor } from './tracktext.js';
 import { flSearch, SITES_NOTE } from './flsites.js';
@@ -18,6 +22,8 @@ import { addColumn, int } from './db.js';
 import { health } from './status.js';
 
 const PREFIX = 'fll_';
+// Tokenene fra den felles kontoen
+const KONTO_PREFIX = 'hn_';
 const MAX_TOKENS = 20;
 const MCP_VERSION = '2025-06-18';
 // Samme tall som «simple.limit» for API_LIMIT i wrangler.jsonc. Hele startstedsregisteret er rundt sju kall.
@@ -33,6 +39,8 @@ export async function apiSchema(db) {
   // Bruken i dag: calls enheter i døgnet calls_day (YYYY-MM-DD, UTC)
   await addColumn(db, 'api_tokens', 'calls_day TEXT');
   await addColumn(db, 'api_tokens', 'calls INTEGER');
+  // Dagskvoten for tokenene fra den felles kontoen. id er tokenets id hos Konto, ikke tokenet.
+  await db.prepare('CREATE TABLE IF NOT EXISTS konto_token_calls (id TEXT PRIMARY KEY, day TEXT NOT NULL, calls INTEGER NOT NULL)').run();
 }
 
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
@@ -51,12 +59,13 @@ export async function tokenRoutes(path, m, req, env, me, h) {
   if (path === '/tokens' && m === 'POST') {
     const b = await h.readBody(req, 1024);
     const name = String(b.name || '').trim().slice(0, 60) || 'Token';
-    const days = [30, 90, 365, 0].includes(+b.days) ? +b.days : 90;
+    // Alle nye tokener har utløp (høyst ett år)
+    const days = [30, 90, 365].includes(+b.days) ? +b.days : 90;
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?').bind(me.id).first();
     if (n.n >= MAX_TOKENS) return h.err(400, `Du kan ha høyst ${MAX_TOKENS} tokener`);
     const t = PREFIX + h.token(), id = h.token().slice(0, 12);
     await env.DB.prepare('INSERT INTO api_tokens (id, user_id, name, hash, hint, scope, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-      .bind(id, me.id, name, await h.sha256(t), t.slice(0, 8) + '…', 'read', Date.now(), days ? Date.now() + days * 864e5 : null).run();
+      .bind(id, me.id, name, await h.sha256(t), t.slice(0, 8) + '…', 'read', Date.now(), Date.now() + days * 864e5).run();
     note(req, name);
     return h.json({ id, token: t, name, scope: 'read' });
   }
@@ -74,10 +83,10 @@ export async function tokenRoutes(path, m, req, env, me, h) {
 const bearer = (req) => {
   const a = req.headers.get('Authorization') || '';
   const t = a.startsWith('Bearer ') ? a.slice(7).trim() : '';
-  return t.startsWith(PREFIX) && t.length <= 100 ? t : null;
+  return (t.startsWith(PREFIX) || (t.startsWith(KONTO_PREFIX) && t.length >= 40)) && t.length <= 100 ? t : null;
 };
 
-async function tokenUser(req, env, url, h, cost) {
+async function tokenUser(req, env, url, h, cost, kind = 'api') {
   const t = bearer(req);
   if (!t) return { status: 401 };
   const hash = await h.sha256(t);
@@ -85,6 +94,7 @@ async function tokenUser(req, env, url, h, cost) {
   if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: hash, delta: cost })).success) {
     return { status: 429, retry: 60, error: `For mange kall: høyst ${PER_MINUTE} i minuttet per token. Vent litt og prøv igjen.` };
   }
+  if (t.startsWith(KONTO_PREFIX)) return kontoTokenUser(t, env, cost, kind);
   const row = await env.DB.prepare('SELECT t.id AS tid, t.expires_at, t.calls_day, t.calls, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.hash = ?').bind(hash).first();
   if (!row || (row.expires_at && row.expires_at < Date.now())) return { status: 401 };
   // Tokenet gjelder bare så lenge brukeren har tilgang til siden
@@ -95,6 +105,25 @@ async function tokenUser(req, env, url, h, cost) {
   await env.DB.prepare('UPDATE api_tokens SET last_used = ?1, calls = CASE WHEN calls_day = ?2 THEN COALESCE(calls, 0) + ?3 ELSE ?3 END, calls_day = ?2 WHERE id = ?4')
     .bind(now, day, cost, row.tid).run();
   return { me: row };
+}
+
+// Et token fra den felles kontoen: Konto avgjør, og Flylogg finner brukeren på hashen av adressen
+async function kontoTokenUser(t, env, cost, kind) {
+  if (!env.ACCOUNT?.checkToken) return { status: 401 };
+  let r;
+  try { r = await env.ACCOUNT.checkToken(t, 'flylogg', kind); } catch { return { status: 503, error: 'Kontoen svarer ikke nå. Prøv igjen litt senere.' }; }
+  if (!r?.allowed || typeof r.token !== 'string' || typeof r.email_hash !== 'string') return { status: 401 };
+  // Eieren er OWNER_ID (src/access.js), de andre står i user_emails
+  const owner = env.OWNER_EMAIL && env.OWNER_ID && r.email_hash === (await emailHash(env.OWNER_EMAIL));
+  const me = owner ? await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(env.OWNER_ID).first()
+    : await env.DB.prepare('SELECT u.* FROM user_emails e JOIN users u ON u.id = e.user_id WHERE e.email_hash = ?').bind(r.email_hash).first();
+  if (!me) return { status: 401 };
+  const now = Date.now(), day = utcDay(now);
+  const q = await env.DB.prepare(`INSERT INTO konto_token_calls (id, day, calls) VALUES (?1, ?2, ?3)
+      ON CONFLICT (id) DO UPDATE SET calls = CASE WHEN day = ?2 THEN calls + ?3 ELSE ?3 END, day = ?2
+      WHERE (CASE WHEN konto_token_calls.day = ?2 THEN konto_token_calls.calls ELSE 0 END) + ?3 <= ?4`).bind(r.token, day, cost, DAILY).run();
+  if (!(q.meta?.changes > 0)) return { status: 429, retry: toMidnight(now), error: `Dagskvoten er brukt opp: høyst ${DAILY} kall i døgnet per token (UTC).` };
+  return { me };
 }
 
 async function kvOf(env, userId, key) {
@@ -248,7 +277,7 @@ export async function publicRoutes(path, req, env, url, h) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   // Helsesjekken er åpen og har ingen brukerdata (src/status.js)
   if (path === '/v1/health' && req.method === 'GET') return h.json(await health(env), 200, { 'Cache-Control': 'no-store', ...cors });
-  const denied = () => h.json({ error: 'Mangler eller ugyldig token. Send «Authorization: Bearer fll_…».' }, 401, { 'WWW-Authenticate': 'Bearer', ...cors });
+  const denied = () => h.json({ error: 'Mangler eller ugyldig token. Send «Authorization: Bearer hn_…» (eller fll_…).' }, 401, { 'WWW-Authenticate': 'Bearer', ...cors });
   if (!bearer(req)) return denied();
   let body;
   if (path === '/mcp') {
@@ -256,9 +285,10 @@ export async function publicRoutes(path, req, env, url, h) {
     body = await h.readBody(req, 64 * 1024);
   }
   const cost = Array.isArray(body) ? Math.max(1, Math.min(MAX_BATCH, body.length)) : 1;
-  const u = await tokenUser(req, env, url, h, cost);
+  const u = await tokenUser(req, env, url, h, cost, path === '/mcp' ? 'mcp' : 'api');
   if (u.status === 401) return denied();
   if (u.status === 429) return h.json({ error: u.error }, 429, { 'Retry-After': String(u.retry), 'Cache-Control': 'no-store', ...cors });
+  if (u.status === 503) return h.json({ error: u.error }, 503, { 'Retry-After': '60', 'Cache-Control': 'no-store', ...cors });
   const me = u.me;
   if (path === '/mcp') return mcp(body, me, env, h);
   if (req.method !== 'GET') return h.json({ error: 'API-et kan bare lese' }, 405, cors);

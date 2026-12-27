@@ -774,3 +774,38 @@ test('turlista: flere enn 100 andre eiere med delte turer gir vingenavnene, uten
     db.exec(`DELETE FROM flights WHERE id LIKE 'mange-tur-%'; DELETE FROM kv WHERE user_id LIKE 'mange-%'; DELETE FROM users WHERE id LIKE 'mange-%'`);
   }
 });
+
+test('tokener fra Konto: Konto avgjør, og Flylogg finner brukeren på hashen av adressen', async () => {
+  const HN = 'hn_' + 'f'.repeat(43), calls = [];
+  assert.equal((await call(MEDLEM, '/me')).status, 200);
+  const eierHash = await emailHash(MEDLEM);
+  const svar = { allowed: true, token: 'konto-tok-1', email_hash: eierHash, level: { id: 'admin' }, rights: [], deny: [] };
+  let answer = svar;
+  env.ACCOUNT = { checkToken: async (t, site, kind) => { calls.push([site, kind]); if (answer instanceof Error) throw answer; return answer; } };
+  try {
+    const med = (path = '/v1/me', opt = {}) => call(null, path, { headers: { Authorization: 'Bearer ' + HN }, ...opt });
+    const me = await med();
+    assert.equal(me.status, 200);
+    const mcp = await call(null, '/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + HN }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
+    assert.equal(mcp.status, 200);
+    assert.deepEqual(calls, [['flylogg', 'api'], ['flylogg', 'mcp']], 'riktig side og type');
+    answer = { ...svar, email_hash: await emailHash(EIER) };
+    assert.equal((await med()).json?.id, 'eier', 'eieren er OWNER_ID');
+    answer = { ...svar, email_hash: await emailHash('aldri-innlogget@example.com') };
+    assert.equal((await med()).status, 401, 'ukjent bruker i Flylogg');
+    answer = { allowed: false };
+    assert.equal((await med()).status, 401);
+    answer = new Error('nede');
+    assert.equal((await med()).status, 503, 'Konto svarer ikke: 503, aldri ja');
+    answer = svar;
+    env.DB.raw.prepare('INSERT OR REPLACE INTO konto_token_calls (id, day, calls) VALUES (?, ?, ?)').run('konto-tok-1', new Date().toISOString().slice(0, 10), 5000);
+    assert.equal((await med()).status, 429, 'dagskvoten');
+  } finally { delete env.ACCOUNT; }
+});
+
+test('nye tokener har alltid utløp, også når det bes om uten', async () => {
+  const r = await call(EIER, '/tokens', { method: 'POST', body: { name: 'uten', days: 0 } });
+  assert.equal(r.status, 200);
+  const row = env.DB.raw.prepare('SELECT expires_at FROM api_tokens WHERE id = ?').get(r.json.id);
+  assert.ok(row.expires_at > Date.now() + 80 * 864e5 && row.expires_at < Date.now() + 100 * 864e5, '90 dager');
+});

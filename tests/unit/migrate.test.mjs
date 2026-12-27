@@ -105,3 +105,14 @@ test('de gamle klubbtabellene i hoveddatabasen slettes bare når klubbdataene er
   assert.ok(local.raw.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'app_kv'`).get());
   await step.run(local); // tåler å kjøres på nytt
 });
+
+test('tokener uten utløp får utløp, og uten tabellen skjer ingenting', async () => {
+  const step = MAIN.find((x) => x.id === '2026-12-27-tokener-far-utlop');
+  await step.run(memD1());
+  const db = memD1();
+  db.raw.exec('CREATE TABLE api_tokens (id TEXT PRIMARY KEY, expires_at INTEGER)');
+  db.raw.exec("INSERT INTO api_tokens VALUES ('evig', NULL), ('kort', 123)");
+  await step.run(db);
+  assert.deepEqual(db.raw.prepare('SELECT id, expires_at FROM api_tokens ORDER BY id').all().map((r) => ({ ...r })),
+    [{ id: 'evig', expires_at: Date.parse('2027-12-27T00:00:00Z') }, { id: 'kort', expires_at: 123 }]);
+});
