@@ -1841,7 +1841,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     return `<section class="card"><h2>Fra ${EXT_NAME}</h2><dl class="facts">
       <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
       <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd>${esc(f.gliderInFile || '–')}</dd>
-      <dt>Startsted</dt><dd>${esc(f.launchName)}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
+      <dt>Startsted</dt><dd>${nameLink(extStartHref(f.startId), esc(f.launchName))}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
       ${f.distanceKm ? `<dt>Distanse hos ${EXT_NAME}</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
       ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. ${EXT_NAME} har ${esc(f.flDate)}.</dd>` : ''}
       <dt>Spor</dt><dd>${f.track ? 'lagret' : f.hasTrack ? 'ikke hentet ennå' : 'ingen'}</dd></dl>
@@ -2763,7 +2763,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (!a2.hasTime) continue;
       const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
       const site = points.length ? nearest(LAUNCHES, points[0], 1500) : null;
-      out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
+      out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
         me: false, name: x.pilot, href: pilotHrefOf(x), club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
     }
     return out;
@@ -2913,7 +2913,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${tracks.map((c, i) => `<tr><td data-m="v">${cbx(`data-d="${i}" aria-label="Vis ${esc(c.name)}" checked`)}</td>
           <td data-m="a"><span class="sw" style="--c:${c.color}"></span> <b>${nameLink(c.href, esc(c.name))}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
           <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
-          <td>${nameLink(siteHrefOf(c.f.siteId), esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName))}${c.f.landingName ? ' → ' + esc(c.f.landingName) : ''}</td>
+          <td>${nameLink(flightSiteHref(c.f), esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName))}${c.f.landingName ? ' → ' + esc(c.f.landingName) : ''}</td>
           <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
           <td class="r" data-m="b">${fmtDur(durOf(c))}</td>${xcOf(c) ? `<td class="r" data-l="XC">${num(xcOf(c), 1)} km</td>` : '<td class="r m-hide">–</td>'}<td class="r" data-l="Maks">${num(c.an.maxAlt)} m</td>
           <td data-m="end" data-go><a href="#/tur/${c.f.id}">Åpne</a></td></tr>`).join('')}
@@ -3631,6 +3631,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Startstedet hos kilden: flystedet det er koblet til, ellers siden for startstedet (#/flysted/fl-<id>)
   const extStartHref = (startId) => siteHrefOf(flSiteMap()[startId]) || (/^\d{1,9}$/.test(String(startId ?? '')) ? '#/flysted/fl-' + startId : null);
   const xSiteHref = (f) => (f.own ? siteHrefOf(f.own.siteId) : extStartHref(f.startId));
+  // Startstedet til en tur i dagsvisningen: flystedet i Flylogg, ellers startstedet hos kilden for klubbturer
+  const flightSiteHref = (f) => siteHrefOf(f.siteId) || (f.ext ? extStartHref(f.startId) : '');
   const xUsedHref = (u) => (u.startId != null ? extStartHref(u.startId) : null);
   const fetchedAgo = (t) => { const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `${fmtDate(new Date(t).toISOString().slice(0, 10))}`; };
   async function pageClubExt(cl, join, xclubs, yearArg, stale) {
