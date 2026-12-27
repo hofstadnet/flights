@@ -45,6 +45,7 @@ import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
+import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 import { clubArea } from './clubarea.js';
@@ -75,7 +76,7 @@ const coreSchema = (db) => db.batch([
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
 ]);
-const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema];
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema];
 
 // Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
 // Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
@@ -329,6 +330,9 @@ async function api(req, env, url) {
   const isOwner = !!me && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner));
   const flr = await flRoutes(path, m, req, env, url, me, h, isOwner);
   if (flr) return flr;
+  // Steder med startene under (src/places.js): navn og starter for alle innloggede, forslag, lagring og retninger for eieren
+  const plr = await placeRoutes(path, m, req, env, url, me, h, isOwner, async () => { const x = await extDb(env); return x.moving ? null : x.db; });
+  if (plr) return plr;
   // Klubbdataene: egen database når de er flyttet (src/extdb.js). Slås bare opp for disse rutene.
   const ext = me && path.startsWith('/ext/') ? await extDb(env) : undefined;
   const syr = await syncRoutes(path, m, req, env, me, h, ext);
@@ -568,7 +572,9 @@ export default {
       // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)
       ['klaff', later((db) => klaffJob(env, db))],
       // Teksten om flystedene fra startstedsregisteret, noen sider per time, hver side én gang i døgnet (src/sitetext.js)
-      ['sitetext', () => siteTextJob(env)]];
+      ['sitetext', () => siteTextJob(env)],
+      // Land, fylke, kommune og sted for stedene, fra værtjenesten (src/places.js)
+      ['places', () => placesGeoJob(env)]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });

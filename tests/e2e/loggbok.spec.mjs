@@ -141,7 +141,7 @@ test('turer som mangler noe i loggboka: linja på Oversikt, utvalget på Turer o
   const todo = page.locator('.logtodo');
   await expect(todo).toContainText('i 2025 mangler vinge, vind, notat eller vurdering');
   await todo.locator('a').click();
-  await page.waitForFunction(() => location.hash === '#/turer/loggbok/2025');
+  await page.waitForFunction(() => location.hash.split('?')[0] === '#/turer/loggbok/2025');
   await expect(page.locator('#fl')).toHaveValue('noe');
   // Turen med alt utfylt er ikke med, de fire andre er det
   await expect(page.locator('#list tbody tr')).toHaveCount(4);

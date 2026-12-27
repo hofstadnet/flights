@@ -409,6 +409,29 @@ eldre rader rettes uten ny henting. Detaljene lagres i bunker på 50, så en avb
 - Startsteder uten koordinater vises under Klubbpiloter › Avvik, med antall turer, piloter, spor og posisjonen fra
   sporene. Varselet gjelder bare de som heller ikke har spor. Får startstedet koordinater hos kilden, går de foran.
 
+## Steder og stedsnavn
+
+Ett startsted per fjell, med startene under ([beslutning 0036](decisions/0036-ett-sted-per-fjell.md), `src/places.js`,
+`public/js/places.js`).
+
+- Et sted har ett navn, stedsnavnet, uten kommune, klubb, kategori, retning eller høyde. Klubb og alias er egne felt.
+  Startene under stedet er startstedene hos kilden (start-ID), hver med merkelapp (for eksempel «Øst» eller «Nedre») og
+  kategori. Turene peker fortsatt på start-ID-en, så import, statistikk og gamle lenker virker som før.
+- Eieren går gjennom forslagene under Flysteder › Stedsnavn (`#/stedsnavn`). Forslagene er stedene i registeret, og
+  startstedene i Norge med minst 20 klubbturer, gruppert med startstedene rundt som har samme kjerneord i navnet innen
+  3 km. Navnet er renset med faste regler og kan rettes før stedet godkjennes. Starter merket som duplikat er ikke
+  krysset av. En start hører bare til ett sted.
+- Stedssiden viser kommunen dempet ved navnet, og kortet «Hos kilden» med navnet, ID-en og lenken for hver start.
+  En start-ID som hører til et sted i registeret, sendes til stedet. Andre steder vises på siden for den første
+  starten, med turene fra alle startene.
+- Eieren ser «Turer per retning» under Statistikk: retningen fra vindrosen når starten har høyst tre retninger, ellers
+  fra kursen like etter avgang i de analyserte sporene. Den mest brukte er merket, og turene uten retning telles for seg.
+- Land, landsdel, fylke, kommune og sted kommer fra værtjenesten (`WX.placeOf`, jobben «places», 20 steder per time),
+  og slås opp på nytt når stedet flyttes. Søket finner stedene på navn, alias og navnet hos kilden.
+- API: `GET /api/places` (`?start=` eller `?id=`) for innloggede, `GET /api/places/suggestions`, `POST /api/places`,
+  `POST /api/places/delete` og `GET /api/places/directions?id=` bare for eieren. Tabellene `places` og `place_starts`
+  ligger i hoveddatabasen og er med i sikkerhetskopien.
+
 ## Klubbpiloter fra kilden
 
 Bokmerket kan også hente alle de offentlige turene til pilotene i klubbene du velger hos kilden, for piloter

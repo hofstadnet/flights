@@ -38,3 +38,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0033](0033-vingeregister.md) | Eget vingeregister, og vingeteksten kobles når den leses | Vedtatt |
 | [0034](0034-tekst-fra-startstedsregisteret.md) | Teksten om flystedene leses fra startstedsregisteret | Vedtatt |
 | [0035](0035-felles-utseende-fra-konto.md) | Toppfelt, meny, farger og skrift fra fellespakken i Konto | Vedtatt |
+| [0036](0036-ett-sted-per-fjell.md) | Ett startsted per fjell, med startene under og stedsnavnet som navn | Vedtatt |
