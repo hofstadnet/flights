@@ -43,6 +43,7 @@ import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
+import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { produktRoutes } from './produkt.js';
 
 const USERS = {
@@ -70,7 +71,7 @@ const coreSchema = (db) => db.batch([
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
 ]);
-const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema];
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema];
 
 // Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
 // Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
@@ -356,6 +357,9 @@ async function api(req, env, url) {
   if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
   if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
   if (path === '/notams' && m === 'GET') return notamsRoute(env, url, { json, err });
+  // Teksten om flystedene fra startstedsregisteret, og bildene derfra (src/sitetext.js)
+  const stx = await siteTextRoutes(path, m, env, url, { json, err });
+  if (stx) return stx;
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
@@ -553,7 +557,9 @@ export default {
       ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],
       ['forecast', () => forecastJob(env)],
       // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)
-      ['klaff', later((db) => klaffJob(env, db))]];
+      ['klaff', later((db) => klaffJob(env, db))],
+      // Teksten om flystedene fra startstedsregisteret, noen sider per time, hver side én gang i døgnet (src/sitetext.js)
+      ['sitetext', () => siteTextJob(env)]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });

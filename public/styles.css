@@ -1216,3 +1216,63 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 /* Nivåmerket fra Konto (konto/shell/chip.js) */
 .hn-konto-slot{display:flex;margin-top:4px}
 .hn-konto-slot[hidden]{display:none}
+
+/* Teksten om flystedet fra startstedsregisteret og luftrommet over starten (siteText, siteAirspace i js/app.js) */
+.st-lead { max-width: 70ch; margin: 0 0 10px; }
+.st-tabs { margin: 0 0 14px; }
+#st-info .grid2 { align-items: start; }
+#st-info .grid2 > div > .card, .st-left .card { margin: 0; }
+.st-left { display: grid; gap: 16px; align-content: start; }
+.st-left > :empty { display: none; }
+.st-haz { padding: 8px 12px; }
+.st-haz details { margin-top: 2px; }
+.st-haz summary { cursor: pointer; }
+.st-haz details p { margin: 2px 0 6px 16px; }
+.st-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.st-info > :empty { display: none; }
+.st-info .card { margin: 0; }
+.st-dirs { list-style: none; margin: 4px 0 6px; padding: 0; }
+.st-dirs li { display: grid; grid-template-columns: 2.4em 26px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.st-n { display: inline-flex; justify-content: center; align-items: center; min-width: 2.2em; height: 22px; border-radius: 11px; font-size: 12px; font-weight: 700; color: #12354A; background: #fff; border: 2px solid #12354A; }
+.st-n-s { background: #C8F238; }
+.st-n-p { background: #5B8DEF; color: #fff; }
+.st-n-r { background: transparent; color: var(--ink); border-color: var(--rule); }
+.st-rose { width: 26px; height: 26px; display: block; }
+.st-rose-bg { fill: none; stroke: var(--rule); }
+.st-rose path { fill: transparent; stroke: var(--rule); stroke-width: 0.5; }
+.st-rose path.on { fill: #C8F238; }
+.st-rose.off path.on { fill: var(--soft); }
+.st-fldirs { display: flex; gap: 8px; align-items: center; }
+.leaflet-tooltip.st-maplabel { background: transparent; border: 0; box-shadow: none; padding: 0; font-size: 10px; font-weight: 700; color: #12354A; }
+.leaflet-tooltip.st-maplabel::before { display: none; }
+.st-dirs li:first-child { border-top: 0; }
+.st-no { color: var(--soft); }
+.st-more { font-size: 14px; margin: 2px 0; }
+.st-more summary { cursor: pointer; color: var(--soft); }
+.st-more p, .st-fl p { margin: 4px 0; font-size: 14px; }
+.st-fl h3 { font-size: 15px; margin: 8px 0 4px; }
+.st-photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 8px 0 4px; }
+.st-photos figure { margin: 0; flex: 0 0 min(46%, 220px); scroll-snap-align: start; }
+.st-photos img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
+.st-photos figcaption { font-size: 12px; color: var(--soft); }
+.st-air-head { margin: 2px 0 0; font-size: 14px; }
+.st-air-head strong { font-size: 18px; }
+.st-air { width: 100%; height: auto; display: block; margin: 4px 0; }
+.st-air-band { fill: color-mix(in srgb, #3B82F6 28%, transparent); }
+.st-air-limit { stroke: #3B82F6; stroke-width: 2; }
+.st-air-terrain { fill: color-mix(in srgb, var(--soft) 35%, transparent); }
+.st-air-gapbar { fill: color-mix(in srgb, #C8F238 55%, transparent); }
+.st-air-gap { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.st-air-small { fill: var(--soft); font-size: 10px; }
+.st-air-launch { fill: #C8F238; stroke: #12354A; stroke-width: 2; }
+.st-air-landing { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
+#st-info .grid2:has(> #sttext:empty) { grid-template-columns: minmax(0, 1fr); }
+/* Smal skjerm: kartet, så teksten om stedet, så luftrom og bilder */
+@media (max-width: 1000px) {
+  #st-info .grid2 { gap: 16px; }
+  .st-left { display: contents; }
+  .st-left > .card { order: 1; }
+  #sttext { order: 2; }
+  #stair { order: 3; }
+  #stphotos { order: 4; }
+}
