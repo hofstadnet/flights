@@ -4,12 +4,11 @@
 // på hele domenet. Den settes bare når man velger, og går foran det som er lagret lokalt, fordi den er det siste
 // valget på en av sidene. Samme regel i flights (public/js/theme.js), wx og status (public/theme.js) og
 // hofstadnet-web (public/theme.js og src/scripts/theme.js). Endres i alle.
-// Design: «Flylogg» (standard) eller «Fjord» (public/design-fjord.css). Settes som data-design på <html>.
+// Farger og skrift kommer fra fellespakken i Konto (konto/shell/v1/tokens.css), som leser det samme data-theme. Det
+// valgfrie designet «Fjord» er tatt bort (beslutning 0034), og det gamle valget ryddes.
 (function () {
   'use strict';
   const KEY = 'flylogg.theme';
-  const DESIGN_KEY = 'flylogg.design';
-  const DESIGNS = ['flylogg', 'fjord'];
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const PREFS = ['light', 'dark', 'auto'];
   const COOKIE = 'hn_visning';
@@ -30,26 +29,27 @@
     document.cookie = c;
   };
   const pref = () => { const s = shared(); if (s) return s; const p = read(KEY, 'dark'); return PREFS.includes(p) ? p : 'dark'; };
-  const design = () => { const d = read(DESIGN_KEY, 'flylogg'); return DESIGNS.includes(d) ? d : 'flylogg'; };
   const resolve = (p) => (p === 'auto' ? (mq.matches ? 'dark' : 'light') : p);
   const mark = (sel, attr, value) => document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value)));
   function apply(p) {
-    const t = resolve(p), d = design();
+    const t = resolve(p);
     const root = document.documentElement;
-    const changed = root.dataset.theme !== t || root.dataset.design !== d;
+    const changed = root.dataset.theme !== t;
     root.dataset.theme = t;
-    root.dataset.design = d;
     mark('.theme [data-theme-set]', 'themeSet', p);
-    mark('[data-design-set]', 'designSet', d);
-    // Grafer og 3D leser fargene når de tegnes, så de tegnes på nytt også når designet byttes
+    mark('.hn-themes button', 'choice', p);
+    // Bryteren i det felles toppfeltet (konto/shell/v1/shell.js)
+    document.querySelectorAll('[data-theme-toggle]').forEach((b) => b.setAttribute('aria-checked', String(t === 'dark')));
+    // Grafer og 3D leser fargene når de tegnes, så de tegnes på nytt når temaet byttes
     if (changed) window.dispatchEvent(new CustomEvent('themechange', { detail: t }));
   }
+  try { localStorage.removeItem('flylogg.design'); } catch { /* ingen lagring */ }
   apply(pref());
   mq.addEventListener('change', () => apply(pref()));
-  // Designvelgerne finnes både på de åpne sidene og i appen, så klikkene fanges her
+  // Bryteren i det felles toppfeltet bytter mellom lys og mørk
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('[data-design-set]');
-    if (b) window.Theme.setDesign(b.dataset.designSet);
+    const b = e.target.closest && e.target.closest('[data-theme-toggle]');
+    if (b) window.Theme.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   });
   document.addEventListener('DOMContentLoaded', () => apply(pref()));
   // Tilbake til en fane som var åpen: ta med et valg som er gjort på en annen side i mellomtiden
@@ -61,8 +61,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* gjelder til siden lukkes */ }
       share(p); apply(p);
     },
-    setDesign(d) { if (!DESIGNS.includes(d)) return; localStorage.setItem(DESIGN_KEY, JSON.stringify(d)); apply(pref()); },
-    pref, design, apply: () => apply(pref()),
+    pref, apply: () => apply(pref()),
     css: (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
   };
 })();

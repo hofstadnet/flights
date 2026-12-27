@@ -26,6 +26,7 @@ const MENU = [
   { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
   { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
   { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'sted', group: 'Fellesskap' },
+  { id: 'innstillinger', label: 'Innstillinger', href: '#/innstillinger', icon: 'innstillinger', group: 'Meg' },
 ];
 
 /** Tomme svar: brukeren har ikke tilgang til Flylogg. */
