@@ -54,3 +54,15 @@ test('en pilot man ikke kan se, gir en forklaring og vei videre', async ({ page 
   await expect(page.locator('#view')).toContainText('Kunne ikke hente piloten nå');
   await expect(page.locator('#pretry')).toBeVisible();
 });
+
+test('svarer ikke startstedsdatabasen, sier Flysteder det og kan prøve igjen', async ({ page }) => {
+  await login(page, 'kristoffer');
+  let fail = true;
+  await page.route(/\/api\/flsites\?all=1/, (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Intern feil"}' }) : route.fallback()));
+  await page.evaluate(() => { location.hash = '#/flysteder'; });
+  await expect(page.locator('#sprog')).toContainText('kunne ikke hentes');
+  await expect(page.locator('#sprog button')).toHaveText('Prøv igjen');
+  fail = false;
+  await page.locator('#sprog button').click();
+  await expect(page.locator('#sprog')).toBeHidden();
+});

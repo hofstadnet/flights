@@ -5480,7 +5480,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           m: { siteName: x.name, lat: x.lat, lon: x.lon, ele: x.ele, fl: true, country: flCountry(x.countryId),
             url: x.startId ? flStartUrl(x.startId, x.countryId) : null } }));
         regState = 'done'; p.hidden = true;
-      } catch (e) { regState = ''; p.textContent = `Startstedene fra ${EXT_NAME} kunne ikke hentes: ` + e.message; return; }
+      } catch (e) {
+        // Feilen står til brukeren prøver igjen, så den ikke byttes ut med «Henter …» ved neste tegning
+        regState = 'failed';
+        if (!alive) return;
+        const again = document.createElement('button');
+        again.type = 'button'; again.className = 'btn sm'; again.textContent = 'Prøv igjen';
+        again.onclick = () => { regState = ''; loadRegister(); };
+        p.replaceChildren(`Startstedene fra ${window.Src.label('ext', 'kilden')} kunne ikke hentes: ${e.message} `, again);
+        return;
+      }
       fillCountries(); render();
     }
     // Radene som vises: flystedene over, og under «Alle» også resten av registeret
