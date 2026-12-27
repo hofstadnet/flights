@@ -869,6 +869,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   kartet under Flysteder går til flystedet i Flylogg (`#/flysted/fl-<id>?fane=info`), og «Mest brukte startsteder» på
   pilotprofilen går til flystedet. Værstasjonene under «Målt ved værstasjonene» på turen og i dagsforslaget går til
   stasjonen i Været.
+- Filtrene på Turer står i adressen (`#/turer?fy=2026&fs=…`), og fanen på flystedet (`?fane=info` eller
+  `?fane=statistikk`), så de kan deles og står igjen når siden lastes på nytt. Det etter `#` sendes aldri til serveren.
+- En pilot som ikke viser statistikken sin for deg, gir en forklaring med vei til turene. Svarer ikke serveren, kan det
+  prøves igjen.
 - Utvalg i dagsvisningen: område, klubb, pilot og flysted. Et område er turer som tok av innen 40 km fra hverandre,
   og heter etter flystedet med flest turer der. Som standard vises området der du fløy, ellers det med flest turer.
   «Alle områder» viser alle stedene. Utvalget står i adressen (`?omr=`, `?klubb=`, `?pilot=`), og klubb og pilot

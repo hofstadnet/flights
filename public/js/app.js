@@ -1194,6 +1194,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       $('#vn').textContent = shown.length;
       focus();
       Object.assign(state, { group, together, tg: tgOnly, ids: lg ? shown.map((f) => f.id) : null }); FLIGHT_FIELDS.forEach((id) => { state[id] = $('#' + id).value; });
+      // Filtrene står i adressen (#/turer?fy=2026&fs=…), så de kan deles og bokmerkes. Etter # sendes de aldri til serveren.
+      const sp = new URLSearchParams();
+      FLIGHT_FIELDS.forEach((id) => { if ($('#' + id).value) sp.set(id, $('#' + id).value); });
+      if (tgOnly) sp.set('ftg', '1');
+      const next = location.hash.split('?')[0] + (sp.size ? '?' + sp : '');
+      if (next !== location.hash) { history.replaceState(history.state, '', next); state.hash = location.hash; }
     };
     $('#vdef').onchange = (e) => saveDefaultVis(e.target, () => { $('#vnow').textContent = VIS_TEXT[e.target.value]; toast('Nye turer blir ' + VIS_TEXT[e.target.value].toLowerCase()); });
     $('#grp').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; group = b.dataset.v; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightGroup: group }); apply(); };
@@ -1230,6 +1236,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (arg === 'aar' && years.includes(arg2)) { $('#fy').value = arg2; group = 'tur'; }
     // #/turer/loggbok/<år>: turene som mangler noe i loggboka (lenken fra oversikten)
     if (arg === 'loggbok') { $('#fl').value = 'noe'; if (years.includes(arg2)) $('#fy').value = arg2; group = 'tur'; }
+    // Filtrene fra adressen (se apply)
+    const fromUrl = new URLSearchParams(location.hash.split('?')[1] || '');
+    if (!kept && fromUrl.size) {
+      FLIGHT_FIELDS.forEach((id) => { const v = fromUrl.get(id); if (v == null) return; const el = $('#' + id); el.value = v.slice(0, 80); if (el.selectedIndex === -1) el.value = ''; });
+      $('#ftg').checked = fromUrl.get('ftg') === '1';
+    }
     if (kept) {
       FLIGHT_FIELDS.forEach((id) => { const el = $('#' + id); el.value = kept[id] || ''; if (el.selectedIndex === -1) el.value = ''; });
       $('#ftg').checked = !!kept.tg; group = kept.group || group; together = kept.together || null;
@@ -3485,7 +3497,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   }
   async function pagePilot(id) {
     let d;
-    try { d = await Store.members.pilot(decodeURIComponent(id)); } catch { view.innerHTML = '<header class="page-head"><h1>Pilot</h1></header><p>Finnes ikke, eller statistikken er ikke synlig for deg.</p>'; return; }
+    try { d = await Store.members.pilot(decodeURIComponent(id)); } catch (e) {
+      // 404: piloten finnes ikke, eller viser ikke statistikken for deg (de to skilles ikke, så ingen kan prøve seg fram).
+      // Andre feil er serveren eller nettet, og kan prøves igjen.
+      const gone = e?.status === 404;
+      view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/piloter">Piloter</a> › Pilot</h1></header><section class="card">
+        ${gone ? '<p>Piloten viser ikke statistikken sin for deg. Turene piloten har delt med deg, finner du under Turer og i Dagsvisning.</p><p><a class="btn" href="#/turer">Til turene</a> <a class="btn" href="#/piloter">Pilotene du kan se</a></p>'
+          : `<p>Kunne ikke hente piloten nå${e?.message ? ': ' + esc(e.message) : ''}.</p><p><button type="button" class="btn primary" id="pretry">Prøv igjen</button></p>`}</section>`;
+      const again = $('#pretry'); if (again) again.onclick = () => pagePilot(id);
+      return;
+    }
     const { pilot: p, stats: s } = d;
     const rat = ratingsLine(p.ratings);
     view.innerHTML = `
@@ -5737,7 +5758,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat';
       if (tab === 'info') setTimeout(() => { if (!$('#stmap')) return; map.invalidateSize(); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }, 0);
     };
-    $$('#sttabs [data-tab]').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+    // Fanen står i adressen (?fane=info eller ?fane=statistikk), så den kan deles og står igjen etter tilbake
+    $$('#sttabs [data-tab]').forEach((b) => b.onclick = () => {
+      showTab(b.dataset.tab);
+      const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
+      sp.set('fane', b.dataset.tab === 'info' ? 'info' : 'statistikk');
+      history.replaceState(history.state, '', path + '?' + sp);
+    });
     showTab(new URLSearchParams(location.hash.split('?')[1] || '').get('fane') === 'info' ? 'info' : 'stat');
     $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); $('#strows').innerHTML = rowsHtml(b.dataset.f ? mine : l); });
     const map = L.map('stmap');
@@ -6725,7 +6752,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     $('#xsgo').onclick = xsRun;
     xsCount();
     $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
-    Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; }).catch(() => {});
+    Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; })
+      .catch(() => { if ($('#fldbn')) $('#fldbn').textContent = 'Fikk ikke telt startstedene i databasen nå. Prøv igjen senere.'; });
     if (Store.me?.owner) flSuggestions();
     else if ($('#flsug')) $('#flsug').innerHTML = '<p class="muted small">Startsteder og detaljer du henter som mangler i databasen, sendes som forslag til eieren av siden, som legger dem inn.</p>';
     $$('#flbm, #flbmfull').forEach((a) => { a.onclick = (e) => { e.preventDefault(); toast(`Dra lenken til bokmerkelinja, og trykk på bokmerket på ${EXT_NAME}.`); }; });
