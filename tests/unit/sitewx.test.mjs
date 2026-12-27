@@ -55,7 +55,7 @@ test('kamerabildet kommer gjennom Workeren, bare som bilde', async () => {
   assert.equal(await siteWxRoutes(env, '/sitewx/cam/../x', null, h, NOW), null);
 });
 
-test('startstedene ved en stasjon: hovedstarten innen 5 km, nærmest først, høyst tre', async () => {
+test('startstedene ved en stasjon: hovedstarten innen 500 m og 150 m i høyde, nærmest først, høyst tre', async () => {
   const { launchesNear } = await import('../../src/sitewx.js');
   const sites = [
     { site: 'provefjell', siteName: 'Prøvefjell', kind: 'launch', main: false, lat: 61.01, lon: 10.0, ele: 500 },
@@ -64,11 +64,14 @@ test('startstedene ved en stasjon: hovedstarten innen 5 km, nærmest først, hø
     { site: 'langtunna', siteName: 'Langt unna', kind: 'launch', main: true, lat: 61.2, lon: 10.0 },
     { site: 'nabo', siteName: 'Nabo', kind: 'launch', main: true, lat: 61.03, lon: 10.0, url: 'https://example.invalid/nabo' },
   ];
-  const r = launchesNear(sites, 61.0, 10.0);
-  assert.deepEqual(r, [
-    { id: 'provefjell', name: 'Prøvefjell', lat: 61.0, lon: 10.0, elevation_m: 520, distance_km: 0 },
-    { id: 'nabo', name: 'Nabo', lat: 61.03, lon: 10.0, elevation_m: null, distance_km: 3.3 },
-  ]);
+  // Standard 500 m: bare starten stasjonen står på, ikke naboen 3,3 km unna
+  assert.deepEqual(launchesNear(sites, 61.0, 10.0), [{ id: 'provefjell', name: 'Prøvefjell', lat: 61.0, lon: 10.0, elevation_m: 520, distance_km: 0 }]);
+  assert.deepEqual(launchesNear(sites, 61.0, 10.0, 5).map((x) => [x.id, x.distance_km]), [['provefjell', 0], ['nabo', 3.3]]);
+  // En stasjon i dalen rett under starten hører ikke til den
+  assert.deepEqual(launchesNear(sites, 61.0, 10.0, undefined, 300), []);
+  assert.equal(launchesNear(sites, 61.0, 10.0, undefined, 450).length, 1);
+  // Uten kjent høyde på starten avgjør avstanden alene
+  assert.deepEqual(launchesNear(sites, 61.03, 10.0, undefined, 10).map((x) => x.id), ['nabo']);
   assert.equal(launchesNear(sites, 61.0, 10.0, 15).length, 2);
   assert.throws(() => launchesNear(sites, 61, 10, 50), RangeError);
   assert.throws(() => launchesNear(sites, 'x', 10), RangeError);

@@ -68,16 +68,23 @@ export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
   return null;
 }
 
-// Hvilke startsteder en værstasjon hører til: hovedstarten innen 5 km i luftlinje (felles regel med Været, som lenker
-// fra stasjonssiden til stedssiden). Bare id, navn, posisjon og høyde, som alt vises på stedssiden. Ingen kildenavn
-// eller adresser.
-export const LAUNCH_NEAR_KM = 5;
+// Hvilke startsteder en værstasjon hører til (felles regel med Været, som lenker fra stasjonssiden til stedssiden):
+// hovedstarten ligger innen 500 m i luftlinje, og høyden skiller høyst 150 m når begge høydene er kjent. Stasjonene som
+// står på et startsted, ligger 20–120 m fra hovedstarten; nærmeste feil kobling var 900 m unna (desember 2026). Bare
+// id, navn, posisjon og høyde, som alt vises på stedssiden. Ingen kildenavn eller adresser.
+export const LAUNCH_NEAR_KM = 0.5;
+export const LAUNCH_NEAR_DZ = 150;
 const rad = (d) => (d * Math.PI) / 180;
 const km = (a, b) => 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2)));
 
-/** De nærmeste hovedstartene innen km (høyst 15) fra punktet: [{ id, name, lat, lon, elevation_m, distance_km }], høyst 3. */
-export function launchesNear(sites, lat, lon, radius = LAUNCH_NEAR_KM) {
-  lat = Number(lat); lon = Number(lon); radius = Number(radius);
+/**
+ * Hovedstartene innen km (standard 0,5, høyst 15) fra punktet, nærmest først, høyst 3:
+ * [{ id, name, lat, lon, elevation_m, distance_km }]. Med ele (stasjonens høyde) faller starter med kjent høyde som
+ * skiller mer enn 150 m, bort.
+ */
+export function launchesNear(sites, lat, lon, radius = LAUNCH_NEAR_KM, ele = null) {
+  lat = Number(lat); lon = Number(lon); radius = Number(radius ?? LAUNCH_NEAR_KM);
+  const z = ele == null || ele === '' ? null : num(Number(ele));
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && radius > 0 && radius <= 15)) throw new RangeError('ugyldig punkt');
   const main = new Map();
   for (const x of Array.isArray(sites) ? sites : []) {
@@ -86,5 +93,5 @@ export function launchesNear(sites, lat, lon, radius = LAUNCH_NEAR_KM) {
   }
   return [...main.values()].map((x) => ({ id: String(x.site), name: str(x.siteName || x.name, 80) || String(x.site), lat: x.lat, lon: x.lon,
     elevation_m: num(x.ele), distance_km: Math.round(km({ lat, lon }, x) * 10) / 10 }))
-    .filter((x) => x.distance_km <= radius).sort((a, b) => a.distance_km - b.distance_km).slice(0, 3);
+    .filter((x) => x.distance_km <= radius && (z == null || x.elevation_m == null || Math.abs(x.elevation_m - z) <= LAUNCH_NEAR_DZ)).sort((a, b) => a.distance_km - b.distance_km).slice(0, 3);
 }
