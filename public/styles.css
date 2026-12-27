@@ -1239,6 +1239,7 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .st-n { display: inline-flex; justify-content: center; align-items: center; min-width: 2.2em; height: 22px; border-radius: 11px; font-size: 12px; font-weight: 700; color: #12354A; background: #fff; border: 2px solid #12354A; }
 .st-n-s { background: #C8F238; }
 .st-n-p { background: #5B8DEF; color: #fff; }
+.st-n-x { background: var(--surface); color: var(--soft); border-color: var(--rule); }
 .st-n-r { background: transparent; color: var(--ink); border-color: var(--rule); }
 .st-rose { width: 26px; height: 26px; display: block; }
 .st-rose-bg { fill: none; stroke: var(--rule); }
@@ -1254,8 +1255,8 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .st-more summary { cursor: pointer; color: var(--soft); }
 .st-more p, .st-fl p { margin: 4px 0; font-size: 14px; }
 .st-fl h3 { font-size: 15px; margin: 8px 0 4px; }
-.st-photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 8px 0 4px; }
-.st-photos figure { margin: 0; flex: 0 0 min(46%, 220px); scroll-snap-align: start; }
+.st-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.st-photos figure { margin: 0; min-width: 0; }
 .st-photos img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
 .st-photos figcaption { font-size: 12px; color: var(--soft); }
 .st-air-head { margin: 2px 0 0; font-size: 14px; }
@@ -1303,3 +1304,22 @@ body.hn-shell .app-foot { margin-left: var(--hn-side-w, 232px); }
 body.hn-shell .tbl th { top: var(--hn-top-h, 56px); }
 body.hn-shell .hscroll .tbl th { top: 0; }
 body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
+
+/* Været nå på stedssiden (siteNow): én lav rad med stasjonene og webkameraene */
+.st-now { padding-top: 12px; padding-bottom: 12px; }
+.st-now-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.st-now-head h2 { margin: 0; }
+.st-now-head .sp { flex: 1; }
+.st-now-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 16px; }
+.st-now-list a { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; color: inherit; text-decoration: none; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rule); }
+.st-now-list a:hover { border-color: var(--soft); }
+.st-now-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-now-list a > .muted { white-space: nowrap; text-align: right; }
+.st-now-val { white-space: nowrap; }
+.st-now-arrow { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
+.st-now-cams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 720px; }
+.st-now-cams figure { margin: 0; min-width: 0; }
+.st-now-cams img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
+.st-now-cams figcaption { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-now-credit { font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 600px) { .st-now-list li:nth-child(n+3) { display: none; } }

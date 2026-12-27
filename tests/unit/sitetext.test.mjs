@@ -53,6 +53,11 @@ test('leser det nødvendige fra en side', () => {
   assert.ok(!JSON.stringify(r).includes('<'));
 });
 
+test('en start uten kategorier er egnet når lista ikke sier noe annet', () => {
+  const r = parseSitePage(page({ data: { launches: [{ directions: ['S', 'SW'], categories: null, text: 'Fra toppen.' }, { directions: ['N'], categories: ['PG'], text: 'Ikke egnet.' }] } }));
+  assert.deepEqual(r.points.launches.map((l) => [l.dirs.join(' '), l.ok]), [['S SW', true], ['N', false]]);
+});
+
 test('endret oppbygning gir feil i stedet for halv tekst', () => {
   assert.equal(parseSitePage('<html></html>').error, 'stedsdataene mangler');
   assert.equal(parseSitePage(page({ noLead: true })).error, 'ingressen mangler');
