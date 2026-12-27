@@ -19,7 +19,7 @@ const MAX_STARTS = 20, MAX_NAME = 80, MAX_ALIASES = 20, MIN_FLIGHTS = 20, GROUP_
 export function placesSchema(db) {
   return db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, aliases TEXT,
-      lat REAL, lon REAL, country TEXT, region TEXT, county TEXT, municipality TEXT, locality TEXT, geo_at INTEGER,
+      lat REAL, lon REAL, country TEXT, region TEXT, county TEXT, municipality TEXT, locality TEXT, geo_at INTEGER, geo_try INTEGER,
       updated_at INTEGER, updated_by TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS place_starts (start_id TEXT PRIMARY KEY, place_id TEXT NOT NULL, label TEXT, cat TEXT,
       updated_at INTEGER)`),
@@ -128,7 +128,8 @@ export const sectorOf = (dirs) => (Array.isArray(dirs) && dirs.length >= 1 && di
 export const dirOfHeading = (deg) => (Number.isFinite(deg) ? DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8] : null);
 
 // ---------- Lagring ----------
-const okId = (s) => (/^[a-z0-9][a-z0-9-]{0,62}$/.test(String(s || '')) ? String(s) : null);
+// Samme form som id-ene til flystedene i registeret og egne steder (src/sitewx.js)
+const okId = (s) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(s || '')) ? String(s) : null);
 const okStart = (s) => (/^\d{1,9}$/.test(String(s ?? '')) ? String(s) : null);
 const parseJson = (t, d) => { try { return t ? JSON.parse(t) : d; } catch { return d; } };
 
@@ -145,19 +146,24 @@ export function checkPlace(b) {
   return { id, name, club: clean(b.club, 60) || null, aliases, starts };
 }
 
+const FIRST_POS = (col) => `(SELECT f.${col} FROM place_starts s JOIN fl_sites f ON f.key = 's' || s.start_id WHERE s.place_id = places.id ORDER BY s.rowid LIMIT 1)`;
 async function savePlace(db, p, by, now = Date.now()) {
-  const first = await db.prepare('SELECT lat, lon FROM fl_sites WHERE start_id = ?1 AND lat IS NOT NULL').bind(p.starts[0].startId).first();
+  const first = await db.prepare("SELECT lat, lon FROM fl_sites WHERE key = 's' || ?1 AND lat IS NOT NULL").bind(p.starts[0].startId).first();
+  const ids = JSON.stringify(p.starts.map((x) => x.startId));
+  // Stedene som mister en start hit, får posisjonen fra den første starten de har igjen, og slås opp på nytt
+  const losing = (await db.prepare('SELECT DISTINCT place_id FROM place_starts WHERE place_id != ?1 AND start_id IN (SELECT value FROM json_each(?2))').bind(p.id, ids).all()).results.map((r) => r.place_id);
   const old = await db.prepare('SELECT lat, lon FROM places WHERE id = ?1').bind(p.id).first();
   const moved = !old || old.lat !== (first?.lat ?? null) || old.lon !== (first?.lon ?? null);
   await db.batch([
     // En start hører bare til ett sted: flyttes den, går den ut av det gamle
-    db.prepare('DELETE FROM place_starts WHERE place_id = ?1 OR start_id IN (SELECT value FROM json_each(?2))').bind(p.id, JSON.stringify(p.starts.map((x) => x.startId))),
+    db.prepare('DELETE FROM place_starts WHERE place_id = ?1 OR start_id IN (SELECT value FROM json_each(?2))').bind(p.id, ids),
     db.prepare(`INSERT INTO places (id, name, club, aliases, lat, lon, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT (id) DO UPDATE SET name = ?2, club = ?3, aliases = ?4, lat = ?5, lon = ?6, updated_at = ?7, updated_by = ?8
-        ${moved ? ', geo_at = NULL' : ''}`).bind(p.id, p.name, p.club, JSON.stringify(p.aliases), first?.lat ?? null, first?.lon ?? null, now, by),
+        ${moved ? ', geo_at = NULL, geo_try = NULL' : ''}`).bind(p.id, p.name, p.club, JSON.stringify(p.aliases), first?.lat ?? null, first?.lon ?? null, now, by),
     ...p.starts.map((x) => db.prepare('INSERT INTO place_starts (start_id, place_id, label, cat, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(x.startId, p.id, x.label, x.cat, now)),
     // Steder uten starter igjen fjernes
     db.prepare('DELETE FROM places WHERE id != ?1 AND NOT EXISTS (SELECT 1 FROM place_starts s WHERE s.place_id = places.id)').bind(p.id),
+    db.prepare(`UPDATE places SET lat = ${FIRST_POS('lat')}, lon = ${FIRST_POS('lon')}, geo_at = NULL, geo_try = NULL WHERE id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(losing)),
   ]);
 }
 
@@ -170,11 +176,14 @@ export async function placesFor(env, { starts = null, ids = null } = {}) {
   else if (ids) { where = 'p.id IN (SELECT value FROM json_each(?1))'; bind = [JSON.stringify(ids)]; }
   const { results: ps } = await db.prepare(`SELECT p.* FROM places p WHERE ${where} ORDER BY p.name LIMIT 2000`).bind(...bind).all();
   if (!ps.length) return [];
-  const { results: ss } = await db.prepare(`SELECT s.start_id, s.place_id, s.label, s.cat, f.* FROM place_starts s LEFT JOIN fl_sites f ON f.start_id = s.start_id
-    WHERE s.place_id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ps.map((p) => p.id))).all();
+  // Én rad i fl_sites per start (nøkkelen er «s» + start-ID-en), og start-ID-en fra place_starts også når raden mangler
+  const { results: ss } = await db.prepare(`SELECT s.start_id AS sid, s.place_id, s.label, s.cat, f.key, f.start_id, f.country_id, f.name, f.lat, f.lon, f.ele, f.details
+    FROM place_starts s LEFT JOIN fl_sites f ON f.key = 's' || s.start_id
+    WHERE s.place_id IN (SELECT value FROM json_each(?1)) ORDER BY s.rowid`).bind(JSON.stringify(ps.map((p) => p.id))).all();
   const ctx = await extCtx(env), by = new Map();
   for (const r of ss) {
     const fl = r.key ? flRow(r, ctx) : null;
+    r.start_id = r.sid;
     if (!by.has(r.place_id)) by.set(r.place_id, []);
     by.get(r.place_id).push({ startId: r.start_id, label: r.label, cat: r.cat, sourceName: fl?.name || null, lat: fl?.lat ?? null, lon: fl?.lon ?? null, ele: fl?.ele ?? null,
       dirs: fl?.details?.directions || [], url: fl?.url || null });
@@ -213,7 +222,7 @@ export async function suggestions(env, ext, owner, { min = MIN_FLIGHTS, limit = 
   for (const s of reg) {
     if (done.has(s.site)) continue;
     const w = coreWord(s.siteName);
-    const ids = new Set((linked.get(s.site) || []).filter((id) => !taken.has(id)));
+    const ids = new Set((linked.get(s.site) || []).filter((id) => !taken.has(id) && !used.has(id)));
     for (const f of free) if (!used.has(f.startId) && w && coreWord(parseName(f.name, { areas }).name) === w && km(s, f) <= GROUP_KM) ids.add(f.startId);
     const starts = free.filter((f) => ids.has(f.startId)).sort((a, b) => b.flights - a.flights);
     starts.forEach((f) => used.add(f.startId));
@@ -222,7 +231,9 @@ export async function suggestions(env, ext, owner, { min = MIN_FLIGHTS, limit = 
   }
   for (const g of groupStarts(free.filter((f) => !used.has(f.startId)), { areas })) {
     if (!g.some((f) => f.flights >= min)) continue;
-    out.push(proposal('p' + g[0].startId, parseName(g[0].name, { areas }).name, g, areas, false));
+    // Id-en er «p» + den første starten som ikke alt er id for et lagret sted, så et forslag aldri skriver over et sted
+    const pid = g.map((f) => 'p' + f.startId).find((x) => !done.has(x));
+    if (pid) out.push(proposal(pid, parseName(g[0].name, { areas }).name, g, areas, false));
   }
   out.sort((a, b) => Number(b.register) - Number(a.register) || b.flights - a.flights);
   return { suggestions: out.slice(0, limit), total: out.length, min };
@@ -271,15 +282,19 @@ export async function directions(env, ext, owner, place) {
 /** Land, landsdel, fylke, kommune og sted for steder som mangler dem, fra værtjenesten (WX.placeOf). */
 export async function placesGeoJob(env, limit = GEO_PER_RUN) {
   if (typeof env.WX?.placeOf !== 'function') return { skipped: 'uten værtjenesten' };
-  const { results } = await env.DB.prepare('SELECT id, lat, lon FROM places WHERE geo_at IS NULL AND lat IS NOT NULL AND lon IS NOT NULL LIMIT ?1').bind(limit).all();
+  // Uten svar (punktet er utenfor landene, eller oppslaget feilet) prøves stedet igjen etter et døgn
+  const now = Date.now();
+  const { results } = await env.DB.prepare(`SELECT id, lat, lon FROM places WHERE geo_at IS NULL AND lat IS NOT NULL AND lon IS NOT NULL
+    AND (geo_try IS NULL OR geo_try < ?2) LIMIT ?1`).bind(limit, now - 86400e3).all();
   let found = 0;
   for (const p of results) {
     let g = null;
     try { g = await env.WX.placeOf(p.lat, p.lon); } catch { g = null; }
-    const v = (k) => (g && typeof g[k] === 'string' ? clean(g[k], 80) || null : null);
-    await env.DB.prepare('UPDATE places SET country = ?1, region = ?2, county = ?3, municipality = ?4, locality = ?5, geo_at = ?6 WHERE id = ?7')
-      .bind(v('country'), v('region'), v('county'), v('municipality'), v('locality'), Date.now(), p.id).run();
-    if (g) found++;
+    if (!g || typeof g !== 'object') { await env.DB.prepare('UPDATE places SET geo_try = ?1 WHERE id = ?2').bind(now, p.id).run(); continue; }
+    const v = (k) => (typeof g[k] === 'string' ? clean(g[k], 80) || null : null);
+    await env.DB.prepare('UPDATE places SET country = ?1, region = ?2, county = ?3, municipality = ?4, locality = ?5, geo_at = ?6, geo_try = NULL WHERE id = ?7')
+      .bind(v('country'), v('region'), v('county'), v('municipality'), v('locality'), now, p.id).run();
+    found++;
   }
   return { done: results.length, found };
 }
@@ -291,8 +306,11 @@ export async function placeRoutes(path, m, req, env, url, me, h, isOwner, extDbO
   if (path !== '/places' && !path.startsWith('/places/')) return null;
   if (!me) return h.err(401, 'Ikke logget inn');
   if (path === '/places' && m === 'GET') {
-    const starts = (url.searchParams.get('start') || '').split(',').map(okStart).filter(Boolean).slice(0, 200);
-    const ids = (url.searchParams.get('id') || '').split(',').map(okId).filter(Boolean).slice(0, 50);
+    const sp = url.searchParams;
+    const starts = (sp.get('start') || '').split(',').map(okStart).filter(Boolean).slice(0, 200);
+    const ids = (sp.get('id') || '').split(',').map(okId).filter(Boolean).slice(0, 50);
+    // Alle stedene bare uten start og id. En start eller id som ikke er gyldig, gir ingen steder
+    if ((sp.has('start') && !starts.length) || (sp.has('id') && !ids.length)) return h.json({ places: [] });
     return h.json({ places: await placesFor(env, starts.length ? { starts } : ids.length ? { ids } : {}) });
   }
   if (!isOwner) return h.err(403, 'Bare eieren av siden');

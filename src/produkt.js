@@ -160,15 +160,15 @@ export async function search(env, me, q) {
       const names = new Set(steder.map((x) => norm(x.label)));
       for (const r of results) {
         const ids = String(r.starts || '').split(',').filter((x) => /^\d{1,9}$/.test(x));
-        ids.forEach((x) => placed.add(x));
         if (!ids.length) continue;
         const reg = sites.get(r.id);
         if (reg) {
           const href = '#/flysted/' + encodeURIComponent(r.id), hit = steder.find((x) => x.href === href);
           if (hit) { if (r.municipality) hit.sub = join(hit.sub, text(r.municipality)); } else steder.push({ kind: 'sted', label: reg.name, sub: join('Flysted', text(r.municipality || '')), href });
+          ids.forEach((x) => placed.add(x));
           continue;
         }
-        if (names.has(norm(r.name))) continue;
+        ids.forEach((x) => placed.add(x));
         steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', text(r.municipality || '')), href: '#/flysted/fl-' + ids[0] });
       }
     }

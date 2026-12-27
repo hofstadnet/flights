@@ -62,7 +62,7 @@ test('retningen: høyst tre retninger fra vindrosen, ellers fra sporet', () => {
 });
 
 test('stedet sjekkes: id, navn, minst én start, ingen dubletter', () => {
-  assert.equal(checkPlace({ id: 'Hornet', name: 'x', starts: [{ startId: '1' }] }).error, 'Ugyldig id');
+  assert.equal(checkPlace({ id: 'Hor net', name: 'x', starts: [{ startId: '1' }] }).error, 'Ugyldig id');
   assert.equal(checkPlace({ id: 'p1', name: ' ', starts: [{ startId: '1' }] }).error, 'Mangler navn');
   assert.equal(checkPlace({ id: 'p1', name: 'Hornet', starts: [] }).error, 'Stedet må ha minst én start');
   assert.equal(checkPlace({ id: 'p1', name: 'Hornet', starts: [{ startId: '1' }, { startId: '1' }] }).error, 'Samme start to ganger');
@@ -116,8 +116,15 @@ test('forslag, lagring, retninger og stedsnivåer', async () => {
   // En start flyttes til et nytt sted og går ut av det gamle
   await call('/places', 'POST', { id: 'p102', name: 'Hornet vest', starts: [{ startId: '102' }] });
   assert.deepEqual((await main.prepare('SELECT start_id, place_id FROM place_starts ORDER BY start_id').all()).results.map((r) => [r.start_id, r.place_id]), [['101', 'p101'], ['102', 'p102']]);
-  // Stedsnivåene fra værtjenesten, og ingenting uten bindingen
+  // En id eller start som ikke er gyldig, gir ingen steder (ikke alle)
+  assert.deepEqual((await call('/places', 'GET', null, { q: '?id=%20' })).b.places, []);
+  assert.deepEqual((await call('/places', 'GET', null, { q: '?start=x' })).b.places, []);
+  // Stedsnivåene fra værtjenesten, og ingenting uten bindingen. Uten svar prøves stedet igjen senere
   assert.deepEqual(await placesGeoJob(env), { skipped: 'uten værtjenesten' });
+  env.WX = { placeOf: async () => { throw new Error('nede'); } };
+  assert.deepEqual(await placesGeoJob(env), { done: 2, found: 0 });
+  assert.deepEqual(await placesGeoJob(env), { done: 0, found: 0 }, 'venter et døgn');
+  main.raw.exec('UPDATE places SET geo_try = 1');
   env.WX = { placeOf: async () => ({ country: 'NO', region: 'Testlandsdel', county: 'Testfylke', municipality: 'Testby', locality: null }) };
   assert.deepEqual(await placesGeoJob(env), { done: 2, found: 2 });
   assert.equal((await call('/places', 'GET', null, { q: '?id=p101' })).b.places[0].municipality, 'Testby');
