@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Røyktest etter publisering (jobben deploy i .github/workflows/ci.yml og rollback.yml). Ingen hemmeligheter.
 #   bash scripts/smoke.sh https://flights.hofstad.net
-# Forsiden skal svare 200, /personvern 301 til den felles personvernsiden, helsesjekken 200 med JSON som har «jobs», og /api/v1/me 401 uten token.
+# Forsiden skal svare 200 (med ?egen, fordi forsiden ellers kan sendes videre til den samlede siden, APP_REDIRECT i
+# wrangler.jsonc og src/redirect.js), /personvern 301 til den felles personvernsiden, helsesjekken 200 med JSON som har «jobs», og /api/v1/me 401 uten token.
 # Hver sjekk prøves i opptil to minutter, fordi en ny versjon kan bruke litt tid på å nå ut.
 set -uo pipefail
 base="${1:?Adressen til siden}"
@@ -22,7 +23,7 @@ check() {
   fail=1
 }
 
-check / 200
+check '/?egen' 200
 check /personvern 301
 check /api/v1/health 200 '.jobs | type == "object"'
 check /api/v1/me 401
