@@ -1236,6 +1236,7 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .st-n { display: inline-flex; justify-content: center; align-items: center; min-width: 2.2em; height: 22px; border-radius: 11px; font-size: 12px; font-weight: 700; color: #12354A; background: #fff; border: 2px solid #12354A; }
 .st-n-s { background: #C8F238; }
 .st-n-p { background: #5B8DEF; color: #fff; }
+.st-n-x { background: var(--surface); color: var(--soft); border-color: var(--rule); }
 .st-n-r { background: transparent; color: var(--ink); border-color: var(--rule); }
 .st-rose { width: 26px; height: 26px; display: block; }
 .st-rose-bg { fill: none; stroke: var(--rule); }
@@ -1251,8 +1252,8 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 .st-more summary { cursor: pointer; color: var(--soft); }
 .st-more p, .st-fl p { margin: 4px 0; font-size: 14px; }
 .st-fl h3 { font-size: 15px; margin: 8px 0 4px; }
-.st-photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 8px 0 4px; }
-.st-photos figure { margin: 0; flex: 0 0 min(46%, 220px); scroll-snap-align: start; }
+.st-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.st-photos figure { margin: 0; min-width: 0; }
 .st-photos img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
 .st-photos figcaption { font-size: 12px; color: var(--soft); }
 .st-air-head { margin: 2px 0 0; font-size: 14px; }
