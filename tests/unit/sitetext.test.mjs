@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, PER_RUN } from '../../src/sitetext.js';
 
-const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], lat: 61.10012, lon: 10.10034 }],
+const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], categories: ['PG'], text: 'Fra toppen.', lat: 61.10012, lon: 10.10034 }, { directions: ['N'], categories: null, text: 'Ikke egnet.' }],
   landings: [{ name: 'Jordet', lat: 61.09, lon: 10.12, primary: true }], parking: [{ name: 'Parkering', lat: 61.091, lon: 10.121 }],
   routes: [{ line: [[61.091, 10.121], [61.1, 10.1]] }] };
 const page = (extra = {}) => `<!doctype html><html><body>
@@ -49,6 +49,7 @@ test('leser det nødvendige fra en side', () => {
   assert.deepEqual(r.startIds, ['4242']);
   assert.equal(r.points.route.length, 2);
   assert.equal(r.landingEle, 120);
+  assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, text: 'Ikke egnet.' }]);
   assert.ok(!JSON.stringify(r).includes('<'));
 });
 

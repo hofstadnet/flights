@@ -174,7 +174,7 @@ test('Piloter, Flysteder og Dagsvisning: ingen sidelengs rulling', async () => {
   await row.locator('[data-ren]').click();
   await expect.poll(() => asked).toContain('Nytt navn på flystedet');
   await tapRow(row.locator('td[data-m="b"]'));
-  await expect.poll(hash).toBe('#/flysted/provefjellet');
+  await expect.poll(hash).toBe('#/flysted/provefjellet?fane=info');
   await go('#/dag/' + DATE, '.daytbl tbody tr');
   await fits('.daytbl');
   await targets('.daytbl');

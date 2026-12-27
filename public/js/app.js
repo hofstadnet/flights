@@ -5507,7 +5507,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         const head = (g.country !== lastCountry && !state.country ? `<tr class="grp-country"><th colspan="${cols}">${esc(g.country)}</th></tr>` : '') +
           `<tr class="grp-county"><th colspan="${cols}">${esc(g.county || (g.country === 'Ukjent land' ? 'Ikke slått opp ennå' : 'Uten fylke'))} <span class="muted">${g.l.length}</span></th></tr>`;
         lastCountry = g.country;
-        return head + shown.map((r) => `<tr><td data-m="a" data-go>${r.fl ? esc(r.m.siteName) : siteLink(r.id, esc(r.m.siteName))}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
+        return head + shown.map((r) => `<tr><td data-m="a" data-go>${r.fl ? esc(r.m.siteName) : `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>`}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
           <div class="site-meta">${regionFor(r)?.muni ? `<span class="muted small">${esc(regionFor(r).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.mapName && r.m.mapName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.mapName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
           <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r" data-m="b" data-u="${others ? (r.n === 1 ? 'start' : 'starter') : r.n === 1 ? 'tur' : 'turer'}">${r.n || ''}</td>${others ? `<td class="r" data-u="${r.pilots === 1 ? 'pilot' : 'piloter'}">${r.pilots || ''}</td>` : ''}<td class="r" data-u="timer">${r.n ? hours(r.sec) : ''}</td><td class="nowrap" data-l="Sist">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
       }).join('') + (gs.length ? '' : `<tr><td colspan="${cols}" class="muted">Ingen flysteder.</td></tr>`) + '</tbody></table>'
@@ -5515,7 +5515,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         + (others && nopos.length ? `<p class="muted small pad">Uten posisjon (${num(nopos.length)}): ${nopos.sort((a, b) => b.starts - a.starts).slice(0, 60).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name || x.startId)}</a> ${num(x.starts)}`).join(' · ')}${nopos.length > 60 ? ' …' : ''}. Se <a href="#/klubbpiloter/avvik">Avvik</a>.</p>` : '');
       layer.clearLayers();
       list.forEach((r) => L.circleMarker([r.m.lat, r.m.lon], r.reg ? { renderer: regCanvas, radius: 4, color: '#12354A', weight: 1, fillColor: '#fff', fillOpacity: 0.8 } : { radius: 5 + Math.min(10, Math.sqrt(r.n) * 2), color: r.m.custom ? '#F28B3D' : '#12354A', weight: r.m.custom ? 2.5 : 1.5, fillColor: r.n ? '#C8F238' : '#fff', fillOpacity: 0.9 })
-        .bindTooltip(r.reg ? `${esc(r.m.siteName)} (${EXT_NAME})` : `${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : r.fl ? ` (${EXT_NAME})` : ''}: ${r.n} ${others ? `${r.n === 1 ? 'start' : 'starter'}, ${nOf(r.pilots, 'pilot', 'piloter')}` : r.n === 1 ? 'tur' : 'turer'}`).on('click', () => { if (!r.fl) location.hash = '#/flysted/' + encodeURIComponent(r.id); else if (r.m.url) window.open(r.m.url, '_blank', 'noopener'); }).addTo(layer));
+        .bindTooltip(r.reg ? `${esc(r.m.siteName)} (${EXT_NAME})` : `${esc(r.m.siteName)}${r.m.custom ? ' (eget)' : r.fl ? ` (${EXT_NAME})` : ''}: ${r.n} ${others ? `${r.n === 1 ? 'start' : 'starter'}, ${nOf(r.pilots, 'pilot', 'piloter')}` : r.n === 1 ? 'tur' : 'turer'}`).on('click', () => { if (!r.fl) location.hash = '#/flysted/' + encodeURIComponent(r.id) + '?fane=info'; else if (r.m.url) window.open(r.m.url, '_blank', 'noopener'); }).addTo(layer));
       // Kartet tilpasses flystedene over (ikke hele verden), med mindre det er søkt eller valgt land
       const fit = state.country || q ? list : list.filter((r) => !r.reg);
       if (fit.length && (!fitted || state.country || q || state.mode !== 'alle')) { map.fitBounds(L.latLngBounds(fit.map((r) => [r.m.lat, r.m.lon])), { padding: [20, 20], maxZoom: 11 }); fitted = true; }
@@ -5586,7 +5586,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       return {
         pilots: [...users.map((p) => ({ name: p.name, href: '#/piloter/' + encodeURIComponent(p.id), note: [p.club, 'i Flylogg'].filter(Boolean).join(' · '), n: p.n })),
           ...ext[0].map((p) => ({ name: p.name, alt: p.aliases.map((a) => a.name).join(' '), href: '#/klubbpiloter/' + p.id, note: (p.clubs?.length ? p.clubs : p.club ? [p.club] : []).map((c) => c.short).join(', '), n: p.n }))],
-        sites: [...SITE_IDS.map((id) => ({ name: siteName(id), href: '#/flysted/' + encodeURIComponent(id), note: '' })),
+        sites: [...SITE_IDS.map((id) => ({ name: siteName(id), href: '#/flysted/' + encodeURIComponent(id) + '?fane=info', note: '' })),
           ...ext[1].filter((x) => x.startId && !(map[x.startId] && siteMain(map[x.startId])))
             .map((x) => ({ name: x.name || `Startsted ${x.startId}`, href: '#/flysted/fl-' + x.startId, note: `${flCountry(x.countryId)} · ${nOf(x.starts || 0, 'start', 'starter')}`, n: x.starts || 0 }))],
       };
@@ -5666,7 +5666,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
         <h1>${esc(m.siteName)}</h1><div class="muted">${m.ele != null ? num(m.ele) + ' moh · ' : ''}${m.custom ? esc(m.source || 'eget sted') : `${REG_NAME}`}${windText(m.wind)}</div></div>
         <div class="actions">${m.url ? `<a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">Se beskrivelsen ↗</a>` : ''}</div></header>
+      <div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
+      <div id="st-info" role="tabpanel">
       <div id="stlead"></div>
+      <div class="grid2">
+        <div class="st-left"><section class="card flush"><div id="stmap" class="cmap"></div></section><div id="stair"></div><div id="stphotos"></div></div>
+        <div id="sttext"></div>
+      </div>
+      </div>
+      <div id="st-stat" role="tabpanel" hidden>
       <section class="kpis">
         ${kpi('Turer', num(l.length), `${num(mine.length)} av dem dine`)}
         ${kpi('Flytid', hours(l.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
@@ -5674,20 +5682,27 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${kpi('Lengste tur', longestT ? fmtDur(longestT.duration) : '–', years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : '')}
       </section>
       <div class="grid2">
-        <section class="card flush"><div id="stmap" class="cmap"></div></section>
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(MONTHS.map((x, i) => ({ label: x, value: l.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0, name: 'Turer per måned' })}</section>
       </div>
-      <div id="stair"></div>
       <section class="card flush"><div class="card-head pad"><h2>Alle turer herfra</h2><span class="sp"></span>
           <div class="seg" id="stf" role="group" aria-label="Vis"><button class="on" data-f="" aria-pressed="true">Alle</button><button data-f="mine" aria-pressed="false">Mine</button></div></div>
         <div class="hscroll" id="strows"></div>
         <p class="muted small pad">Dine turer og turene andre har delt med deg.</p></section>
       <div id="xstcard"></div>
-      <div id="sttext"></div>`;
+      </div>`;
     const rowsHtml = (list) => '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th></tr></thead><tbody>' + list.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, fmtDate(f.date) + (f.start ? ' ' + fmtClock(f.start) : ''))}</td>
         <td>${esc(pilotName(f))}</td><td>${catBadge(f.category)}${hikeBadge(f)} ${esc(f.stats?.score?.type || '')}</td><td class="r">${fmtDur(f.duration)}</td>
         <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="6" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>';
     $('#strows').innerHTML = rowsHtml(l);
+    // Fanene Info og Statistikk. Fra Flysteder og søket åpnes Info (?fane=info), ellers Statistikk.
+    // Kartet tegnes på nytt når Info vises.
+    const showTab = (tab) => {
+      $$('#sttabs button').forEach((x) => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); x.setAttribute('aria-selected', String(on)); });
+      $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat';
+      if (tab === 'info') setTimeout(() => { if (!$('#stmap')) return; map.invalidateSize(); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }, 0);
+    };
+    $$('#sttabs [data-tab]').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+    showTab(new URLSearchParams(location.hash.split('?')[1] || '').get('fane') === 'info' ? 'info' : 'stat');
     $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); $('#strows').innerHTML = rowsHtml(b.dataset.f ? mine : l); });
     const map = L.map('stmap');
     topoLayer().addTo(map);
@@ -5695,7 +5710,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const pts = [];
     LAUNCHES.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 8, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.95 }).bindTooltip(esc(x.name || x.siteName) + ' (start)').addTo(map); });
     LANDINGS.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 }).bindTooltip(esc(x.name) + ' (landing)').addTo(map); });
-    if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 13 }); else map.setView(pts[0] || [m.lat, m.lon], 12);
+    if (pts.length > 1) { map.stBounds = L.latLngBounds(pts); map.fitBounds(map.stBounds, { padding: [30, 30], maxZoom: 13 }); } else map.setView(pts[0] || [m.lat, m.lon], 12);
     siteAirspace(m, pageToken());
     // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
     const flIds = Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k);
@@ -5726,31 +5741,46 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const ids = [...new Set([...(t?.startIds || []), ...flIds].map(String))].filter((x) => /^\d{1,9}$/.test(x)).slice(0, 10);
     const fl = thin && ids.length ? await flDescription(ids) : null;
     if (stale() || !$('#sttext') || (!t && !fl)) return;
-    if (!t) { $('#sttext').innerHTML = `<section class="st-text"><div class="card-head"><h2>Om stedet</h2></div>${flCard(fl)}</section>`; return; }
+    if (!t) { $('#sttext').innerHTML = `<section class="card st-text"><div class="card-head"><h2>Om stedet</h2></div>${flCard(fl, true)}</section>`; return; }
     const dirs = (l) => (l || []).map((d) => WIND_NO[d] || d).join(' ');
-    const ps = (l) => (l || []).map((x) => `<p>${esc(x)}</p>`).join('');
     const page = /^https:\/\//.test(j.url || '') ? j.url : null;
-    $('#stlead').innerHTML = `${t.lead ? `<p class="st-lead">${esc(t.lead)}</p>` : ''}${t.hazards?.length ? `<div class="alert st-haz" role="note"><strong>Før du starter</strong><ul>${t.hazards.map((h) => `<li><a href="#st-haz">${esc(h.title)}</a></li>`).join('')}</ul></div>` : ''}`;
-    const cards = [];
-    if (t.hazards?.length) cards.push(`<section class="card" id="st-haz"><h2>Før du starter</h2>${t.hazards.map((h) => `<h3>${esc(h.title)}</h3>${h.text ? `<p>${esc(h.text)}</p>` : ''}`).join('')}</section>`);
-    if (t.start?.text?.length || t.start?.launches?.length) cards.push(`<section class="card"><h2>Start</h2>${ps(t.start.text)}${t.start.launches?.length ? `<ul class="st-dirs">${t.start.launches.map((l) => `<li class="${l.ok ? '' : 'st-no'}"><span class="st-d">${esc(dirs(l.dirs))}</span><span>${l.cats?.length ? esc(l.cats.join(' og ')) + '. ' : ''}${esc(l.text || '')}</span></li>`).join('')}</ul>` : ''}</section>`);
-    if (t.landing?.text?.length || t.landing?.glide) cards.push(`<section class="card"><h2>Landing</h2>${t.landing.glide ? `<p class="muted">Glid til landing: <strong>${esc(t.landing.glide)}</strong></p>` : ''}${ps(t.landing.text)}</section>`);
-    const acc = t.access || {};
-    if (acc.stats?.length || acc.facts?.length) cards.push(`<section class="card"><h2>Adkomst</h2>${acc.stats?.length ? `<div class="st-facts">${acc.stats.map((x) => `<div><b>${esc(x.value)} ${esc(x.unit || '')}</b><span>${esc(x.label)}</span></div>`).join('')}</div>` : ''}${acc.facts.map((x) => `<p><strong>${esc(x.label)}:</strong> ${esc(x.text)}</p>`).join('')}${/^https:\/\//.test(acc.gpx || '') ? `<p><a href="${esc(acc.gpx)}" target="_blank" rel="noopener">Last ned gangrute (GPX) ↗</a></p>` : ''}</section>`);
-    if (fl) cards.push(flCard(fl));
+    // Øverst: ingressen og farene, med teksten til hver fare bak et trykk
+    $('#stlead').innerHTML = `${t.lead ? `<p class="st-lead">${esc(t.lead)}</p>` : ''}${t.hazards?.length ? `<div class="alert st-haz" role="note"><strong>Før du starter</strong>${t.hazards.map((h) => h.text ? `<details><summary>${esc(h.title)}</summary><p>${esc(h.text)}</p></details>` : `<div>${esc(h.title)}</div>`).join('')}</div>` : ''}`;
+    // Elementene på stedet: hver start med sine retninger, landingene og parkeringen, nummerert likt som på kartet.
+    // Resten av teksten ligger bak «Mer».
+    const acc = t.access || {}, pt = t.points || {}, more = [];
+    if (t.start?.text?.length) more.push(['Om starten', t.start.text]);
+    if (t.landing?.text?.length > 1) more.push(['Om landingen', t.landing.text.slice(1)]);
+    const launches = pt.launches?.length ? pt.launches : (t.start?.launches || []).map((l) => ({ ...l, lat: null }));
+    const rows = [];
+    launches.forEach((l, i) => rows.push(`<li class="${l.ok ? '' : 'st-no'}"><span class="st-n st-n-s">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`));
+    (pt.landings || []).forEach((x, i) => rows.push(`<li><span class="st-n st-n-l">L${i + 1}</span><span></span><span><strong>${esc(x.name || 'Landing')}</strong>${i === 0 && t.landing?.glide ? ' · glid ' + esc(t.landing.glide) : ''}${i === 0 && t.landing?.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`));
+    if (!pt.landings?.length && (t.landing?.text?.length || t.landing?.glide)) rows.push(`<li><span class="st-n st-n-l">L</span><span></span><span><strong>Landing</strong>${t.landing.glide ? ' · glid ' + esc(t.landing.glide) : ''}${t.landing.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`);
+    const park = acc.facts?.find((x) => /parkering/i.test(x.label)), way = acc.facts?.filter((x) => x !== park) || [];
+    if (park || pt.parking?.length) rows.push(`<li><span class="st-n st-n-p">P</span><span></span><span><strong>Parkering</strong>${park ? '<br>' + esc(park.text) : ''}</span></li>`);
+    if (acc.stats?.length || way.length || acc.gpx) rows.push(`<li><span class="st-n st-n-r">↗</span><span></span><span><strong>Til start</strong>${acc.stats?.length ? ' · ' + esc(acc.stats.map((x) => `${x.value} ${x.unit || ''}`.trim()).join(' · ')) : ''}${way.length ? '<br>' + way.map((x) => esc(x.text)).join(' ') : ''}${/^https:\/\//.test(acc.gpx || '') ? ` <a href="${esc(acc.gpx)}" target="_blank" rel="noopener">Gangrute (GPX) ↗</a>` : ''}</span></li>`);
     const ph = t.photos || [];
     const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
-    $('#sttext').innerHTML = `<section class="st-text"><div class="card-head"><h2>Om stedet</h2><span class="muted small">Fra ${REG_NAME}${when ? ', ' + esc(when) : ''}</span></div>
-      ${cards.length ? `<div class="grid2">${cards.join('')}</div>` : ''}
-      ${ph.length ? `<section class="card"><h2>Bilder</h2><div class="st-photos">${ph.map((p) => `<figure><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
-        <p class="muted small">${ph[0].credit ? 'Foto: ' + esc(ph[0].credit) : ''}${ph[0].license ? ' · ' + esc(ph[0].license) : ''}${t.photosTotal > ph.length ? ` · ${t.photosTotal - ph.length} bilder til hos ${REG_NAME}` : ''}</p></section>` : ''}
-      ${page ? `<p class="st-links"><a class="btn" href="${esc(page)}" target="_blank" rel="noopener">Hele siden ↗</a><a class="btn" href="${esc(page)}#h-report" target="_blank" rel="noopener">Meld fra om endring ↗</a><span class="muted small">Opplysningene er veiledende, og hver pilot vurderer selv om stedet og forholdene er OK.</span></p>` : ''}</section>`;
-    // Punktene fra registeret på kartet: starter, landinger, parkering og gangruten
+    $('#sttext').innerHTML = `<section class="card st-text"><div class="card-head"><h2>Om stedet</h2><span class="sp"></span>${page ? `<a class="small" href="${esc(page)}" target="_blank" rel="noopener">Hele siden ↗</a>` : ''}</div>
+      ${rows.length ? `<ul class="st-dirs">${rows.join('')}</ul>` : ''}
+      ${more.map(([h, l]) => `<details class="st-more"><summary>${esc(h)}</summary>${l.map((x) => `<p>${esc(x)}</p>`).join('')}</details>`).join('')}
+      ${fl ? flCard(fl, true) : ''}
+      <p class="muted small">Fra ${REG_NAME}${when ? ', ' + esc(when) : ''}${page ? ` · <a href="${esc(page)}#h-report" target="_blank" rel="noopener">Meld fra om endring ↗</a>` : ''}. Veiledende: hver pilot vurderer selv stedet og forholdene.</p></section>`;
+    if (ph.length && $('#stphotos')) $('#stphotos').innerHTML = `<section class="card"><div class="card-head"><h2>Bilder</h2><span class="sp"></span>${page && t.photosTotal > ph.length ? `<a class="small" href="${esc(page)}#h-images" target="_blank" rel="noopener">Alle ${t.photosTotal} ↗</a>` : ''}</div>
+      <div class="st-photos">${ph.map((p) => `<figure><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+      ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
+    // Punktene fra registeret på kartet, med de samme merkene som lista: S1.., L1.., P og gangruten
     if (!map || !$('#stmap')) return;
-    const pt = t.points || {};
-    if (pt.route?.length > 1) L.polyline(pt.route, { color: '#C8F238', weight: 3, dashArray: '6 6' }).bindTooltip('Gangrute').addTo(map);
-    (pt.launches || []).forEach((x) => L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 0.8 }).bindTooltip('Start ' + esc(dirs(x.dirs))).addTo(map));
-    (pt.parking || []).forEach((x) => L.circleMarker([x.lat, x.lon], { radius: 5, color: '#12354A', weight: 1.5, fillColor: '#5B8DEF', fillOpacity: 0.95 }).bindTooltip(esc(x.name || 'Parkering')).addTo(map));
+    const num1 = (ll, label, cls) => L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
+      .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map);
+    if (pt.route?.length > 1) L.polyline(pt.route, { color: '#C8F238', weight: 3, dashArray: '6 6' }).bindTooltip('Gangrute til start').addTo(map);
+    // Starter uten eget punkt ligger på hovedstarten: bare den første av dem får et merke, og aldri en som ikke er egnet
+    let main = false;
+    launches.forEach((x, i) => { if (x.lat == null || !x.ok || (!x.own && main)) return; if (!x.own) main = true; num1([x.lat, x.lon], 'S' + (i + 1), 's'); });
+    (pt.landings || []).forEach((x, i) => num1([x.lat, x.lon], 'L' + (i + 1), 'l'));
+    (pt.parking || []).forEach((x) => num1([x.lat, x.lon], 'P', 'p'));
+    const all = [...launches.filter((x) => x.lat != null), ...(pt.landings || []), ...(pt.parking || [])].map((x) => [x.lat, x.lon]);
+    if (all.length > 1) { map.stBounds = L.latLngBounds(all); map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }
   }
 
   // Luftrommet over starten som en høydeprofil: start, landing og grensen for nærmeste luftrom over, fra den felles
@@ -5763,38 +5793,42 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (stale() || !$('#stair') || !a || a.missing) return;
     const start = Number.isFinite(m.ele) ? m.ele : null, c = a.ceiling;
     const ft = (x) => num(Math.round(x / 0.3048 / 100) * 100);
-    const W = 360, H = 190, top = 62;
     let svg = '', title;
     if (c && !c.gnd && start != null) {
-      const gap = c.ceiling - start, lo = Math.min(0, landEle ?? start) , span = Math.max(c.ceiling - lo, 1);
-      const y = (h) => top + (H - top - 8) * (1 - (h - lo) / span);
-      const ys = y(start), yl = landEle != null ? y(landEle) : null;
+      // Én lav stripe: høyden fra venstre mot høyre, med landing, start og grensen, og avstanden fra start til grensen
+      const gap = c.ceiling - start, lo = Math.max(0, Math.min(landEle ?? start, start) - 100), span = Math.max(c.ceiling * 1.06 - lo, 1);
+      const W = 360, x = (h) => 8 + (W - 16) * (h - lo) / span, xs = x(start), xc = x(c.ceiling), xl = landEle != null ? x(landEle) : null;
       title = `${c.name} begynner ${num(gap)} m over starten: grensen er ${num(c.ceiling)} moh, og starten ligger på ${num(start)} moh.`;
-      svg = `<svg class="st-air" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
-        <rect x="0" y="0" width="${W}" height="${top}" class="st-air-band"/><line x1="0" x2="${W}" y1="${top}" y2="${top}" class="st-air-limit"/>
-        <text x="10" y="24" class="st-air-name">${esc(c.name)}${c.cls ? ' · klasse ' + esc(c.cls) : ''}${c.unconfirmed ? ' (ubekreftet)' : ''}</text>
-        <text x="10" y="44" class="st-air-small">fra ${num(c.ceiling)} moh (${ft(c.ceiling)} ft)</text>
-        <polygon points="0,${(yl ?? ys) + 12} 60,${ys + 14} 118,${ys} 190,${ys + 10} 262,${yl ?? ys + 20} ${W},${(yl ?? ys + 20) + 4} ${W},${H} 0,${H}" class="st-air-terrain"/>
-        <line x1="118" x2="118" y1="${ys - 8}" y2="${top + 4}" class="st-air-arrow"/><path d="M113,${top + 10} L118,${top + 3} L123,${top + 10} M113,${ys - 14} L118,${ys - 7} L123,${ys - 14}" class="st-air-arrow"/>
-        <text x="108" y="${(ys + top) / 2}" text-anchor="end" class="st-air-gap">${num(gap)} m</text><text x="108" y="${(ys + top) / 2 + 14}" text-anchor="end" class="st-air-small">over start</text>
-        <circle cx="118" cy="${ys}" r="5.5" class="st-air-launch"/><text x="130" y="${ys + 5}" class="st-air-label">Start ${num(start)} moh</text>
-        ${yl != null ? `<circle cx="262" cy="${yl}" r="5" class="st-air-landing"/><text x="262" y="${yl - 10}" text-anchor="middle" class="st-air-label">Landing ${num(landEle)} moh</text>` : ''}</svg>`;
+      svg = `<svg class="st-air" viewBox="0 0 ${W} 52" role="img" aria-label="${esc(title)}">
+        <rect x="8" y="22" width="${W - 16}" height="8" rx="4" class="st-air-terrain"/>
+        <rect x="${xc}" y="14" width="${W - 8 - xc}" height="24" rx="3" class="st-air-band"/><line x1="${xc}" x2="${xc}" y1="10" y2="42" class="st-air-limit"/>
+        <rect x="${xs}" y="22" width="${xc - xs}" height="8" class="st-air-gapbar"/>
+        <text x="${(xs + xc) / 2}" y="16" text-anchor="middle" class="st-air-gap">${num(gap)} m</text>
+        ${xl != null ? `<circle cx="${xl}" cy="26" r="5" class="st-air-landing"/><text x="${xl}" y="50" text-anchor="middle" class="st-air-small">Landing ${num(landEle)}</text>` : ''}
+        <circle cx="${xs}" cy="26" r="6" class="st-air-launch"/><text x="${xs}" y="50" text-anchor="middle" class="st-air-small">Start ${num(start)}</text>
+        <text x="${xc}" y="50" text-anchor="middle" class="st-air-small">${num(c.ceiling)} moh</text></svg>`;
     } else title = c?.gnd ? `${c.name} går helt ned til bakken her.` : c ? `${c.name} fra ${num(c.ceiling)} moh.` : a.coverage === 'full' ? 'Ingen kontrollert luftrom over starten.' : 'Luftrommet over starten er ikke kjent.';
-    $('#stair').innerHTML = `<section class="card"><div class="card-head"><h2>Luftrom over starten</h2><span class="sp"></span><a class="small" href="https://ippc.no" target="_blank" rel="noopener">Sjekk IPPC ↗</a></div>
-      ${svg || `<p>${esc(title)}</p>`}<p class="muted small">${a.stale ? 'Siste kjente luftrom. ' : ''}Fra den felles luftromstjenesten${a.credit ? ' (' + esc(a.credit) + ')' : ''}. Veiledende: sjekk alltid NOTAM og IPPC før du flyr.</p></section>`;
+    const head = c && !c.gnd && start != null ? `<p class="st-air-head"><strong>${num(c.ceiling - start)} m</strong> over start til ${esc(c.name)}${c.cls ? ' (klasse ' + esc(c.cls) + ')' : ''}, fra ${num(c.ceiling)} moh / ${ft(c.ceiling)} ft${c.unconfirmed ? ', ubekreftet' : ''}</p>` : `<p class="st-air-head">${esc(title)}</p>`;
+    $('#stair').innerHTML = `<section class="card st-air-card"><div class="card-head"><h2>Luftrom over starten</h2><span class="sp"></span><a class="small" href="https://ippc.no" target="_blank" rel="noopener">IPPC ↗</a></div>
+      ${head}${svg}<p class="muted small">${a.stale ? 'Siste kjente luftrom. ' : ''}Fra den felles luftromstjenesten. Veiledende: sjekk NOTAM og IPPC før du flyr.</p></section>`;
   }
 
+  // Liten vindrose for én start: sektorene for retningene er fylt
+  const rose = (list, ok = true) => `<svg class="st-rose${ok ? '' : ' off'}" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" class="st-rose-bg"/>${WIND_DIRS.map((d, i) => {
+    const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180, f = (v) => v.toFixed(2);
+    return `<path d="M0,0 L${f(11 * Math.cos(a0))},${f(11 * Math.sin(a0))} A11,11 0 0 1 ${f(11 * Math.cos(a1))},${f(11 * Math.sin(a1))} Z" class="${(list || []).includes(d) ? 'on' : ''}"/>`;
+  }).join('')}</svg>`;
   // Beskrivelsen fra startstedsdatabasen (fl_sites) for startstedene: den lengste, uten HTML
   async function flDescription(ids) {
     let sites = [];
     try { sites = (await Store.flSites.byStart(ids)).sites || []; } catch { return null; }
     const clean = (x) => noTags(x.descr).replace(/&lt;|&gt;/g, '').trim();
     const best = sites.filter((x) => clean(x)).sort((a, b) => clean(b).length - clean(a).length)[0];
-    return best ? { text: clean(best).slice(0, 3000), record: best.details?.record || null, url: best.url || flStartUrl(best.startId, best.countryId || '') } : null;
+    return best ? { text: clean(best).slice(0, 3000), record: best.details?.record || null, dirs: Array.isArray(best.details?.directions) ? best.details.directions : [], url: best.url || flStartUrl(best.startId, best.countryId || '') } : null;
   }
-  const flCard = (fl) => `<section class="card"><h2>Beskrivelse</h2>${fl.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}
+  const flCard = (fl, inner) => `<${inner ? 'div' : 'section class="card"'} class="st-fl"><h3>Beskrivelse</h3>${fl.dirs?.length ? `<p class="st-fldirs">${rose(fl.dirs)}<span>Startretninger: <strong>${esc(fl.dirs.map((d) => WIND_NO[d] || d).join(' '))}</strong></span></p>` : ''}${fl.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}
     ${fl.record ? `<p><strong>Stedsrekord:</strong> ${esc(fl.record)}</p>` : ''}
-    <p class="muted small">Skrevet av brukerne hos ${EXT_NAME}${/^https:\/\//.test(fl.url || '') ? ` · <a href="${esc(fl.url)}" target="_blank" rel="noopener">Se der ↗</a>` : ''}</p></section>`;
+    <p class="muted small">Skrevet av brukerne hos ${EXT_NAME}${/^https:\/\//.test(fl.url || '') ? ` · <a href="${esc(fl.url)}" target="_blank" rel="noopener">Se der ↗</a>` : ''}</p></${inner ? 'div' : 'section'}>`;
 
   // ---------- appen ----------
   const WIND_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];

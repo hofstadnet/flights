@@ -803,10 +803,14 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   under nøkkelen `siteRegions`.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
-- Flysteder fra startstedsregisteret (`register`) får teksten derfra på siden: ingressen og «Før du starter» øverst, og
-  under «Om stedet» farene, start per retning, landing, adkomst og opptil tre bilder, med lenke til hele siden og til
-  «Meld fra om endring» der. Starter, parkering og gangruten fra registeret tegnes på kartet. Teksten redigeres bare i
-  registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+- Stedssiden har to faner: «Info» og «Statistikk». Fra Flysteder og søket åpnes Info (`#/flysted/<id>?fane=info`),
+  fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
+- Info for flysteder fra startstedsregisteret (`register`): ingressen og «Før du starter» øverst (teksten til hver fare
+  bak et trykk), kartet, og «Om stedet» med elementene på stedet: hver start (S1, S2 …) med en liten vindrose for
+  retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og veien til start med gangruten (GPX).
+  Merkene er de samme på kartet. Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
+  over starten som en lav stripe (landing, start, grensen og avstanden, fra den felles luftromstjenesten) og opptil tre
+  bilder. Lenke til hele siden og til «Meld fra om endring» der. Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
   `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.

@@ -140,7 +140,9 @@ export function parseSitePage(html) {
     landing: { text: landProse ? paras(landProse.html, 2000) : [], glide: glide ? cut(plain(glide.html.replace(/<span class="glide__label">[\s\S]*?<\/span>/, ''), 60), 60) : null },
     access: { stats, facts, gpx },
     points: {
-      launches: (d.launches || []).map((l) => ({ ...coord(l), dirs: dirsOf(l.directions) })).filter((x) => x.lat).slice(0, 12),
+      // Hver start for seg: retningene, kategoriene og teksten. Uten eget punkt ligger den på hovedstarten.
+      launches: (d.launches || []).map((l) => ({ ...(coord(l) || coord(d.launch) || {}), own: !!coord(l), dirs: dirsOf(l.directions), cats: Array.isArray(l.categories) ? l.categories.map((c) => cut(c, 8)).filter(Boolean) : [],
+        ok: Array.isArray(l.categories) && l.categories.length > 0, text: cut(l.text, 800) })).filter((x) => x.dirs.length).slice(0, 12),
       landings: (d.landings || []).map((l) => ({ ...coord(l), name: cut(l.name, 60), main: !!l.primary })).filter((x) => x.lat).slice(0, 8),
       parking: (d.parking || []).map((l) => ({ ...coord(l), name: cut(l.name, 60) })).filter((x) => x.lat).slice(0, 4),
       route: (d.routes || [])[0]?.line?.map((p) => coord({ lat: p[0], lon: p[1] })).filter(Boolean).map((p) => [p.lat, p.lon]).slice(0, 400) || [],
