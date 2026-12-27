@@ -29,7 +29,9 @@
     "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
     // Fra «tofu output access_aud» i infra/, og etter kommaet aud-en til den samlede siden (infra/ i hofstadnet/app).
     // Tom verdi betyr at ingen slipper inn.
-    "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734,d790ae82d12e6d3069dc903fb1daf34bff4975dae888226ba3b27a282e12df29"
+    "ACCESS_AUD": "7454903d58700c2f50161eeb39f951a695058c06a0fc82a77827e96de04a2734,d790ae82d12e6d3069dc903fb1daf34bff4975dae888226ba3b27a282e12df29",
+    // Den samlede siden, som også får sende endringer (src/origin.js). Skilt med komma.
+    "APP_ORIGINS": "https://app.hofstad.net"
   },
   "d1_databases": [
     // database_id fra «tofu output d1_database_id» i infra/

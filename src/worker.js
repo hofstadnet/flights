@@ -9,6 +9,7 @@
 //   offentlig – alle innloggede
 // Andre enn eieren får aldri notater, vinge-id eller private felt, og kan ikke endre eller slette.
 
+import { allowedOrigin } from './origin.js';
 import { isKontoPath, konto } from './konto.js';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { staticFile } from './files.js';
@@ -285,7 +286,7 @@ async function api(req, env, url) {
   if (m !== 'GET' && m !== 'HEAD') {
     if (req.headers.get('X-Flylogg') !== '1') return err(403, 'Mangler X-Flylogg-hode');
     const origin = req.headers.get('Origin');
-    if (origin && origin !== url.origin) return err(403, 'Feil opphav');
+    if (!allowedOrigin(origin, url, env)) return err(403, 'Feil opphav');
   }
 
   const dev = isDev(env, url);
