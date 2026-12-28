@@ -79,6 +79,10 @@ test('jobben: stedsnivåene fra værtjenesten i Norden, regionen hos kilden elle
   assert.deepEqual([get(1).disp, get(1).disp_sure, get(1).municipality, get(1).disp_v], ['Knausen', 1, 'Nyby', NAME_V]);
   assert.ok(get(2).geo_try, 'uten svar prøves den igjen om et døgn');
   assert.deepEqual(await startNamesJob(env), { looked: 0, found: 0, named: 0 });
+  // Uten svar igjen et døgn senere: starten ligger utenfor landene med oppslag, og prøves ikke flere ganger
+  db.raw.exec(`UPDATE fl_sites SET geo_try = 1 WHERE start_id = '2'`);
+  assert.deepEqual(await startNamesJob(env), { looked: 1, found: 0, named: 1 });
+  assert.ok(get(2).geo_at && !get(2).geo_try);
   // Navnene til nettleseren og til kortene: godkjente steder går foran
   let names = await startNames(env);
   assert.deepEqual(names['Nyby, Knausen'], ['Knausen', 'Nyby']);
