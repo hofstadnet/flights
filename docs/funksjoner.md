@@ -1261,8 +1261,11 @@ forrige uke, lagres den, men jobben vises som feilet, så en tom eller feil data
 
 Gjenoppretting gjøres for hånd, med en innlogget `wrangler`. Skriptet lager bare SQL og rører ikke databasen. Tabeller
 som mangler, lages fra skjemaet i kopien, så det virker også i en tom database (se punkt 3). Klubbdataene (`ext_*`) ligger i databasen
-`flights-ext` når de er flyttet dit ([beslutning 0014](decisions/0014-klubbdata-i-egen-database.md)), og startstedene
-(`fl_sites`, `fl_nocoord`) i `flights`.
+`flights-ext` når de er flyttet dit ([beslutning 0014](decisions/0014-klubbdata-i-egen-database.md)). Ukekopien har også
+tabeller som hører til `flights`: startstedene (`fl_*`) og stedene (`places`, `place_starts`). Hvilken database hver tabell
+skal til, står i manifestet (feltet `db`), og `node scripts/restore.mjs manifest.json --plan` skriver det ut med antall
+rader. Bruk alltid planen, ikke navnet på tabellen. Dagsfilen har også oppsettet i `app_kv` (kildene og merket for
+flyttingen), men ikke tilstanden til jobbene og låsene.
 
 1. **Databasen, siste tid:** `npx wrangler d1 time-travel info flights --timestamp <tid>` viser et punkt, og
    `npx wrangler d1 time-travel restore flights --timestamp <tid>` stiller hele databasen tilbake dit. Alt som er
@@ -1284,26 +1287,31 @@ som mangler, lages fra skjemaet i kopien, så det virker også i en tom database
    fylles kolonner som er kommet til etter kopien, for eksempel nøklene mot doble turer. Er en tur slettet og importert på
    nytt etter kopien, erstatter den gamle den nye: nøklene tillater bare én.
 3. **En tom database** (hele `flights` er borte): legg først inn merket for flyttingen, ellers leser siden klubbdata fra de
-   tomme tabellene i `flights`. Legg så inn dagsfilen uten tabellnavn etter filnavnet, og til slutt `fl_sites` og
-   `fl_nocoord` som i punkt 4. Workeren lager resten av tabellene og indeksene selv.
+   tomme tabellene i `flights`. Legg så inn dagsfilen uten tabellnavn etter filnavnet, og til slutt alle tabellene i
+   ukekopien som planen sier skal til `flights` (startstedene og stedene), som i punkt 4. Workeren lager resten av
+   tabellene og indeksene selv.
    ```bash
    npx wrangler d1 execute flights --remote --command "CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT); INSERT OR REPLACE INTO app_kv (key, value) VALUES ('ext:db', '{\"mode\":\"ext\"}')"
    ```
    Dagsfilen fra 24.12.2026 har ikke skjemaet. Åpne siden én gang først, så Workeren lager tabellene.
-4. **Klubbdataene:** hent manifestet, lag tabellen, og legg inn delene én om gangen. Mappa må hete som tabellen. Ta én
-   tabell om gangen: `flights-ext` for `ext_*`, `flights` for `fl_*`. Skjemaet tar med indeksene til tabellen, så
+4. **Klubbdataene, startstedene og stedene:** hent manifestet, lag tabellen, og legg inn delene én om gangen. Mappa må
+   hete som tabellen. Ta én tabell om gangen, i databasen planen (`--plan`) sier. Skjemaet tar med indeksene til tabellen, så
    spørringene som krever en bestemt indeks, virker med en gang. En tom `flights-ext` mangler tabellen `migrations`, og
    Workeren kjører da skjemaet og migreringene på nytt av seg selv neste gang den starter.
    ```bash
    npx wrangler r2 object get flights-backup/ext/<dag>/manifest.json --file manifest.json --remote
-   T=ext_flights; DB=flights-ext
-   node scripts/restore.mjs manifest.json $T > skjema.sql && npx wrangler d1 execute $DB --remote --file skjema.sql
-   for k in $(node scripts/restore.mjs manifest.json --keys $T); do
-     f="kopi/${k#ext/*/}"; mkdir -p "$(dirname "$f")"
-     npx wrangler r2 object get "flights-backup/$k" --file "$f" --remote
-     node scripts/restore.mjs "$f" > del.sql && npx wrangler d1 execute $DB --remote --file del.sql
+   node scripts/restore.mjs manifest.json --plan    # tabell, database og antall rader
+   node scripts/restore.mjs manifest.json --plan | while read -r T DB N; do
+     node scripts/restore.mjs manifest.json $T > skjema.sql && npx wrangler d1 execute $DB --remote --file skjema.sql
+     for k in $(node scripts/restore.mjs manifest.json --keys $T); do
+       f="kopi/${k#ext/*/}"; mkdir -p "$(dirname "$f")"
+       npx wrangler r2 object get "flights-backup/$k" --file "$f" --remote
+       node scripts/restore.mjs "$f" > del.sql && npx wrangler d1 execute $DB --remote --file del.sql
+     done
    done
    ```
+   Sammenlign antallet i hver tabell med planen (`SELECT COUNT(*) FROM <tabell>`), og åpne en kjent tur i appen: den skal
+   ha riktig sted, start og spor.
 5. **En sporfil:** last den ned fra `flights-backup/t/<tur-id>` og importer den på nytt i appen. Lagres den rett i
    `flights-tracks`, må metadataene `owner` og `name` følge med.
 6. **Mange spor:** kopier direkte mellom bøttene med S3-API-et til R2, for eksempel med `rclone copy

@@ -10,6 +10,8 @@
 //   jobben «migrate» (scheduled i src/worker.js), aldri i en forespørsel, så ingen venter på det. Spørringene må derfor
 //   virke, bare saktere, før steget er kjørt. Lette steg kjøres sammen med skjemaet, før forespørselen.
 // - Ingen steg skriver om eller sletter data som ikke kan lages på nytt. Sletting av tabeller i drift krever eierens ja.
+// - Sletter steget en tabell eller kolonne som eldre kode bruker, flyttes MIN_VERSION_AT i .github/workflows/rollback.yml
+//   fram til dagen steget publiseres, så en rollback ikke kan ta i bruk en versjon som leser det som er borte.
 
 /** Stegene for hoveddatabasen (DB). */
 export const MAIN = [

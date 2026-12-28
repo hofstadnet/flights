@@ -293,9 +293,11 @@ export async function detail(env, rows, last, now = Date.now()) {
 export async function sendStatus(env, { now = Date.now(), timeoutMs = 10e3 } = {}) {
   if (!env.STATUS?.report) return 'ingen binding';
   const snap = await snapshot(env, now);
-  let timer;
+  let timer, r;
   try {
-    await Promise.race([env.STATUS.report(snap), new Promise((_, no) => { timer = setTimeout(() => no(new Error('tidsavbrudd')), timeoutMs); })]);
+    r = await Promise.race([env.STATUS.report(snap), new Promise((_, no) => { timer = setTimeout(() => no(new Error('tidsavbrudd')), timeoutMs); })]);
   } finally { clearTimeout(timer); }
+  // Bare { ok: true } betyr at Status har godtatt og lagret rapporten. Et avslag eller et tomt svar er en feil i jobben.
+  if (r?.ok !== true) throw new Error(r?.ok === false ? `avvist: ${String(r.error || 'ukjent').slice(0, 80)}` : 'ingen kvittering');
   return snap.state;
 }
