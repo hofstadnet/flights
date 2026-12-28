@@ -1049,7 +1049,7 @@ Beslutning 0023. Koden er i `src/forecast.js`.
 - Dager som kan klaffe (beslutning 0030): én gang i døgnet sender jobben «klaff» et sammendrag per startsted og dag
   fra klubbturene til værtjenesten (`WxApi.importFlyDays`): antall piloter, lengste tur og høyeste termikktopp, uten
   navn eller id. Værtjenesten lærer av det hvordan varselet så ut på gode dager, og viser poeng for de neste dagene
-  til eieren. Først bare Kråbøl (`KLAFF_SITES` i `src/klaff.js`). Mangler metoden hos værtjenesten, venter jobben.
+  til eieren. Stedene står i `KLAFF_SITES` i `src/klaff.js`: Kråbøl, Sollifjellet, Bjerkvik og fire av de mest brukte. Mangler metoden hos værtjenesten, venter jobben.
 - Tursiden viser «Varslet kvelden før» under «Værmodellen ved avgang» når varselet for dagen er lagret: anslått
   termikktopp, vind, kast, vind i 850 hPa, grenselag og CAPE, mot høyeste punkt og øverste termikktopp på turen.
 
