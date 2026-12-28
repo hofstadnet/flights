@@ -151,7 +151,11 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .v3d, .map { position: absolute; inset: 0; }
 .v3d canvas { display: block; }
 .v3d-status { position: absolute; left: 12px; top: 12px; background: rgb(255 255 255 / .85); padding: 4px 10px; border-radius: 6px; font-size: 12px; z-index: 2; }
-.live { position: absolute; right: 12px; top: 12px; background: rgb(18 53 74 / .88); color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 500; gap: 16px; margin: 0; pointer-events: none; }
+/* Tallboksen og pilotlista står i én kolonne øverst til høyre, så lista alltid starter under boksen, uansett hvor høy
+   boksen blir når den brytes, og ruller i stedet for å gå ned i avspilleren. */
+.live-stack { position: absolute; right: 12px; top: 12px; bottom: 12px; z-index: 500; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  max-width: calc(100% - 24px); pointer-events: none; }
+.live { background: rgb(18 53 74 / .88); color: #fff; padding: 8px 14px; border-radius: 8px; gap: 16px; margin: 0; pointer-events: none; flex: 0 0 auto; max-width: 100%; flex-wrap: wrap; }
 .live b { display: block; font-family: var(--display); font-size: 20px; color: #fff; }
 .live span { color: #9DB2C6; }
 .player { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--rule); }
@@ -228,7 +232,7 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .comp { display: flex; align-items: center; gap: 8px; border: 1px solid var(--rule); border-left: 4px solid var(--c); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
 .comp a { margin-left: auto; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
-.live-others { position: absolute; right: 12px; top: 74px; z-index: 500; display: grid; gap: 4px; pointer-events: none; }
+.live-others { display: grid; gap: 4px; pointer-events: none; min-height: 0; max-width: 100%; overflow-y: auto; scrollbar-width: thin; }
 .live-others .lo { display: flex; gap: 10px; align-items: center; background: rgb(255 255 255 / .92); border-left: 4px solid var(--c); padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--ink); }
 .live-others .up { color: #B4380B; }
 .live-others .dn { color: #1f5fb4; }
@@ -834,11 +838,11 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 
 /* Mobil: tallboksen over kartet på én linje, så den dekker mindre av kartet */
 @media (max-width: 600px) {
-  .live { left: 8px; right: 8px; top: 8px; gap: 8px; padding: 6px 10px; justify-content: space-between; border-radius: 10px; }
+  .live-stack { left: 8px; right: 8px; top: 8px; bottom: 8px; max-width: none; align-items: stretch; }
+  .live { gap: 8px; padding: 6px 10px; justify-content: space-between; border-radius: 10px; flex-wrap: nowrap; }
   .live b { font-size: 14px; white-space: nowrap; }
   .live span { font-size: 10px; white-space: nowrap; }
-  .live-others { top: 52px; right: 8px; }
-  .live-others { left: 8px; max-height: 40%; overflow-y: auto; justify-items: end; }
+  .live-others { max-height: 40%; justify-items: end; }
   .live-others .lo { font-size: 11px; padding: 2px 8px; gap: 6px; white-space: nowrap; max-width: 100%; }
   .live-others .lo b { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   .live-others .lo .far { display: none; }
@@ -904,7 +908,11 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .fs-hud .hud-time { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink, inherit); }
 .viz.bare.idle .fs-hud, .viz.bare.idle .live-others { opacity: 0; pointer-events: none; }
 .viz.bare.idle { cursor: none; }
-.viz.bare .live-others { top: calc(10px + env(safe-area-inset-top)); transition: opacity .4s; }
+/* Kartet går helt ned til kanten (avspilleren tar selv hensyn til hjemlinja), og lista stopper over avspilleren */
+.viz.bare.pseudo-fs { padding-bottom: 0; }
+.viz.bare .live-others { transition: opacity .4s; }
+.viz.bare .live-stack { bottom: calc(66px + env(safe-area-inset-bottom)); }
+.viz.bare .v3d-legend { bottom: calc(66px + env(safe-area-inset-bottom)); }
 @media (max-width: 560px) { .fs-hud .hud-time { display: none; } .viz.bare .fs-hud { gap: 4px; } }
 @media (max-width: 700px) { .viz:fullscreen .baro, .viz.pseudo-fs .baro { height: 56px; } }
 
@@ -1152,11 +1160,22 @@ details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 /* Valgene for 3D og kartet: i linja på PC, bak «⚙ Visning» på smal skjerm */
 .vizoptbtn { display: none; }
 .viz-opts { display: contents; }
+/* Skriptet (fitVizOpts) setter .compact når linja ikke får plass, og måler med .measure. 1000 px gjelder før det. */
 @media (max-width: 1000px) {
   .vizoptbtn { display: inline-flex; }
   .viz-opts { display: none; order: 1; flex-basis: 100%; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-top: 8px; }
   .viz-opts.open { display: flex; }
 }
+.viz-tabs.compact .vizoptbtn { display: inline-flex; }
+.viz-tabs.compact .viz-opts { display: none; order: 1; flex-basis: 100%; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding-top: 8px; }
+.viz-tabs.compact .viz-opts.open { display: flex; }
+.viz-tabs.measure { flex-wrap: nowrap !important; overflow: hidden !important; }
+.viz-tabs.measure > *, .viz-tabs.measure .viz-opts > * { flex: 0 0 auto; }
+.viz-tabs.measure .vizoptbtn { display: none !important; }
+.viz-tabs.measure .viz-opts { display: contents !important; }
+/* I fullskjerm går linja i én rad; når valgene er åpne, legger de seg på egne linjer under */
+.viz:fullscreen .viz-tabs:has(.viz-opts.open), .viz.pseudo-fs .viz-tabs:has(.viz-opts.open) { flex-wrap: wrap; overflow-x: visible; }
+.viz:fullscreen .viz-opts.open > *, .viz.pseudo-fs .viz-opts.open > * { flex: 0 0 auto; }
 /* Loggboka øverst på en tur med spor: et sammendrag som folder ut skjemaet */
 .logtop { margin-bottom: 16px; }
 .logtop > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; margin-bottom: 0; }

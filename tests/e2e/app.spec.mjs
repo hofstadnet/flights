@@ -278,6 +278,48 @@ test('fullskjerm uten menyer: liten avspiller med spoling, og menyene kan hentes
   await noProblems();
 });
 
+// Feil i drift (iPad, fullskjerm): pilotlista lå oppå tallboksen når menyene var skjult, og menylinja måtte dras
+// sidelengs. Nå står lista alltid under boksen, og valgene går bak «Visning» når linja ikke får plass.
+test('fullskjerm på iPad: pilotlista dekker ikke tallboksen, og menylinja får plass uten å dras', async () => {
+  const overlap = () => page.evaluate(() => {
+    const live = document.getElementById('live').getBoundingClientRect(), tabs = document.querySelector('.viz-tabs');
+    const rows = [...document.querySelectorAll('#liveo .lo')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0);
+    return { rows: rows.length, hit: rows.some((b) => b.top < live.bottom - 1 && b.bottom > live.top && b.left < live.right && b.right > live.left),
+      scroll: getComputedStyle(tabs).display === 'none' ? 0 : tabs.scrollWidth - tabs.clientWidth,
+      ground: [...document.querySelectorAll('#liveo .lo .muted')].map((e) => e.textContent).filter((x) => !/^(gjør seg klar · )?starter \d\d:\d\d$|^landet \d\d:\d\d$/.test(x)) };
+  });
+  for (const [width, height] of [[1180, 820], [1366, 1024], [820, 1180], [844, 390], [1000, 700]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('.viz .fsbtn').click();
+    await page.waitForFunction(() => document.querySelector('.viz').classList.contains('pseudo-fs') || document.fullscreenElement);
+    for (const bare of [false, true]) {
+      await page.evaluate((b) => { const v = document.querySelector('.viz'); if (v.classList.contains('bare') !== b) v.querySelector('.barebtn').click(); }, bare);
+      await page.waitForTimeout(400);
+      const r = await overlap();
+      expect(r.rows, `${width}×${height}: pilotlista vises`).toBeGreaterThan(1);
+      expect(r.hit, `${width}×${height}${bare ? ' uten menyer' : ''}: pilotlista dekker ikke tallboksen`).toBe(false);
+      expect(r.scroll, `${width}×${height}: menylinja må ikke dras sidelengs`).toBeLessThanOrEqual(1);
+      expect(r.ground, 'piloter som ikke er i lufta, står med når de starter eller landet').toEqual([]);
+      await page.screenshot({ path: `test-results/fullskjerm-${width}x${height}${bare ? '-bare' : ''}.png` });
+    }
+    // Visning åpner valgene under linja, fortsatt uten sidelengs rulling
+    if (await page.locator('.viz .vizoptbtn').isVisible()) {
+      await page.evaluate(() => { const v = document.querySelector('.viz'); if (v.classList.contains('bare')) v.querySelector('.barebtn').click(); });
+      await page.locator('.viz .vizoptbtn').click();
+      await expect(page.locator('#vizopts #follow')).toBeVisible();
+      expect((await overlap()).scroll, `${width}×${height}: åpne valg gir ingen sidelengs rulling`).toBeLessThanOrEqual(1);
+      await page.locator('.viz .vizoptbtn').click();
+    }
+    await page.evaluate(() => document.querySelector('.viz .fsbtn').click());
+    await page.waitForFunction(() => !document.querySelector('.viz').classList.contains('pseudo-fs') && !document.fullscreenElement);
+    const r = await overlap();
+    expect(r.hit, `${width}×${height} uten fullskjerm: pilotlista dekker ikke tallboksen`).toBe(false);
+  }
+  await page.evaluate(() => localStorage.removeItem('flylogg.fsBare'));
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await noProblems();
+});
+
 test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
   await page.evaluate(() => document.getElementById('v3d').scrollIntoView({ block: 'start' }));
   const b = await page.locator('#v3d').boundingBox();

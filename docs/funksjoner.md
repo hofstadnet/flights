@@ -664,9 +664,13 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 
 ## 3D
 
-- På smal skjerm (1000 px og smalere) ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge,
-  luftrom, høyde, kartlag og nullstill) bak «⚙ Visning», så 3D, Kart, Visning og Fullskjerm får plass på én linje over
-  kartet. På PC står valgene i linja som før. Gjelder tursiden og Dagsvisning.
+- På smal skjerm (1000 px og smalere), og ellers når linja ikke får plass (iPad, fullskjerm med «Skjul menyene» og
+  «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
+  nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. På brede
+  skjermer står valgene i linja som før. Gjelder tursiden og Dagsvisning.
+- Tallboksen og pilotlista står i én kolonne øverst til høyre, så lista alltid begynner under boksen, også i fullskjerm
+  uten menyer. En lang liste ruller i stedet for å gå ned i avspilleren. En pilot som ikke er i lufta ved klokka, står
+  med «starter 12:14» (med «gjør seg klar» det siste kvarteret før start) eller «landet 12:51», ut fra pilotens eget spor.
 - Koden til 3D (ca. 200 kB) hentes først når en tur eller Dagsvisning åpnes, mens sporene analyseres. På Turer, et
   flysted og Klubbpiloter hentes den på forhånd når nettleseren er ledig, unntatt når brukeren sparer data. Kommer den
   ikke, står det en melding med «Prøv igjen» i rammen, og resten av siden og kartet virker.
@@ -701,7 +705,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   kartet, med en liten avspiller nederst: spill av, spol, klokkeslett, fart, ☰ for menyene og ✕ for å lukke. Mens turen
   spilles av, tones avspilleren og pilotlista ut etter 3 sekunder uten bevegelse. Mellomrom spiller av og pauser, og
   piltastene spoler (Shift for lengre hopp). På smale skjermer er dette standard, og valget huskes. Med menyene
-  synlige går menylinja i én rad som kan rulles sidelengs.
+  synlige går menylinja i én rad, med valgene bak «Visning» når de ikke får plass. Kartet går helt ned til kanten
+  i fullskjerm uten menyer på iPhone og iPad.
 - **Meny på smal skjerm** (1000 px og smalere): en fast linje nederst har Oversikt, Turer, Logg tur, Dag og «Mer», som
   åpner resten av sidene. Linja skjules når et kart eller 3D fyller skjermen. Øverst står Innstillinger og Logg ut
   alltid ytterst til høyre. Tema, design og personvern ligger under Innstillinger › Konto.
