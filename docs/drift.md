@@ -56,14 +56,16 @@ Databasen kjører én spørring om gangen, så én tung spørring stopper alle a
 - [Gå tilbake til forrige versjon](#gå-tilbake-til-forrige-versjon), og angre endringen med en pull request.
 - Gå aldri tilbake til en versjon fra før klubbdataene ble flyttet til egen database (før 24.12.2026,
   [beslutning 0014](decisions/0014-klubbdata-i-egen-database.md)): den leser og skriver i de gamle tabellene, som er
-  slettet (25.12.2026).
+  slettet (25.12.2026). Rollback avviser versjoner laget før `MIN_VERSION_AT` i `.github/workflows/rollback.yml`
+  (25.12.2026). Sletter et nytt steg i `src/migrate.js` noe eldre kode bruker, flyttes datoen fram i samme pull request.
 - En rollback endrer ikke databasen. Nye tabeller og kolonner blir liggende, og gammel kode bruker dem ikke.
 - Svarer ikke Cloudflare i det hele tatt, se https://www.cloudflarestatus.com og vent.
 
 ## Gå tilbake til forrige versjon
 
 Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden (`/?egen`, som aldri sendes videre til den samlede siden), at `/personvern` sendes videre til den felles personvernsiden, `/api/v1/health` og at
-`/api/v1/me` svarer 401 uten token. Feiler den, går Workeren tilbake til versjonen fra før av seg selv, og Build blir rød.
+`/api/v1/me` svarer 401 uten token. Den sjekker også Flylogg der brukerne bruker den, på den samlede siden:
+`app.hofstad.net/flylogg/` og `/flylogg/sources.json` (svar fra Workeren over bindingen, uten innlogging). Feiler den, går Workeren tilbake til versjonen fra før av seg selv, og Build blir rød.
 
 For hånd, uten lokal wrangler:
 
@@ -127,10 +129,21 @@ mkdir -p /tmp/kopi/ext_flights && npx wrangler r2 object get "flights-backup/$k"
 node scripts/restore.mjs /tmp/kopi/ext_flights/0000.ndjson.gz > /tmp/del.sql
 npx wrangler d1 execute flights-ext --local --persist-to .state --file /tmp/del.sql
 npx wrangler d1 execute flights --local --persist-to .state --command "SELECT COUNT(*) FROM flights"
+node scripts/restore.mjs /tmp/manifest.json --plan | grep -E '^(places|place_starts) '
+for T in places place_starts; do
+  mkdir -p /tmp/kopi/$T && node scripts/restore.mjs /tmp/manifest.json $T > /tmp/skjema.sql
+  npx wrangler d1 execute flights --local --persist-to .state --file /tmp/skjema.sql
+  for k in $(node scripts/restore.mjs /tmp/manifest.json --keys $T); do
+    npx wrangler r2 object get "flights-backup/$k" --file "/tmp/kopi/$T/$(basename "$k")" --remote
+    node scripts/restore.mjs "/tmp/kopi/$T/$(basename "$k")" > /tmp/del.sql
+    npx wrangler d1 execute flights --local --persist-to .state --file /tmp/del.sql
+  done
+done
+npx wrangler d1 execute flights --local --persist-to .state --command "SELECT (SELECT COUNT(*) FROM places), (SELECT COUNT(*) FROM place_starts)"
 rm -rf /tmp/kopi /tmp/kopi.json.gz /tmp/manifest.json /tmp/*.sql
 ```
 
-Sammenlign antallet med Status i appen. Det som ikke virket, rettes i [Sikkerhetskopi](funksjoner.md#sikkerhetskopi) eller
+Sammenlign antallet turer med Status i appen, og stedene og startene med tallene fra `--plan`. Det som ikke virket, rettes i [Sikkerhetskopi](funksjoner.md#sikkerhetskopi) eller
 `scripts/restore.mjs` i en pull request, og så lukkes issuen.
 
 ## Data er borte eller feil

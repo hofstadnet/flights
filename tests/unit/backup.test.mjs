@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import { backup, TABLES, EXT_TABLES } from '../../src/backup.js';
-import { toSql, partToSql, manifestSql, manifestKeys } from '../../scripts/restore.mjs';
+import { toSql, partToSql, manifestSql, manifestKeys, manifestPlan } from '../../scripts/restore.mjs';
 
 const DAY = 864e5, T0 = Date.parse('2026-01-10T06:17:00Z');
 let clock = T0;
@@ -28,7 +28,7 @@ function bucket({ locked = [] } = {}) {
 function database() {
   const raw = new DatabaseSync(':memory:');
   for (const t of [...TABLES, ...EXT_TABLES]) {
-    raw.exec(t === 'kv' ? 'CREATE TABLE kv (user_id TEXT, key TEXT, value TEXT, PRIMARY KEY (user_id, key))'
+    raw.exec(t === 'app_kv' ? 'CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT)' : t === 'kv' ? 'CREATE TABLE kv (user_id TEXT, key TEXT, value TEXT, PRIMARY KEY (user_id, key))'
       : t === 'ext_track_stats' ? 'CREATE TABLE ext_track_stats (owner TEXT NOT NULL, id TEXT NOT NULL, data TEXT, PRIMARY KEY (owner, id)) WITHOUT ROWID'
         : `CREATE TABLE ${t} (id TEXT PRIMARY KEY, data TEXT, n INTEGER)`);
   }
@@ -42,6 +42,7 @@ test('kopien: brukertabellene én gang per dag, med skjema, og borte etter 31 da
   const env = env0();
   for (let i = 0; i < 1100; i++) env.DB.raw.prepare('INSERT INTO flights VALUES (?, ?, ?)').run('f' + i, "Test's tur æøå", null);
   env.DB.raw.prepare('INSERT INTO kv VALUES (?, ?, ?)').run('u1', 'prefs', '{"a":1}');
+  for (const k of ['sources', 'ext:db', 'job:sites', 'lock:migrate', 'migrate:lock', 'schema']) env.DB.raw.prepare('INSERT INTO app_kv VALUES (?, ?)').run(k, '{}');
   await backup(env, { now: at(T0) });
   await backup(env, { now: at(T0 + 3600e3) }); // samme dag: fila er låst og lages ikke på nytt
   const kopi = read(env.BACKUP.m.get('db/2026-01-10.json.gz'));
@@ -52,7 +53,9 @@ test('kopien: brukertabellene én gang per dag, med skjema, og borte etter 31 da
   // Gjenoppretting i en helt tom database: skjemaet følger med
   const tom = new DatabaseSync(':memory:');
   tom.exec(toSql(kopi));
-  for (const t of TABLES) assert.deepEqual(tom.prepare(`SELECT * FROM ${t}`).all(), env.DB.raw.prepare(`SELECT * FROM ${t}`).all(), t);
+  for (const t of TABLES.filter((x) => x !== 'app_kv')) assert.deepEqual(tom.prepare(`SELECT * FROM ${t}`).all(), env.DB.raw.prepare(`SELECT * FROM ${t}`).all(), t);
+  // Oppsettet i app_kv er med, men ikke jobbtilstand, låser og merket for skjemaet
+  assert.deepEqual(tom.prepare('SELECT key FROM app_kv ORDER BY key').all().map((x) => x.key), ['ext:db', 'sources']);
   assert.ok(!toSql(kopi, ['kv']).includes('INTO flights'));
   assert.throws(() => toSql({ tables: { 'x; DROP TABLE users': [{ a: 1 }] } }), /Ugyldig navn/);
   assert.throws(() => toSql({ tables: { kv: [{ 'a) VALUES (1); --': 1 }] } }), /Ugyldig navn/);
@@ -130,6 +133,13 @@ test('kopien: klubbdataene i deler, fordelt på kjøringer, og gjenopprettet i e
   assert.equal(tom.prepare("SELECT data FROM ext_flights WHERE id = 'fl-0'").get().data, '{"startId":"endret"}');
   assert.equal(tom.prepare("SELECT data FROM fl_sites WHERE id = '160:1'").get().data, "Testtopp's start");
   assert.deepEqual(manifestKeys(m, ['fl_sites']), ['ext/2026-01-10/fl_sites/0000.ndjson.gz']);
+  // Planen for gjenopprettingen tar med alle tabellene, også stedene, med databasen fra manifestet (T14)
+  const plan = manifestPlan(m);
+  assert.deepEqual(plan.map((x) => x.table), Object.keys(m.tables));
+  for (const t of ['places', 'place_starts', 'fl_sites']) assert.equal(plan.find((x) => x.table === t).db, 'flights', t);
+  assert.equal(plan.find((x) => x.table === 'ext_flights').rows, 60001);
+  assert.equal(manifestPlan({ tables: { ext_flights: { db: 'EXT_DB', rows: 1 } } })[0].db, 'flights-ext');
+  assert.throws(() => manifestPlan({ tables: { x: { db: 'ANNEN' } } }), /Ukjent database/);
 
   // Neste uke: en ny kopi. Den gamle er låst i 30 dager og slettes etter 35.
   assert.equal((await backup(env, { now: at(T0 + 3 * DAY) })).extRows, 0, 'bare én kopi per uke');
