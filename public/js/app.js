@@ -1062,6 +1062,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const label = isAll ? 'alle år' : period;
     const recs = recordsHtml(list);
     const todo = list.filter((f) => missingLog(f).length).length;
+    // Hull i loggen i perioden: antallet turer per gruppe (js/gaps.js), og lenken til utvalget under Turer
+    const gaps = Gaps.count(list.filter(gapOwn), gapCtx(all));
+    const gapText = Object.entries(Gaps.GROUPS).filter(([k]) => gaps[k]).map(([k, l]) => `${l.toLowerCase()} ${num(gaps[k])}`).join(', ');
     if (!all.length) {
       view.innerHTML = `${pageTabs('oversikt', 'oversikt')}
         <header class="page-head"><h1>Hei, ${esc(Store.LS.get('session', {}).name || 'pilot')}</h1><div class="actions"><a class="btn primary" href="#/logg">＋ Logg tur</a></div></header>
@@ -1081,6 +1084,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </section>
       ${warn.length ? `<div class="alert">⚠ ${warn.map((x) => `<b>${esc(x.w.name)}</b>: sjekk var forfalt ${fmtDate(x.due)}`).join(' · ')} <a href="#/utstyr">Utstyr</a></div>` : ''}
       ${todo ? `<p class="logtodo"><span aria-hidden="true">✎</span> ${nOf(todo, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}mangler vinge, vind, notat eller vurdering. <a href="#/turer/loggbok${isAll ? '' : '/' + period}">Fullfør loggboka</a></p>` : ''}
+      ${gaps.total ? `<p class="gaptodo"><span aria-hidden="true">⚠</span> ${nOf(gaps.total, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}har hull i loggen (${gapText}). <a href="#/turer/hull${isAll ? '' : '/' + period}">Rett hullene</a></p>` : ''}
       ${milestonesHtml(all)}
       ${recs ? `<section class="records one-row" id="recs">${recs}</section>
         <div class="recmore"><button class="link" id="recall" aria-expanded="false" aria-controls="recs">Vis alle rekorder${isAll ? '' : ' i ' + period}</button></div>` : ''}
@@ -1234,6 +1238,79 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
     setTimeout(more);
   }
+  // ---------- Hull i loggen (Turer › Hull i loggen, #/turer/hull/<år>, js/gaps.js) ----------
+  // Bare egne turer, som i loggboka. Ingenting endres før piloten godtar et forslag, setter noe selv eller merker som greit.
+  const gapOwn = (f) => !f.ext && isOwner(f) && isMine(f);
+  const gapCtx = (others) => {
+    const site = (s) => (s ? { id: s.site, name: s.siteName || s.name } : null);
+    return {
+      osloDate, today: osloDate(), others,
+      knownSite: (id) => site(siteMain(id)),
+      siteAt: (p) => (Number.isFinite(p.lat) && Number.isFinite(p.lon) ? site(nearest(LAUNCHES, p, 1000)) : null),
+      siteByName: (n) => { const k = n.toLowerCase(); return site(LAUNCHES.find((x) => [x.siteName, x.name].some((v) => v && v.toLowerCase() === k))); },
+      wingByText: (t) => { const w = matchWing(t); return w ? { id: w.id, name: w.name } : null; },
+      wingName: (id) => (wingById(id) || {}).name || null,
+    };
+  };
+  // Endringen på turen fra et forslag. Startstedet får navnet på hovedstarten, som når det velges i loggboka.
+  const gapPatch = (f, patch) => {
+    Object.assign(f, patch);
+    if (patch.siteId) f.launchName = (siteMain(patch.siteId) || {}).name || patch.launchName || f.launchName;
+    f.updatedAt = Date.now();
+  };
+  // Lagrer turene som edit(f) endret (edit gir true), seks om gangen. Gir antallet lagret og feilene.
+  async function saveGapEdits(list, edit) {
+    const todo = list.filter((f) => edit(f));
+    let n = 0; const errs = [];
+    await Promise.all(Array.from({ length: 6 }, async () => { while (todo.length) { const f = todo.pop(); try { await Store.putFlight(f); n++; } catch (e) { errs.push(e.message); } } }));
+    if (errs.length) toast(`${nOf(errs.length, 'tur', 'turer')} ble ikke lagret: ${errs[0]}`);
+    return n;
+  }
+  const GAP_PAGE = 200;
+  // Tabellen med hullene. g: { kind, showOk, sel, limit, ctx }
+  function gapTable(list, g) {
+    const rows = list.slice(0, g.limit);
+    const inGroup = (x) => g.kind === 'alle' || x.group === g.kind;
+    const row = (f) => {
+      const ok = new Set(f.gapsOk || []), all = Gaps.find(f, g.ctx).filter(inGroup);
+      const items = all.filter((x) => !ok.has(x.key) || g.showOk).map((x) => {
+        const done = ok.has(x.key), ref = `${f.id}:${x.key}`;
+        let act = '';
+        if (done) act = `<span class="muted small">Merket greit</span> <button class="link" data-gundo="${ref}">Angre</button>`;
+        else {
+          if (x.fix) act += `<button class="btn sm" data-gfix="${ref}" title="Godta forslaget">Bruk: ${esc(x.fix.label)}</button>`;
+          if (x.key === 'spor') act += '<a class="btn sm" href="#/logg">Last opp spor</a>';
+          if (x.key === 'klokkeslett' && !f.track) act += `<span class="gapin"><input type="time" data-gtime="${f.id}" aria-label="Starttid ${fmtDate(f.date)}"><button class="btn sm" data-gset="${f.id}:klokkeslett">Lagre</button></span>`;
+          if (x.key === 'flytid' && !f.track) act += `<span class="gapin"><input inputmode="numeric" size="5" placeholder="t:mm" data-gdur="${f.id}" aria-label="Flytid ${fmtDate(f.date)}, t:mm"><button class="btn sm" data-gset="${f.id}:flytid">Lagre</button></span>`;
+          if (x.key === 'grenser' || (x.key === 'flytid' && f.track)) act += `<a class="btn sm" href="#/tur/${f.id}">Åpne turen</a>`;
+          act += `<button class="btn sm" data-gok="${ref}">Greit</button>`;
+        }
+        return `<li class="${done ? 'okd' : ''}"><span class="gaptext">${esc(x.text)}</span><span class="gapact">${act}</span></li>`;
+      }).join('');
+      const wing = (wingById(f.wingId) || {}).name || f.gliderInFile || '';
+      return `<tr data-gid="${f.id}"><td class="cb">${cbx(`data-gsel="${f.id}" aria-label="Velg turen ${fmtDate(f.date)}" ${g.sel.has(f.id) ? 'checked' : ''}`)}</td>
+        <td class="gaptrip">${tripLink(f.id, `<span class="nowrap">${fmtDate(f.date)}</span>${f.start ? ` <span class="muted nowrap">${fmtClock(f.start)}</span>` : ''}`)}
+          <div class="muted small">${catBadge(f.category)} ${f.siteId ? esc(siteName(f.siteId)) : esc(f.launchName || 'Uten startsted')}${wing ? ' · ' + esc(wing) : ''} · ${fmtDur(f.duration)}${f.track ? '' : ' · manuell'}</div></td>
+        <td><ul class="gaplist">${items}</ul></td></tr>`;
+    };
+    const opt = (l) => l.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    const myW = wings().filter((w) => ownOf(w) === 'egen' && w.active), otherW = wings().filter((w) => !myW.includes(w));
+    return `<div class="gaphead">
+        <p class="muted small">Forslagene endrer ingenting før du godtar dem. Det som ikke er en feil, merker du som greit, så forsvinner det fra lista. Gamle turer uten spor er vanlig.</p>
+        <div class="gaprow"><div class="seg" id="gk" role="group" aria-label="Hva som mangler">${[['alle', 'Alle', g.counts.total], ...Object.entries(Gaps.GROUPS).map(([k, l]) => [k, l, g.counts[k]])]
+          .map(([k, l, n]) => `<button data-gk="${k}" aria-pressed="${k === g.kind}" class="${k === g.kind ? 'on' : ''}">${l}<span>${n}</span></button>`).join('')}</div>
+        <label class="chk"><input type="checkbox" id="gshow" ${g.showOk ? 'checked' : ''}> Vis også det som er merket greit</label></div>
+      </div>
+      ${list.length ? `<div class="gapbulk" role="group" aria-label="De valgte turene"><b id="gseln">${nOf(g.sel.size, 'tur', 'turer')} valgt</b>
+        <button class="btn sm" data-gb="fix">Godta forslagene</button>
+        <select data-gb="wing" aria-label="Sett vinge på de valgte uten vinge"><option value="">Sett vinge …</option>${myW.length ? `<optgroup label="Mine vinger">${opt(myW.map((w) => [w.id, w.name]))}</optgroup>` : ''}${otherW.length ? `<optgroup label="Andre vinger">${opt(otherW.map((w) => [w.id, w.name]))}</optgroup>` : ''}</select>
+        <select data-gb="site" aria-label="Sett startsted på de valgte uten startsted"><option value="">Sett startsted …</option>${opt(SITE_IDS.map((id) => [id, siteName(id)]).sort((a, b) => a[1].localeCompare(b[1], 'nb')))}</select>
+        <button class="btn sm" data-gb="ok">Merk som greit</button></div>
+      <div class="hscroll"><table class="tbl cards gaps"><thead><tr><th>${cbx(`id="gall" aria-label="Velg alle" ${rows.length && rows.every((f) => g.sel.has(f.id)) ? 'checked' : ''}`)}</th><th>Tur</th><th>Hull og forslag</th></tr></thead>
+        <tbody>${rows.map(row).join('')}</tbody></table></div>
+      ${list.length > rows.length ? `<div class="row-actions pad2"><button class="btn" data-gmore>Vis ${Math.min(GAP_PAGE, list.length - rows.length)} til</button> <span class="muted small">${rows.length} av ${list.length}</span></div>` : ''}`
+      : `<div class="empty"><p>${g.counts.total ? 'Ingen hull av denne typen i utvalget.' : 'Ingen hull i loggen i utvalget. Bra ført!'}</p></div>`}`;
+  }
   const FLIGHT_FIELDS = ['q', 'fc', 'fy', 'fw', 'fs', 'fv', 'fl'];
   async function pageFlights(arg, arg2) {
     const stale = pageToken(), kept = flightsState && flightsState.hash === location.hash ? flightsState : null;
@@ -1251,7 +1328,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <select id="fw" aria-label="Vinge"><option value="">Alle vinger</option>${wings().map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
         <select id="fs" aria-label="Flysted"><option value="">Alle flysteder</option>${usedSites.map((s) => `<option value="${esc(s)}">${esc(siteName(s))}</option>`).join('')}</select>
         <select id="fv" aria-label="Synlighet"><option value="">Uansett synlighet</option>${visOpts('')}</select>
-        <select id="fl" aria-label="Loggbok"><option value="">Hele loggboka</option><option value="noe">Mangler noe i loggboka</option>${Object.keys(LOG_PARTS).map((k) => `<option value="${k}">Mangler ${k}</option>`).join('')}</select>
+        <select id="fl" aria-label="Loggbok"><option value="">Hele loggboka</option><option value="noe">Mangler noe i loggboka</option>${Object.keys(LOG_PARTS).map((k) => `<option value="${k}">Mangler ${k}</option>`).join('')}<option value="hull">Hull i loggen (spor, vinge, sted, tid, tall)</option></select>
         <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
       </div>
       <details class="hn-fold"><summary><b>Hvem ser turene?</b> <span class="muted small">Nye turer: <span id="vnow">${esc(VIS_TEXT[defaultVis()])}</span></span></summary>
@@ -1266,6 +1343,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div class="seg" id="grp" role="group" aria-label="Vis">${Object.entries(GROUPS).map(([k, [l]]) => `<button data-v="${k}">${k === 'tur' ? 'Turer' : 'Per ' + l.toLowerCase()}</button>`).join('')}</div></div>
       <section class="card flush" id="list"></section>`;
     let shown = all, together = null;
+    // Hull i loggen (utvalget «hull»): gruppen som vises, om det som er merket greit vises, og de valgte turene
+    const gap = { kind: 'alle', showOk: false, sel: new Set(), limit: GAP_PAGE, ctx: null, counts: null };
     let group = GROUPS[Store.LS.get('prefs', {}).flightGroup] ? Store.LS.get('prefs', {}).flightGroup : 'tur';
     const sort = { key: 'date', dir: -1, ...(Store.LS.get('prefs', {}).flightSort || {}) };
     const sortVal = {
@@ -1279,7 +1358,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       : '<div class="empty"><p>Du har ingen turer i loggen ennå. Last opp sporfiler, eller skriv inn turer uten spor.</p><a class="btn primary" href="#/logg">Logg tur</a></div>');
     const apply = (whole) => {
       const q = $('#q').value.toLowerCase(), c = $('#fc').value, y = $('#fy').value, w = $('#fw').value, s = $('#fs').value, v = $('#fv').value, tgOnly = $('#ftg').checked, lg = $('#fl').value;
-      const logOk = (f) => !lg || (lg === 'noe' ? missingLog(f).length > 0 : missingLog(f).includes(lg));
+      const gctx = gap.ctx = lg === 'hull' ? gapCtx(all) : null;
+      const gapIn = (x) => gap.kind === 'alle' || x.group === gap.kind;
+      const gapHas = (f) => gapOwn(f) && (gap.showOk ? Gaps.find(f, gctx) : Gaps.open(f, gctx)).some(gapIn);
+      const logOk = (f) => !lg || (lg === 'hull' ? gapHas(f) : lg === 'noe' ? missingLog(f).length > 0 : missingLog(f).includes(lg));
       const tgN = (f) => (together && together.get(f.id) || []).length;
       shown = all.filter((f) => (!c || f.category === c) && (!y || f.date.startsWith(y)) && (!w || f.wingId === w) && (!s || f.siteId === s) && (!v || f.visibility === v) && (!tgOnly || tgN(f) > 0) && logOk(f) &&
         (!q || [siteName(f.siteId), f.launchName, f.landingName, (wingById(f.wingId) || {}).name, f.notes, ...(together && together.get(f.id) || []).map((x) => x.name)].join(' ').toLowerCase().includes(q)));
@@ -1290,12 +1372,19 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Alt på én gang når plasseringen i lista skal beholdes: tilbake fra en tur, rullet ned, eller en rad har fokus
       const tg = together || new Map(), first = whole === true || window.scrollY > 200 || document.activeElement?.closest('#list td') ? shown.length : LIST_FIRST;
       drawing++;
-      $('#list').innerHTML = !shown.length ? noFlights(all.length) : group === 'tur' ? flightTable(shown.slice(0, first), tg, sort) : groupTable(shown, group);
-      if (group === 'tur' && shown.length > first) drawRest($('#list tbody'), shown, first, flightRow(tg, sort));
+      $('#grp').hidden = lg === 'hull';
+      if (lg === 'hull') {
+        // Tellingen per gruppe er for utvalget uten gruppevalget
+        gap.counts = Gaps.count(all.filter((f) => gapOwn(f) && (!c || f.category === c) && (!y || f.date.startsWith(y)) && (!w || f.wingId === w) && (!s || f.siteId === s) && (!v || f.visibility === v)), gctx);
+        const ids = new Set(shown.map((f) => f.id));
+        [...gap.sel].forEach((id) => { if (!ids.has(id)) gap.sel.delete(id); });
+        $('#list').innerHTML = gapTable(shown, gap);
+      } else $('#list').innerHTML = !shown.length ? noFlights(all.length) : group === 'tur' ? flightTable(shown.slice(0, first), tg, sort) : groupTable(shown, group);
+      if (lg !== 'hull' && group === 'tur' && shown.length > first) drawRest($('#list tbody'), shown, first, flightRow(tg, sort));
       press($$('#grp button'), (b) => b.dataset.v === group);
       $('#vn').textContent = shown.length;
       focus();
-      Object.assign(state, { group, together, tg: tgOnly, ids: lg ? shown.map((f) => f.id) : null }); FLIGHT_FIELDS.forEach((id) => { state[id] = $('#' + id).value; });
+      Object.assign(state, { group, together, tg: tgOnly, ids: lg && lg !== 'hull' ? shown.map((f) => f.id) : null }); FLIGHT_FIELDS.forEach((id) => { state[id] = $('#' + id).value; });
       // Filtrene står i adressen (#/turer?fy=2026&fs=…), så de kan deles og bokmerkes. Etter # sendes de aldri til serveren.
       const sp = new URLSearchParams();
       FLIGHT_FIELDS.forEach((id) => { if ($('#' + id).value) sp.set(id, $('#' + id).value); });
@@ -1332,12 +1421,84 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightSort: { key: sort.key, dir: sort.dir } });
       apply();
     });
+    // Hull i loggen: forslag, egne verdier, greit, og det samme for flere valgte turer om gangen
+    const gapFlight = (ref) => { const [id, key] = ref.split(':'); return [all.find((f) => f.id === id), key]; };
+    const gapRun = async (el, list, edit, done) => {
+      if (el) el.disabled = true;
+      const n = await saveGapEdits(list, edit);
+      if (n && done) toast(done(n));
+      if (!stale()) apply(true); // siden kan være forlatt mens turene ble lagret
+    };
+    const gapSel = () => all.filter((f) => gap.sel.has(f.id));
+    const gapKeys = (f) => Gaps.open(f, gap.ctx).filter((x) => gap.kind === 'alle' || x.group === gap.kind);
+    $('#list').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-gk],[data-gfix],[data-gok],[data-gundo],[data-gset],[data-gmore],button[data-gb]');
+      if (!b) return;
+      if (b.dataset.gk) { gap.kind = b.dataset.gk; gap.limit = GAP_PAGE; apply(true); return; }
+      if (b.hasAttribute('data-gmore')) { gap.limit += GAP_PAGE; apply(true); return; }
+      if (b.dataset.gfix) {
+        const [f, key] = gapFlight(b.dataset.gfix), x = f && Gaps.open(f, gap.ctx).find((g) => g.key === key && g.fix);
+        if (x) await gapRun(b, [f], (t) => { gapPatch(t, x.fix.patch); return true; }, () => 'Lagret');
+        return;
+      }
+      if (b.dataset.gok || b.dataset.gundo) {
+        const [f, key] = gapFlight(b.dataset.gok || b.dataset.gundo);
+        if (f) await gapRun(b, [f], (t) => { t.gapsOk = Gaps.markOk(t, [key], !!b.dataset.gundo); t.updatedAt = Date.now(); return true; });
+        return;
+      }
+      if (b.dataset.gset) {
+        const [f, key] = gapFlight(b.dataset.gset);
+        if (!f) return;
+        if (key === 'klokkeslett') {
+          const v = $(`[data-gtime="${f.id}"]`).value;
+          if (!/^\d{2}:\d{2}$/.test(v)) { toast('Skriv inn klokkeslettet'); return; }
+          await gapRun(b, [f], (t) => { t.start = CsvLog.osloTime(t.date, v); t.updatedAt = Date.now(); return true; }, () => 'Lagret');
+        } else {
+          const sec = parseDur($(`[data-gdur="${f.id}"]`).value);
+          if (!sec) { toast('Skriv flytida som t:mm, f.eks. 1:25'); return; }
+          await gapRun(b, [f], (t) => { t.duration = sec; t.updatedAt = Date.now(); return true; }, () => 'Lagret');
+        }
+        return;
+      }
+      const sel = gapSel();
+      if (!sel.length) { toast('Velg turene først'); return; }
+      if (b.dataset.gb === 'fix') {
+        const fixes = new Map(sel.map((f) => [f, gapKeys(f).filter((x) => x.fix)]).filter(([, l]) => l.length));
+        if (!fixes.size) { toast('Ingen forslag for de valgte turene'); return; }
+        if (!confirm(`Godta forslagene på ${nOf(fixes.size, 'tur', 'turer')}?`)) return;
+        await gapRun(b, [...fixes.keys()], (t) => { fixes.get(t).forEach((x) => gapPatch(t, x.fix.patch)); return true; }, (n) => `${nOf(n, 'tur', 'turer')} rettet`);
+      } else if (b.dataset.gb === 'ok') {
+        const n = sel.filter((f) => gapKeys(f).length).length;
+        if (!n) { toast('Ingenting å merke for de valgte turene'); return; }
+        if (!confirm(`Merke ${gap.kind === 'alle' ? 'alle hullene' : '«' + Gaps.GROUPS[gap.kind].toLowerCase() + '»'} som greit på ${nOf(n, 'tur', 'turer')}?`)) return;
+        await gapRun(b, sel, (t) => { const k = gapKeys(t).map((x) => x.key); if (!k.length) return false; t.gapsOk = Gaps.markOk(t, k); t.updatedAt = Date.now(); return true; }, (k) => `${nOf(k, 'tur', 'turer')} merket greit`);
+      }
+    });
+    $('#list').addEventListener('change', async (e) => {
+      const t = e.target;
+      if (t.id === 'gshow') { gap.showOk = t.checked; apply(true); return; }
+      if (t.id === 'gall') $$('[data-gsel]', $('#list')).forEach((x) => { x.checked = t.checked; if (t.checked) gap.sel.add(x.dataset.gsel); else gap.sel.delete(x.dataset.gsel); });
+      else if (t.dataset.gsel) { if (t.checked) gap.sel.add(t.dataset.gsel); else gap.sel.delete(t.dataset.gsel); }
+      else if (t.matches('select[data-gb]') && t.value) {
+        const isWing = t.dataset.gb === 'wing', v = t.value, label = t.selectedOptions[0].textContent, what = isWing ? 'vinge' : 'startsted';
+        t.value = '';
+        const field = isWing ? 'wingId' : 'siteId', list = gapSel().filter((f) => !f[field]);
+        if (!list.length) { toast(gap.sel.size ? `De valgte turene har alt ${what}` : 'Velg turene først'); return; }
+        if (!confirm(`Sette ${isWing ? 'vingen' : 'startstedet'} «${label}» på ${nOf(list.length, 'tur', 'turer')} uten ${what}?`)) return;
+        await gapRun(t, list, (f) => { gapPatch(f, { [field]: v }); return true; }, (n) => `${nOf(n, 'tur', 'turer')} lagret`);
+        return;
+      }
+      const n = $('#gseln');
+      if (n) n.textContent = nOf(gap.sel.size, 'tur', 'turer') + ' valgt';
+    });
     // #/turer/vinge/<id>: turene med én vinge (lenken fra Utstyr)
     if (arg === 'vinge' && wingById(arg2)) $('#fw').value = arg2;
     // #/turer/aar/<år>: turene i ett år (lenken fra oversikten)
     if (arg === 'aar' && years.includes(arg2)) { $('#fy').value = arg2; group = 'tur'; }
     // #/turer/loggbok/<år>: turene som mangler noe i loggboka (lenken fra oversikten)
     if (arg === 'loggbok') { $('#fl').value = 'noe'; if (years.includes(arg2)) $('#fy').value = arg2; group = 'tur'; }
+    // #/turer/hull/<år>: hull i loggen (lenken fra oversikten)
+    if (arg === 'hull') { $('#fl').value = 'hull'; if (years.includes(arg2)) $('#fy').value = arg2; }
     // Filtrene fra adressen (se apply)
     const fromUrl = new URLSearchParams(location.hash.split('?')[1] || '');
     if (!kept && fromUrl.size) {

@@ -293,6 +293,8 @@ function validFlight(f, id) {
   // Vinden pilotene oppgir: retningen den blåser fra i grader, og styrken i m/s
   if (f.windFrom != null && !(Number.isInteger(f.windFrom) && f.windFrom >= 0 && f.windFrom < 360)) return 'ugyldig felt: windFrom';
   if (f.windMs != null && !(f.windMs >= 0 && f.windMs <= 40)) return 'ugyldig felt: windMs';
+  // Hull i loggen som eieren har merket som greit (public/js/gaps.js): korte nøkler, aldri delt med andre (ikke i SHARED)
+  if (f.gapsOk != null && !(Array.isArray(f.gapsOk) && f.gapsOk.length <= 12 && f.gapsOk.every((k) => typeof k === 'string' && /^[a-z]{1,16}$/.test(k)))) return 'ugyldig felt: gapsOk';
   return null;
 }
 
