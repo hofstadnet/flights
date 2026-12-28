@@ -17,7 +17,7 @@ const SQL = `SELECT f.date AS date, COUNT(DISTINCT f.pilot_id) AS pilots, MAX(f.
 
 /** Sammendraget for ett startsted, eller null når det mangler posisjon i registeret (fl_sites i hoveddatabasen). */
 export async function siteSummary(db, ext, startId) {
-  const s = await db.prepare('SELECT start_id, name, lat, lon, ele FROM fl_sites WHERE start_id = ?1 AND lat IS NOT NULL AND lon IS NOT NULL LIMIT 1').bind(startId).first();
+  const s = await db.prepare('SELECT start_id, COALESCE(disp, name) AS name, lat, lon, ele FROM fl_sites WHERE start_id = ?1 AND lat IS NOT NULL AND lon IS NOT NULL LIMIT 1').bind(startId).first();
   if (!s) return null;
   const { results } = await ext.prepare(SQL).bind(startId, FROM).all();
   return {

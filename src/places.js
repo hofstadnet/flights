@@ -12,6 +12,7 @@
 import { int } from './db.js';
 import { extCtx, flRow } from './flsites.js';
 import { loadSources, pick } from './sources.js';
+import { NAME_V, startNames } from './startnames.js';
 
 export const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const MAX_STARTS = 20, MAX_NAME = 80, MAX_ALIASES = 20, MIN_FLIGHTS = 20, GROUP_KM = 3, GEO_PER_RUN = 20;
@@ -61,6 +62,7 @@ export function parseName(raw, { areas = new Set() } = {}) {
   // Delene: komma, « - », skråstrek og punktum rett foran en stor bokstav skiller
   let parts = s.split(/\s*,\s*|\s+-\s+|\s*\/\s*|\.(?=[A-ZÆØÅ])/).map((x) => x.trim()).filter(Boolean);
   const isArea = (p) => { const k = p.toLowerCase(); return areas.has(k) || [...areas].some((a) => a.length >= 4 && (k === a + 'a' || a === k + 'a')); };
+  if (!parts.length) { out.name = clean(raw, MAX_NAME); return out; }
   const kept = parts.filter((p) => !isArea(p));
   parts = kept.length ? kept : parts.slice(-1);
   // Område foran uten komma («Bodø Keiservarden»): første ord tas bort når det er et kjent område
@@ -313,6 +315,8 @@ export async function placeRoutes(path, m, req, env, url, me, h, isOwner, extDbO
     if ((sp.has('start') && !starts.length) || (sp.has('id') && !ids.length)) return h.json({ places: [] });
     return h.json({ places: await placesFor(env, starts.length ? { starts } : ids.length ? { ids } : {}) });
   }
+  // Navnene vi viser for startene, etter navnet hos kilden (src/startnames.js). Like for alle, så de kan mellomlagres.
+  if (path === '/places/names' && m === 'GET') return h.json({ v: NAME_V, names: await startNames(env) }, 200, { 'Cache-Control': 'private, max-age=3600' });
   if (!isOwner) return h.err(403, 'Bare eieren av siden');
   if (path === '/places/suggestions' && m === 'GET') {
     return h.json(await suggestions(env, await extDbOf(), me.id, { min: int(url.searchParams.get('min') ?? undefined, MIN_FLIGHTS, 1, 10000), limit: int(url.searchParams.get('limit') ?? undefined, 200, 1, 1000) }));

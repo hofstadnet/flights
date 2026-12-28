@@ -32,6 +32,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const isCustomSite = (id) => !!(LAUNCHES.find((x) => x.site === id) || {}).custom;
   const siteName = (id) => (LAUNCHES.find((s) => s.site === id) || {}).siteName || id || 'Ukjent';
   const siteMain = (id) => LAUNCHES.find((s) => s.site === id && s.main) || LAUNCHES.find((s) => s.site === id);
+  // Våre navn på startene hos kilden (src/startnames.js): navnet hos kilden → [vårt navn, kommune eller område].
+  // Mellomlagres i 6 timer. Navnet hos kilden står fortsatt på stedssiden og brukes til søk og kobling.
+  let START_NAMES = Store.LS.get('startNames', null)?.names || {};
+  const startLabel = (n) => (n && START_NAMES[n]?.[0]) || n;
+  const startArea = (n) => (n && START_NAMES[n]?.[1]) || null;
+  (async () => {
+    const c = Store.LS.get('startNames', null);
+    if (c && Date.now() - c.at < 6 * 3600e3) return;
+    try { const r = await Store.places.names(); START_NAMES = r.names || {}; Store.LS.set('startNames', { at: Date.now(), names: START_NAMES }); } catch { /* uten innlogging eller nett: navnene hos kilden */ }
+  })();
   function nearest(list, p, maxM) {
     let best = null, bd = Infinity;
     for (const s of list) { const d = Analysis.dist(p, s); if (d < bd) { bd = d; best = s; } }
@@ -839,7 +849,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const prefs = Store.LS.get('prefs', {}), k = d.dataset.fold;
     if (!!prefs.folds?.[k] !== d.open) Store.LS.set('prefs', { ...prefs, folds: { ...prefs.folds, [k]: d.open } });
   }));
-  const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : f.launchName)}`;
+  const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName))}`;
   // Hike & fly: valgt på turen, ellers automatisk når sporet viser minst 100 m stigning til fots over 300 m før start
   const isHike = (f) => f.hike === 'ja' ? true : f.hike === 'nei' ? false : !!(f.stats?.hike && f.stats.hike.gain >= 100 && f.stats.hike.d >= 300 && f.stats.hike.sec < 6 * 3600);
   const hikeBadge = (f) => isHike(f) ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : '';
@@ -1984,7 +1994,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     return `<section class="card"><h2>Fra ${EXT_NAME}</h2><dl class="facts">
       <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
       <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd>${esc(f.gliderInFile || '–')}</dd>
-      <dt>Startsted</dt><dd>${nameLink(extStartHref(f.startId), esc(f.launchName))}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
+      <dt>Startsted</dt><dd>${nameLink(extStartHref(f.startId), esc(startLabel(f.launchName)))}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
       ${f.distanceKm ? `<dt>Distanse hos ${EXT_NAME}</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
       ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. ${EXT_NAME} har ${esc(f.flDate)}.</dd>` : ''}
       <dt>Spor</dt><dd>${f.track ? 'lagret' : f.hasTrack ? 'ikke hentet ennå' : 'ingen'}</dd></dl>
@@ -2793,7 +2803,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const notes = String(f.notes || '').trim(), lesson = String(f.lesson || '').trim(), miss = missingLog(f);
     return `<details class="logtop" id="logtop"${ask ? ' open' : ''}><summary class="card logsum"><span class="sr">Loggbok</span>
         <span><b>Vinge</b>${esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt')}</span>
-        <span><b>Startsted</b>${esc(f.siteId ? siteName(f.siteId) : f.launchName || 'Ukjent')}</span>
+        <span><b>Startsted</b>${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || 'Ukjent')}</span>
         <span><b>Synlighet</b>${visBadge(f)}</span>
         ${+f.rating ? `<span><b>Vurdering</b>${'★'.repeat(+f.rating)}</span>` : ''}${f.incident ? `<span><b>Hendelse</b>${esc(f.incident)}</span>` : ''}
         <span class="ls-notes"><b>Notat</b>${notes ? esc(notes.length > 160 ? notes.slice(0, 160) + '…' : notes) : '<i class="muted">Ingen notat ennå</i>'}</span>
@@ -3018,7 +3028,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     }
     areas.forEach((a) => {
       const n = {};
-      a.list.forEach((c) => { const k = c.f.siteId ? siteName(c.f.siteId) : c.f.launchName || ''; if (k) n[k] = (n[k] || 0) + 1; });
+      a.list.forEach((c) => { const k = c.f.siteId ? siteName(c.f.siteId) : startLabel(c.f.launchName) || ''; if (k) n[k] = (n[k] || 0) + 1; });
       a.name = Object.entries(n).sort((x, y) => y[1] - x[1])[0]?.[0] || 'Ukjent sted';
     });
     areas.sort((a, b) => b.list.length - a.list.length);
@@ -3027,7 +3037,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     let omr = hp.get('omr') || (areas.length > 1 ? myArea || areas[0].id : 'alle');
     // Fra lista over dager i Debrief: ?sted= velger området der stedet ligger
     const sted = hp.get('sted');
-    if (sted && !hp.get('omr')) { const a = areas.find((x) => x.list.some((c) => (c.f.siteId ? siteName(c.f.siteId) : c.f.launchName || '') === sted)); if (a) omr = a.id; }
+    if (sted && !hp.get('omr')) { const a = areas.find((x) => x.list.some((c) => (c.f.siteId ? siteName(c.f.siteId) : startLabel(c.f.launchName) || '') === sted)); if (a) omr = a.id; }
     if (omr !== 'alle' && !areas.some((a) => a.id === omr)) omr = 'alle';
     if (omr !== 'alle') tracks = tracks.filter((c) => c.area === omr);
     const clubs = [...new Set(tracks.map((c) => c.club).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nb'));
@@ -3095,7 +3105,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${tracks.map((c, i) => `<tr><td data-m="v">${cbx(`data-d="${i}" aria-label="Vis ${esc(c.name)}" checked`)}</td>
           <td data-m="a"><span class="sw" style="--c:${c.color}"></span> <b>${nameLink(c.href, esc(c.name))}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
           <td>${esc((wingById(c.f.wingId) || {}).name || c.f.gliderInFile || '–')}</td>
-          <td>${nameLink(flightSiteHref(c.f), esc(c.f.siteId ? siteName(c.f.siteId) : c.f.launchName))}${c.f.landingName ? ' → ' + esc(c.f.landingName) : ''}</td>
+          <td>${nameLink(flightSiteHref(c.f), esc(c.f.siteId ? siteName(c.f.siteId) : startLabel(c.f.launchName)))}${c.f.landingName ? ' → ' + esc(c.f.landingName) : ''}</td>
           <td>${fmtClock(c.points[0].t)}–${fmtClock(c.points[c.points.length - 1].t)}</td>
           <td class="r" data-m="b">${fmtDur(durOf(c))}</td>${xcOf(c) ? `<td class="r" data-l="XC">${num(xcOf(c), 1)} km</td>` : '<td class="r m-hide">–</td>'}<td class="r" data-l="Maks">${num(c.an.maxAlt)} m</td>
           <td data-m="end" data-go><a href="#/tur/${c.f.id}">Åpne</a></td></tr>`).join('')}
@@ -3449,10 +3459,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (!groups.has(k)) groups.set(k, { date: date2, place, pilots: new Set() });
       groups.get(k).pilots.add(String(pilot || '').trim().toLowerCase());
     };
-    for (const f of await Store.allFlights()) if (f.track) add(f.date, f.siteId ? siteName(f.siteId) : f.launchName || '', isMine(f) ? '\u0000me' : f.pilot?.name);
+    for (const f of await Store.allFlights()) if (f.track) add(f.date, f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || '', isMine(f) ? '\u0000me' : f.pilot?.name);
     try {
       const r = await Store.ext.flights({ from: `${year}-01-01`, to: `${year}-12-31`, all: '1', limit: 20000 });
-      for (const x of r.flights) if (x.trackSaved) add(x.date, x.takeoff || '', x.pilot);
+      for (const x of r.flights) if (x.trackSaved) add(x.date, startLabel(x.takeoff) || '', x.pilot);
     } catch { /* bare egne og delte turer */ }
     if (stale()) return;
     const days = [...groups.values()].filter((g) => g.pilots.size >= 2).sort((a, b) => b.date.localeCompare(a.date) || b.pilots.size - a.pilots.size);
@@ -3518,7 +3528,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         const p0 = c.points[0]; if (!p0) continue;
         today.push({ id: c.f.id, date, name: c.name, me: c.me, club: c.club || (c.me ? Store.me?.clubShort || '' : ''), lat: p0.lat, lon: p0.lon, t0: p0.t, t1: c.points[c.points.length - 1].t,
           sec: (c.points[c.points.length - 1].t - p0.t) / 1000, xcKm: c.f.stats?.score?.km || 0, maxAlt: c.an.maxAlt, glide: c.an.avgGlideRatio,
-          site: c.f.siteId ? siteName(c.f.siteId) : c.f.launchName || '',
+          site: c.f.siteId ? siteName(c.f.siteId) : startLabel(c.f.launchName) || '',
           thermals: c.an.thermals.map((t) => ({ lat: t.lat, lon: t.lon, avg: t.avg, gain: t.gain, duration: t.duration, top: t.endAlt, best30: t.best30 })) });
       }
       flights.push(...Gathering.dedupe(today));
@@ -3796,7 +3806,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </div>`;
     $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
       ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
-    $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${nameLink(siteHrefOf(x.siteId), esc(x.name))}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
+    $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${nameLink(siteHrefOf(x.siteId), esc(startLabel(x.name)))}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
     // Er brukeren koblet til en klubbpilot du har hentet, lenker profilen dit (samme person, alle turene fra kilden)
     const stale = pageToken();
     const xclubs = await Store.ext.clubs().catch(() => []);
@@ -3931,7 +3941,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // klubbturene. Turer som likevel finnes blant klubbturene, telles bare én gang.
   const ME = 'meg';
   const ownClubFlights = (year, trips) => Store.allFlights().then((l) => l.filter((f) => isMine(f) && f.date?.startsWith(year) && !trips.has(String(f.extRef?.tripId || ''))).map((f) => ({
-    own: f, id: f.id, pilotId: ME, pilot: pilotName(f), date: f.date, time: f.start ? fmtClock(f.start) : '', takeoff: f.siteId ? siteName(f.siteId) : f.launchName || '',
+    own: f, id: f.id, pilotId: ME, pilot: pilotName(f), date: f.date, time: f.start ? fmtClock(f.start) : '', takeoff: f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || '',
     distanceKm: flightKm(f), durationSec: f.duration || 0, cls: f.category })));
   // Startstedene med dine turer lagt til: samme startsted-ID eller navn, eller nærmeste innen 500 m
   function addOwnSites(used, own) {
@@ -4009,14 +4019,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div id="xrecentl"></div></section>
       <section class="card flush"><h2 class="pad">Lengste turer ${year}</h2>
         ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(f.takeoff || ''))}</td>
+          ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(startLabel(f.takeoff) || ''))}</td>
             <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted pad">Ingen turer med distanse dette året.</p>'}</section>
       <div class="grid2">
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
           <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra ${EXT_NAME}${x === mine ? ', og dine egne fra loggen din' : ''}. Bare du ser dem.</p></section>
         <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
-          <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${nameLink(xUsedHref(u), esc(u.name || ''))}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
+          <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${nameLink(xUsedHref(u), esc(startLabel(u.name) || ''))}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
           <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
       </div>
       ${join}
@@ -4027,7 +4037,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           ${top('Lengste distanse', 'maxKm', (v) => num(v, 1) + ' km')}
           ${top('Lengste tur', 'maxSec', (v) => fmtDur(v))}
           ${top('Mest distanse i alt', 'km', (v) => num(v, 0) + ' km')}
-          <div class="top"><h3>Mest brukte startsteder</h3><ol>${used.slice(0, 5).map((u) => `<li><div><span>${nameLink(xUsedHref(u), esc(u.name || ''))}</span><b>${nOf(u.n, 'tur', 'turer')}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>
+          <div class="top"><h3>Mest brukte startsteder</h3><ol>${used.slice(0, 5).map((u) => `<li><div><span>${nameLink(xUsedHref(u), esc(startLabel(u.name) || ''))}</span><b>${nOf(u.n, 'tur', 'turer')}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>
         </div></section>`;
 
     bindClubSrc(); bindJoin(); autoDarkLogos();
@@ -4039,7 +4049,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (!box) return;
       box.innerHTML = l.length ? `<div class="hscroll"><table class="tbl small rows" id="xrecentt"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
           ${l.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ` <span class="muted">${esc(f.time)}</span>` : ''}</td>
-            <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(f.takeoff || ''))}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
+            <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${nameLink(xSiteHref(f), esc(startLabel(f.takeoff) || ''))}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
             <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${secOf(f) ? fmtDur(secOf(f)) : ''}</td></tr>`).join('')}
         </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`
         : `<p class="muted pad">Ingen turer i ${year}.</p>`;
@@ -5699,7 +5709,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
 
   // Startstedsregisteret fra kilden (felles for alle), hentet én gang mens appen er åpen
   let flRegister = null;
-  const flRegisterAll = () => (flRegister ||= Store.flSites.all().then(({ sites }) => sites.map(([key, startId, countryId, name, lat, lon, ele]) => ({ key, startId, countryId, name, lat, lon, ele })))
+  const flRegisterAll = () => (flRegister ||= Store.flSites.all().then(({ sites }) => sites.map(([key, startId, countryId, name, lat, lon, ele, display]) => ({ key, startId, countryId, name, display: display || name, lat, lon, ele })))
     .catch((e) => { flRegister = null; throw e; }));
   // Et startsted fra registeret (id fl:<startId>) har egen side i Flylogg (#/flysted/fl-<startId>)
   const regHref = (r) => { const m = /^fl:(\d{1,9})$/.exec(r.id || ''); return m ? '#/flysted/fl-' + m[1] + '?fane=info' : ''; };
@@ -5752,7 +5762,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         const all = await flRegisterAll();
         if (!alive) return;
         reg = all.filter((x) => !nearKnown(x)).map((x) => ({ id: 'fl:' + (x.startId || x.key), n: 0, sec: 0, last: '', pilots: 0, fl: true, reg: true,
-          m: { siteName: x.name, lat: x.lat, lon: x.lon, ele: x.ele, fl: true, country: flCountry(x.countryId),
+          m: { siteName: x.display, sourceName: x.name, lat: x.lat, lon: x.lon, ele: x.ele, fl: true, country: flCountry(x.countryId),
             url: x.startId ? flStartUrl(x.startId, x.countryId) : null } }));
         regState = 'done'; p.hidden = true;
       } catch (e) {
@@ -5824,7 +5834,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (state.mode === 'alle') loadRegister();
       const list = base().filter((r) => (state.mode === 'mine' ? r.n : state.mode === 'egne' ? r.m.custom : true))
         .filter((r) => !state.country || (regionFor(r)?.country || 'Ukjent land') === state.country)
-        .filter((r) => !q || [r.m.siteName, regionFor(r)?.muni, regionFor(r)?.county].some((x) => x && x.toLowerCase().includes(q)));
+        .filter((r) => !q || [r.m.siteName, r.m.sourceName, regionFor(r)?.muni, regionFor(r)?.county].some((x) => x && x.toLowerCase().includes(q)));
       // Land › fylke, så flystedene etter antall turer og navn
       const groups = new Map();
       for (const r of list) {
@@ -5980,11 +5990,18 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const ids = place ? place.starts.map((s) => s.startId).slice(0, 20) : [startId];
     const { flights } = await Store.ext.flights({ start: ids.join(','), all: '1', limit: 5000 }).catch(() => ({ flights: [] }));
     if (stale()) return;
-    const f0 = flights[0], name = place?.name || f0?.takeoff || `Startsted ${startId}`;
+    // Uten turer herfra: navnet fra registeret hos kilden
+    const fs0 = flights.length ? null : await Store.flSites.byStart([startId]).then((r) => r.sites?.[0] || null).catch(() => null);
+    if (stale()) return;
+    if (fs0?.name) START_NAMES[fs0.name] ||= [fs0.display || fs0.name, fs0.area || null];
+    const f0 = flights[0], raw = f0?.takeoff || fs0?.name || '', name = place?.name || startLabel(raw) || `Startsted ${startId}`;
+    // Uten sted: vårt navn med kommunen dempet, og navnet hos kilden under når det er et annet
+    const areaHtml = place ? Places.area(place) : startArea(raw) ? ` <span class="muted place-area">· ${esc(startArea(raw))}</span>` : '';
+    const rawHtml = !place && raw && raw !== name ? `<div class="muted small" id="srcname">Hos ${EXT_NAME}: ${esc(raw)}</div>` : '';
     const pilots = new Set(flights.map((f) => f.pilotId)).size, sec = flights.reduce((a, f) => a + (f.durationSec || 0), 0);
     const best = flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
     view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
-        <h1>${esc(name)}${Places.area(place)}</h1><div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. Klubbturene er bare synlige for deg.</div></div>
+        <h1>${esc(name)}${areaHtml}</h1>${rawHtml}<div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. Klubbturene er bare synlige for deg.</div></div>
         <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
       <section class="kpis">${kpi('Turer', num(flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
         ${kpi('Lengste', best?.distanceKm ? num(best.distanceKm, 1) + ' km' : '–', best?.distanceKm ? esc(best.pilot || '') : '')}</section>
@@ -6558,7 +6575,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const noPos = (x.nocoord || []).filter((s) => s.lat == null);
     const head = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter">Piloter</a></div><h1>Avvik</h1></div><span class="muted">det vi har, mot det ${EXT_NAME} har</span></header>`;
     const flTable = (l, extra) => `<div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th>${extra ? `<th>${extra[0]}</th>` : ''}<th></th></tr></thead><tbody>
-      ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(f.takeoff || '–')}</td>
+      ${l.slice(0, 300).map((f) => `<tr><td class="nowrap"><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span></td><td><a href="#/klubbpiloter/${f.pilotId}">${esc(f.pilot)}</a></td><td>${esc(startLabel(f.takeoff) || '–')}</td>
         ${extra ? `<td>${extra[1](f)}</td>` : ''}<td><a class="small" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></td></tr>`).join('')}</tbody></table></div>
       ${l.length > 300 ? `<p class="muted small pad">Viser 300 av ${num(l.length)}.</p>` : ''}`;
     const byPilot = (l) => { const m = new Map(); l.forEach((f) => m.set(f.pilot, (m.get(f.pilot) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${esc(n)} ${num(c)}`).join(' · '); };
@@ -6736,7 +6753,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <div class="seg" id="cview" role="group" aria-label="Fordelt på"><button data-v="måned" class="${yearly ? '' : 'on'}" aria-pressed="${!yearly}">Måned</button><button data-v="år" class="${yearly ? 'on' : ''}" aria-pressed="${yearly}">År</button></div>
         <div class="seg" id="ccls" role="group" aria-label="Klasse">${[['PG', 'PG'], ['SPG', 'SPG'], ['TANDEM', 'PG tandem'], ['HG', 'Hang'], ['HG2', 'Hang (stiv)'], ['PPG', 'Paramotor'], ['SEIL', 'Seilfly'], ['alle', 'Alle']].map(([k, l]) => `<button data-v="${k}" class="${k === st.cls ? 'on' : ''}" aria-pressed="${k === st.cls}">${l}</button>`).join('')}</div></div>
         <div class="hscroll"><table class="tbl small heat stick"><thead><tr><th>Startsted</th>${(yearly ? years : MONTHS).map((m) => `<th class="c">${yearly ? `'${m.slice(2)}` : m}</th>`).join('')}<th class="r">Starter</th><th class="r">Piloter</th><th class="r">Lengst</th></tr></thead><tbody>
-        ${sites.map((x) => `<tr><td>${esc(x.name)}</td>${yearly ? x.y.map((v) => heat(v, ymax)).join('') : x.m.map((v) => heat(v, mmax)).join('')}<td class="r">${num(x.n)}</td><td class="r">${x.pilots}</td><td class="r">${x.km ? num(x.km, 1) + ' km' : ''}</td></tr>`).join('')}
+        ${sites.map((x) => `<tr><td>${esc(startLabel(x.name))}</td>${yearly ? x.y.map((v) => heat(v, ymax)).join('') : x.m.map((v) => heat(v, mmax)).join('')}<td class="r">${num(x.n)}</td><td class="r">${x.pilots}</td><td class="r">${x.km ? num(x.km, 1) + ' km' : ''}</td></tr>`).join('')}
         </tbody></table></div><p class="muted small pad">Antall starter ${yearly ? `per år (${years[0] || ''}–${years[years.length - 1] || ''})` : 'per måned, alle år,'} for de 30 mest brukte startstedene, uten skjulte piloter.</p></section>
       ${years.length ? `<section class="card flush"><div class="card-head pad"><h2>År og land</h2><span class="sp"></span><span class="muted small">Mest flydd: ${years[best]} med ${num(yTot[best].n)} starter</span></div>
         <div class="hscroll"><table class="tbl small heat stick"><thead><tr><th>Land</th>${years.map((y) => `<th class="c">'${y.slice(2)}</th>`).join('')}<th class="r">Starter</th></tr></thead><tbody>
@@ -6863,7 +6880,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const top = (g) => l.reduce((b, f) => ((g(f) || 0) > (b ? g(b) || 0 : 0) ? f : b), null);
     const longest = top((f) => f.durationSec), farthest = top((f) => f.distanceKm);
     const dated = l.filter(known), last = dated[0] || l[0], first = dated[dated.length - 1];
-    const rec = (label, f, value, sub = (x) => extDate(x.date)) => (f ? `<a class="rec" href="#/tur/x-${esc(f.tripId)}"><span>${label}</span><b>${value(f)}</b><em>${esc(f.takeoff || 'Ukjent startsted')}</em><em>${sub(f)}</em></a>` : '');
+    const rec = (label, f, value, sub = (x) => extDate(x.date)) => (f ? `<a class="rec" href="#/tur/x-${esc(f.tripId)}"><span>${label}</span><b>${value(f)}</b><em>${esc(startLabel(f.takeoff) || 'Ukjent startsted')}</em><em>${sub(f)}</em></a>` : '');
     const records = rec('Lengste tur', longest, (f) => fmtDur(f.durationSec)) + rec('Lengste distanse', farthest, (f) => num(f.distanceKm, 1) + ' km')
       + (first !== last ? rec('Første tur', first, (f) => extDate(f.date), (f) => fmtDur(f.durationSec)) : '') + rec('Siste tur', last, (f) => extDate(f.date), (f) => fmtDur(f.durationSec));
     // Flytimer per måned for et år, ellers per år: de siste 15 årene fram til siste år med turer, også år uten turer
@@ -6944,7 +6961,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const rows = [...l].sort((a, b) => cmp(a, b) || fval.date(b).localeCompare(fval.date(a)));
       $('#ptrips').innerHTML = !rows.length ? '<p class="muted pad">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
         ${rows.slice(0, fs.shown).map((f) => `<tr><td class="nowrap" data-go><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
-          <td>${esc(EXT_CLS[f.cls] || f.cls)}</td><td data-m="a">${esc(f.takeoff || '–')}</td><td>${esc(f.glider || '')}</td><td class="r${mHide(fs.sort)('starts')}" data-l="Starter">${num(f.starts || 1)}</td><td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r" data-u="km">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td>
+          <td>${esc(EXT_CLS[f.cls] || f.cls)}</td><td data-m="a">${esc(startLabel(f.takeoff) || '–')}</td><td>${esc(f.glider || '')}</td><td class="r${mHide(fs.sort)('starts')}" data-l="Starter">${num(f.starts || 1)}</td><td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r" data-u="km">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td>
           <td data-m="end"${f.trackSaved || f.hasTrack ? ' data-l="Spor"' : ''}>${f.trackSaved ? 'lagret' : f.hasTrack ? '<span class="muted">mangler</span>' : ''} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Turen hos ${EXT_NAME}">↗</a></td></tr>`).join('')}
         </tbody></table></div>${rows.length > fs.shown ? `<p class="pad2"><button class="btn sm" id="pmore">Vis ${num(Math.min(200, rows.length - fs.shown))} til</button> <span class="muted small">${num(fs.shown)} av ${num(rows.length)} vises</span></p>` : ''}`;
       $$('#ptrips [data-fs]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#ptrips')); sortClick(fs, b.dataset.fs, ['cls', 'takeoff', 'glider']); renderTrips(); focus(); });
@@ -7547,7 +7564,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const csvCell = (v) => { const t = v == null ? '' : String(v); return /[",;\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   function flightsCsv(list) {
     const cols = [['dato', (f) => f.date], ['start', (f) => (f.start ? new Date(f.start).toISOString() : '')], ['gren', (f) => f.category],
-      ['vinge', (f) => (wingById(f.wingId) || {}).name || f.gliderInFile || ''], ['startsted', (f) => (f.siteId ? siteName(f.siteId) : f.launchName)],
+      ['vinge', (f) => (wingById(f.wingId) || {}).name || f.gliderInFile || ''], ['startsted', (f) => (f.siteId ? siteName(f.siteId) : startLabel(f.launchName))],
       ['landing', (f) => f.landingName], ['flytid_s', (f) => f.duration], ['starter', (f) => f.starts || 1], ['maks_hoyde_m', (f) => f.stats?.maxAlt],
       ['strekning_km', (f) => (f.stats?.trackLength != null ? (f.stats.trackLength / 1000).toFixed(2) : '')], ['xc_km', (f) => f.stats?.score?.km?.toFixed?.(2) ?? ''],
       ['glidetall_luft', (f) => f.stats?.glide?.air ?? ''], ['synlighet', (f) => f.visibility], ['spor', (f) => (f.track ? 'ja' : 'nei')],
