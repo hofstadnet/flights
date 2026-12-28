@@ -133,6 +133,25 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const on = !box.classList.contains('open');
     box.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on));
   });
+  // I fullskjerm går menylinja i én rad. Valgene står der bare når hele linja får plass, ellers legges de bak
+  // «Visning», så linja aldri må dras sidelengs (iPad, smal PC, med knappene for menyene og fullskjerm i tillegg).
+  function fitVizOpts(tabs) {
+    if (!tabs || typeof ResizeObserver === 'undefined') return;
+    let raf = 0, w = -1;
+    const fit = () => {
+      raf = 0;
+      tabs.classList.add('measure');
+      // Utenfor fullskjerm brytes linja i stedet (PC), så der trengs bare målingen i fullskjerm
+      const over = !!tabs.closest('.viz:fullscreen, .viz.pseudo-fs') && tabs.scrollWidth > tabs.clientWidth + 1;
+      tabs.classList.remove('measure');
+      tabs.classList.toggle('compact', over);
+      if (!over) { const box = tabs.querySelector('.viz-opts.open'); if (box) { box.classList.remove('open'); tabs.querySelector('.vizoptbtn')?.setAttribute('aria-expanded', 'false'); } }
+    };
+    const ro = new ResizeObserver(() => { if (tabs.clientWidth === w) return; w = tabs.clientWidth; if (!raf) raf = requestAnimationFrame(fit); });
+    ro.observe(tabs);
+    cleanup.push(() => { ro.disconnect(); cancelAnimationFrame(raf); });
+    return () => { if (!raf) raf = requestAnimationFrame(fit); };
+  }
   // Fullskjerm for et kort med kart eller 3D. Leaflet og three.js tilpasser seg størrelsen selv (ResizeObserver / invalidateSize).
   // Ekte fullskjerm der nettleseren tillater det, ellers fyller kortet hele vinduet. Esc lukker begge.
   // hud: { seek(brøk), pos() → brøk, label() → tekst }. Med hud får fullskjermen et valg for å skjule menyene, og da
@@ -148,10 +167,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       iconPath = document.createElementNS(NS, 'path'); svg.append(iconPath); b.append(svg);
     }
     const isOn = () => document.fullscreenElement === section || section.classList.contains('pseudo-fs');
-    let wasOn = false, bare = null, hudEl = null, sync = 0, idleT = 0;
+    let wasOn = false, bare = null, hudEl = null, sync = 0, idleT = 0, refit = null;
     const setBare = (v, keep) => {
       section.classList.toggle('bare', v); if (keep) Store.LS.set('fsBare', v);
       if (bare) bare.textContent = v ? 'Vis menyene' : 'Skjul menyene';
+      refit?.();
       onChange && onChange(isOn());
     };
     if (hud) {
@@ -188,6 +208,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); hud.seek(Math.max(0, Math.min(1, hud.pos() + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.05 : 0.01)))); sync(); range.value = Math.round(Math.max(0, Math.min(1, hud.pos())) * 1000); wake(); }
       };
       document.addEventListener('keydown', keys); cleanup.push(() => document.removeEventListener('keydown', keys));
+      refit = fitVizOpts(section.querySelector('.viz-tabs'));
     }
     const update = () => {
       if (iconPath) {
@@ -198,7 +219,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       document.body.classList.toggle('has-pseudo-fs', section.classList.contains('pseudo-fs'));
       // Bare kartet er standard på smale skjermer. Valget huskes til neste gang.
       if (hud && isOn() !== wasOn) { if (isOn()) setBare(Store.LS.get('fsBare', window.innerWidth < 700)); else { section.classList.remove('bare', 'idle'); } }
-      wasOn = isOn();
+      wasOn = isOn(); refit?.();
       onChange && onChange(isOn());
     };
     const pseudo = (on) => { section.classList.toggle('pseudo-fs', on); update(); };
@@ -2076,7 +2097,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <select id="tex" aria-label="Kartlag i 3D"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
           <button class="btn sm" id="reset3d">Nullstill</button></div></div>
         <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
-          <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
+          <div class="live-stack"><div class="live" id="live"></div><div class="live-others" id="liveo"></div></div></div>
         <div class="player">
           <div class="player-ctl"><button class="btn sm" id="play" aria-label="Spill av eller pause">▶</button>
             <select id="spd" aria-label="Fart på avspillingen"><option value="10">10×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="150">150×</option><option value="400">400×</option></select></div>
@@ -2209,7 +2230,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
         const q = atTime(c.points, T);
         if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
-        return { c, q, info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.alt >= p.alt ? 'up' : 'dn'} far">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : '<span class="muted">på bakken</span>' };
+        return { c, q, info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.alt >= p.alt ? 'up' : 'dn'} far">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : `<span class="muted">${groundState(c.points, T)}</span>` };
       })], fw, T);
       const ph = late == null ? an.phases.find((x) => A + x.s <= i && i <= A + x.e) : null;
       $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(T) : '–'}</b><span>${late != null ? 'landet' : ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
@@ -2383,6 +2404,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const on = comps.filter((c) => c.on), n = {};
     on.forEach((c) => { n[c.name] = (n[c.name] || 0) + 1; });
     return on.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}${n[c.name] > 1 ? ' · ' + fmtClock(c.points[0].t) : ''}</option>`).join('');
+  }
+  // En pilot uten punkt ved klokka: før sporets første punkt har piloten ikke startet ennå, etter det siste har piloten
+  // landet. Sporene er kuttet ved avgang og landing, så tidene er pilotens egne.
+  function groundState(points, t) {
+    const a = points[0]?.t, b = points[points.length - 1]?.t;
+    if (a != null && t < a) return (a - t <= 15 * 60e3 ? 'gjør seg klar · ' : '') + `starter ${fmtClock(a)}`;
+    if (b != null && t > b) return `landet ${fmtClock(b)}`;
+    return 'på bakken';
   }
   function liveOthersHtml(items, fw, t) {
     const groups = new Map();
@@ -3074,7 +3103,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <button class="btn sm" id="reset3d">Nullstill</button></div></div>
         <p class="muted small viz-note" id="area3d" hidden></p>
         <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
-          <div class="live" id="live"></div><div class="live-others" id="liveo"></div></div>
+          <div class="live-stack"><div class="live" id="live"></div><div class="live-others" id="liveo"></div></div></div>
         <div class="player">
           <div class="player-ctl"><button class="btn sm" id="play" aria-label="Spill av eller pause">▶</button>
             <select id="spd" aria-label="Fart på avspillingen"><option value="20">20×</option><option value="60" selected>60×</option><option value="150">150×</option><option value="400">400×</option><option value="1000">1000×</option></select></div>
@@ -3132,7 +3161,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         if (q) m.setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else m.setStyle({ opacity: 0, fillOpacity: 0 });
       });
       const air = rows.filter((r) => r.q).sort((a, b) => b.q.alt - a.q.alt);
-      const state = (c) => (t < c.points[0].t ? `starter ${fmtClock(c.points[0].t)}` : 'landet');
+      const state = (c) => groundState(c.points, t);
       $('#live').innerHTML = `<div><b>${fmtClockS(t)}</b><span>klokke</span></div><div><b>${air.length} av ${rows.length}</b><span>i lufta</span></div>`;
       const fw = $('#follow').value;
       if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
