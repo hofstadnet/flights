@@ -1390,15 +1390,15 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 td .place-area, li .place-area { font-size: inherit; }
 .grid2 > label { display: grid; gap: 4px; }
 
-/* Rekordene har samme kort som nøkkeltallene (.kpi) og kortene i fellespakken: flate med skygge, tall i --ink og en
-   lime strek ved pekeren. Den blå gløden er bare for forsiden (hn-hero). */
-.rec { background: var(--surface); color: var(--soft); position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
-.rec:hover { transform: translateY(-1px); box-shadow: var(--shadow-hi); }
-.rec::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--lime); opacity: 0; transition: opacity .15s; }
-.rec:hover::before, .rec:focus-visible::before { opacity: 1; }
-.rec span { font-size: var(--fs-sm); font-weight: 500; color: var(--soft); }
-.rec b { color: var(--ink); }
-.rec em { color: var(--soft); opacity: 1; }
+/* Alle boksene (nøkkeltall og rekorder) har den blå gløden, valgt av eieren 28.12.2026: tall i hvitt på nøkkeltallene
+   og lime på rekordene, i både lys og mørk visning. */
+.kpi, .rec { background: radial-gradient(120% 140% at 100% 0%, var(--rec-a) 0%, var(--rec-b) 55%, var(--rec-c) 100%); color: var(--rec-text); box-shadow: var(--shadow); }
+.kpi-l, .kpi-s, .rec span, .rec em { color: var(--rec-text); opacity: 1; }
+.kpi-s a { color: #CFE0EA; }
+.kpi-v { color: #fff; }
+.rec b { color: var(--lime); }
+.kpi-s .up, :root[data-theme="dark"] .kpi-s .up { color: #A8D77A; }
+.kpi-s .down, :root[data-theme="dark"] .kpi-s .down { color: #F5A469; }
 
 /* iOS zoomer inn når et felt med skrift under 16 px får fokus. På berøringsskjermer har feltene derfor minst 16 px.
    Zooming sperres ikke (viewport uten maximum-scale), så siden kan fortsatt forstørres. */
