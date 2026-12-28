@@ -123,8 +123,9 @@ const NORDIC = (lat, lon) => lat >= 54.5 && lat <= 71.5 && lon >= 4 && lon <= 32
 export async function startNamesJob(env, limit = GEO_PER_RUN) {
   const db = env.DB, now = Date.now();
   let looked = 0, found = 0;
-  const { results: todo } = await db.prepare(`SELECT key, lat, lon, json_extract(details, '$.region') AS src_region FROM fl_sites
-    WHERE geo_at IS NULL AND lat IS NOT NULL AND lon IS NOT NULL AND (geo_try IS NULL OR geo_try < ?2) LIMIT ?1`).bind(limit, now - 86400e3).all();
+  const { results: todo } = await db.prepare(`SELECT key, lat, lon, geo_try, json_extract(details, '$.region') AS src_region FROM fl_sites
+    WHERE geo_at IS NULL AND lat IS NOT NULL AND lon IS NOT NULL AND (geo_try IS NULL OR geo_try < ?2)
+    ORDER BY (country_id = '160') DESC LIMIT ?1`).bind(limit, now - 86400e3).all();
   const v = (g, k) => (typeof g?.[k] === 'string' ? clean(g[k], 80) || null : null);
   const stmts = [];
   for (const r of todo) {
@@ -136,7 +137,13 @@ export async function startNamesJob(env, limit = GEO_PER_RUN) {
     let g = null;
     looked++;
     try { g = await env.WX.placeOf(r.lat, r.lon); } catch { g = null; }
-    if (!g || typeof g !== 'object') { stmts.push(db.prepare('UPDATE fl_sites SET geo_try = ?1 WHERE key = ?2').bind(now, r.key)); continue; }
+    // Uten svar to ganger med et døgn imellom ligger starten utenfor landene med oppslag (f.eks. i Danmark): da brukes
+    // regionen hos kilden, som utenfor Norden
+    if (!g || typeof g !== 'object') {
+      stmts.push(r.geo_try ? db.prepare('UPDATE fl_sites SET region = ?1, geo_at = ?2, geo_try = NULL, disp_v = NULL WHERE key = ?3').bind(clean(r.src_region, 80) || null, now, r.key)
+        : db.prepare('UPDATE fl_sites SET geo_try = ?1 WHERE key = ?2').bind(now, r.key));
+      continue;
+    }
     found++;
     stmts.push(db.prepare(`UPDATE fl_sites SET country = ?1, region = ?2, county = ?3, municipality = ?4, locality = ?5, geo_at = ?6, geo_try = NULL, disp_v = NULL
       WHERE key = ?7`).bind(v(g, 'country'), v(g, 'region'), v(g, 'county'), v(g, 'municipality'), v(g, 'locality'), now, r.key));

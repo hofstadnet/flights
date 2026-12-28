@@ -450,8 +450,8 @@ Ett startsted per fjell, med startene under ([beslutning 0036](decisions/0036-et
   område som står først i minst tre navn med starter mer enn 6 km fra hverandre), retning, kategori, høyde, klubb eller
   merke. Ellers tas bare land sist, høyde og anførselstegn bort, og navnet kan godkjennes i «Stedsnavn». Godkjente steder
   går foran. Navnet brukes i lister, kort, «I dag», søket og det Været får over bindingen, og navnet hos kilden står på
-  stedssiden («Hos kilden: …») og kan fortsatt søkes på. Stedsnivåene slås opp for startene i Norden, 150 i timen.
-  Utenfor Norden brukes regionen hos kilden. `GET /api/places/names` gir navnene for nettleseren (mellomlagres 6 timer).
+  stedssiden («Hos kilden: …») og kan fortsatt søkes på. Stedsnivåene slås opp for startene i Norden, 150 i timen,
+  Norge først. Utenfor Norden, og når oppslaget ikke svarer to ganger med et døgn imellom, brukes regionen hos kilden. `GET /api/places/names` gir navnene for nettleseren (mellomlagres 6 timer).
 - API: `GET /api/places` (`?start=` eller `?id=`) for innloggede, `GET /api/places/suggestions`, `POST /api/places`,
   `POST /api/places/delete` og `GET /api/places/directions?id=` bare for eieren. Tabellene `places` og `place_starts`
   ligger i hoveddatabasen og er med i sikkerhetskopien.
