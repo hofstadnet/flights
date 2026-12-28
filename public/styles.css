@@ -304,7 +304,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .side { background: var(--side-bg); backdrop-filter: blur(14px); border-right: 1px solid var(--rule); color: var(--text); padding: 20px 14px; gap: 14px; }
 .brand { color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 21px; letter-spacing: -.03em; gap: 10px; }
 .brand .logo { width: 32px; height: 32px; border-radius: 10px; background: var(--marine); display: grid; place-items: center; }
-.brand .logo svg { width: 22px; height: 22px; fill: none; stroke: var(--lime); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.brand .logo svg { width: 20px; height: 20px; fill: var(--lime); }
 .brand.big .logo { width: 44px; height: 44px; border-radius: 13px; } .brand.big .logo svg { width: 28px; height: 28px; }
 .proto { background: #FFF0E3; color: #B65A17; font-size: 9.5px; padding: 3px 7px; border-radius: 999px; letter-spacing: .06em; }
 .side nav { gap: 1px; }
@@ -535,7 +535,7 @@ a { color: var(--link); }
 :root[data-theme="dark"] .side nav a.cta { background: transparent; color: var(--lime); box-shadow: inset 0 0 0 1.5px rgb(200 242 56 / .45); }
 :root[data-theme="dark"] .side nav a.cta:hover { background: rgb(200 242 56 / .08); }
 :root[data-theme="dark"] .side nav a.cta.active { background: var(--lime); color: var(--on-primary); }
-:root[data-theme="dark"] .brand .logo { background: var(--lime); } :root[data-theme="dark"] .brand .logo svg { stroke: #0B2433; }
+:root[data-theme="dark"] .brand .logo { background: var(--lime); } :root[data-theme="dark"] .brand .logo svg { fill: #0B2433; }
 :root[data-theme="dark"] .proto { background: #3A2410; color: #F5B47E; }
 :root[data-theme="dark"] .avatar { color: #0B2433; }
 :root[data-theme="dark"] .top h3 { color: #F5A469; }
