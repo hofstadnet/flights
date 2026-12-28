@@ -87,73 +87,43 @@
   }
   function colorAlt(a, lo, hi) { return new THREE.Color().setHSL(0.33 - 0.33 * Math.max(0, Math.min(1, (a - lo) / Math.max(1, hi - lo))), 0.75, 0.5); }
 
-  // Vingene: målene for modellen fra produsentens side, så vingen i 3D får riktig sideforhold, bue og antall celler.
-  // Tegnet her ut fra målene, ikke fra produsentens 3D-modell. sizes: [flatt areal m², flat spenn m, projisert spenn m,
-  // rotkorde m, avstand pilot–kalott m]. Mangler en verdi, regnes den ut. Kildene står ved hver modell.
-  const WINGS = [
-    // https://flyozone.com/paragliders/products/gliders/zeolite-2 (teknisk tabell, lest 28.12.2026)
-    { re: /zeoli(?:te|ght)\s*2(?!\s*gt)/, name: 'Ozone Zeolite 2', cells: 71, def: 'MS', design: 'zeolite',
-      sizes: { XS: [18.9, 11.3, 8.9, 2.09], S: [20.4, 11.8, 9.3, 2.17], MS: [22, 12.2, 9.6, 2.26], ML: [23.5, 12.6, 9.9, 2.33] } },
-    // https://www.nova.eu/en/gliders/bantam-2 (Technical data, lest 28.12.2026)
-    { re: /bantam/, name: 'Nova Bantam 2', cells: 33, def: '14', design: 'bands', minChord: 0.5,
-      sizes: { 12: [14.4, 8.0, 6.4, 2.2, 4.3], 14: [16.2, 8.6, 7.0, 2.4, 4.5] } },
-    // https://phi-air.com/project/maestro-3-light/ (technical data, lest 28.12.2026)
-    { re: /maestro\s*3/, name: 'Phi Maestro 3 Light', cells: 76, def: '21', design: 'flags', minChord: 0.53,
-      sizes: { 17: [19.51, 10.5, 8.38, 2.32, 6.44], 18: [20.57, 10.78, 8.6, 2.4, 6.61], 19: [21.75, 11.08, 8.77, 2.45, 6.56],
-        21: [24.12, 11.67, 9.24, 2.58, 6.91], 22: [25.29, 11.95, 9.46, 2.65, 7.08], 23: [26.4, 12.21, 9.67, 2.7, 7.23],
-        24: [27.94, 12.56, 9.95, 2.78, 7.44], 25: [29.53, 12.91, 10.22, 2.86, 7.64] } },
-    // https://phi-air.com/project/maestro/ viser Maestro 2 (technical data, lest 28.12.2026)
-    { re: /maestro\s*2/, name: 'Phi Maestro 2', cells: 76, def: '21', design: 'flags', minChord: 0.59,
-      sizes: { 19: [21.86, 11.02, 8.81, 2.47, 6.55], 21: [24.15, 11.59, 9.26, 2.6, 6.89], 22: [25.35, 11.87, 9.49, 2.66, 7.06],
-        23: [26.45, 12.12, 9.69, 2.72, 7.21], 25: [28.72, 12.63, 10.1, 2.83, 7.51] } },
-  ];
-  // Vinger uten mål: en vanlig skole- og turvinge
-  const WING_DEFAULT = { name: '', cells: 45, design: 'plain', dims: [24, 11.6, 9.2] };
-  // Finner målene ut fra vingeteksten («Ozone Zeolite 2 ML», «Nova Bantam 14»). Størrelsen leses fra teksten.
-  function wingShape(text) {
-    const t = ` ${String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-    const w = WINGS.find((x) => x.re.test(t));
-    if (!w) return WING_DEFAULT;
-    const size = Object.keys(w.sizes).find((k) => t.includes(` ${k.toLowerCase()} `)) || w.def;
-    return { ...w, size, dims: w.sizes[size] };
-  }
+  // Vingene: formen og fargene kommer fra vingeregisteret på serveren (src/wingshapes.js, /api/wings/shapes):
+  // { dims: [flatt areal, flat spenn, projisert spenn, rotkorde, linelengde], cells, minChord, pattern } og fargevalget
+  // { c: [hovedfarge, aksenter …], u: underside }. Uten form brukes en vanlig vinge.
+  const WING_DEFAULT = { cells: 45, dims: [24, 11.6, 9.2], pattern: [] };
   // Avstand fra (x, y) til linjestykket (x0, y0)–(x1, y1)
   const segDist = (x, y, x0, y0, x1, y1) => {
     const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
   };
-  // Stripene på Zeolite 2 som linjestykker [a, v] (a: 0 midt, 1 tupp; v: 0 framkant, 1 bakkant)
-  const ZEO = [
-    [[0.035, 0], [0.035, 0.15]], [[0.035, 0.15], [0.19, 0.41]],
-    [[0.52, 1], [0.52, 0.74]], [[0.52, 0.74], [0.42, 0.55]],
-    [[0.6, 1], [0.6, 0.77]], [[0.6, 0.77], [0.67, 0.55]],
-    [[0.93, 0.62], [0.985, 0.12]],
-  ];
-  const NEUTRAL = { top: '#B8C4CC', accent: '#56656F', under: '#DDE3E7' };
-  // Fargen på ett punkt av vingen. u: -1–1 langs spennet, v: 0 (framkant) – 1 (bakkant), up: oversiden.
-  // Mønstrene er forenklet og uten logoer.
-  function wingPaint(design, c, u, v, up) {
-    const a = Math.abs(u);
-    if (design === 'bands') {
-      if (a > 0.6 && a < 0.69) return c.band || c.accent;
-      return v < 0.2 || v > 0.8 ? c.under || '#ffffff' : c.top;
+  const inPoly = (x, y, p) => {
+    let ins = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [xi, yi] = p[i], [xj, yj] = p[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
     }
-    if (!up) return c.under || c.top;
-    if (design === 'flags') {
-      // Tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
-      for (const [a0, a1] of [[0.5, 0.59], [0.66, 0.74], [0.81, 0.88]]) {
-        if (a < a0 || a > a1) continue;
-        if (v < 0.16 + 0.14 * Math.sqrt((a1 - a) / (a1 - a0))) return c.accent;
+    return ins;
+  };
+  // Fargen på ett punkt av vingen etter mønsteret. u: -1–1 langs spennet, v: 0 (framkant) – 1 (bakkant), up: oversiden.
+  // half: halve flate spennet og croot: rotkorden i meter, så strekbredden w i mønsteret er i meter.
+  function wingPaint(pattern, col, u, v, up, half, croot) {
+    const a = Math.abs(u), c = col.c || [], pick = (z) => (z === 'u' ? col.u || c[0] : c[z] || c[0]);
+    let out = up ? c[0] : col.u || c[0];
+    for (const it of pattern || []) {
+      const side = it.s || 't';
+      if (!side.includes(up ? 't' : 'b')) continue;
+      let hit = false;
+      if (it.t === 'box') hit = a >= it.a[0] && a <= it.a[1] && v >= it.v[0] && v <= it.v[1];
+      else if (it.t === 'poly') hit = inPoly(a, v, it.p);
+      else if (it.t === 'seg') {
+        for (let i = 0; i + 1 < it.p.length && !hit; i++) {
+          const [p0, p1] = [it.p[i], it.p[i + 1]];
+          hit = segDist(a * half, v * croot, p0[0] * half, p0[1] * croot, p1[0] * half, p1[1] * croot) < (it.w || 0.15);
+        }
       }
-      return c.top;
+      if (hit) out = pick(it.z);
     }
-    if (design === 'zeolite') {
-      // Etter produsentens fargebilde: en Y midt på med stammen fram til framkanten, en delt stripe på hver side
-      // (stamme fra bakkanten som deler seg framover) og en skrå stripe ved tuppen. Punktene er [a, v], halv bredde i m.
-      const hit = ZEO.some(([p, q]) => segDist(a * 6, v * 2, p[0] * 6, p[1] * 2, q[0] * 6, q[1] * 2) < 0.15);
-      return hit ? c.accent : c.top;
-    }
-    return c.top;
+    return out || '#B8C4CC';
   }
 
   // Paraglider ut fra målene: kalotten er en bue der flat spenn er buelengden og projisert spenn er korden, med
@@ -162,9 +132,9 @@
   // piloten står i origo. size: projisert spenn på en vanlig vinge (9,3 m), så vingene beholder størrelsen mot hverandre.
   // animate() gir pendelsving og litt bevegelse i vingen.
   function gliderModel(size, wing = {}, cache = new Map()) {
-    const shape = wing.shape || wingShape(wing.text);
-    const col = { ...NEUTRAL, ...(wing.colors || {}) };
-    const [S, b, bp0, croot0, lines0] = shape.dims;
+    const shape = wing.shape || WING_DEFAULT;
+    const col = wing.color || { c: ['#B8C4CC', '#56656F'], u: '#DDE3E7' };
+    const [S, b, bp0, croot0, lines0] = shape.dims || WING_DEFAULT.dims;
     const bp = bp0 || b * 0.79;
     const k = size / 9.3;
     // Halve buevinkelen: sin(θ)/θ = projisert / flat spenn
@@ -177,7 +147,7 @@
     const cmin = shape.minChord || croot * tip;
     // lite: de andre pilotene, som er små på skjermen: færre punkter i profilet og ingen bule mellom ribbene
     const lite = !!wing.lite;
-    const key = JSON.stringify([shape.name, shape.size, size, lite]);
+    const key = JSON.stringify([shape.id, shape.size, shape.dims, shape.cells, size, lite]);
     let geo = cache.get(key);
     if (!geo) {
       const n = shape.cells, K = lite ? 10 : 16, pos = [], uvs = [];
@@ -214,7 +184,7 @@
       cache.set(key, geo);
     }
     // Mønsteret males i en tekstur (512 × 256, halvparten for de andre pilotene), så stripene blir skarpe uten flere trekanter. Annenhver celle er litt mørkere.
-    const tkey = JSON.stringify([shape.design, shape.cells, col, lite]);
+    const tkey = JSON.stringify([shape.pattern, shape.cells, col, croot, lite]);
     let tex = cache.get(tkey);
     if (!tex) {
       const W = lite ? 256 : 512, H = lite ? 128 : 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -225,7 +195,7 @@
         const up = y < H / 2, v = ((y % (H / 2)) + 0.5) / (H / 2);
         for (let x = 0; x < W; x++) {
           const u = ((x + 0.5) / W) * 2 - 1, f = Math.floor(((u + 1) / 2) * shape.cells) % 2 ? 0.93 : 1;
-          const [r, g2, b2] = rgbOf(wingPaint(shape.design, col, u, v, up)), o = (y * W + x) * 4;
+          const [r, g2, b2] = rgbOf(wingPaint(shape.pattern, col, u, v, up, b / 2, croot)), o = (y * W + x) * 4;
           img.data[o] = r * f; img.data[o + 1] = g2 * f; img.data[o + 2] = b2 * f; img.data[o + 3] = 255;
         }
       }
@@ -251,7 +221,7 @@
     const pilot = new THREE.Group(); pilot.position.y = pilotY; hang.add(pilot);
     const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 3, 8), new THREE.MeshLambertMaterial({ color: '#12354A' }));
     harness.rotation.x = Math.PI / 2 - 0.35; pilot.add(harness); // halvt liggende, beina fram
-    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 10, 8), new THREE.MeshLambertMaterial({ color: col.accent }));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 10, 8), new THREE.MeshLambertMaterial({ color: (col.c || [])[1] || '#12354A' }));
     head.position.set(0, size * 0.055, -size * 0.04); pilot.add(head);
     g.rotation.order = 'YZX';
     g.userData = { cells, hang, phase: Math.random() * 10, shape };
@@ -559,7 +529,7 @@
     const gsize = 1;
     // Samme vinge med samme farger deler geometrien
     const wingCache = new Map();
-    const marker = gliderModel(gsize, { text: opts.wing?.text, colors: opts.wing?.colors || { top: '#C8F238', accent: '#12354A', under: '#E4F7A8' } }, wingCache);
+    const marker = gliderModel(gsize, { shape: opts.wing?.shape, color: opts.wing?.color || { c: ['#C8F238', '#12354A'], u: '#E4F7A8' } }, wingCache);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#12354A', transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     const stickGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -613,7 +583,7 @@
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
         line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: o.color }));
       }
-      const mk = gliderModel(0.8, { lite: true, text: o.wing?.text, colors: o.wing?.colors || { top: o.color, accent: '#12354A', under: '#ffffff' } }, wingCache);
+      const mk = gliderModel(0.8, { lite: true, shape: o.wing?.shape, color: o.wing?.color || { c: [o.color, '#12354A'], u: '#ffffff' } }, wingCache);
       const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
       const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.45 }));
       const lb = label(shortName(o.name), o.color);
@@ -1145,5 +1115,5 @@
     };
   }
 
-  window.View3D = { create, planImagery, wingShape, gliderModel };
+  window.View3D = { create, planImagery, gliderModel };
 })();

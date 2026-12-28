@@ -125,7 +125,7 @@ X: Freeforce, G-Force, G-Force 360
 
 Phi = phi-air, phi air
 A: Viola, Symphonia, Symphonia 2
-B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light
+B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light, Maestro 3, Maestro 3 Light
 C: Tenor, Tenor Light, Allegro
 D: Scala
 ?: Maestro X-Alps, Allegro X-Alps, Beat

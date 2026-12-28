@@ -250,6 +250,9 @@
     },
     // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
     wingModels: (names = []) => (names.length ? call('GET', '/wings/models?' + new URLSearchParams(names.map((n) => ['name', n]))) : cached('wingModels', () => call('GET', '/wings/models'))),
+    // Formen og fargene til vingene i 3D (items: [{ text, pick, pilot }]), og fargen eieren setter på en klubbpilots vinge
+    wingShapes: (items) => call('POST', '/wings/shapes', { items }).then((x) => x.shapes),
+    setWingColor: (pilot, text, pick) => call('PUT', '/wings/colors', { pilot, text, pick }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {

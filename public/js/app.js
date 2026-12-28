@@ -42,7 +42,22 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const wings = () => Store.wings();
   const wingById = (id) => wings().find((w) => w.id === id);
   // Vingen i 3D: teksten gir målene (View3D.wingShape), fargene fra egen vinge under Utstyr når de er valgt
-  const wing3d = (f) => { const w = wingById(f.wingId); return { text: (w && w.name) || f.gliderInFile || '', colors: (w && w.colors3d) || null }; };
+  // Vingen til 3D-avspillingen: teksten, pilotens eget fargevalg (egne vinger) og klubbpiloten (fargen eieren har satt)
+  const wing3d = (f) => {
+    if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null };
+    const w = isMine(f) ? wingById(f.wingId) : null;
+    return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null };
+  };
+  // Henter formene for vingene og gir { shape, color } til View3D. Ukjente modeller uten egen farge får sporfargen (fallback).
+  async function wings3d(list) {
+    const shapes = await Store.wingShapes(list.map((x) => x.wing)).catch(() => null);
+    return list.map((x, i) => {
+      const s = shapes && shapes[i];
+      if (!s) return null;
+      const color = s.colorSrc === 'ingen' ? x.fallback : s.color;
+      return { shape: s, color };
+    });
+  }
   function matchWing(name) {
     if (!name) return null;
     const n = name.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -2253,7 +2268,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er siden forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(an.points)), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, wing: wing3d(f), others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: wing3d(c.f) })) });
+      const on3 = comps.filter((c) => c.on);
+      const [mw, ...ow] = await wings3d([{ wing: wing3d(f), fallback: null }, ...on3.map((c) => ({ wing: wing3d(c.f), fallback: { c: [c.color, '#12354A'], u: '#ffffff' } }))]);
+      if (ac.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, wing: mw && { shape: mw.shape, color: mw.color || undefined }, others: on3.map((c, i) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: ow[i] })) });
       // Siden er forlatt, eller et nytt bygg er startet, mens 3D ble bygget
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
@@ -2572,7 +2590,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         air[x.tripId] = real ? [points[0].t, points[points.length - 1].t] : 0;
         if (!real) continue;
         const sc = score(points);
-        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
+        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, pilotId: x.pilotId, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
       rememberAirMany(air);
     }
@@ -3199,7 +3217,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er dagen forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(shown.flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: wing3d(c.f) })) });
+      const ow = await wings3d(shown.map((c) => ({ wing: wing3d(c.f), fallback: { c: [c.color, '#12354A'], u: '#ffffff' } })));
+      if (ac.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c, i) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: ow[i] })) });
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
