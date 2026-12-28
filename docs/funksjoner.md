@@ -881,9 +881,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
   klubbpiloter og eget flysted. Siden for et startsted som ikke er koblet (`#/flysted/fl-<id>`), viser den også.
-- Har du hentet klubbpiloter, viser flystedet også «Klubbturene herfra»: alle turene fra startstedene hos kilden som er
-  koblet til flystedet, fra alle piloter, nyeste først, med lenke til turen og piloten (`GET /api/ext/flights?start=`,
-  høyst 20 startsteder). Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
+- Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
+  koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
+  turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
+  dine. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen. Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
   (`#/flysted/fl-<start-id>`) med de samme turene. Er det koblet, går den adressen til flystedet.
 - «Hvem» på Flysteder (bare når du har hentet klubbpiloter): Meg, Alle klubbpiloter, én klubb eller én pilot. Adressen
   er `#/flysteder?klubb=<id>`, `?pilot=fl-<id>` eller `?alle=1`. Tallene kommer fra `GET /api/ext/site-stats` (starter,
