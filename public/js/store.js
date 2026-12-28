@@ -319,15 +319,13 @@
       users: () => call('GET', '/admin/users'), setClub: (id, club) => call('PUT', '/admin/users/' + encodeURIComponent(id), { club }),
       removeUser: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id)),
       reject: (id) => call('DELETE', '/admin/users/' + encodeURIComponent(id) + '/request'),
-      access: () => call('GET', '/admin/access'), grant: (b) => call('POST', '/admin/access', b),
-      revoke: (id) => call('DELETE', '/admin/access/' + encodeURIComponent(id)), importList: () => call('POST', '/admin/access/import'),
       pilots: () => call('GET', '/pilots'), pilot: (id) => call('GET', '/pilots/' + encodeURIComponent(id)),
     },
     // Kommende konkurranser fra kildene i oppsettet (src/competitions.js)
     comps: { list: () => call('GET', '/competitions'), refresh: () => call('POST', '/competitions/refresh', {}),
       // Konkurranser som eieren legger inn for hånd. Id-en (manual:…) har bare trygge tegn og sendes som den er.
       add: (c) => call('POST', '/competitions/manual', c), update: (id, c) => call('PUT', '/competitions/manual/' + id, c), remove: (id) => call('DELETE', '/competitions/manual/' + id) },
-    tokens: { list: () => call('GET', '/tokens'), create: (name, days) => call('POST', '/tokens', { name, days }), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
+    tokens: { list: () => call('GET', '/tokens'), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
     async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); flightBase.delete(id); },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },
     putTrack: (t) => call('PUT', '/tracks/' + encodeURIComponent(t.id), t),

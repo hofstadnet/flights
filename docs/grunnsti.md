@@ -16,9 +16,9 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
 - **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
   Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.
-- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app.js`) lenker tokenene (API og
-  MCP), Brukere, Status, koblingen til appen og «Gi turene til brukeren» til flights.hofstad.net med ↗, i stedet for å
-  feile. Bokmerket lages med Flyloggs egen adresse, driftsprikken i toppfeltet vises ikke (api/v1/health er stoppet), og
+- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app.js`) lenker tokenene (Konto ›
+  Tokener), Brukere, Status, Stedsnavn, koblingen til appen og «Gi turene til brukeren» til flights.hofstad.net med ↗, i
+  stedet for å feile. Bokmerket lages med Flyloggs egen adresse, driftsprikken i toppfeltet vises ikke (api/v1/health er stoppet), og
   lenkene til Været og Status på forsiden går til `../vaeret/` og `../status/` (`data-app-href`). Stasjonene på turen og
   i dagsforslaget lenker til Været (`/vaeret/#/stasjon/<id>` under app, ellers wx.hofstad.net).
   `tests/e2e/grunnsti.spec.mjs` prøver dette bak en oppdiktet vert.
@@ -32,7 +32,25 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
   ikke kolliderer med de andre sidene. Unntaket er `lite3d`, som får prefiks før en samlet side tas i bruk. Det som er lagret på egen adresse, følger ikke med til en annen adresse.
 - **Endringer fra den samlede siden:** CSRF-sjekken godtar også opphavene i `APP_ORIGINS` (`wrangler.jsonc`,
   `src/origin.js`), så lagring virker under `/flylogg/` på app.hofstad.net (beslutning 0002 i hofstadnet/app). Det åpne
-  API-et, MCP, administrasjon og tokener stoppes av den samlede siden og brukes bare her.
+  API-et, MCP, `/api/admin/` og `/api/tokens` stoppes av den samlede siden og brukes bare her.
+- **Administrasjonen bare her:** skallet setter `X-HN-App: 1` på alt det sender videre, og nettleseren kan ikke ta det
+  bort. Workeren stopper da eierens endringer av det som gjelder alle, med 403 «Brukes på flights.hofstad.net»
+  (`ADMIN_WRITES` i `src/appguard.js`, [beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)):
+
+  | Stoppet fra den samlede siden (bare eieren) | Virker som før (pilotens egne data) |
+  |---|---|
+  | `POST /clubs`, `PUT /club`, `PUT`/`DELETE /club/logo(/dark)` | Turer og spor (`/flights`, `/tracks`) |
+  | Alle endringer under `/admin/` (brukere, forespørsler, målingene) | Innstillinger, vinger, utstyr, oppgaver (`/kv/…`) |
+  | `POST /flsites`, `/flsites/details`, `/flsites/suggestions` | Profil og profilbilde (`/profile`) |
+  | `POST /places`, `/places/delete` | Be om å bli med i, eller gå ut av, en klubb (`/club/request`, `/club/leave`) |
+  | `PUT /ext/sites/<id>`, `PUT /ext/wings-fix`, `PUT /ext/pilots/<id>/link` | Egne klubbdata (`/ext/sync…`, `/ext/import`, `/ext/pilots/<id>`, `/ext/times`, `/ext/tracks`, `/ext/track-stats`) |
+  | `POST /competitions/refresh`, `/competitions/manual…` | Appkoblingen (`/app/…`) |
+
+  Andre endringer fra den samlede siden gjøres som av en vanlig bruker, så en eierrute som mangler i lista, gir 403
+  eller et forslag, aldri en endring. `POST /ext/sites/estimate` anslår da posisjonene uten å skrive dem i registeret.
+  I siden lenker eierens valg under `/flylogg/` til egen adresse med ↗ (`ownOnly`): Endre klubben, konkurransene,
+  forslagene til registeret, vingetekstene og Stedsnavn (side bare på egen adresse). Konto › Admin og Konto › Tokener
+  lenker til `flights.hofstad.net/konto/…` (`kontoLink`).
 
 ## Den samlede siden
 

@@ -33,7 +33,7 @@ test('kontraktene har feltene som trengs', () => {
   }
 });
 
-test('FlightsAccess har nøyaktig metodene i kontrakten, og svarer bare ja eller nei', async () => {
+test('FlightsAccess har nøyaktig metodene i kontrakten, og ingen tilgangssjekk for Været', async () => {
   const mod = await import('../../src/worker.js');
   const own = Object.entries(contracts).filter(([, c]) => c.owner === REPO);
   assert.deepEqual(own.map(([n]) => n), ['FlightsAccess']);
@@ -41,9 +41,8 @@ test('FlightsAccess har nøyaktig metodene i kontrakten, og svarer bare ja eller
     const methods = Object.getOwnPropertyNames(mod[name].prototype).filter((m) => m !== 'constructor').sort();
     assert.deepEqual(methods, Object.keys(c.methods).sort(), name);
   }
-  const rpc = Object.assign(Object.create(mod.FlightsAccess.prototype), { env: { OWNER_EMAIL: 'eier@example.invalid' } });
-  assert.equal(await rpc.hasWeatherAccess('EIER@example.invalid'), true);
-  assert.equal(await rpc.hasWeatherAccess(''), false);
+  // Tilgangen til Været avgjøres i Konto (beslutning 0037), ikke over bindingen hit
+  assert.equal(mod.FlightsAccess.prototype.hasWeatherAccess, undefined);
 });
 
 test('hver binding har en kontrakt, og koden kaller bare metoder i den', () => {

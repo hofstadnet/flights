@@ -815,9 +815,9 @@ test('status: eieren ser størrelse, svartider og revisjonslogg', async () => {
   await go('#/status');
   await page.locator('#stmeasure').click();
   await expect(page.locator('.kpis')).toContainText('Klubbturer');
-  await page.evaluate(() => fetch('/api/tokens', { method: 'POST', headers: { 'X-Flylogg': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Statustest', days: 30 }) }));
+  await page.evaluate(() => fetch('/api/admin/users/kristoffer', { method: 'PUT', headers: { 'X-Flylogg': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ club: 'testklubb' }) }));
   await page.reload();
-  await expect(page.locator('#staudit tr', { hasText: 'Statustest' }).first()).toContainText('Laget API-nøkkel');
+  await expect(page.locator('#staudit tr', { hasText: 'Kristoffer' }).first()).toContainText('Endret klubb');
   await expect(page.locator('#stapi')).toContainText('admin/status');
   await expect(page.locator('#stjobs tr', { hasText: 'Sikkerhetskopi' })).toContainText('Ikke kjørt ennå');
   // Én graf der man velger hva den viser. Valget huskes.
@@ -840,12 +840,16 @@ test('status: eieren ser størrelse, svartider og revisjonslogg', async () => {
   await page.unroute('**/api/admin/status');
 });
 
-test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () => {
+test('eieren sletter brukere under Innstillinger › Brukere, og tilgang gis i Konto', async () => {
   await go('#/brukere');
   // Sist aktiv: eieren har brukt siden nå, så tidspunktet står på raden
   await expect(page.locator('tr', { hasText: '(deg)' }).locator('[data-lastseen]')).not.toHaveText('–');
   await expect(page.locator('tr', { hasText: '(deg)' }).locator('[data-deluser]')).toHaveCount(0);
-  // En bruker uten tilgang kan slettes
+  // Tilgang gis i Konto › Admin, ikke her
+  await expect(page.locator('#access a', { hasText: 'Åpne Konto › Admin' })).toHaveAttribute('href', 'konto/admin');
+  await expect(page.locator('#grant')).toHaveCount(0);
+  await expect(page.locator('#importlist')).toHaveCount(0);
+  // En annen bruker kan slettes
   const other = await page.context().browser().newContext(), op = await other.newPage();
   await op.goto(new URL('/', page.url()).href);
   await Promise.all([op.waitForEvent('load'), op.evaluate(() => Store.login('gjest', 'Test'))]);
@@ -856,36 +860,6 @@ test('eieren gir og fjerner tilgang under Innstillinger › Brukere', async () =
   page.once('dialog', (d) => d.accept());
   await guest.locator('[data-deluser]').click();
   await expect(guest).toHaveCount(0);
-  await page.locator('#grant input[name="email"]').fill('Testperson@Example.com');
-  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
-  await page.locator('#grant button').click();
-  const row = page.locator('#access tr', { hasText: 'Testperson Tilgang' });
-  await expect(row).toContainText('t…@example.com');
-  await expect(row).toContainText('Ikke logget inn ennå');
-  // Samme adresse to ganger gir ingen ny rad
-  await page.locator('#grant input[name="email"]').fill('testperson@example.com');
-  await page.locator('#grant input[name="fullname"]').fill('Testperson Tilgang');
-  await page.locator('#grant button').click();
-  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(1);
-  page.once('dialog', (d) => d.accept());
-  await row.locator('[data-unaccess]').click();
-  await expect(page.locator('#access tr', { hasText: 'Testperson Tilgang' })).toHaveCount(0);
-  await noProblems();
-});
-
-test('eieren flytter tilgangslisten fra GitHub inn i appen', async () => {
-  await go('#/brukere');
-  const row = page.locator('#access tr', { hasText: 'Testperson Liste' });
-  await expect(row).toContainText('Tilgangslisten i GitHub');
-  await page.locator('#importlist').click();
-  await expect(row).toContainText('Står også på lista i GitHub');
-  await expect(row).toContainText('l…@example.com');
-  await expect(page.locator('#importlist')).toHaveCount(0);
-  // Fjernes tilgangen i appen mens adressen står på lista, vises den igjen som en adresse fra lista
-  page.once('dialog', (d) => d.accept());
-  await row.locator('[data-unaccess]').click();
-  await expect(page.locator('#access tr', { hasText: 'Testperson Liste' })).toContainText('Tilgangslisten i GitHub');
-  await expect(page.locator('#importlist')).toHaveCount(1);
   await noProblems();
 });
 

@@ -1,15 +1,16 @@
 // Området til klubben en person er med i, for Været (FlightsAccess.clubArea over service binding): Flyvær starter der.
 // Flylogg vet klubben fra brukeren (users.club, satt når personen er med i en klubb), og området er hovedstarten i
-// registeret som klubbens turer oftest er fløyet fra. Bare turer som er delt med klubben eller alle telles, og bare
-// startsteder fra registeret kan bli svaret, så ingen egne steder eller turer går ut. Ingen tall, navn eller turer.
-import { emailHash, emailHasAccess } from './access.js';
+// registeret som klubbens turer oftest er fløyet fra. Bare eieren og de Konto gir tilgang til Flylogg, får svar. Bare
+// turer som er delt med klubben eller alle telles, og bare startsteder fra registeret kan bli svaret, så ingen egne
+// steder eller turer går ut. Ingen tall, navn eller turer.
+import { emailHash, isOwnerEmail, kontoAccess } from './access.js';
 
 const MIN_FLIGHTS = 3;
 
 /** { club, site, name, lat, lon } eller null. register: register.sites fra oppsettet for kildene. */
 export async function clubArea(env, email, register) {
   email = String(email || '').trim().toLowerCase();
-  if (!email.includes('@') || email.length > 200 || !(await emailHasAccess(env, email))) return null;
+  if (!email.includes('@') || email.length > 200 || !(isOwnerEmail(env, email) || await kontoAccess(env, email))) return null;
   const me = await env.DB.prepare(`SELECT u.club, c.short, c.name FROM user_emails e JOIN users u ON u.id = e.user_id
     LEFT JOIN clubs c ON c.id = u.club WHERE e.email_hash = ?`).bind(await emailHash(email)).first();
   if (!me?.club) return null;

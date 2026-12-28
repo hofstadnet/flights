@@ -9,7 +9,6 @@
 // synligheten på hver tur. Valget ligger i profilen (kv «profile», feltet statsVis).
 
 import { CLUB_ID, ensureClub, regById, regByName, regClubs, regInfo, regShort, slugFor } from './club.js';
-import { EMAIL, allowedUsers, emailHash, emailHint, listedUsers, usersWithAccess } from './access.js';
 import { disconnect } from './applink.js';
 import { note } from './audit.js';
 import { extDb } from './extdb.js';
@@ -19,8 +18,8 @@ import { forgetOwner } from './extsync.js';
 export function membersSchema(db) {
   return db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS club_requests (user_id TEXT PRIMARY KEY, club_id TEXT NOT NULL, created_at INTEGER)'),
-    // Tilganger eieren gir i appen (beslutning 0008). Adressen lagres ikke: email_hash er SHA-256 av den, og hint er en
-    // forkortet adresse («o…@example.com») så eieren kjenner den igjen.
+    // Tilgangene eieren ga i appen før Konto (beslutning 0008). Ingenting leser eller skriver tabellen lenger: tilgang
+    // gis bare i Konto (beslutning 0037). Den står til den kan fjernes med en migrering (src/migrate.js).
     db.prepare('CREATE TABLE IF NOT EXISTS access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER)'),
   ]);
 }
@@ -124,11 +123,7 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     return json({ ok: true });
   }
   if (path === '/club/leave' && m === 'POST') {
-    // Klubben i en tilgang fra appen settes ved hver innlogging. Den må tømmes også, ellers er man med igjen neste gang.
-    await db.batch([
-      db.prepare('UPDATE users SET club = NULL WHERE id = ?').bind(me.id),
-      db.prepare('UPDATE access_invites SET club = NULL WHERE email_hash IN (SELECT email_hash FROM user_emails WHERE user_id = ?)').bind(me.id),
-    ]);
+    await db.prepare('UPDATE users SET club = NULL WHERE id = ?').bind(me.id).run();
     return json({ ok: true });
   }
 
@@ -138,8 +133,9 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     const { results } = await db.prepare(
       `SELECT u.id, u.full_name, u.name, u.club, u.created_at, u.last_seen, r.club_id AS request, r.created_at AS request_at FROM users u
         LEFT JOIN club_requests r ON r.user_id = u.id ORDER BY (r.club_id IS NULL), u.full_name`).all();
-    const access = await usersWithAccess(env);
-    return json({ users: results.map((u) => ({ canDelete: u.id !== me.id && !access.has(u.id), id: u.id, name: u.full_name || u.name, club: u.club, since: u.created_at, lastSeen: u.last_seen || null, request: u.request, requestAt: u.request_at, me: u.id === me.id })) });
+    // Tilgangen gis og tas i Konto, som Flylogg ikke kan spørre om andre enn den som logger inn. Alle utenom eieren kan
+    // derfor slettes her. Har personen fortsatt tilgang i Konto, får den en ny, tom bruker neste gang.
+    return json({ users: results.map((u) => ({ canDelete: u.id !== me.id && u.id !== env.OWNER_ID, id: u.id, name: u.full_name || u.name, club: u.club, since: u.created_at, lastSeen: u.last_seen || null, request: u.request, requestAt: u.request_at, me: u.id === me.id })) });
   }
   const r = path.match(/^\/admin\/users\/([A-Za-z0-9_-]{1,40})$/);
   if (r && m === 'PUT') {
@@ -151,21 +147,19 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     const u = await db.prepare('UPDATE users SET club = ?2 WHERE id = ?1').bind(r[1], club).run();
     if (!u.meta?.changes) return err(404, 'Ukjent bruker');
     note(req, `${(await db.prepare('SELECT COALESCE(full_name, name) AS name FROM users WHERE id = ?').bind(r[1]).first()).name}: ${club || 'ingen klubb'}`);
-    // Klubben i en tilgang fra appen settes ved hver innlogging, så den følger valget her
-    await db.prepare('UPDATE access_invites SET club = ?2 WHERE email_hash IN (SELECT email_hash FROM user_emails WHERE user_id = ?1)').bind(r[1], club).run();
     await db.prepare('DELETE FROM club_requests WHERE user_id = ?').bind(r[1]).run();
     return json({ ok: true });
   }
-  // Sletter en bruker som ikke lenger har tilgang: innlogging, innstillinger, koblinger og profilbilde. Turer slettes
-  // aldri her, så en bruker med egne eller hentede turer må ryddes for hånd.
+  // Sletter en bruker: innlogging, innstillinger, koblinger, tokener og profilbilde. Turer slettes aldri her, så en bruker
+  // med egne eller hentede turer må ryddes for hånd. Tilgangen tas i Konto (Konto › Admin), ellers kommer personen
+  // tilbake som en ny bruker.
   if (r && m === 'DELETE') {
     if (!isOwner) return err(403, 'Bare eieren av siden');
     const id = r[1];
-    if (id === me.id) return err(400, 'Du kan ikke slette deg selv');
+    if (id === me.id || id === env.OWNER_ID) return err(400, 'Du kan ikke slette deg selv');
     const user = await db.prepare('SELECT COALESCE(full_name, name) AS name FROM users WHERE id = ?').bind(id).first();
     if (!user) return err(404, 'Ukjent bruker');
     note(req, user.name);
-    if ((await usersWithAccess(env)).has(id)) return err(409, 'Fjern tilgangen først');
     const ext = await extDb(env);
     if (ext.moving) return err(503, MOVING);
     const has = await db.prepare('SELECT EXISTS (SELECT 1 FROM flights WHERE owner = ?1) AS x').bind(id).first();
@@ -183,14 +177,12 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
       if (!page.truncated) break;
       cursor = page.cursor;
     }
-    // Klubbdataene kan ligge i en egen database (src/extdb.js): tilgangene til brukeren og de som finnes, slås opp først.
-    // Klubbpiloter som var knyttet til brukeren, eller til en tilgang som ikke finnes lenger, mister koblingen.
+    // Klubbdataene kan ligge i en egen database (src/extdb.js): de gamle tilgangene til brukeren («inv:» + sjekksummen
+    // av adressen) slås opp først. Klubbpiloter som var knyttet til brukeren, mister koblingen.
     const mine = (await db.prepare(`SELECT 'inv:' || email_hash AS x FROM user_emails WHERE user_id = ?`).bind(id).all()).results.map((r) => r.x);
-    const invites = (await db.prepare('SELECT email_hash AS x FROM access_invites').all()).results.map((r) => r.x);
-    const xdel = (sql) => ext.db.prepare(sql).bind(id, JSON.stringify(mine), JSON.stringify(invites));
+    const xdel = (sql) => ext.db.prepare(sql).bind(id, JSON.stringify(mine));
     await ext.db.batch([
-      xdel(`UPDATE ext_pilots SET linked_user = NULL WHERE linked_user = ?1 OR linked_user IN (SELECT value FROM json_each(?2))
-        OR (linked_user LIKE 'inv:%' AND substr(linked_user, 5) NOT IN (SELECT value FROM json_each(?3)))`),
+      xdel(`UPDATE ext_pilots SET linked_user = NULL WHERE linked_user = ?1 OR linked_user IN (SELECT value FROM json_each(?2))`),
       ...['ext_blocked', 'ext_sync', 'ext_start_scans', 'ext_clubs', 'ext_track_stats'].map((t) => ext.db.prepare(`DELETE FROM ${t} WHERE owner = ?1`).bind(id)),
     ]);
     const del = (sql) => db.prepare(sql).bind(id);
@@ -207,64 +199,7 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     return json({ ok: true });
   }
 
-  // Eieren: hvem som har tilgang, og å gi eller ta tilgang (beslutning 0008). Lista i GitHub (ALLOWED_USERS) vises med
-  // navn og forkortet adresse, men endres bare med scripts/users.mjs.
-  if (path === '/admin/access' && m === 'GET') {
-    if (!isOwner) return err(403, 'Bare eieren av siden');
-    const { results } = await db.prepare(
-      `SELECT i.email_hash, i.name, i.club, i.hint, i.created_at, e.user_id FROM access_invites i
-        LEFT JOIN user_emails e ON e.email_hash = i.email_hash ORDER BY i.name`).all();
-    // Adresser fra lista som også er flyttet inn i appen, vises bare én gang (som tilgang i appen)
-    const moved = new Set(results.map((x) => x.email_hash)), onList = new Set();
-    const listed = [];
-    for (const [email, v] of listedUsers(env)) {
-      const hash = await emailHash(email);
-      if (moved.has(hash)) onList.add(hash);
-      else listed.push({ name: v.name || email.split('@')[0], hint: emailHint(email), club: v.club });
-    }
-    return json({ invites: results.map((x) => ({ id: x.email_hash, name: x.name, club: x.club, hint: x.hint, since: x.created_at, used: !!x.user_id,
-      onList: onList.has(x.email_hash) })), listed });
-  }
-  if (path === '/admin/access' && m === 'POST') {
-    if (!isOwner) return err(403, 'Bare eieren av siden');
-    const b = await readBody(req, 1024);
-    const email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 80);
-    const club = b.club ? String(b.club) : null;
-    if (!EMAIL.test(email) || email.length > 254) return err(400, 'Skriv en gyldig e-postadresse');
-    if (!name) return err(400, 'Skriv navnet til personen');
-    if (email === String(env.OWNER_EMAIL || '').toLowerCase() || allowedUsers(env).has(email)) return err(409, 'Adressen har allerede tilgang');
-    if (club && !await db.prepare('SELECT 1 FROM clubs WHERE id = ?').bind(club).first()) return err(404, 'Ukjent klubb');
-    const ins = await db.prepare('INSERT OR IGNORE INTO access_invites (email_hash, name, club, hint, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(await emailHash(email), name, club, emailHint(email), Date.now()).run();
-    note(req, name);
-    if (!ins.meta?.changes) return err(409, 'Adressen har allerede tilgang');
-    return json({ ok: true });
-  }
-  // Flytter alle på lista i GitHub (ALLOWED_USERS) inn som tilganger i appen, så lista kan fjernes. Workeren har lista,
-  // men ingen andre kan lese den igjen.
-  if (path === '/admin/access/import' && m === 'POST') {
-    if (!isOwner) return err(403, 'Bare eieren av siden');
-    let moved = 0;
-    for (const [email, v] of listedUsers(env)) {
-      const ins = await db.prepare('INSERT OR IGNORE INTO access_invites (email_hash, name, club, hint, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
-        .bind(await emailHash(email), v.name || email.split('@')[0], v.club, emailHint(email), Date.now()).run();
-      moved += ins.meta?.changes || 0;
-    }
-    note(req, `${moved} adresser`);
-    return json({ ok: true, moved });
-  }
-  const ar = path.match(/^\/admin\/access\/([0-9a-f]{64})$/);
-  if (ar && m === 'DELETE') {
-    if (!isOwner) return err(403, 'Bare eieren av siden');
-    note(req, (await db.prepare('SELECT name FROM access_invites WHERE email_hash = ?').bind(ar[1]).first())?.name);
-    // Tilgangen stenges også for API og MCP: tokenene til brukeren slettes sammen med tilgangen
-    await db.batch([
-      db.prepare('DELETE FROM api_tokens WHERE user_id IN (SELECT user_id FROM user_emails WHERE email_hash = ?)').bind(ar[1]),
-      db.prepare('DELETE FROM access_invites WHERE email_hash = ?').bind(ar[1]),
-    ]);
-    return json({ ok: true });
-  }
-
+  // Tilgang til Flylogg gis og tas bare i Konto › Admin (beslutning 0037). De gamle adressene for det her er borte.
   // Pilotstatistikk: pilotene som viser statistikken for deg, med tall
   if (path === '/pilots' && m === 'GET') {
     const { results: users } = await db.prepare(

@@ -8,11 +8,10 @@ Access står foran `/api/`. Forsiden og personvernsiden er åpne ([0006](decisio
 Lokalt (`npm run dev`, http://localhost:4341/) finnes testbrukere med falsk innlogging. Tilgangen håndheves på
 serveren i begge tilfeller. Lokalt ligger dataene i `.state` og overlever omstart.
 
-Værtjenesten (eget repo, `hofstadnet/wx`) spør nå den felles kontoen (`hofstadnet/account`), og bruker bare dette
-kallet når den bindingen mangler. Før det spurte den Workeren over service binding
-(`FlightsAccess.hasWeatherAccess(email)` i `src/worker.js`), som svarer ja eller nei ut fra den samme lista som
-innloggingen: eieren, `ALLOWED_USERS` og tilgangene eieren har gitt i appen. Kallet endrer ingenting og gir ingen
-andre data.
+Hvem som slipper inn, avgjøres i den felles kontoen (`hofstadnet/account`, binding `ACCOUNT`): eieren og de Konto
+sier ja til for «flylogg» ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)). Værtjenesten (`hofstadnet/wx`)
+spør Konto selv. Over service binding (`FlightsAccess` i `src/worker.js`) får den bare startstedene ved en stasjon og
+området til klubben, ingen tilgangssjekk.
 
 ## Lagring og tilgang
 
@@ -348,11 +347,13 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 
 ## API og MCP
 
-`src/publicapi.js`. Personlige tokener lages og trekkes tilbake under Innstillinger.
+`src/publicapi.js`. Personlige tokener lages og trekkes tilbake i Konto › Tokener (`konto/tokener`), og Innstillinger
+lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
 
-- Et token gjelder bare så lenge brukeren har tilgang til siden.
-- Tokenene (`fll_…`) kan bare lese. Bare SHA-256 lagres, og tokenet vises én gang. Utløp 30 dager, 90 dager eller
-  1 år (alle tokener har utløp; de gamle uten utløp fikk 27.12.2027 i en engangsmigrering); høyst 20 per bruker. «Sist brukt» og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
+- De gamle tokenene fra Flylogg (`fll_…`) lages ikke lenger: `POST /api/tokens` svarer 410 og viser til Konto. De som
+  finnes, står under Innstillinger og kan trekkes tilbake (`GET` og `DELETE /api/tokens`) til de går ut av seg selv.
+  De virker bare for eieren, og et token uten utløp godtas ikke. De kan bare lese, og bare SHA-256 lagres. «Sist brukt»
+  og antall kall i dag (`calls`, `calls_day`) oppdateres ved hvert kall.
 - Tokener fra den felles kontoen (`hn_…`, lages under Konto) godtas også. Konto sjekker dem for Flylogg med `api` eller
   `mcp` (`ACCOUNT.checkToken`) og gir SHA-256 av adressen, så Flylogg finner brukeren (eieren er `OWNER_ID`, de andre i
   `user_emails`). De gir det samme som brukerens egne tokener. Ukjent bruker gir 401, og svarer ikke Konto, gis 503.
@@ -634,11 +635,12 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   (`ok`, `failed`, `late`, `never`) og om det er uvanlig mange feil (`burning`: minst 2 % og minst 10 av kallene i dag og
   i går, og en feil de siste seks timene), uten tider, feilmeldinger eller tall. Feiler noe, åpnes én issue, og GitHub
   varsler eieren. Den lukkes av seg selv når alt er i orden igjen. Hva du gjør da, står i [drift.md](drift.md).
-- Revisjonslogg på samme side: `audit` har tid, bruker, handling og et kort navn på det handlingen gjaldt, for tilganger,
+- Revisjonslogg på samme side: `audit` har tid, bruker, handling og et kort navn på det handlingen gjaldt, for
   brukere, API-tokener, slettinger og endringer i klubben (lista står i `src/audit.js`). Ingen IP og ikke noe innhold.
   Slettede klubbpiloter står med id, ikke navn. Radene slettes etter ett år. Innlogginger logges av Cloudflare Access.
-- Brukeren kan ikke slette kontoen selv. Når tilgangen er fjernet, kan eieren slette brukeren under Innstillinger ›
-  Brukere: innlogging, innstillinger, koblinger, API-tokener og profilbilde. En bruker med egne eller hentede turer kan
+- Brukeren kan ikke slette kontoen selv. Eieren kan slette brukeren under Innstillinger › Brukere: innlogging,
+  innstillinger, koblinger, API-tokener og profilbilde. Tilgangen tas først i Konto, ellers får personen en ny, tom
+  bruker neste gang den logger inn. En bruker med egne eller hentede turer kan
   ikke slettes der, så turer aldri forsvinner ved et uhell ([beslutning 0005](decisions/0005-flere-brukere-med-tilgangsliste.md)).
 - Ingen bakgrunnsjobb på serveren. Automatisk henting krever et API eller tillatelse fra kilden.
 
@@ -1165,17 +1167,13 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   gjennomsiktig bakgrunn vises som før på en lys flate i mørkt tema. Kortnavnet står under navnet
   i menyen. Klubbmedlemskapet styrer hvem som ser turer med synligheten «Klubben», så det krever godkjenning: brukeren
   ber om å bli med på klubbsiden, og eieren godkjenner under Innstillinger › Brukere (`src/members.js`). Der setter
-  eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv. En klubb i
-  tilgangslisten (`adresse=Navn|klubb`) settes ved innlogging og vinner over valget i appen.
-- Tilgang: eieren gir og fjerner tilgang under Innstillinger › Brukere med e-postadressen til Google-kontoen, navn og
-  eventuelt klubb. Adressen lagres bare som SHA-256, med en forkortet adresse til visning (`access_invites`). Workeren
-  avviser innloggede adresser uten tilgang med 403, og forsiden sier fra ([beslutning 0008](decisions/0008-tilgang-gis-i-appen.md)).
-  «Fjern tilgang» sletter også API-tokenene til brukeren, så tilgangen stenges i REST og MCP samtidig. En adresse som
-  også står i `ALLOWED_USERS`, har fortsatt tilgang derfra.
-  «Gå ut av klubben» tømmer klubben både på brukeren og i tilgangen fra appen, så utmeldingen gjelder også etter neste
-  innlogging. En klubb som står i `ALLOWED_USERS`, settes likevel ved hver innlogging.
-  «Flytt til appen» kopierer adressene i `ALLOWED_USERS` inn som tilganger i appen, så lista kan fjernes. Eierens klubb står i
-  `server.ownerClub` i oppsettet for kildene (lokalt og i testene `OWNER_CLUB`).
+  eieren også klubben til hver bruker og oppretter nye klubber. Brukeren kan gå ut av klubben selv.
+- Tilgang: gis og tas i Konto › Admin (`konto/admin`), og Brukere-siden lenker dit
+  ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)). Workeren avviser innloggede adresser uten tilgang med
+  403, og forsiden sier fra. Første gang en person logger inn, får den en tilfeldig bruker-id, og bare SHA-256 av
+  adressen lagres (`user_emails`). Tabellen `access_invites` fra tilgangene i appen ([0008](decisions/0008-tilgang-gis-i-appen.md))
+  brukes ikke lenger og kan fjernes med en migrering. Eierens klubb står i `server.ownerClub` i oppsettet for kildene
+  (lokalt og i testene `OWNER_CLUB`).
 - Klubbregisteret: `server.clubs` i oppsettet for kildene ([kilder.md](kilder.md)) har de offentlige opplysningene om
   klubbene (navn, sted, posisjon, nettside og om klubben har opplæring) og kortnavnene klubbene bruker. Kontaktpersoner
   og e-post er ikke med. Ved innmelding kan brukeren velge en av dem. Klubben opprettes i flyloggen første gang noen ber
@@ -1220,8 +1218,9 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/status.js`, `src/audit.js` | Statussiden for eieren, og målene bak driftsvarselet: størrelse, vekst, svartider og feil, og revisjonsloggen. |
 | `src/backup.js` | Sikkerhetskopi av brukerne, innstillingene, turene, klubbdataene og sporfilene til en egen bøtte. |
 | `src/members.js` | Klubbmedlemskap med forespørsel og godkjenning, brukeroversikt for eieren og pilotstatistikk. |
+| `src/appguard.js` | Eierens administrasjon bare på egen adresse: endringer fra den samlede siden (`X-HN-App`) i `ADMIN_WRITES` gir 403 ([grunnsti.md](grunnsti.md)). |
 | `src/body.js` | Leser kroppen i forespørsler med en hard grense på antall byte. JSON-kroppen er alltid et objekt eller en liste. |
-| `src/outbound.js` | Kall til andre tjenester med en tidsgrense: 15 sekunder, 5 for nøklene til innloggingen og 60 for turlister og spor fra appen. Går den ut, svarer API-et 504. |
+| `src/outbound.js` | Kall til andre tjenester med en tidsgrense: 15 sekunder, 5 for nøklene til innloggingen og 60 for turlister og spor fra appen. Går den ut, svarer API-et 504. En ukjent nøkkel-id i innloggingen henter nøklene høyst én gang i minuttet (`src/access.js`). |
 | `src/extsync.js` | Klubbpiloter: tolking av sidene fra kilden, rådataene fra sidene og innstillingen for klubben. |
 | `src/weather.js` | Modellvær til turene fra værtjenesten: dagene til køen der, flyttingen og `GET /api/wx` (beslutning 0021 og 0025). |
 | `src/forecast.js` | Værvarsel per rute og dag fra i dag til seks døgn fram, termikktopp fra soundingen, det som var varslet, og jobben «forecast» (beslutning 0023). |

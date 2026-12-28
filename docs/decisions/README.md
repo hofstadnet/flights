@@ -8,10 +8,10 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0002](0002-cloudflare-access.md) | Cloudflare Access foran hele siden | Vedtatt, endret av [0006](0006-apen-forside-og-personvern.md) og [0008](0008-tilgang-gis-i-appen.md) |
 | [0003](0003-streng-csp-og-egne-biblioteker.md) | Streng CSP, Trusted Types og biblioteker fra egen opprinnelse | Vedtatt |
 | [0004](0004-data-om-klubbpiloter.md) | Data om klubbpiloter uten egne brukere | Vedtatt |
-| [0005](0005-flere-brukere-med-tilgangsliste.md) | Flere brukere med tilgangsliste | Vedtatt, endret av [0008](0008-tilgang-gis-i-appen.md) |
+| [0005](0005-flere-brukere-med-tilgangsliste.md) | Flere brukere med tilgangsliste | Erstattet av [0037](0037-konto-avgjor-tilgangen.md) |
 | [0006](0006-apen-forside-og-personvern.md) | Åpen forside og personvernside, Access foran API-et | Vedtatt, personvernsiden erstattet av [0029](0029-personvern-pa-hofstad-net.md) |
 | [0007](0007-valgfritt-design-fjord.md) | Valgfritt design «Fjord» ved siden av standarddesignet | Erstattet av 0035 |
-| [0008](0008-tilgang-gis-i-appen.md) | Tilgang gis i appen, og Workeren avgjør hvem som slipper inn | Vedtatt |
+| [0008](0008-tilgang-gis-i-appen.md) | Tilgang gis i appen, og Workeren avgjør hvem som slipper inn | Erstattet av [0037](0037-konto-avgjor-tilgangen.md) |
 | [0009](0009-bokmerket-laster-koden.md) | Bokmerket for kilden laster koden fra flyloggen | Vedtatt |
 | [0010](0010-konkurranser-fra-uoffisielle-kilder.md) | Konkurranser hentes fra kilder uten offisielt API | Vedtatt |
 | [0011](0011-sikkerhetskopi.md) | Sikkerhetskopi i egen bøtte | Vedtatt |
@@ -39,3 +39,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0034](0034-tekst-fra-startstedsregisteret.md) | Teksten om flystedene leses fra startstedsregisteret | Vedtatt |
 | [0035](0035-felles-utseende-fra-konto.md) | Toppfelt, meny, farger og skrift fra fellespakken i Konto | Vedtatt |
 | [0036](0036-ett-sted-per-fjell.md) | Ett startsted per fjell, med startene under og stedsnavnet som navn | Vedtatt |
+| [0037](0037-konto-avgjor-tilgangen.md) | Konto avgjør tilgangen, og administrasjonen brukes bare på egen adresse | Vedtatt |

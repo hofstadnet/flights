@@ -1,7 +1,8 @@
 # 0008: Tilgang gis i appen
 
 - **Status:** Vedtatt. Endrer [0005](0005-flere-brukere-med-tilgangsliste.md) og
-  [0002](0002-cloudflare-access.md).
+  [0002](0002-cloudflare-access.md). Erstattet av [0037](0037-konto-avgjor-tilgangen.md): tilgang gis i Konto, og
+  tilgangene i appen (`access_invites`) brukes ikke lenger.
 
 ## Bakgrunn
 Tilgangslisten i [0005](0005-flere-brukere-med-tilgangsliste.md) var en GitHub-secret (`ALLOWED_USERS`) som måtte

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { clubArea } from '../../src/clubarea.js';
-import { emailHash } from '../../src/access.js';
+import { emailHash, clearKontoCache } from '../../src/access.js';
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -21,8 +21,7 @@ const REGISTER = [
 async function setup() {
   const DB = fakeD1();
   DB.raw.exec(`CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT); CREATE TABLE users (id TEXT PRIMARY KEY, club TEXT);
-    CREATE TABLE clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT); CREATE TABLE flights (id TEXT PRIMARY KEY, owner TEXT, visibility TEXT, data TEXT);
-    CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY);`);
+    CREATE TABLE clubs (id TEXT PRIMARY KEY, name TEXT, short TEXT); CREATE TABLE flights (id TEXT PRIMARY KEY, owner TEXT, visibility TEXT, data TEXT);`);
   const user = async (email, id, club) => { DB.raw.prepare('INSERT INTO user_emails VALUES (?, ?)').run(await emailHash(email), id); DB.raw.prepare('INSERT INTO users VALUES (?, ?)').run(id, club); };
   await user('a@example.invalid', 'a', 'k1'); await user('b@example.invalid', 'b', 'k1'); await user('c@example.invalid', 'c', null);
   DB.raw.prepare('INSERT INTO clubs VALUES (?, ?, ?)').run('k1', 'Prøveklubben', 'PK');
@@ -32,13 +31,23 @@ async function setup() {
   for (let n = 0; n < 6; n++) fly('a', 'privat', 'testkollen');
   fly('a', 'klubb', 'provelia'); fly('b', 'offentlig', 'provelia'); fly('b', 'klubb', 'provelia');
   fly('b', 'klubb', 'eget-sted'); fly('b', 'klubb', 'eget-sted'); fly('b', 'klubb', 'eget-sted'); fly('b', 'klubb', 'eget-sted');
-  return { DB, ALLOWED_USERS: 'b@example.invalid;c@example.invalid', OWNER_EMAIL: 'a@example.invalid' };
+  clearKontoCache();
+  // Tilgangen kommer fra Konto (oppdiktet): b og c har Flylogg, a er eieren
+  const ACCOUNT = { access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && ['b@example.invalid', 'c@example.invalid'].includes(email) }) };
+  return { DB, ACCOUNT, OWNER_EMAIL: 'a@example.invalid' };
 }
 
 test('klubbens område: hovedstarten i registeret med flest delte turer, uten private turer og egne steder', async () => {
   const env = await setup();
   assert.deepEqual(await clubArea(env, ' A@example.invalid ', REGISTER), { club: 'PK', site: 'provelia', name: 'Prøvelia', lat: 61.1235, lon: 10.6543 });
   assert.deepEqual((await clubArea(env, 'b@example.invalid', REGISTER)).site, 'provelia');
+});
+
+test('klubbens område: svarer ikke Konto, får bare eieren svar', async () => {
+  const env = await setup();
+  env.ACCOUNT = { access: async () => { throw new Error('nede'); } };
+  assert.equal(await clubArea(env, 'b@example.invalid', REGISTER), null);
+  assert.equal((await clubArea(env, 'a@example.invalid', REGISTER)).site, 'provelia');
 });
 
 test('klubbens område: null uten klubb, uten tilgang, uten nok turer og for tull', async () => {

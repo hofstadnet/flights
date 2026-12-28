@@ -26,7 +26,8 @@ async function underApp(page, baseURL, user) {
   await page.route(`${APP}/**`, async (route) => {
     const u = new URL(route.request().url());
     if (!u.pathname.startsWith('/flylogg/')) return route.fulfill({ status: 404, body: '' });
-    const r = await route.fetch({ url: baseURL + u.pathname.slice('/flylogg'.length) + u.search, maxRedirects: 0 });
+    // Skallet setter X-HN-App på alt det sender videre (src/index.js i hofstadnet/app)
+    const r = await route.fetch({ url: baseURL + u.pathname.slice('/flylogg'.length) + u.search, maxRedirects: 0, headers: { ...route.request().headers(), 'x-hn-app': '1' } });
     return route.fulfill({ response: r });
   });
   // Under app er det åpne API-et og administrasjonen stoppet (som i skallet)
@@ -48,9 +49,10 @@ test('under app: tokener, administrasjon og bokmerket går til Flyloggs egen adr
   await underApp(page, baseURL, 'kristoffer');
   await page.goto(APP + '/flylogg/#/innstillinger');
   await expect(page.locator('#view h1')).toHaveText('Innstillinger');
-  // API og MCP: ingen «Henter …» som aldri blir ferdig, men en lenke dit tokenene lages
+  // API og MCP: ingen «Henter …» som aldri blir ferdig, men en lenke til Konto › Tokener på egen adresse
   await expect(page.locator('#tknew')).toHaveCount(0);
-  await expect(page.locator('#view a', { hasText: 'Åpne API og MCP' })).toHaveAttribute('href', OWN + '/?egen#/innstillinger');
+  await expect(page.locator('#tklist')).toHaveCount(0);
+  await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', OWN + '/konto/tokener');
   await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', OWN + '/?egen#/brukere');
   await expect(page.locator('#view a', { hasText: 'Åpne status' })).toHaveAttribute('href', OWN + '/?egen#/status');
   // Går man rett til administrasjonen, sier siden hvor den finnes, i stedet for en feil
@@ -71,8 +73,29 @@ test('på egen adresse: tokenene og administrasjonen er som før', async ({ page
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
   await page.evaluate(() => { location.hash = '#/innstillinger'; });
-  await expect(page.locator('#tknew')).toBeVisible();
+  await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', 'konto/tokener');
   await expect(page.locator('#tklist')).not.toContainText('Henter');
   await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', '#/brukere');
   await expect(page.locator('.pub-sites a', { hasText: 'Været' })).toHaveAttribute('href', 'https://wx.hofstad.net/');
+});
+
+test('under app: eierens administrasjon lenker til egen adresse, og serveren stopper den', async ({ page, baseURL }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await underApp(page, baseURL, 'kristoffer');
+  await page.goto(APP + '/flylogg/#/klubb');
+  await expect(page.locator('#view a', { hasText: 'Endre klubben' })).toHaveAttribute('href', OWN + '/?egen#/klubb');
+  await expect(page.locator('#cform')).toHaveCount(0);
+  await page.evaluate(() => { location.hash = '#/konkurranser'; });
+  await expect(page.locator('#view a', { hasText: 'Legg inn eller hent' })).toHaveAttribute('href', OWN + '/?egen#/konkurranser');
+  await expect(page.locator('#cadd')).toHaveCount(0);
+  await page.evaluate(() => { location.hash = '#/stedsnavn'; });
+  await expect(page.locator('#view')).toContainText('finnes bare på Flyloggs egen adresse');
+  // Serveren stopper endringen selv om noen sender den likevel, men egne innstillinger lagres. Kallene går rett til den
+  // lokale Workeren med hodet fra skallet, siden den oppdiktede verten ikke står i APP_ORIGINS.
+  const put = (path, data) => page.request.put(baseURL + '/api/' + path, { data, headers: { 'X-Flylogg': '1', Origin: baseURL, 'X-HN-App': '1' } });
+  const club = await put('club', { name: 'Ny', short: 'NY' }), prefs = await put('kv/prefs', { fraApp: true });
+  const r = { club: club.status(), error: (await club.json()).error, prefs: prefs.status() };
+  expect(r).toEqual({ club: 403, error: 'Brukes på flights.hofstad.net', prefs: 200 });
+  expect(problems).toEqual([]);
 });
