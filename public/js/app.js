@@ -56,7 +56,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const wing3d = (f) => {
     if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null };
     const w = isMine(f) ? wingById(f.wingId) : null;
-    return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null };
+    return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null, size: (w && w.size3d) || null };
   };
   // Henter formene for vingene og gir { shape, color } til View3D. Ukjente modeller uten egen farge får sporfargen (fallback).
   async function wings3d(list) {
@@ -4924,6 +4924,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <label data-own>Sjekk hver (måneder)<input type="number" name="checkMonths" min="1" max="60"></label>
         <label>Produsentens glidetall<input type="number" step="0.1" min="3" max="15" name="ld"></label>
         <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
+        <label>Størrelse i 3D<select name="size3d"><option value="">Fra navnet</option></select></label>
         <label class="wide">Farge i 3D<select name="col3d"><option value="">Produsentens standard</option></select><span class="muted small" id="col3hint">Fargevalgene produsenten har for modellen. Vingen vises med denne fargen i 3D-avspillingen.</span></label>
         <label data-col3>Hovedfarge<input type="color" name="col3a" value="#c8f238"></label>
         <label data-col3>Aksentfarge<input type="color" name="col3b" value="#12354a"></label>
@@ -4953,13 +4954,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Fargen i 3D: produsentens fargevalg for modellen (fra registeret over formene), eller egne farger
     const syncCol3 = () => $$('#wf [data-col3]').forEach((el) => { el.hidden = form.elements.col3d.value !== '__own'; });
     let col3Seq = 0;
-    async function loadCol3(cur) {
+    async function loadCol3(cur, curSize = form.elements.size3d.value) {
       const seq = ++col3Seq, m = regModels.find((x) => regName(x).toLowerCase() === form.elements.wmodel.value.trim().toLowerCase());
       const text = form.elements.wname.value.trim() || (m ? regName(m) : '');
       const sel = form.elements.col3d;
       const shape = text || m ? await Store.wingShapes([{ text, model: m ? m.id : null }]).then((x) => x[0]).catch(() => null) : null;
       if (seq !== col3Seq) return;
       const names = shape && shape.colorSrc !== 'ingen' ? shape.colors.map((c) => c.n) : [];
+      const ss = form.elements.size3d, sizes = (shape && shape.sizes) || [];
+      ss.replaceChildren(new Option(shape && shape.size && sizes.length ? `Fra navnet (${shape.size})` : 'Fra navnet', ''), ...sizes.map((n) => new Option(n, n)));
+      ss.value = sizes.includes(curSize) ? curSize : '';
       sel.replaceChildren(new Option(names.length ? `Produsentens standard (${names[0]})` : 'Produsentens standard', ''), ...names.map((n) => new Option(n, n)), new Option('Egne farger', '__own'));
       if (typeof cur === 'string' && names.includes(cur)) sel.value = cur;
       else if (cur && typeof cur === 'object' && Array.isArray(cur.c)) { sel.value = '__own'; form.elements.col3a.value = cur.c[0] || '#c8f238'; form.elements.col3b.value = cur.c[1] || '#12354a'; }
@@ -4981,7 +4985,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
       const cur = v.model && regModels.find((x) => x.id === v.model);
       form.elements.wmodel.value = cur ? regName(cur) : '';
-      syncOwn(); loadCol3(v.colors3d || ''); $('#dlg').showModal();
+      syncOwn(); loadCol3(v.colors3d || '', v.size3d || ''); $('#dlg').showModal();
     };
     $('#add').onclick = () => openWing(null);
     $$('[data-lwgo]').forEach((b) => b.onclick = async () => {
@@ -5008,6 +5012,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         aliases: d.aliases.split(',').map((x) => x.trim()).filter(Boolean),
         since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
         checkMonths: +d.checkMonths || 24, active: egen && !d.until });
+      if (d.size3d) w.size3d = d.size3d; else delete w.size3d;
       if (d.col3d === '__own') w.colors3d = { c: [d.col3a, d.col3b] }; else if (d.col3d) w.colors3d = d.col3d; else delete w.colors3d;
       Store.saveWings(list); route();
     };

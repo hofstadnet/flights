@@ -34,14 +34,13 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.15, p: [[0.6, 1], [0.6, 0.77], [0.69, 0.4]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.12], [0.985, 0.07]] },
   ],
-  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): vingen er delt i to farger. A (sone 1)
-  // dekker den ene halvdelen og framkanten på den andre, B (sone 4) resten av den andre halvdelen og bakkanten på den
-  // første. Grensen går fra framkanten midt på og ut langs framkanten som en fjellkam, med en bred stripe (sone 2) og en
-  // tynn linje (sone 3) langs. Ikke speilet (sg). Kontrollert mot fargebildene på modellsidene fra samme vinkel.
+  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): B (sone 4) dekker framkanten og A
+  // (sone 1) resten, likt på begge halvdeler. B er bredest midt på (med et hakk) og smalner mot
+  // tuppene. En bred stripe (sone 2) ligger bak grensen og en tynn linje (sone 3) i den. Kontrollert mot flybilder.
   ozsplit: [
-    { t: 'poly', sg: 1, z: 3, p: [[-1.01, 1.01], [-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3], [1.01, 1.01]] },
-    { t: 'seg', sg: 1, z: 1, w: 0.25, p: [[-0.03, -0.07], [0.02, 0.04], [-0.01, 0.14], [0.07, 0.24], [0.14, 0.19], [0.27, 0.28], [0.39, 0.22], [0.57, 0.26], [0.73, 0.21], [0.98, 0.24]] },
-    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3]] },
+    { t: 'poly', z: 3, p: [[-0.01, -0.01], [-0.01, 0.52], [0.04, 0.48], [0.08, 0.38], [0.14, 0.42], [0.25, 0.36], [0.4, 0.32], [0.55, 0.26], [0.7, 0.2], [0.85, 0.15], [1.01, 0.12], [1.01, -0.01]] },
+    { t: 'seg', z: 1, w: 0.22, p: [[-0.01, 0.59], [0.04, 0.55], [0.08, 0.45], [0.14, 0.49], [0.25, 0.43], [0.4, 0.39], [0.55, 0.33], [0.7, 0.27], [0.85, 0.22], [1.01, 0.19]] },
+    { t: 'seg', z: 2, w: 0.04, p: [[-0.01, 0.52], [0.04, 0.48], [0.08, 0.38], [0.14, 0.42], [0.25, 0.36], [0.4, 0.32], [0.55, 0.26], [0.7, 0.2], [0.85, 0.15], [1.01, 0.12]] },
   ],
   // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
   novate: [
@@ -57,11 +56,11 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.22, p: [[0.12, 0], [0.45, 0.45], [0.95, 1]] },
     { t: 'seg', z: 2, w: 0.07, p: [[0.2, 0], [0.52, 0.42], [1.01, 0.95]] },
   ],
-  // Advance 2012–2022 (Alpha, Epsilon, Sigma, Iota, Xi): tuppene i aksentfargen fra omtrent tre firedeler av spennet,
-  // med en skrå grense og en hvit linje langs den
+  // Advance 2012–2022 (Alpha, Epsilon, Sigma, Iota, Xi): usymmetrisk, med aksentfargen bare på den ene tuppen (ikke
+  // speilet) og framkanten i den tredje fargen. Kontrollert mot fargesidene i produktpresentasjonene fra Advance.
   advtips: [
-    { t: 'poly', z: 1, p: [[0.7, -0.01], [0.78, 1.01], [1.01, 1.01], [1.01, -0.01]] },
-    { t: 'seg', z: 2, w: 0.05, p: [[0.7, 0], [0.78, 1]] },
+    { t: 'poly', sg: 1, z: 1, p: [[-1.01, -0.01], [-0.48, -0.01], [-0.36, 1.01], [-1.01, 1.01]] },
+    { t: 'box', z: 2, a: [0, 1.01], v: [-0.01, 0.08] },
   ],
   // Advance Alpha 5: et bredt bånd på skrå fra framkanten ved den ene tuppen til bakkanten ved den andre (ikke speilet)
   diag: [{ t: 'seg', sg: 1, z: 1, w: 0.7, p: [[-0.85, 0], [0.85, 1]] }],
@@ -73,21 +72,29 @@ export const PATTERNS = {
   // Et bredt bånd langs hele framkanten (Independence Pioneer, Swing Mistral 4, BGD Base)
   lefront: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.35], [0.5, 0.33], [1.01, 0.25], [1.01, -0.01]] }],
   // Lys framkant med sagtenner bakover (Swing Mistral 7)
-  lesaw: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.3], [0.1, 0.22], [0.2, 0.3], [0.3, 0.22], [0.4, 0.3], [0.5, 0.22], [0.6, 0.3], [0.7, 0.22], [0.8, 0.3], [0.9, 0.22], [1.01, 0.3], [1.01, -0.01]] }],
-  // Swing Mirage 2 RS: bånd langs framkanten som blir bredere og dekker tuppene, med en pil i aksent 2 ved tuppen
-  leband: [
-    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.22], [0.55, 0.26], [0.78, 0.5], [0.85, 1.01], [1.01, 1.01], [1.01, -0.01]] },
-    { t: 'poly', z: 2, p: [[0.6, 0.55], [0.72, 0.5], [0.68, 0.78]] },
+  lesaw: [
+    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.42], [0.1, 0.32], [0.2, 0.42], [0.3, 0.32], [0.4, 0.42], [0.5, 0.32], [0.6, 0.42], [0.7, 0.32], [0.8, 0.42], [0.9, 0.32], [1.01, 0.42], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.05, p: [[0, 0.45], [0.1, 0.35], [0.2, 0.45], [0.3, 0.35], [0.4, 0.45], [0.5, 0.35], [0.6, 0.45], [0.7, 0.35], [0.8, 0.45], [0.9, 0.35], [1.01, 0.45]] },
   ],
-  // Gin Explorer: et skrått bånd nær hver tupp
-  tipdiag: [{ t: 'seg', z: 1, w: 0.3, p: [[0.68, 0], [0.84, 1]] }],
-  // BGD (Adam, Epic, Cure): korte blokker i flere farger på tvers av cellene, og en hvit linje langs spennet midt i korden
+  // Swing Mirage 2 RS: fargen 2 langs hele framkanten, den ene tuppen i farge 2 med en skrå stripe i farge 3, den andre
+  // tuppen i farge 3. Ikke speilet (sg). Kontrollert mot produktbildene og bilder fra Kristoffer (Flash, Nightshade).
+  mirage2: [
+    { t: 'poly', sg: 1, z: 1, p: [[-1.01, -0.01], [-1.01, 0.16], [1.01, 0.16], [1.01, -0.01]] },
+    { t: 'poly', sg: 1, z: 1, p: [[0.6, -0.01], [0.5, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'seg', sg: 1, z: 2, w: 0.25, p: [[0.55, 1.02], [0.85, 0.12]] },
+    { t: 'poly', sg: 1, z: 2, p: [[-1.01, 0.1], [-0.68, 0.1], [-0.55, 1.01], [-1.01, 1.01]] },
+  ],
+  // Gin Explorer: et rødt bånd langs framkanten over det meste av spennet, som slutter på skrå før tuppen. Etter
+  // fargesiden i infopakken fra Gin.
+  tipdiag: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.28], [0.55, 0.3], [0.78, 0.55], [0.86, 0.55], [0.7, -0.01]] }],
+  // BGD (Adam, Epic, Cure): korte blokker i flere farger på tvers av cellene, og en hvit stripe på skrå over hele
+  // spennet, fra framkanten ved den ene tuppen mot bakkanten ved den andre (ikke speilet). Etter bildene hos BGD.
   blocks: [
     { t: 'box', z: 1, a: [0.08, 0.2], v: [0, 0.45] }, { t: 'box', z: 2, a: [0.2, 0.3], v: [0.55, 1.01] },
     { t: 'box', z: 1, a: [0.36, 0.5], v: [0.5, 1.01] }, { t: 'box', z: 2, a: [0.44, 0.56], v: [0, 0.4] },
     { t: 'box', z: 1, a: [0.64, 0.76], v: [0, 0.5] }, { t: 'box', z: 2, a: [0.72, 0.86], v: [0.55, 1.01] },
     { t: 'box', z: 1, a: [0.88, 1.01], v: [0.3, 0.8] },
-    { t: 'box', z: 'u', a: [0, 1.01], v: [0.48, 0.52] },
+    { t: 'seg', sg: 1, z: 'u', w: 0.07, p: [[-1.01, 0.72], [0, 0.42], [1.01, 0.08]] },
   ],
   // BGD Magic: flammer inn fra bakkanten i aksentfargen
   flames: [
@@ -102,12 +109,12 @@ export const PATTERNS = {
     { t: 'seg', z: 2, w: 0.1, p: [[0.35, 0.3], [0.6, 0.42], [1.01, 0.48]] },
     { t: 'seg', z: 3, w: 0.1, p: [[0.42, 0.42], [0.62, 0.58], [1.01, 0.64]] },
   ],
-  // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
+  // Nova Bantam: mest petrol, med en hvit skrå stripe på hver halvdel (fra framkanten midt ut mot bakkanten nær tuppen),
+  // hvite tupper og et limebånd på tvers over hele korden nær hver tupp, oppe og under. Etter produktbildet hos Nova.
   bands: [
-    { t: 'box', z: 'u', a: [0, 1], v: [0, 0.2], s: 'tb' },
-    { t: 'box', z: 'u', a: [0, 1], v: [0.8, 1], s: 'tb' },
-    { t: 'box', z: 0, a: [0, 1], v: [0.2, 0.8], s: 'b' },
-    { t: 'box', z: 1, a: [0.6, 0.69], v: [0, 1], s: 'tb' },
+    { t: 'box', z: 1, a: [0, 0.84], v: [-0.01, 1.01], s: 'tb' },
+    { t: 'seg', z: 0, w: 0.28, p: [[0.28, -0.02], [0.6, 1.02]], s: 'tb' },
+    { t: 'box', z: 2, a: [0.7, 0.79], v: [-0.01, 1.01], s: 'tb' },
   ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
@@ -132,12 +139,12 @@ export const SHAPES = {
   'nova.bantam': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam (28.12.2026)',
     sizes: { 10: [12, 7.3, 5.8, 2.0, 3.55, 0.9], 12: [14, 7.9, 6.3, 2.2, 3.95, 1.0], 14: [16.6, 8.5, 6.9, 2.34, 4.49, 1.1] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'nova.bantam-2': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam-2 (28.12.2026)',
     sizes: { 12: [14.4, 8.0, 6.4, 2.2, 4.3, 0.5], 14: [16.2, 8.6, 7.0, 2.4, 4.5, 0.5] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'phi.maestro-3-light': {
     cells: 76, def: '21', design: 'flags', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
@@ -416,12 +423,12 @@ export const SHAPES = {
     colors: [],
   },
   'swing.mirage-2-rs': {
-    cells: 27, def: '11', design: 'leband', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
+    cells: 27, def: '11', design: 'mirage2', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
     sizes: { '8.5': [7.8, 5.4, 4.5, null, null, null], '9.5': [8.8, 5.8, 4.8, null, null, null], '11': [10.5, 6.3, 5.2, null, null, null], '13': [12.5, 6.9, 5.7, null, null, null], '15': [15, 7.6, 6.3, null, null, null], 'Twin 17': [17, 8, 6.6, null, null, null] },
     colors: [
-      { n: 'Nightshade', c: ['#244351', '#E41716', '#F1EEEC'], u: '#735D4E' },
-      { n: 'Flash', c: ['#7DB135', '#0474AB', '#8C2A3F'], u: '#655849' },
-      { n: 'Berry', c: ['#A6284A', '#799D34', '#1E3732'], u: '#64674D' },
+      { n: 'Nightshade', c: ['#244351', '#E8461E', '#F1EEEC'], u: '#ECEAE6' },
+      { n: 'Flash', c: ['#8CC63F', '#1E9AD6', '#C8285A'], u: '#EEF4D8' },
+      { n: 'Berry', c: ['#A6284A', '#799D34', '#1E3732'], u: '#ECEAE6' },
       { n: 'PRO-Design', c: ['#007DB8', '#395463', '#F1EEEC'], u: '#EEECE7' },
     ],
   },
@@ -458,7 +465,7 @@ export const SHAPES = {
     ],
   },
   'bgd.base': {
-    cells: 46, def: 'M', design: 'lefront', src: 'https://www.flybgd.com/en/paragliders/base--paraglider-2021-1185-0.html (28.12.2026)',
+    cells: 46, def: 'M', design: 'blocks', src: 'https://www.flybgd.com/en/paragliders/base--paraglider-2021-1185-0.html (28.12.2026)',
     sizes: { S: [22.6, 11.2, 8.7, 2.5, 7.1, null], M: [25, 11.8, 9.2, 2.6, 7.2, null], ML: [26.3, 12.1, 9.4, 2.7, 7.4, null], L: [27.6, 12.4, 9.6, 2.7, 7.8, null] },
     colors: [
       { n: 'glacier', c: ['#58C0DE', '#A21980', '#395AA5'], u: '#DCDDDC' },
@@ -768,12 +775,13 @@ const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9.]+/g, '');
  * Formen og fargene for en vingetekst («Swing Mirage 2 RS 9.5 (Flash)»). Gir
  * { id, name, size, known, dims, cells, minChord, pattern, colors, color } der color er fargevalget som brukes:
  * pilotens eget (pick), et fargevalg som er nevnt i teksten, eller produsentens standard. known: målene er fra produsenten.
- * fix: rettede koblinger (som matchGlider), model: valgt modell (id i registeret), pick: navnet på et fargevalg eller egne farger { c, u }.
+ * fix: rettede koblinger (som matchGlider), model: valgt modell (id i registeret), pick: navnet på et fargevalg eller egne farger { c, u },
+ * size: valgt størrelse (går foran størrelsen i teksten). sizes: størrelsene modellen har i registeret.
  */
-export function shapeFor(text, { fix = null, pick = null, model: mid = null } = {}) {
-  const g = matchGlider(text, fix);
+export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null } = {}) {
+  const g0 = matchGlider(text, fix), g = pickSize ? { ...g0, size: String(pickSize) } : g0;
   // Valgt modell fra Utstyr går foran koblingen av teksten. Størrelsen leses fortsatt av teksten.
-  const m = mid && modelById(mid) ? { id: mid, size: g.id === mid ? g.size : g.size || null } : g;
+  const m = mid && modelById(mid) ? { id: mid, size: g.size || null } : g;
   const model = m.id ? modelById(m.id) : null;
   const s = m.id ? SHAPES[m.id] : null;
   const name = model ? `${model.brand} ${model.model}` : '';
@@ -789,7 +797,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null } = 
   const named = (s.colors || []).find((c) => raw.includes(c.n.toLowerCase()));
   const picked = typeof pick === 'string' ? (s.colors || []).find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
-    id: m.id, name, size: keys.length ? size : m.size || null, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
+    id: m.id, name, size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
     pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors?.length ? s.colors : [NEUTRAL], color: picked || named || s.colors?.[0] || NEUTRAL, src: s.src,
     colorSrc: picked ? 'egen' : named ? 'navn' : s.colors?.length ? 'standard' : 'ingen',
   };
