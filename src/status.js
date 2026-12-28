@@ -286,7 +286,24 @@ export async function detail(env, rows, last, now = Date.now()) {
       return { id, state: jobState(id, j, now), last_at: isoMs(j?.at), ok_at: isoMs(j?.ok), ms: ms0(j?.ms), every_h: JOBS[id] <= 26 ? JOBS[id] : null, error: j?.error ? cleanError(j.error) : null };
     }),
     events,
+    ...(backfill(days).length ? { backfill: backfill(days) } : {}),
   };
+}
+
+/**
+ * Det som gjenstår å hente, for prognosen på Status (detail.backfill): klubbsporene som kilden har, men som ikke er
+ * lagret ennå (R2). per_day er det som faktisk ble lagret mellom de to siste målingene, også når det er 0, og
+ * bytes_per_unit snittet per fil i sporlageret.
+ */
+export function backfill(days) {
+  const m = days.map((x) => { try { return { day: x.day, ...JSON.parse(x.data) }; } catch { return null; } })
+    .filter((d) => d && Number.isInteger(d.extTracks) && Number.isInteger(d.extMissing)).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const now = m.at(-1), prev = m.at(-2);
+  if (!now) return [];
+  const gap = prev ? (Date.parse(now.day) - Date.parse(prev.day)) / DAY : 0;
+  const perDay = prev && gap > 0 ? Math.max(0, Math.round((now.extTracks - prev.extTracks) / gap)) : null;
+  const bytes = Number.isInteger(now.files) && now.files > 0 && Number.isInteger(now.fileBytes) ? Math.round(now.fileBytes / now.files) : null;
+  return [{ id: 'klubbspor', label: 'Klubbspor', done: now.extTracks, total: now.extTracks + now.extMissing, per_day: perDay, rows_per_unit: 0, bytes_per_unit: bytes, store: 'r2' }];
 }
 
 /** Sender sammendraget. Uten binding sendes ingenting. Egen frist, så sendingen aldri holder på resten. */
