@@ -49,6 +49,7 @@ import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 import { clubArea } from './clubarea.js';
+import { launchSectors } from './launchsectors.js';
 import { produktRoutes } from './produkt.js';
 import { adminViaApp, ownerHere } from './appguard.js';
 
@@ -618,6 +619,13 @@ export class FlightsAccess extends WorkerEntrypoint {
   async launchesNear(lat, lon, km, ele) {
     const cfg = await loadSources(this.env);
     return launchesNear(cfgAt(cfg, 'register.sites') || [], lat, lon, km ?? undefined, ele ?? null);
+  }
+  /**
+   * Retningene det kan startes i, per startsted (src/launchsectors.js), så Flyvær i Været kan regne på stasjonene som
+   * står på starten: [{ id, name, lat, lon, elevation_m, sectors: [{ from, to, quality }] }]. Ingenting om piloter.
+   */
+  async launchSectors() {
+    return launchSectors(this.env.DB, cfgAt(await loadSources(this.env), 'register.sites') || []);
   }
   /** Området til klubben personen er med i (src/clubarea.js), så Flyvær i Været kan starte der. */
   async clubArea(email) {

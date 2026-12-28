@@ -882,6 +882,10 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 - Flyvær i Været starter i området til klubben din: Været spør `FlightsAccess.clubArea(email)` (`src/clubarea.js`) og får
   kortnavnet på klubben og hovedstarten i registeret som klubbens turer oftest er fløyet fra (bare turer delt med klubben
   eller alle, minst tre), eller null. Ingen turer, tall eller andre piloter går ut, og Været lagrer det ikke.
+- Flyvær i Været bruker retningene fra startstedene: Været spør `FlightsAccess.launchSectors()` (`src/launchsectors.js`)
+  og får sektorene per startsted ut fra startene i teksten om stedet (god eller mulig, 45° per retning; «ikke egnet»
+  tas ikke med). En værstasjon på starten (innen 500 m og 150 m høyde) uten egne sektorer får sektorene til stedet.
+  Ingen tekst, turer eller piloter går ut.
 - Har registeret lite tekst om stedet (ingen farer og ingen tekst om starten), eller ikke noe om det i det hele tatt,
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
