@@ -42,6 +42,20 @@ export const PATTERNS = {
     { t: 'seg', sg: 1, z: 1, w: 0.22, p: [[-0.08, 0.96], [-0.03, 0.7], [0.06, 0.73], [0.14, 0.5], [0.24, 0.55], [0.37, 0.37], [0.47, 0.4], [0.63, 0.25], [0.79, 0.22], [1.01, 0.1]] },
     { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-0.05, 1.01], [0.0, 0.74], [0.07, 0.78], [0.16, 0.55], [0.24, 0.6], [0.38, 0.42], [0.47, 0.45], [0.64, 0.3], [0.79, 0.27], [1.01, 0.15]] },
   ],
+  // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
+  novate: [
+    { t: 'poly', z: 1, p: [[0, 0.8], [0.12, 0.76], [0.2, 0.82], [0.32, 0.74], [0.42, 0.8], [0.55, 0.7], [0.65, 0.77], [0.78, 0.66], [0.88, 0.72], [1.01, 0.6], [1.01, 1.01], [0, 1.01]] },
+  ],
+  // Nova Mentor 3 og Ion 3: aksentfargen ut mot tuppene med en takket grense (lyn), og en lys stripe langs den
+  novatips: [
+    { t: 'poly', z: 1, p: [[0.5, -0.01], [0.42, 0.35], [0.55, 0.42], [0.47, 0.75], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.12, p: [[0.48, 0], [0.4, 0.35], [0.53, 0.42], [0.45, 0.75], [0.58, 1]] },
+  ],
+  // Nova Mentor 4 og Ion 4: et lyst bånd på skrå fra framkanten midt på ut mot bakkanten ved tuppen, med en aksentlinje
+  novaband: [
+    { t: 'seg', z: 1, w: 0.22, p: [[0.12, 0], [0.45, 0.45], [0.95, 1]] },
+    { t: 'seg', z: 2, w: 0.07, p: [[0.2, 0], [0.52, 0.42], [1.01, 0.95]] },
+  ],
   // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
   bands: [
     { t: 'box', z: 'u', a: [0, 1], v: [0, 0.2], s: 'tb' },
@@ -102,6 +116,64 @@ export const SHAPES = {
       { n: 'bordeaux/royal', c: ['#6E2A3A', '#1C9BE0'] },
     ],
   },
+  // Nova (tidligere modeller): mål fra produsentens tekniske data, farge og mønster fra produsentens bilde av modellen
+  'nova.mentor': {
+    cells: 53, def: 'M', design: 'novate', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor (28.12.2026)',
+    sizes: { XXS: [21.68, 10.86, 8.61, 2.49, 6.62, 0.62], XS: [24, 11.42, 9.06, 2.6, 6.97, 0.65], S: [26.33, 11.96, 9.48, 2.72, 7.3, 0.68], M: [28.65, 12.48, 9.89, 2.84, 7.61, 0.71], L: [30.96, 12.97, 10.28, 2.95, 7.91, 0.74] },
+    colors: [
+      { n: 'Rød', c: ['#C81E2A', '#7E0F1C'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.mentor-2': {
+    cells: 51, def: 'M', design: 'novate', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-2 (28.12.2026)',
+    sizes: { XXS: [21.68, 10.86, 8.46, 2.49, 6.27, 0.62], XS: [24, 11.42, 8.9, 2.6, 6.6, 0.65], S: [26.33, 11.96, 9.32, 2.72, 6.91, 0.68], M: [28.65, 12.48, 9.72, 2.84, 7.21, 0.71], L: [30.96, 12.97, 10.11, 2.95, 7.49, 0.74] },
+    colors: [
+      { n: 'Gul/oransje', c: ['#F5B800', '#F05A14'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.mentor-3': {
+    cells: 51, def: 'M', design: 'novatips', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-3 (28.12.2026)',
+    sizes: { XXS: [21.68, 10.86, 8.46, 2.49, null, 0.62], XS: [24, 11.42, 8.9, 2.6, null, 0.65], S: [26.33, 11.96, 9.32, 2.72, null, 0.68], M: [28.65, 12.48, 9.72, 2.84, null, 0.71], L: [30.96, 12.97, 10.11, 2.95, null, 0.74] },
+    colors: [
+      { n: 'Rosa/blå', c: ['#E8336B', '#123E7A', '#FFFFFF'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.mentor-4': {
+    cells: 55, def: 'M', design: 'novaband', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-4 (28.12.2026)',
+    sizes: { XS: [23.78, 11.36, 8.97, 2.59, 6.56, 0.63], S: [26.09, 11.89, 9.4, 2.71, 6.87, 0.66], M: [28.39, 12.41, 9.8, 2.83, 7.17, 0.69], L: [30.68, 12.9, 10.19, 2.94, 7.45, 0.72] },
+    colors: [
+      { n: 'Gull/oransje', c: ['#E0A21C', '#FFFFFF', '#F06A14'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.ion-2': {
+    cells: 45, def: 'M', design: 'novate', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-2 (28.12.2026)',
+    sizes: { XXS: [22.67, 10.77, 8.23, 2.63, 6.3, 0.65], XS: [25.05, 11.33, 8.65, 2.76, 6.62, 0.68], S: [27.28, 11.82, 9.06, 2.88, 6.91, 0.71], M: [29.6, 12.31, 9.4, 3, 7.2, 0.74], L: [32.02, 12.8, 9.78, 3.12, 7.49, 0.77] },
+    colors: [
+      { n: 'Gul/oransje', c: ['#F2C200', '#F0641E'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.ion-3': {
+    cells: 49, def: 'M', design: 'novatips', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-3 (28.12.2026)',
+    sizes: { XXS: [22.1, 10.61, 8.17, 2.56, 6.22, 0.74], XS: [24.59, 11.19, 8.62, 2.7, 6.56, 0.78], S: [26.99, 11.73, 8.99, 2.83, 6.89, 0.82], M: [29.44, 12.25, 9.39, 2.95, 7.18, 0.86], L: [32.06, 12.78, 9.8, 3.08, 7.49, 0.89] },
+    colors: [
+      { n: 'Blå/lime', c: ['#1F3FD0', '#9CD12A', '#FFFFFF'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.ion-4': {
+    cells: null, def: 'M', design: 'novaband', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-4 (28.12.2026)',
+    sizes: { XS: [24.31, 11.21, 8.44, 2.7, 6.57, 0.63], S: [26.69, 11.72, 8.82, 2.83, 6.87, 0.66], M: [29.12, 12.24, 9.22, 2.95, 7.17, 0.68], L: [31.71, 12.78, 9.62, 3.08, 7.49, 0.71] },
+    colors: [
+      { n: 'Petrol/gul', c: ['#139A9A', '#FFFFFF', '#F2D40C'], u: '#F4F4F4' },
+    ],
+  },
+  'nova.factor-2': {
+    cells: 63, def: 'M', design: 'novate', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor-2 (28.12.2026)',
+    sizes: { XS: [21.83, 11.47, 8.78, 2.38, 6.64, 0.6], S: [24.3, 12.1, 9.27, 2.52, 7.01, 0.64], M: [26.36, 12.61, 9.65, 2.62, 7.3, 0.66], L: [28.79, 13.17, 10.09, 2.74, 7.63, 0.69] },
+    colors: [
+      { n: 'Oransje', c: ['#F25A1E', '#B8350E'], u: '#F4F4F4' },
+    ],
+  },
+
   // Ozone 2012–2021: delt i to farger (fargebildene på modellsidene). Fargekoden er sonene A, stripe, linje, B.
   'ozone.buzz-z3': {
     cells: 45, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z3 (28.12.2026)',
