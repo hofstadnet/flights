@@ -213,11 +213,11 @@
       geo.computeVertexNormals();
       cache.set(key, geo);
     }
-    // Mønsteret males i en tekstur (512 × 256), så stripene blir skarpe uten flere trekanter. Annenhver celle er litt mørkere.
-    const tkey = JSON.stringify([shape.design, shape.cells, col]);
+    // Mønsteret males i en tekstur (512 × 256, halvparten for de andre pilotene), så stripene blir skarpe uten flere trekanter. Annenhver celle er litt mørkere.
+    const tkey = JSON.stringify([shape.design, shape.cells, col, lite]);
     let tex = cache.get(tkey);
     if (!tex) {
-      const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const W = lite ? 256 : 512, H = lite ? 128 : 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const cx = cv.getContext('2d'), img = cx.createImageData(W, H), rgb = new Map();
       // Fargene er alltid #rrggbb (fra oppsettet eller pilotfargen)
       const rgbOf = (h) => { if (!rgb.has(h)) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h)), x = m ? parseInt(m[1], 16) : 0x999999; rgb.set(h, [x >> 16, (x >> 8) & 255, x & 255]); } return rgb.get(h); };
