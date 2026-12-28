@@ -124,7 +124,8 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   for (const id of Object.keys(JOBS)) if (id !== 'move') raw.prepare('INSERT INTO app_kv VALUES (?, ?)').run('job:' + id, JSON.stringify({ at: now - 6e4, ok: now - 6e4, error: null }));
   raw.prepare("INSERT INTO app_kv VALUES ('job:report', ?)").run(JSON.stringify({ at: now, ok: null, error: 'tidsavbrudd' }));
   raw.prepare("INSERT INTO metrics_api VALUES (?, 'flights', 100, 0, 2, 12000, 900, NULL)").run(day);
-  raw.prepare("INSERT INTO metrics_daily VALUES (?, ?, ?)").run(day, JSON.stringify({ dbBytes: 5000, flights: 10, extFlights: 90, users: 3 }), now);
+  raw.prepare("INSERT INTO metrics_daily VALUES (?, ?, ?)").run(day, JSON.stringify({ dbBytes: 5000, flights: 10, extFlights: 90, users: 3, extTracks: 40, extMissing: 60, files: 50, fileBytes: 500000 }), now);
+  raw.prepare("INSERT INTO metrics_daily VALUES (?, ?, ?)").run(new Date(now - 86400e3).toISOString().slice(0, 10), JSON.stringify({ dbBytes: 5000, flights: 10, extFlights: 90, users: 3, extTracks: 40, extMissing: 60 }), now - 86400e3);
   raw.prepare("INSERT OR REPLACE INTO app_kv VALUES ('job:weather', ?)").run(JSON.stringify({ at: now - 6e4, ok: now - 4e6, error: 'svar 503 fra https://kilde.example.invalid/x?y=1' }));
   raw.prepare("INSERT INTO audit (at, user_id, action, target) VALUES (?, 'u-eier', 'token.create', 'Hemmelig navn')").run(now - 1000);
   raw.prepare("INSERT INTO audit (at, user_id, action, target) VALUES (?, 'u-annen', 'flight.delete', 'Pilot Testesen')").run(now - 2000);
@@ -133,6 +134,8 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   assert.equal(s0.detail.jobs.find((j) => j.id === 'weather').error, 'svar 503 fra [adresse]');
   assert.deepEqual(s0.detail.events.filter((e) => e.kind === 'audit').map((e) => [e.action, e.by]), [['token.create', 'owner'], ['flight.delete', 'user']]);
   assert.equal(s0.detail.api_days[0].requests, 100);
+  // Klubbsporene som gjenstår, for prognosen: ingen lagret siste døgn gir per_day 0, ikke null
+  assert.deepEqual(s0.detail.backfill, [{ id: 'klubbspor', label: 'Klubbspor', done: 40, total: 100, per_day: 0, rows_per_unit: 0, bytes_per_unit: 10000, store: 'r2' }]);
   for (const bad of ['Hemmelig', 'Testesen', 'u-eier', 'example.invalid']) assert.ok(!JSON.stringify(s0).includes(bad), bad);
   raw.exec("DELETE FROM audit; UPDATE app_kv SET value = '" + JSON.stringify({ at: now - 6e4, ok: now - 6e4, error: null }) + "' WHERE key = 'job:weather'");
   const s = await snapshot({ DB }, now);
@@ -168,4 +171,16 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   await assert.rejects(sendStatus({ DB, STATUS: { report: async () => undefined } }, { now }), /ingen kvittering/);
   assert.equal(got.length, 1);
   await assert.rejects(sendStatus({ DB, STATUS: { report: () => new Promise(() => {}) } }, { now, timeoutMs: 20 }), /tidsavbrudd/);
+});
+
+test('backfill: lagret per døgn mellom de to siste målingene, og ingenting uten tall for klubbsporene', async () => {
+  const { backfill } = await import('../../src/status.js');
+  const row = (day, d) => ({ day, data: JSON.stringify(d) });
+  assert.deepEqual(backfill([]), []);
+  assert.deepEqual(backfill([row('2026-07-10', { flights: 1 })]), []);
+  const one = backfill([row('2026-07-10', { extTracks: 10, extMissing: 5 })])[0];
+  assert.equal(one.per_day, null, 'én måling gir ingen takt');
+  assert.equal(one.bytes_per_unit, null);
+  const b = backfill([row('2026-07-12', { extTracks: 30, extMissing: 70, files: 4, fileBytes: 1000 }), row('2026-07-10', { extTracks: 10, extMissing: 90 }), { day: '2026-07-11', data: 'ikke json' }])[0];
+  assert.deepEqual(b, { id: 'klubbspor', label: 'Klubbspor', done: 30, total: 100, per_day: 10, rows_per_unit: 0, bytes_per_unit: 250, store: 'r2' });
 });
