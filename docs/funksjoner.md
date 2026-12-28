@@ -895,6 +895,22 @@ det vurderes på nytt mot beslutning 0004.
   piloten så, eller hvorfor noen valgte som de gjorde.
 - Ingenting lagres: alt regnes ut i nettleseren fra sporene.
 
+## Kart
+
+- «Kart» i menyen (`#/kart`, under Fellesskap) viser startstedene og turene i ett kart, med fullskjerm. Flysteder er
+  fortsatt lista over steder med tall; Kart er for å se hvor det flys og finne et sted eller en tur på kartet.
+- Startstedene fra startstedsdatabasen hentes bare for utsnittet (`GET /api/flsites?bbox=sør,vest,nord,øst&z=zoom`,
+  `sitesInBox` i `src/flsites.js`). Er det over 400 i utsnittet, slår Workeren dem sammen i ruter på ca. 56 skjermpunkter
+  med antall; trykk på en rute zoomer inn. Navnet er vårt (godkjent sted, ellers navnet fra `startnames`) med kommunen.
+  Startsteder innen 400 m av et kjent flysted vises bare som det kjente stedet. Trykk på en start åpner stedssiden.
+- Turene er de du kan se (dine, eller «Alle jeg ser»: også de andre har delt med klubben eller alle), samlet per
+  startsted med antall. Grupper som ville ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
+  rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
+  (`?vis=alle&ar=2026&omrade=norge`).
+- Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per
+  tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
+  og luftrom er lag som kan slås på.
+
 ## Flysteder og dagsvisning
 
 - Flysteder er gruppert etter land og fylke, med søk og valg av land. Land, fylke og kommune slås opp fra koordinatene

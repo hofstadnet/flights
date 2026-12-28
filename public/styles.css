@@ -1428,3 +1428,25 @@ details.hn-fold > summary h2 { margin: 0; }
 details.hn-fold { overflow-x: auto; }
 :where(details.hn-fold) { border: 1px solid var(--rule); border-radius: 12px; padding: 0 16px; margin: 10px 0; background: var(--surface); }
 :where(details.hn-fold > summary) { cursor: pointer; padding: 13px 0; font-weight: 600; }
+
+/* Kart (#/kart): startsteder og turer i ett kart. Grupper av startsteder er hvite ringer med antall, turene grønne. */
+.kart-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.kmap { height: min(72vh, 780px); min-height: 380px; }
+.kart-card { position: relative; overflow: hidden; }
+.kart-card:fullscreen .kmap, .kart-card.pseudo-fs .kmap { flex: 1 1 auto; height: auto !important; min-height: 0; }
+.kcl, .kfl { display: grid; place-items: center; border-radius: 50%; font: 700 12px/1 var(--font, system-ui), sans-serif; box-shadow: 0 2px 6px rgb(0 0 0 / .25); }
+.kcl { background: rgb(255 255 255 / .92); color: var(--marine); border: 2px solid var(--marine); }
+.kfl { background: var(--lime); color: var(--marine); border: 2px solid var(--marine); cursor: pointer; }
+.kcl span, .kfl span { pointer-events: none; }
+.kart-legend { margin-top: 8px; }
+.kl { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--marine); vertical-align: -2px; margin-right: 2px; }
+.kl-f { background: var(--lime); }
+.kl-s { background: #fff; width: 9px; height: 9px; border-width: 1.5px; }
+.kl-c { background: #fff; width: 14px; height: 14px; }
+@media (max-width: 700px) {
+  .kart-filters { width: 100%; }
+  .kart-filters .seg { flex: 1 1 100%; }
+  .kart-filters .seg button { flex: 1; }
+  .kart-filters select { flex: 1 1 40%; }
+  .kmap { height: calc(100dvh - 300px); min-height: 340px; }
+}

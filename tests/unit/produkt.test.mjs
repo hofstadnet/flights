@@ -112,7 +112,7 @@ test('meny: Debrief bare for Admin (eieren eller Admin i Konto), og /me sier hve
   }
   const r = await call(EIER, '/produkt/v1/meny');
   check('meny', r.json);
-  assert.ok(r.json.items.length <= 12);
+  assert.ok(r.json.items.length <= 14);
   assert.ok(r.json.items.every((x) => !('admin' in x)));
   // Admin i Konto er ikke eieren: eierens administrasjon er fortsatt stengt
   assert.equal((await call(ADMIN, '/me')).json.user.owner, false);
@@ -125,7 +125,7 @@ test('meny: følger kontrakten, høyst ett hovedpunkt, og kan mellomlagres priva
   assert.equal(r.json.items.filter((x) => x.primary).length, 1);
   // Samme punkter og grupper som Flyloggs egen sidemeny, med ikon på alle
   assert.deepEqual(r.json.items.map((x) => `${x.group}/${x.id}`), ['Meg/oversikt', 'Meg/logg', 'Meg/turer', 'Meg/utstyr', 'Meg/oppgaver',
-    'Fellesskap/sok', 'Fellesskap/dag', 'Fellesskap/klubb', 'Fellesskap/konkurranser', 'Fellesskap/flysteder', 'Meg/innstillinger']);
+    'Fellesskap/sok', 'Fellesskap/dag', 'Fellesskap/klubb', 'Fellesskap/konkurranser', 'Fellesskap/kart', 'Fellesskap/flysteder', 'Meg/innstillinger']);
   assert.ok(r.json.items.every((x) => x.icon));
   assert.deepEqual(r.json.items.filter((x) => x.tab).map((x) => x.id), ['oversikt', 'turer', 'dag']);
   assert.equal(r.headers.get('Cache-Control'), 'private, max-age=60');

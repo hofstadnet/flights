@@ -13,7 +13,7 @@
       "type": "object", "required": ["v", "items"], "additionalProperties": false,
       "properties": {
         "v": { "const": 1 },
-        "items": { "type": "array", "maxItems": 12, "items": { "type": "object", "required": ["id", "label", "href"], "additionalProperties": false,
+        "items": { "type": "array", "maxItems": 14, "items": { "type": "object", "required": ["id", "label", "href"], "additionalProperties": false,
           "properties": { "id": { "$ref": "#/$defs/id" }, "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" }, "primary": { "type": "boolean" }, "tab": { "type": "boolean", "$comment": "Står i bunnmenyen på mobil. Høyst tre ved siden av primary" },
             "icon": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "$comment": "Navnet på ikonet i fellespakken (konto/shell/v1/icons.js)" },
             "group": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^<>]*$", "$comment": "Overskriften punktet står under i menyen. Gruppene vises i den rekkefølgen de først dukker opp" } } } }

@@ -1,0 +1,62 @@
+// Kart (#/kart): startstedene hentes for utsnittet og samles når kartet er zoomet ut, turene står per startsted, og
+// sporene vises når få turer er i utsnittet. Oppdiktede steder og turer.
+import { test, expect } from '@playwright/test';
+import { track, igc } from './fixtures.mjs';
+import { resetData } from './reset.mjs';
+
+test.beforeAll(() => resetData());
+
+const HOME = { lat: 66.31, lon: 14.11, alt: 700 }; // langt fra de andre testene, ikke et ekte startsted
+
+test('kartet starter ved turene, viser sporene og samler startstedene når det zoomes ut', async ({ page }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  // Mange startsteder i et felt, og ett ved turene
+  const sites = Array.from({ length: 450 }, (_, i) => ({ startId: String(791000 + i), countryId: '160', name: 'Kartfelt ' + i, lat: 64 + (i % 30) * 0.02, lon: 12 + Math.floor(i / 30) * 0.02 }));
+  sites.push({ startId: '791999', countryId: '160', name: 'Kartnabben', lat: 66.33, lon: 14.15 });
+  expect((await page.evaluate((s) => Store.flSites.save(s), sites)).saved).toBe(451);
+  await page.evaluate(() => { location.hash = '#/logg'; });
+  await page.setInputFiles('#files', [0, 1].map((i) => ({ name: `kart${i}.igc`, mimeType: 'application/octet-stream',
+    buffer: Buffer.from(igc(track({ start: HOME, minutes: 30, seed: 300 + i, t0: Date.UTC(2025, 5, 10 + i, 10) }))) })));
+  await page.locator('#saveAll').click();
+  await page.waitForFunction(() => location.hash.startsWith('#/tur'));
+
+  await page.goto('/#/kart');
+  await expect(page.locator('#view h1')).toHaveText('Kart');
+  await expect(page.locator('.side [data-nav="kart"]')).toHaveAttribute('aria-current', 'page');
+  // Klubbens område: rundt startstedet med flest turer, med de to turene og sporene deres
+  await expect(page.locator('#kmap .kfl')).toHaveText('2');
+  await expect(page.locator('#kmap path.leaflet-interactive')).toHaveCount(2);
+  // Startstedet ved turene, med vårt navn i lista over steder i utsnittet
+  const near = await page.evaluate(() => Store.flSites.box([66.2, 14, 66.4, 14.3], 11));
+  expect(near.sites.map((x) => x.name)).toContain('Kartnabben');
+  // Hele Norge: feltet er samlet i grupper med antall, og ingen spor
+  await page.locator('#karea').selectOption('norge');
+  await expect(page).toHaveURL(/#\/kart\?omrade=norge$/);
+  await expect(page.locator('#kmap .kcl').first()).toBeVisible();
+  await expect(page.locator('#kmap path.leaflet-interactive')).toHaveCount(0);
+  const counted = await page.$$eval('#kmap .kcl', (l) => l.reduce((s, x) => s + Number(x.textContent.replace(/\s/g, '')), 0));
+  expect(counted).toBeGreaterThan(100);
+  // Året med turene
+  await page.locator('#kyear').selectOption('2025');
+  await expect(page.locator('#kmap .kfl')).toHaveText('2');
+  expect(problems).toEqual([]);
+});
+
+test('Kart står i «Mer» på mobil', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.locator('#tabmore').click();
+  await page.locator('#moremenu [data-nav="kart"]').click();
+  await expect(page.locator('#view h1')).toHaveText('Kart');
+  await expect(page.locator('#kmap')).toBeVisible();
+  await ctx.close();
+});
