@@ -673,7 +673,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const tabs = [['oversikt'], ['turer'], ['logg'], ['dag', 'Dag']];
     const rest = $$('.side nav [data-nav]').map((a) => [a.dataset.nav]).filter(([k]) => !tabs.some(([t]) => t === k));
     menu.id = 'moremenu'; menu.className = 'moremenu'; menu.hidden = true;
-    menu.append(...[...rest, ['innstillinger', 'Innstillinger']].map(([k, t]) => link(k, t)));
+    menu.append(...[...rest, ['innstillinger', 'Innstillinger i Flylogg']].map(([k, t]) => link(k, t)));
     more.type = 'button'; more.id = 'tabmore'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'moremenu');
     const ico = document.createElement('span'), label = document.createElement('span');
     ico.className = 'dots'; ico.setAttribute('aria-hidden', 'true'); label.textContent = 'Mer';
@@ -783,7 +783,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Sider som bare virker på Flyloggs egen adresse: administrasjonen, stedene og koblingen til appen (docs/grunnsti.md)
   const OWN_ONLY = { brukere: 'Brukere og klubber', status: 'Status for Flylogg', app: APP_NAME, stedsnavn: 'Stedsnavn' };
   function pageOwnOnly(page) {
-    view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${OWN_ONLY[page]}</h1></header>
+    view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger i Flylogg</a> › ${OWN_ONLY[page]}</h1></header>
       <section class="card"><p>Denne siden finnes bare på Flyloggs egen adresse.</p><p>${ownOnly(location.hash, 'Åpne der', 'btn primary')}</p></section>`;
   }
 
@@ -3439,7 +3439,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const cname = (id) => (clubs.find((c) => c.id === id) || {}).name || id;
     const reqs = users.filter((u) => u.request);
     view.innerHTML = `
-      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › Brukere</h1></header>
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger i Flylogg</a> › Brukere</h1></header>
       ${reqs.length ? `<section class="card"><h2>Forespørsler</h2><table class="tbl"><tbody>${reqs.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>vil bli med i ${esc(cname(u.request))}</td>
         <td class="muted">${new Date(u.requestAt).toLocaleDateString('nb-NO')}</td>
         <td class="r nowrap"><button class="btn sm primary" data-approve="${esc(u.id)}" data-club="${esc(u.request)}">Godkjenn</button> <button class="btn sm" data-reject="${esc(u.id)}">Avslå</button></td></tr>`).join('')}</tbody></table></section>` : ''}
@@ -3507,7 +3507,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const broken = s.jobs.filter((j) => j.state === 'failed' || j.state === 'late');
     const jobRow = (j) => `<tr><td>${esc(JOB_TEXT[j.id] || j.id)}</td><td><span class="badge job-${JOB_STATE[j.state][0]}">${JOB_STATE[j.state][1]}</span></td><td class="nowrap muted">${j.ok ? when(j.ok) : '–'}</td><td class="muted">${jobInfo(j)}</td></tr>`;
     view.innerHTML = `
-      <header class="page-head"><div><div class="crumbs"><a href="#/innstillinger">Innstillinger</a> /</div><h1>Status</h1></div><span class="sp"></span>
+      <header class="page-head"><div><div class="crumbs"><a href="#/innstillinger">Innstillinger i Flylogg</a> /</div><h1>Status</h1></div><span class="sp"></span>
         <span class="muted small">${now ? 'Målt ' + when(now.at) : 'Ikke målt ennå'}</span><button class="btn sm" id="stmeasure">Mål nå</button></header>
       ${broken.length ? `<p class="alert" role="alert">${broken.map((j) => `${esc(JOB_TEXT[j.id] || j.id)}: ${JOB_STATE[j.state][1].toLowerCase()}`).join(' · ')}. Se «Faste jobber» under.</p>` : ''}
       ${hot.length ? `<p class="alert" role="alert">Uvanlig mange feil: ${hot.map((k) => KIND[k].toLowerCase()).join(' og ')}. Se hvilke deler det gjelder under «Svartider siste 7 dager».</p>` : ''}
@@ -6196,7 +6196,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     try { st = await (await pgApi('/status')).json(); } catch (e) { toast(e.message); }
     if (stale()) return;
     view.innerHTML = `
-      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${APP_NAME}</h1></header>
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger i Flylogg</a> › ${APP_NAME}</h1></header>
       ${q.get('ok') ? `<div class="alert ok">Koblet til ${APP_NAME}.</div>` : q.get('feil') ? `<div class="alert">Koblingen ble ikke laget. ${esc(PG_ERRORS[q.get('feil')] || `(${q.get('feil')})`)}</div>` : ''}
       <section class="card">
         <h2>Kobling</h2>
@@ -6870,7 +6870,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Bokmerket henter alltid koden fra Flyloggs egen adresse (OWN), også under den samlede siden
     const code = window.HN_BOOKMARK(OWN, false, bm), full = window.HN_BOOKMARK(OWN, true, bm);
     view.innerHTML = `
-      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${EXT_NAME}</h1></header>
+      <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger i Flylogg</a> › ${EXT_NAME}</h1></header>
       <section class="card">
         <h2>Hent turene dine</h2>
         <ol class="steps">
@@ -7421,7 +7421,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const n = (await Store.allFlights()).filter((f) => isMine(f) && f.extRef?.tripId).length;
     if (stale()) return;
     view.innerHTML = `
-      <header class="page-head"><h1>Innstillinger</h1></header>
+      <header class="page-head"><h1>Innstillinger i Flylogg</h1></header>
+      <p class="muted small">Kontoen, nivået, lys eller mørk visning og tokenene for alle sidene står i <a href="konto/">Innstillinger i Konto</a>. Brukere og tilgang står i Admin der.</p>
       <section class="card"><h2>Konto</h2>
         <p>${esc(me.fullName || me.name || 'Pilot')}</p>
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>

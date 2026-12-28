@@ -582,8 +582,8 @@ test('en side som forlates mens den laster, tegner ikke over den neste', async (
   await page.waitForTimeout(500);
   await page.evaluate(() => { location.hash = '#/innstillinger'; });
   await page.waitForTimeout(8000);
-  await expect(page.locator('#view h1').first()).toHaveText('Innstillinger');
-  expect(await page.evaluate(() => [...window.e2eSeen].filter((t) => t !== 'Innstillinger')), 'tursiden tegnet over Innstillinger').toEqual([]);
+  await expect(page.locator('#view h1').first()).toHaveText('Innstillinger i Flylogg');
+  expect(await page.evaluate(() => [...window.e2eSeen].filter((t) => t !== 'Innstillinger i Flylogg')), 'tursiden tegnet over Innstillinger').toEqual([]);
   await noProblems();
   await page.unroute('**/api/tracks/**');
 });
