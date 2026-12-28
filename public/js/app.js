@@ -41,6 +41,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // ---------- Vinger ----------
   const wings = () => Store.wings();
   const wingById = (id) => wings().find((w) => w.id === id);
+  // Vingen i 3D: teksten gir målene (View3D.wingShape), fargene fra egen vinge under Utstyr når de er valgt
+  const wing3d = (f) => { const w = wingById(f.wingId); return { text: (w && w.name) || f.gliderInFile || '', colors: (w && w.colors3d) || null }; };
   function matchWing(name) {
     if (!name) return null;
     const n = name.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -2251,7 +2253,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er siden forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(an.points)), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, wing: wing3d(f), others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: wing3d(c.f) })) });
       // Siden er forlatt, eller et nytt bygg er startet, mens 3D ble bygget
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
@@ -3197,7 +3199,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er dagen forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(shown.flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: wing3d(c.f) })) });
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
