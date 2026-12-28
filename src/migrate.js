@@ -90,6 +90,18 @@ export const EXT = [
         WHERE fl_club IS NOT NULL AND scope IS NULL ON CONFLICT(owner, pilot_id, club_id) DO NOTHING`).bind(Date.now()).run();
     },
   },
+  {
+    // Kopier med samme spor men andre tall hos kilden (markTrackCopies i src/ext.js): pilotene som har slike turer fra før,
+    // regnes ut på nytt av den faste jobben for summene, som merker kopiene. Eieren sa ja 28.12.2026.
+    id: '2026-12-28-kopier-med-samme-spor',
+    heavy: true,
+    run: async (db) => {
+      await db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE sums IS NOT NULL AND (owner, id) IN
+        (SELECT f.owner, f.pilot_id FROM ext_track_stats s CROSS JOIN ext_flights f ON f.owner = s.owner AND f.id = s.id
+          WHERE f.copy_of IS NULL AND f.has_track = 1 AND json_extract(s.data, '$.dur') > 0
+          GROUP BY f.owner, f.pilot_id, f.date, json_extract(s.data, '$.dur'), json_extract(s.data, '$.to'), json_extract(s.data, '$.ld') HAVING COUNT(*) > 1)`).run();
+    },
+  },
 ];
 
 /** Nivået på skjemaet: hvor mange steg som har slettet noe eldre kode bruker. Versjonene publiseres med taggen
