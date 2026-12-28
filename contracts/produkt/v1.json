@@ -42,8 +42,12 @@
     },
     "kort": {
       "type": "object", "required": ["v", "cards"], "additionalProperties": false,
-      "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } } }
+      "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } },
+        "steps": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/step" }, "$comment": "Valgfri: stegene i «Kom i gang» på «I dag» for en ny bruker. Skallet viser dem i rekkefølgen delene står i, og hopp over lagres i Konto (komigang)" } }
     },
+    "step": { "type": "object", "required": ["id", "title", "href", "done"], "additionalProperties": false,
+      "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/label" }, "label": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Teksten på knappen" },
+        "note": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" }, "done": { "type": "boolean" } } },
     "sok": {
       "type": "object", "required": ["v", "hits"], "additionalProperties": false,
       "properties": { "v": { "const": 1 }, "hits": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["kind", "label", "href"], "additionalProperties": false,
