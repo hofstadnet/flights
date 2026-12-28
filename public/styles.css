@@ -668,6 +668,8 @@ details summary { cursor: pointer; padding: 4px 0; }
 @container (max-width: 1199px) {
   .tbl .badge.vis .vis-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Når kortet er bredt nok, står klokkeslettet på samme linje som datoen, så radene blir én linje høye */
+@container (min-width: 1000px) { .tbl .fdate { white-space: nowrap; } }
 @container (min-width: 600px) and (max-width: 959px) {
   .tbl .t-hide { display: none; }
   .tbl.rows th, .tbl.rows td { padding-left: 8px; padding-right: 8px; }
