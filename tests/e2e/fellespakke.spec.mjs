@@ -33,7 +33,7 @@ test('med fellespakken: felles meny med alle punktene, sidemenyen skjult, og Per
   await login(page, 'kristoffer');
   await expect(page.locator('body')).toHaveClass(/hn-shell/);
   await expect(page.locator('[data-hn-top]')).toHaveText('Toppfelt flylogg');
-  await expect(page.locator('.hn-nav a:not(.hn-me-b)')).toHaveText(['Oversikt', 'Logg tur', 'Turer', 'Utstyr', 'Oppgaver', 'Søk', 'Dagsvisning', 'Klubb', 'Konkurranser', 'Flysteder', 'Innstillinger']);
+  await expect(page.locator('.hn-nav a:not(.hn-me-b)')).toHaveText(['Oversikt', 'Logg tur', 'Turer', 'Utstyr', 'Oppgaver', 'Søk', 'Dagsvisning', 'Klubb', 'Konkurranser', 'Flysteder', 'Innstillinger i Flylogg']);
   await expect(page.locator('.shell > .side')).toBeHidden();
   await expect(page.locator('#tabbar')).toBeHidden();
   await expect(page.locator('#app-foot')).toBeVisible();
@@ -42,7 +42,7 @@ test('med fellespakken: felles meny med alle punktene, sidemenyen skjult, og Per
   await page.evaluate(() => { location.hash = '#/utvikling'; });
   await expect(page.locator('.hn-nav a[aria-current="page"]')).toHaveText('Oversikt');
   await page.locator('.hn-nav a', { hasText: 'Innstillinger' }).click();
-  await expect(page.locator('#view h1')).toHaveText('Innstillinger');
+  await expect(page.locator('#view h1')).toHaveText('Innstillinger i Flylogg');
   await expect(page.locator('[data-design-set]')).toHaveCount(0);
   // Logg ut i den felles menyen logger ut som før, og rydder det lokale
   await page.locator('.hn-nav a[aria-label="Logg ut"]').click();

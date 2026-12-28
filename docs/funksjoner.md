@@ -117,7 +117,7 @@ Henting av turene krever et abonnement i appen. Uten det svarer appen 403, og fl
 ## Kilden
 
 «Kilden» er den andre flyloggen turene hentes fra. Den har ikke noe API ennå, så flyloggen henter
-turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen.
+turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der.
 
 - Bokmerket kjører hos kilden i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
   innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
@@ -347,7 +347,7 @@ Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet.
 
 ## API og MCP
 
-`src/publicapi.js`. Personlige tokener lages og trekkes tilbake i Konto › Tokener (`konto/tokener`), og Innstillinger
+`src/publicapi.js`. Personlige tokener lages og trekkes tilbake i Konto › Innstillinger (`konto/`, tokenene), og Innstillinger
 lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
 
 - De gamle tokenene fra Flylogg (`fll_…`) lages ikke lenger: `POST /api/tokens` svarer 410 og viser til Konto. De som

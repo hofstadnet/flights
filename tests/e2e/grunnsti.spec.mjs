@@ -48,7 +48,7 @@ test('under app: tokener, administrasjon og bokmerket går til Flyloggs egen adr
   page.on('pageerror', (e) => problems.push(e.message));
   await underApp(page, baseURL, 'kristoffer');
   await page.goto(APP + '/flylogg/#/innstillinger');
-  await expect(page.locator('#view h1')).toHaveText('Innstillinger');
+  await expect(page.locator('#view h1')).toHaveText('Innstillinger i Flylogg');
   // API og MCP: ingen «Henter …» som aldri blir ferdig, men en lenke til Konto › Tokener på egen adresse
   await expect(page.locator('#tknew')).toHaveCount(0);
   await expect(page.locator('#tklist')).toHaveCount(0);
