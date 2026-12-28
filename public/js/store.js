@@ -202,6 +202,8 @@
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
+    // Den felles utloggingen (shell/v1/local.js) rydder det som er meldt fra om. Her bare det som må skje først.
+    prepareLogout() { leaving = true; dropShared(); window.HnSso?.clear(); },
     async logout() {
       leaving = true; dropShared(); await clearLocal();
       // Hintet om innlogging gjelder alle sidene på domenet (js/sso.js), og fjernes før Access logger ut overalt

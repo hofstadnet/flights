@@ -7763,7 +7763,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     setSidebarAvatar(null);
     Store.profile.get().then((p) => setSidebarAvatar(p.avatar), () => {});
     $('#logout').onclick = () => { if (mayLeave()) Store.logout(); };
-    // Logg ut i den felles menyen (fellespakken) rydder det lokale som Logg ut i sidemenyen
+    // Logg ut i den felles menyen (fellespakken, shell/v1/local.js) spør her først. Vil man bli fordi noe ikke er lagret,
+    // slettes ingenting. Lytteren under er reserven når pakken ikke er lastet.
+    (window.hnLeaveChecks ||= []).push(() => { if (!mayLeave()) return false; Store.prepareLogout(); return true; });
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('.hn-nav a[href$="/cdn-cgi/access/logout"]');
       if (!a) return;
