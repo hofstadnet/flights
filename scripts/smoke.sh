@@ -27,4 +27,13 @@ check '/?egen' 200
 check /personvern 301
 check /api/v1/health 200 '.jobs | type == "object"'
 check /api/v1/me 401
+
+# Den samlede siden (app.hofstad.net), der brukerne bruker Flylogg over bindingen. Bare når APP_SMOKE er satt (ci.yml og
+# rollback.yml), så en lokal kjøring mot en annen adresse ikke treffer den. Feiler den, rulles Workeren tilbake som ellers.
+if [ -n "${APP_SMOKE:-}" ]; then
+  base="$APP_SMOKE"
+  check /flylogg/ 200
+  # Svaret lages av Workeren (ikke en statisk fil), så det viser at bindingen fra skallet virker. /api/ er bak innloggingen.
+  check /flylogg/sources.json 200 'type == "object"'
+fi
 exit "$fail"

@@ -298,10 +298,12 @@ jobs:
           echo "Publiseringstokenet: ${days} dager igjen"
 
       # Siden og API-et svarer etter publiseringen: forsiden 200, /personvern 301, helsesjekken 200 med JSON, og
-      # /api/v1/me 401 uten token. Prøver i opptil to minutter, fordi en ny versjon kan bruke litt tid på å nå ut.
+      # /api/v1/me 401 uten token, og Flylogg på den samlede siden (app.hofstad.net/flylogg/). Prøver i opptil to minutter, fordi en ny versjon kan bruke litt tid på å nå ut.
       - id: smoke
         name: Røyktest
         if: steps.ready.outputs.ready == 'true'
+        env:
+          APP_SMOKE: https://app.hofstad.net
         run: bash scripts/smoke.sh https://flights.hofstad.net
 
       # Svarer den nye versjonen feil, går Workeren tilbake til versjonen fra før, og jobben feiler. Databasen endres ikke.
@@ -312,6 +314,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
           VERSION: ${{ steps.before.outputs.version }}
           SHA: ${{ github.sha }}
+          APP_SMOKE: https://app.hofstad.net
         run: |
           npx wrangler rollback "$VERSION" --message "Røyktesten feilet for ${SHA:0:7}" --yes
           echo "::error::Røyktesten feilet. Workeren er satt tilbake til $VERSION. Se docs/drift.md."

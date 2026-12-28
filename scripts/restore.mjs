@@ -3,6 +3,7 @@
 //   node scripts/restore.mjs <dag>.json.gz [tabell …] > gjenopprett.sql     brukertabellene fra én dag
 //   node scripts/restore.mjs manifest.json > skjema.sql                      tabellene i en kopi av klubbdataene
 //   node scripts/restore.mjs manifest.json --keys [tabell …]                 delene som skal lastes ned
+//   node scripts/restore.mjs manifest.json --plan                            tabellene, databasen hver skal til, og antall rader
 //   node scripts/restore.mjs <tabell>/<nnnn>.ndjson.gz > del.sql             én del av klubbdataene
 import { readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
@@ -36,10 +37,18 @@ export function manifestSql({ tables, indexes = [] }, only = []) {
   const picked = Object.entries(tables).filter(([t]) => !only.length || only.includes(t));
   return [...picked.map(([, x]) => create(x.sql)), ...onTables(indexes, picked.map(([t]) => t))].join('\n') + '\n';
 }
+/** Hvilken database hver tabell i kopien av klubbdataene skal tilbake til, fra feltet db i manifestet (DB: flights,
+ *  EXT_DB: flights-ext), med antall rader å sammenligne med. Også places og place_starts, som hører til flights. */
+export const DATABASES = { DB: 'flights', EXT_DB: 'flights-ext' };
+export const manifestPlan = ({ tables }) => Object.entries(tables).map(([t, x]) => {
+  const db = DATABASES[x.db || (t.startsWith('ext_') ? 'EXT_DB' : 'DB')];
+  if (!db) throw new Error(`Ukjent database for ${t} i manifestet`);
+  return { table: name(t), db, rows: Number.isInteger(x.rows) ? x.rows : null };
+});
 export const manifestKeys = ({ tables }, only = []) => Object.entries(tables).filter(([t]) => !only.length || only.includes(t)).flatMap(([, x]) => x.parts.map((p) => p.key));
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const [file, ...rest] = process.argv.slice(2), keys = rest.includes('--keys'), only = rest.filter((x) => x !== '--keys');
+  const [file, ...rest] = process.argv.slice(2), keys = rest.includes('--keys'), only = rest.filter((x) => x !== '--keys' && x !== '--plan');
   if (!file) { console.error('Bruk: node scripts/restore.mjs <dag>.json.gz | manifest.json [--keys] | <tabell>/<nnnn>.ndjson.gz [tabell …]'); process.exit(1); }
   if (file.endsWith('.ndjson.gz')) process.stdout.write(partToSql(basename(dirname(file)), gunzipSync(readFileSync(file)).toString('utf8')));
   else if (file.endsWith('.json.gz')) {
@@ -49,6 +58,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   }
   else {
     const m = JSON.parse(readFileSync(file, 'utf8'));
-    process.stdout.write(keys ? manifestKeys(m, only).join('\n') + '\n' : manifestSql(m, only));
+    if (rest.includes('--plan')) process.stdout.write(manifestPlan(m).map((x) => `${x.table} ${x.db} ${x.rows ?? ''}`.trim()).join('\n') + '\n');
+    else process.stdout.write(keys ? manifestKeys(m, only).join('\n') + '\n' : manifestSql(m, only));
   }
 }

@@ -16,8 +16,12 @@ import { generated } from './db.js';
 
 const DAY = 864e5, KEEP = 30 * DAY, WEEK = 7 * DAY, STALE = 14 * DAY;
 export const KEEP_DB = 31 * DAY, KEEP_EXT = 35 * DAY;
+// app_kv har oppsettet som bare står i databasen (kildene, beslutning 0031, og merket for flyttingen «ext:db»). Tilstanden
+// til jobbene, låsene og merket for skjemaet er ikke med (KV_SKIP): de lages på nytt, og en gammel lås ville stoppet jobbene.
 // access_invites er ikke med: tabellen brukes ikke lenger (beslutning 0037).
-export const TABLES = ['users', 'user_emails', 'clubs', 'avatars', 'kv', 'flights', 'club_requests'];
+export const TABLES = ['users', 'user_emails', 'clubs', 'avatars', 'kv', 'flights', 'club_requests', 'app_kv'];
+export const KV_SKIP = /^(job:|lock:|migrate:lock$|schema$)/;
+const keep = (t, row) => t !== 'app_kv' || !KV_SKIP.test(String(row.key));
 // ext_pilot_sites er summer som regnes ut på nytt, og er ikke med. ext_track_stats er analysen av sporene, som tar lang
 // tid i nettleseren, og er med. Tabellene leses fra EXT_DB når de er flyttet dit (beslutning 0014), ellers fra DB. Startstedene (fl_*) er alltid i DB.
 export const EXT_TABLES = ['ext_clubs', 'ext_sync', 'ext_blocked', 'ext_start_scans', 'ext_pilots', 'fl_sites', 'fl_nocoord', 'fl_suggestions', 'places', 'place_starts', 'ext_track_stats', 'ext_flights', 'ext_pilot_clubs'];
@@ -85,7 +89,7 @@ async function dump(db) {
     const gen = await patient(() => generated(db, t));
     for (let at = 0; ;) {
       const { results } = await page(db, t, at, 500);
-      for (const { _rowid, ...row } of results) { tables[t].push(strip(row, gen)); at = _rowid; }
+      for (const { _rowid, ...row } of results) { if (keep(t, row)) tables[t].push(strip(row, gen)); at = _rowid; }
       if (results.length < 500) break;
     }
   }

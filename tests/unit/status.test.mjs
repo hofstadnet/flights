@@ -162,7 +162,10 @@ test('sammendraget til den felles statussiden har bare tilstander og tall, og se
   assert.ok(valid(bare), 'uten data: ' + JSON.stringify(valid.errors));
   assert.equal(await sendStatus({ DB }, { now }), 'ingen binding');
   const got = [];
-  assert.equal(await sendStatus({ DB, STATUS: { report: async (x) => { got.push(x); } } }, { now }), 'ok');
+  assert.equal(await sendStatus({ DB, STATUS: { report: async (x) => { got.push(x); return { ok: true }; } } }, { now }), 'ok');
+  // Bare en positiv kvittering er levert (T20): avslag og tomt svar er feil i jobben
+  await assert.rejects(sendStatus({ DB, STATUS: { report: async () => ({ ok: false, error: 'kontrakt: state' }) } }, { now }), /avvist: kontrakt: state/);
+  await assert.rejects(sendStatus({ DB, STATUS: { report: async () => undefined } }, { now }), /ingen kvittering/);
   assert.equal(got.length, 1);
   await assert.rejects(sendStatus({ DB, STATUS: { report: () => new Promise(() => {}) } }, { now, timeoutMs: 20 }), /tidsavbrudd/);
 });
