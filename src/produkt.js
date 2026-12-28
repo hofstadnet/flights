@@ -87,7 +87,7 @@ async function myFlightsCard(env, me, sites, today) {
   };
 }
 
-// Klubben i dag: turene fra medlemmene i klubben som brukeren kan se, og klubbturene brukeren selv har hentet. Bare antall
+// Fløyet i dag (id klubben-i-dag): turene fra medlemmene i klubben som brukeren kan se, og klubbturene brukeren selv har hentet. Bare antall
 // piloter og lengste tur per startsted, ingen navn.
 async function clubTodayCard(env, me, sites, today) {
   const by = new Map();
@@ -109,9 +109,9 @@ async function clubTodayCard(env, me, sites, today) {
   if (!me.club && !hasExt) return null;
   const list = [...by.values()].sort((a, b) => b.pilots.size - a.pilots.size || b.best - a.best);
   const pilots = new Set(list.flatMap((x) => [...x.pilots])).size;
-  if (!list.length) return { id: 'klubben-i-dag', title: 'Klubben i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
+  if (!list.length) return { id: 'klubben-i-dag', title: 'Fløyet i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
   const card = {
-    id: 'klubben-i-dag', title: 'Klubben i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
+    id: 'klubben-i-dag', title: 'Fløyet i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
     rows: list.slice(0, LIMITS.rows).map((x) => ({ label: x.site, value: join(nOf(x.pilots.size, 'pilot', 'piloter'), x.best > 0 ? 'lengste ' + km(x.best) : ''), tone: 'ok' })),
   };
   // Mange i lufta: kortet kan bli toppfeltet i «I dag»
