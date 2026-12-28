@@ -86,7 +86,7 @@ Forsiden er åpen for alle ([beslutning 0006](decisions/0006-apen-forside-og-per
   feilmeldinger mens siden lastes.
 - Personvernet står i avsnittet Flylogg på den felles personvernsiden, https://hofstad.net/personvern/#flylogg
   ([beslutning 0029](decisions/0029-personvern-pa-hofstad-net.md)): hva som lagres, hvem som ser det, hvilke tjenester
-  siden bruker, og sletting. Den lenkes fra forsiden, fra sidemenyen i appen og fra Innstillinger › Konto, og
+  siden bruker, og sletting. Den lenkes fra forsiden, fra sidemenyen i appen og fra Innstillinger › Turene dine, og
   `/personvern` sendes dit (`public/_redirects`). Endres det som lagres eller hvilke tjenester siden bruker, lages en
   pull request i hofstadnet-web samtidig.
 
