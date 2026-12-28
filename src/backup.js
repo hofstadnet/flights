@@ -2,7 +2,7 @@
 // uker å hente inn.
 //   db/<dag>.json.gz              brukertabellene under, én fil per dag
 //   ext/<dag>/<tabell>/<nnnn>.ndjson.gz   klubbdataene, én rad per linje, i deler. Én full kopi per uke
-//   ext/<dag>/manifest.json       skrives når kopien er hel: tabellene, skjemaet og delene
+//   ext/<dag>/manifest.json       skrives når kopien er hel: tabellene, skjemaet og delene (antall rader og sha-256)
 //   t/…, img/…, x/…, raw/…        sporfilene, bildene, klubbsporene og rådataene fra kilden, byte for byte med metadata
 //   gone/<nøkkel>                 merke for en fil som er slettet på siden. Etter 30 dager slettes den fra kopien også.
 //   state/backup.json             hvor langt kopien har kommet, så arbeidet fordeles på flere kjøringer
@@ -45,6 +45,8 @@ function gzipWriter() {
   return { write: (text) => w.write(enc.encode(text)), done: async () => { await w.close(); return out; } };
 }
 const gzip = async (text) => { const z = gzipWriter(); await z.write(text); return z.done(); };
+/** sha-256 av en del, i manifestet, så en del som er endret eller byttet, stopper gjenopprettingen (scripts/restore.mjs). */
+const sha256 = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** CREATE TABLE for tabellene som finnes, så kopien kan legges inn i en tom database. */
 async function schemaOf(db, tables) {
@@ -134,12 +136,15 @@ async function extStep(env, st, now, rows) {
     const keys = keysOf(s.schema[t]), db = env[s.from?.[t] || 'DB'];
     const key = `ext/${s.snap}/${t}/${String(s.part).padStart(4, '0')}.ndjson.gz`, old = await to.head(key);
     let got;
-    if (old) got = { n: +old.customMetadata.rows, last: JSON.parse(old.customMetadata.last) }; // lagret før en kjøring stoppet
+    if (old) got = { n: +old.customMetadata.rows, last: JSON.parse(old.customMetadata.last), sha256: old.customMetadata.sha256 }; // lagret før en kjøring stoppet
     else {
       got = await part(db, t, s.after ?? (keys ? null : 0), keys);
-      if (got.n) await to.put(key, got.body, { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { rows: String(got.n), last: JSON.stringify(got.last) } });
+      if (got.n) {
+        got.sha256 = await sha256(got.body);
+        await to.put(key, got.body, { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { rows: String(got.n), last: JSON.stringify(got.last), sha256: got.sha256 } });
+      }
     }
-    if (got.n) { (s.tables[t] ||= []).push({ key, rows: got.n }); Object.assign(s, { after: got.last, part: s.part + 1 }); n += got.n; }
+    if (got.n) { (s.tables[t] ||= []).push({ key, rows: got.n, ...(got.sha256 ? { sha256: got.sha256 } : {}) }); Object.assign(s, { after: got.last, part: s.part + 1 }); n += got.n; }
     if (got.n < PART) Object.assign(s, { at: s.at + 1, after: null, part: 0 });
     await to.put(STATE, JSON.stringify(st));
   }

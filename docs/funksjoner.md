@@ -1323,11 +1323,12 @@ flyttingen), men ikke tilstanden til jobbene og låsene.
      for k in $(node scripts/restore.mjs manifest.json --keys $T); do
        f="kopi/${k#ext/*/}"; mkdir -p "$(dirname "$f")"
        npx wrangler r2 object get "flights-backup/$k" --file "$f" --remote
-       node scripts/restore.mjs "$f" > del.sql && npx wrangler d1 execute $DB --remote --file del.sql
+       node scripts/restore.mjs "$f" --manifest manifest.json > del.sql && npx wrangler d1 execute $DB --remote --file del.sql
      done
    done
    ```
-   Sammenlign antallet i hver tabell med planen (`SELECT COUNT(*) FROM <tabell>`), og åpne en kjent tur i appen: den skal
+   Med `--manifest` stopper skriptet en del som ikke står i manifestet, eller som ikke stemmer med sjekksummen der
+   (sha-256, i kopiene fra 28.12.2026). Sammenlign antallet i hver tabell med planen (`SELECT COUNT(*) FROM <tabell>`), og åpne en kjent tur i appen: den skal
    ha riktig sted, start og spor.
 5. **En sporfil:** last den ned fra `flights-backup/t/<tur-id>` og importer den på nytt i appen. Lagres den rett i
    `flights-tracks`, må metadataene `owner` og `name` følge med.
@@ -1342,5 +1343,10 @@ fra kopien (punkt 3). Alle radene kom likt tilbake, og det tok noen sekunder. Al
 like originalene. Den første hele kopien av klubbdataene (punkt 4) ble lagt inn på samme måte, med alle tabellene i én
 database: 759 244 klubbturer og de andre tabellene. Antallet stemte med manifestet, alle klubbturene var like kopien, og
 alle indeksene kom med. Radene ble lagt inn i bolker gjennom API-et, noe som tok rundt to minutter. Med kommandoene over
-tar det lengre tid. Sporfilene til klubbturene (`x/`) er ikke prøvd. Databasene ble slettet etterpå. Prøv på nytt når
+tar det lengre tid. Sporfilene til klubbturene (`x/`) er ikke prøvd. Databasene ble slettet etterpå.
+
+**Prøvd igjen 28.12.2026:** dagsfilen fra 28.12. (853 turer, hver rad lik, alle sporene i kopien) og ukekopien fra
+25.12. (759 244 klubbturer, alle kolonnene og de 10 indeksene like kopien, startstedene funnet, 60 av 60 stikkprøver av
+`x/` i kopien) i tomme databaser. Dagsfilen tok 20 sekunder, klubbdataene rundt 17 minutter i bolker gjennom API-et.
+Kopien fra 25.12. hadde ingen sjekksum per del, og nå har den det. Prøv på nytt når
 formatet på kopien eller tabellene endres mye.
