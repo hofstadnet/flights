@@ -81,3 +81,36 @@ test('forsiden får det felles toppfeltet uten meny, og det gamle toppfeltet skj
   expect(box.x).toBeLessThan(200);
   expect(problems).toEqual([]);
 });
+
+// Som den ekte guardLogout i shell/v1/local.js: fanger Logg ut før delen, spør hnLeaveChecks og rydder bare ved ja
+const GUARD = FAKE.replace('document.body.classList.add', `document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href$="/cdn-cgi/access/logout"]');
+    if (!a) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    for (const f of window.hnLeaveChecks || []) if (f() === false) return;
+    window.__ryddet = (window.__ryddet || 0) + 1;
+    localStorage.removeItem('flylogg.localOwner');
+  }, true);
+  document.body.classList.add`);
+
+test('Logg ut i den felles menyen med et halvferdig skjema: nei lar alt stå, ja rydder', async ({ page }) => {
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/konto/shell/v1/shell.js', (route) => route.fulfill({ contentType: 'text/javascript', body: GUARD }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.goto('/#/logg');
+  await page.locator('[data-tab="man"]').click();
+  await page.locator('#manual [name="notes"]').fill('Halvferdig notat');
+  let asked = '';
+  page.once('dialog', (d) => { asked = d.message(); return d.dismiss(); });
+  await page.locator('.hn-nav a[aria-label="Logg ut"]').click();
+  expect(asked).toContain('ikke lagret');
+  expect(await page.evaluate(() => [window.__ryddet || 0, !!localStorage.getItem('flylogg.localOwner')])).toEqual([0, true]);
+  await expect(page.locator('#manual [name="notes"]')).toHaveValue('Halvferdig notat');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.hn-nav a[aria-label="Logg ut"]').click();
+  expect(await page.evaluate(() => [window.__ryddet || 0, !!localStorage.getItem('flylogg.localOwner')])).toEqual([1, false]);
+});

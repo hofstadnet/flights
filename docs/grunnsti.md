@@ -61,7 +61,7 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 | Adresse | Svar |
 |---|---|
 | `api/produkt/v1/meny` | Som sidemenyen: Meg (Oversikt, Logg tur som pluss-knappen, Turer, Utstyr, Oppgaver, Innstillinger i Flylogg) og Fellesskap (Søk, Dagsvisning, Klubb, Konkurranser, Flysteder), med ikon og gruppe |
-| `api/produkt/v1/kort` | Mine siste turer, Klubben i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
+| `api/produkt/v1/kort` | Mine siste turer, Fløyet i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver |
 | `api/produkt/v1/sok?q=` | Flysteder (egne og fra startstedsregisteret, `#/flysted/fl-<id>`), piloter og turer, høyst 8 treff |
 
 - Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.

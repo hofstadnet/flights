@@ -48,6 +48,7 @@ import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
+import { startNamesJob } from './startnames.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
@@ -642,7 +643,9 @@ export default {
       // Teksten om flystedene fra startstedsregisteret, noen sider per time, hver side én gang i døgnet (src/sitetext.js)
       ['sitetext', () => siteTextJob(env)],
       // Land, fylke, kommune og sted for stedene, fra værtjenesten (src/places.js)
-      ['places', () => placesGeoJob(env)]];
+      ['places', () => placesGeoJob(env)],
+      // Vårt navn og stedsnivåene for alle startene hos kilden (src/startnames.js)
+      ['startnames', () => startNamesJob(env)]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });

@@ -11,7 +11,10 @@ const MIN_FLIGHTS = 3;
 export async function clubArea(env, email, register) {
   email = String(email || '').trim().toLowerCase();
   if (!email.includes('@') || email.length > 200 || !(isOwnerEmail(env, email) || await kontoAccess(env, email))) return null;
-  const me = await env.DB.prepare(`SELECT u.club, c.short, c.name FROM user_emails e JOIN users u ON u.id = e.user_id
+  // Eieren er OWNER_ID (src/access.js) og står ikke i user_emails; de andre finnes på hashen av adressen
+  const me = isOwnerEmail(env, email) && env.OWNER_ID
+    ? await env.DB.prepare('SELECT u.club, c.short, c.name FROM users u LEFT JOIN clubs c ON c.id = u.club WHERE u.id = ?').bind(env.OWNER_ID).first()
+    : await env.DB.prepare(`SELECT u.club, c.short, c.name FROM user_emails e JOIN users u ON u.id = e.user_id
     LEFT JOIN clubs c ON c.id = u.club WHERE e.email_hash = ?`).bind(await emailHash(email)).first();
   if (!me?.club) return null;
   const mains = new Map();

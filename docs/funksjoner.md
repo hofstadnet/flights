@@ -372,7 +372,7 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
   kilden: `start=` ID-er, `q=` navn, `lat`/`lon`/`km`, eller `country=` med `limit`/`offset`). Registeret er
   offentlige data og felles for alle; antall turer fra klubbpilotene er aldri med. Med detaljene fra startstedssiden:
   `region`, `dropM` (skrevet inn for hånd), `directions`, `link`, `photos`, `record` og `fields` (de kjente feltene som tekst).
-  Svaret har `source` og `note`, som sier at tekstene er skrevet av tredjepart. I MCP står merknaden først, som egen tekst.
+  `displayName` er vårt navn på starten (se Steder og stedsnavn), og `name` navnet hos kilden. Svaret har `source` og `note`, som sier at tekstene er skrevet av tredjepart. I MCP står merknaden først, som egen tekst.
 - MCP: JSON-RPC over HTTP uten økter (`initialize`, `ping`, `tools/list`, `tools/call`; varsler gir 202).
   Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `search_sites`, `get_track`.
 - Ikke ennå: OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
@@ -445,6 +445,13 @@ Ett startsted per fjell, med startene under ([beslutning 0036](decisions/0036-et
   fra kursen like etter avgang i de analyserte sporene. Den mest brukte er merket, og turene uten retning telles for seg.
 - Land, landsdel, fylke, kommune og sted kommer fra værtjenesten (`WX.placeOf`, jobben «places», 20 steder per time),
   og slås opp på nytt når stedet flyttes. Søket finner stedene på navn, alias og navnet hos kilden.
+- Alle startene hos kilden får vårt navn uten godkjenning der regelen er sikker (`src/startnames.js`, jobben
+  «startnames»): det som tas bort, er kjent som område (kommune, sted, fylke eller region fra posisjonen, land, eller et
+  område som står først i minst tre navn med starter mer enn 6 km fra hverandre), retning, kategori, høyde, klubb eller
+  merke. Ellers tas bare land sist, høyde og anførselstegn bort, og navnet kan godkjennes i «Stedsnavn». Godkjente steder
+  går foran. Navnet brukes i lister, kort, «I dag», søket og det Været får over bindingen, og navnet hos kilden står på
+  stedssiden («Hos kilden: …») og kan fortsatt søkes på. Stedsnivåene slås opp for startene i Norden, 150 i timen.
+  Utenfor Norden brukes regionen hos kilden. `GET /api/places/names` gir navnene for nettleseren (mellomlagres 6 timer).
 - API: `GET /api/places` (`?start=` eller `?id=`) for innloggede, `GET /api/places/suggestions`, `POST /api/places`,
   `POST /api/places/delete` og `GET /api/places/directions?id=` bare for eieren. Tabellene `places` og `place_starts`
   ligger i hoveddatabasen og er med i sikkerhetskopien.

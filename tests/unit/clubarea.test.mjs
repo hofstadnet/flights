@@ -60,3 +60,10 @@ test('klubbens område: null uten klubb, uten tilgang, uten nok turer og for tul
   env.DB.raw.exec("DELETE FROM flights WHERE id = 'f6'");
   assert.equal(await clubArea(env, 'a@example.invalid', REGISTER), null, 'færre enn tre delte turer');
 });
+
+test('klubbens område: eieren er OWNER_ID og står ikke i user_emails (slik det er i drift)', async () => {
+  const env = await setup();
+  env.DB.raw.prepare('DELETE FROM user_emails WHERE user_id = ?').run('a');
+  env.OWNER_ID = 'a';
+  assert.equal((await clubArea(env, 'a@example.invalid', REGISTER))?.site, 'provelia');
+});

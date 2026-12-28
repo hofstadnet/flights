@@ -202,6 +202,8 @@
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
+    // Den felles utloggingen (shell/v1/local.js) rydder det som er meldt fra om. Her bare det som må skje først.
+    prepareLogout() { leaving = true; dropShared(); window.HnSso?.clear(); },
     async logout() {
       leaving = true; dropShared(); await clearLocal();
       // Hintet om innlogging gjelder alle sidene på domenet (js/sso.js), og fjernes før Access logger ut overalt
@@ -310,7 +312,7 @@
     // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning
     places: { byStart: (ids) => call('GET', '/places?start=' + ids.join(',')), byId: (id) => call('GET', '/places?id=' + encodeURIComponent(id)), all: () => call('GET', '/places'),
       suggestions: (min = 20) => call('GET', '/places/suggestions?min=' + min), save: (p) => call('POST', '/places', p), remove: (id) => call('POST', '/places/delete', { id }),
-      directions: (id) => call('GET', '/places/directions?id=' + encodeURIComponent(id)) },
+      directions: (id) => call('GET', '/places/directions?id=' + encodeURIComponent(id)), names: () => call('GET', '/places/names') },
     profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
     club: {
       get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo'),
