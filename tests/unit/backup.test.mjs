@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import { backup, TABLES, EXT_TABLES } from '../../src/backup.js';
-import { toSql, partToSql, manifestSql, manifestKeys, manifestPlan } from '../../scripts/restore.mjs';
+import { toSql, partToSql, manifestSql, manifestKeys, manifestPlan, checkPart } from '../../scripts/restore.mjs';
 
 const DAY = 864e5, T0 = Date.parse('2026-01-10T06:17:00Z');
 let clock = T0;
@@ -127,7 +127,17 @@ test('kopien: klubbdataene i deler, fordelt på kjøringer, og gjenopprettet i e
 
   const tom = new DatabaseSync(':memory:');
   tom.exec(manifestSql(m));
-  for (const key of manifestKeys(m)) tom.exec(partToSql(key.split('/')[2], gunzipSync(env.BACKUP.m.get(key).value).toString('utf8')));
+  for (const key of manifestKeys(m)) {
+    const buf = Buffer.from(env.BACKUP.m.get(key).value);
+    assert.equal(checkPart(m, 'kopi/' + key.split('/').slice(-2).join('/'), buf), true, 'hver del har sjekksum');
+    tom.exec(partToSql(key.split('/')[2], gunzipSync(buf).toString('utf8')));
+  }
+  // En endret del, eller en del som ikke står i manifestet, stopper gjenopprettingen
+  const k0 = manifestKeys(m)[0], b0 = Buffer.from(env.BACKUP.m.get(k0).value);
+  assert.throws(() => checkPart(m, k0, Buffer.concat([b0, Buffer.from([0])])), /stemmer ikke/);
+  assert.throws(() => checkPart(m, 'kopi/ext_flights/9999.ndjson.gz', b0), /står ikke/);
+  // Eldre kopier uten sjekksum godtas (bare at delen står der)
+  assert.equal(checkPart({ tables: { ext_flights: { parts: [{ key: k0, rows: 1 }] } } }, k0, Buffer.from('x')), false);
   assert.equal(tom.prepare('SELECT COUNT(*) AS n FROM ext_flights').get().n, 60000);
   assert.ok(tom.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'ext_flights_n'`).get(), 'indeksene er med');
   assert.equal(tom.prepare("SELECT data FROM ext_flights WHERE id = 'fl-0'").get().data, '{"startId":"endret"}');

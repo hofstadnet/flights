@@ -4,7 +4,9 @@
 //   node scripts/restore.mjs manifest.json > skjema.sql                      tabellene i en kopi av klubbdataene
 //   node scripts/restore.mjs manifest.json --keys [tabell …]                 delene som skal lastes ned
 //   node scripts/restore.mjs manifest.json --plan                            tabellene, databasen hver skal til, og antall rader
-//   node scripts/restore.mjs <tabell>/<nnnn>.ndjson.gz > del.sql             én del av klubbdataene
+//   node scripts/restore.mjs <tabell>/<nnnn>.ndjson.gz [--manifest manifest.json] > del.sql
+//                                                                            én del av klubbdataene, kontrollert mot manifestet
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,12 +47,29 @@ export const manifestPlan = ({ tables }) => Object.entries(tables).map(([t, x]) 
   if (!db) throw new Error(`Ukjent database for ${t} i manifestet`);
   return { table: name(t), db, rows: Number.isInteger(x.rows) ? x.rows : null };
 });
+/** Kontrollerer en nedlastet del mot manifestet: delen må stå der, og har manifestet sha-256 (fra 28.12.2026), må den
+ *  stemme. Delen finnes etter de to siste leddene i navnet (<tabell>/<nnnn>.ndjson.gz). Kaster en feil ellers. */
+export function checkPart({ tables }, path, buf) {
+  const tail = path.replaceAll('\\', '/').split('/').slice(-2).join('/');
+  const p = Object.values(tables).flatMap((x) => x.parts).find((x) => x.key.endsWith('/' + tail));
+  if (!p) throw new Error(`Delen ${tail} står ikke i manifestet`);
+  if (p.sha256 && createHash('sha256').update(buf).digest('hex') !== p.sha256) throw new Error(`Delen ${tail} stemmer ikke med manifestet (sha-256)`);
+  return !!p.sha256;
+}
 export const manifestKeys = ({ tables }, only = []) => Object.entries(tables).filter(([t]) => !only.length || only.includes(t)).flatMap(([, x]) => x.parts.map((p) => p.key));
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const [file, ...rest] = process.argv.slice(2), keys = rest.includes('--keys'), only = rest.filter((x) => x !== '--keys' && x !== '--plan');
+  const [file, ...args] = process.argv.slice(2), mi = args.indexOf('--manifest'), manifest = mi >= 0 ? args[mi + 1] : null;
+  const rest = mi >= 0 ? args.filter((_, i) => i !== mi && i !== mi + 1) : args;
+  const keys = rest.includes('--keys'), only = rest.filter((x) => x !== '--keys' && x !== '--plan');
   if (!file) { console.error('Bruk: node scripts/restore.mjs <dag>.json.gz | manifest.json [--keys] | <tabell>/<nnnn>.ndjson.gz [tabell …]'); process.exit(1); }
-  if (file.endsWith('.ndjson.gz')) process.stdout.write(partToSql(basename(dirname(file)), gunzipSync(readFileSync(file)).toString('utf8')));
+  if (file.endsWith('.ndjson.gz')) {
+    const buf = readFileSync(file);
+    if (manifest) {
+      try { checkPart(JSON.parse(readFileSync(manifest, 'utf8')), file, buf); } catch (e) { console.error(e.message); process.exit(1); }
+    } else console.error('Uten --manifest kontrolleres ikke delen mot kopien.');
+    process.stdout.write(partToSql(basename(dirname(file)), gunzipSync(buf).toString('utf8')));
+  }
   else if (file.endsWith('.json.gz')) {
     const day = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8'));
     if (!day.schema) console.error('Kopien mangler skjemaet: tabellene må finnes i databasen fra før.');

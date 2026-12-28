@@ -128,7 +128,7 @@ node scripts/restore.mjs /tmp/manifest.json ext_flights > /tmp/skjema.sql
 npx wrangler d1 execute flights-ext --local --persist-to .state --file /tmp/skjema.sql
 k=$(node scripts/restore.mjs /tmp/manifest.json --keys ext_flights | head -1)
 mkdir -p /tmp/kopi/ext_flights && npx wrangler r2 object get "flights-backup/$k" --file /tmp/kopi/ext_flights/0000.ndjson.gz --remote
-node scripts/restore.mjs /tmp/kopi/ext_flights/0000.ndjson.gz > /tmp/del.sql
+node scripts/restore.mjs /tmp/kopi/ext_flights/0000.ndjson.gz --manifest /tmp/manifest.json > /tmp/del.sql
 npx wrangler d1 execute flights-ext --local --persist-to .state --file /tmp/del.sql
 npx wrangler d1 execute flights --local --persist-to .state --command "SELECT COUNT(*) FROM flights"
 node scripts/restore.mjs /tmp/manifest.json --plan | grep -E '^(places|place_starts) '
