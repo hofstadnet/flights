@@ -41,10 +41,12 @@ test('eieren gir en klubbpilots turer til en bruker, og de hentes av seg selv ho
   await expect(ask).toContainText('Alle i Flylogg');
   await expect(ask).toContainText('før avgang og etter landing');
   expect(await guest.evaluate(async () => (await Store.allFlights()).length)).toBe(0);
-  await ask.locator('[data-vis="klubb"]').click();
+  // Gjesten er ikke i en klubb, så «Klubben» vises ikke (ingen andre ville sett turene)
+  await expect(ask.locator('[data-vis="klubb"]')).toHaveCount(0);
+  await ask.locator('[data-vis="privat"]').click();
   await expect.poll(async () => guest.evaluate(async () => (await Store.allFlights()).filter((f) => f.extRef).map((f) => [f.extRef.tripId, !!f.track, f.visibility]).sort()),
-    { timeout: 120_000 }).toEqual([['8001', true, 'klubb'], ['8002', false, 'klubb']]);
-  expect(await guest.evaluate(() => Store.LS.get('prefs', {}).visibility)).toBe('klubb');
+    { timeout: 120_000 }).toEqual([['8001', true, 'privat'], ['8002', false, 'privat']]);
+  expect(await guest.evaluate(() => Store.LS.get('prefs', {}).visibility)).toBe('privat');
 
   // Merket om at turene er importert, settes først når turene er lagret
   await expect.poll(() => guest.evaluate(() => Object.keys(Store.LS.get('prefs', {}).sharedDone || {}).length)).toBe(1);

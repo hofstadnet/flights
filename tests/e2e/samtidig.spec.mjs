@@ -78,3 +78,42 @@ test('samme fil lagret i to faner blir én tur, og den andre fanen sier at den f
   });
   expect(r).toBe(1);
 });
+
+test('en tur som er slettet i en annen fane, lages ikke på nytt når denne fanen lagrer et gammelt utkast', async ({ page }) => {
+  await login(page);
+  const r = await page.evaluate(async () => {
+    const id = 'slettet-' + Store.uid();
+    await Store.putFlight({ id, date: '2025-06-02', visibility: 'privat', category: 'PG', duration: 900, starts: 1, notes: 'før' });
+    const f = await Store.getFlight(id);
+    // Den andre fanen sletter turen
+    const del = (await fetch('/api/flights/' + id, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-Flylogg': '1' } })).status;
+    f.notes = 'utkast her';
+    let err = null;
+    try { await Store.putFlight(f); } catch (e) { err = { deleted: !!e.deleted, message: e.message }; }
+    const after = (await fetch('/api/flights/' + id, { credentials: 'same-origin' })).status;
+    return { del, err, after, local: !!(await Store.getFlight(id)) };
+  });
+  expect(r).toEqual({ del: 200, err: { deleted: true, message: 'Turen er slettet et annet sted, så endringene er ikke lagret' }, after: 404, local: false });
+});
+
+test('loggboka på en tur som er slettet et annet sted, sier det og kan lagres som en ny tur uten spor', async ({ page }) => {
+  await login(page);
+  const id = await page.evaluate(async () => {
+    const i = 'slettet-' + Store.uid();
+    await Store.putFlight({ id: i, date: '2025-06-03', start: CsvLog.osloTime('2025-06-03', '12:00'), visibility: 'privat', category: 'PG', duration: 1200, starts: 1, siteId: '', launchName: 'Prøvebakken',
+      landingName: 'Hovedlanding', track: null, stats: null, notes: '', wind: '', rating: 0, createdAt: Date.now() });
+    return i;
+  });
+  await page.evaluate((i) => { location.hash = '#/tur/' + i; }, id);
+  const form = page.locator('#lb');
+  await expect(form).toBeVisible();
+  await page.evaluate((i) => fetch('/api/flights/' + i, { method: 'DELETE', credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }), id);
+  await form.locator('[name="notes"]').fill('Skrevet før jeg så at turen var slettet');
+  await form.locator('button.primary').click();
+  await expect(page.locator('#lbmsg')).toContainText('Turen er slettet et annet sted');
+  expect(await page.evaluate((i) => fetch('/api/flights/' + i, { credentials: 'same-origin' }).then((x) => x.status), id)).toBe(404);
+  await page.locator('#lbnew').click();
+  await page.waitForFunction((i) => location.hash.startsWith('#/tur/') && location.hash !== '#/tur/' + i, id);
+  const copy = await page.evaluate(async () => Store.getFlight(location.hash.slice(6)));
+  expect(copy).toMatchObject({ notes: 'Skrevet før jeg så at turen var slettet', date: '2025-06-03', duration: 1200, track: null });
+});

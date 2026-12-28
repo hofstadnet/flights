@@ -24,8 +24,12 @@
   // Filer delt fra en annen app (sw.js, beslutning 0019) som ikke er lest inn ennå. Slettes ved utlogging og når en annen
   // bruker logger inn. En deling før første innlogging får stå, så den kan leses inn etter innloggingen.
   const dropShared = () => { try { indexedDB.deleteDatabase('flylogg-delt'); } catch { /* lagring av */ } };
+  // Oversikten over lagrene som er om brukeren, for den felles utloggingen på app.hofstad.net og i Konto
+  // (shell/v1/local.js i hofstadnet/account): «Logg ut» der rydder det som står her, før Access logger ut.
+  const REGISTRY = 'hn.lokalt.flylogg';
+  const register = () => { try { localStorage.setItem(REGISTRY, JSON.stringify({ ls: [...USER_LOCAL.map((k) => 'flylogg.' + k), LOCAL_OWNER], caches: [COPY], idb: ['flylogg-delt'] })); } catch { /* lagring av */ } };
   function clearLocal() {
-    try { USER_LOCAL.forEach((k) => localStorage.removeItem('flylogg.' + k)); localStorage.removeItem(LOCAL_OWNER); } catch { /* lagring av */ }
+    try { USER_LOCAL.forEach((k) => localStorage.removeItem('flylogg.' + k)); localStorage.removeItem(LOCAL_OWNER); localStorage.removeItem(REGISTRY); } catch { /* lagring av */ }
     return dropCopy();
   }
   // Kopi av turlista i nettleseren, så den bare hentes på nytt når noe er endret. Serveren spørres alltid først
@@ -39,6 +43,7 @@
     try {
       const before = localStorage.getItem(LOCAL_OWNER);
       if (before !== id) { clearLocal(); if (before) dropShared(); localStorage.setItem(LOCAL_OWNER, id); }
+      register();
     } catch { /* lagring av */ }
   }
 
@@ -224,7 +229,17 @@
           if (e.status === 409 && e.body && 'duplicate' in e.body) throw Object.assign(new Error('Turen finnes fra før'), { status: 409, duplicate: e.body.duplicate || true });
           // Lagret et annet sted i mellomtiden (en annen fane eller bokmerket): endringene her legges oppå
           if (e.status !== 409 || n >= 3) throw e;
-          const cur = e.body?.current || await call('GET', '/flights/' + encodeURIComponent(f.id)).catch(() => null);
+          // Hvordan turen er nå. Bare et 404 betyr at den er borte: en nettfeil gir feilen videre, så ingenting lagres på gjetning.
+          let cur = e.body?.current;
+          if (!cur) {
+            try { cur = await call('GET', '/flights/' + encodeURIComponent(f.id)); } catch (g) { if (g.status !== 404) throw e; cur = null; }
+          }
+          // Slettet et annet sted (en annen fane eller enhet): turen lages ikke på nytt i det stille, og sporet er borte.
+          // Endringene står igjen i f, så siden kan tilby å lagre dem som en ny tur.
+          if (!cur && (base || (f.rev ?? 0) > 0)) {
+            flights && flights.delete(f.id); flightBase.delete(f.id);
+            throw Object.assign(new Error('Turen er slettet et annet sted, så endringene er ikke lagret'), { status: 410, deleted: true });
+          }
           data = merge3(strip(base), data, strip(cur)) ?? data;
           base = cur ? clone(cur) : undefined; ver = cur ? cur.rev : 0;
           for (const k of Object.keys(f)) if (!['own', 'sharedBy', 'rev'].includes(k) && !(k in data)) delete f[k];

@@ -220,11 +220,31 @@ function sanitize(f, owner, wingName) {
   return out;
 }
 
+// Hvilke turer brukeren ser (samme regel i listFlights og flightsMark)
+const VISIBLE = `f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2)`;
+
+// Endringsmerket for turlista: antall og versjoner (updated_at) for turene brukeren ser, navnene til de andre eierne og
+// versjonen av vingene og flystedene deres, uten å lese selve turene. Alt som endrer svaret fra listFlights, endrer merket:
+// en ny, endret eller slettet tur, endret deling (updated_at og antallet), en annen klubb (antallet), nytt navn, nye vinger
+// eller steder. Kildekoden til listFlights og sanitize er med, så et nytt format etter publisering gir et nytt merke.
+let codeMark = null;
+async function flightsMark(me, env) {
+  codeMark ??= await sha256(String(listFlights) + String(sanitize) + JSON.stringify([SHARED, SHARED_TRACK]));
+  const [a, b] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(f.updated_at), 0) AS s, COALESCE(MAX(f.updated_at), 0) AS mx, COALESCE(SUM(LENGTH(f.id) * f.updated_at % 1000003), 0) AS x
+      FROM flights f JOIN users u ON u.id = f.owner WHERE ${VISIBLE}`).bind(me.id, me.club).first(),
+    env.DB.prepare(`SELECT COUNT(*) AS n, group_concat(o.id || '|' || COALESCE(o.name, '') || '|' || COALESCE(o.full_name, '') || '|' || COALESCE(o.r, 0), ',') AS who FROM
+      (SELECT u2.id, u2.name, u2.full_name, (SELECT SUM(COALESCE(k.rev, 0) + LENGTH(k.value)) FROM kv k WHERE k.user_id = u2.id AND k.key IN ('wings', 'sites')) AS r
+         FROM users u2 WHERE u2.id IN (SELECT DISTINCT f.owner FROM flights f JOIN users u ON u.id = f.owner WHERE (${VISIBLE}) AND f.owner <> ?1) ORDER BY u2.id) o`).bind(me.id, me.club).first(),
+  ]);
+  return 'm1:' + await sha256(JSON.stringify([codeMark, a, b]));
+}
+
 async function listFlights(me, env) {
   const { results } = await env.DB.prepare(
     `SELECT f.id, f.owner, f.visibility, f.data, f.updated_at, u.name AS owner_name, u.full_name AS owner_full, u.club AS owner_club
        FROM flights f JOIN users u ON u.id = f.owner
-      WHERE f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2)`,
+      WHERE ${VISIBLE}`,
   ).bind(me.id, me.club).all();
   const others = [...new Set(results.filter((r) => r.owner !== me.id).map((r) => r.owner))];
   // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn. Eierne sendes som én JSON-liste,
@@ -253,7 +273,7 @@ const LISTS = ['wings', 'sites', 'gear'];
 // Oppgavene for lokal flying har egne regler for hvert felt (src/tasks.js)
 const validKv = (key, v) => (key === 'tasks' ? validTasks(v) : LISTS.includes(key) ? Array.isArray(v) && listOf(v).length === v.length : !!v && typeof v === 'object' && !Array.isArray(v));
 
-const TEXTS = ['wingId', 'siteId', 'launchName', 'landingName', 'landingSite', 'gliderInFile', 'notes', 'lesson', 'incident', 'wind', 'hike', 'altSource', 'wingFrom'];
+const TEXTS = ['wingId', 'siteId', 'launchName', 'landingName', 'landingSite', 'gliderInFile', 'notes', 'lesson', 'incident', 'wind', 'hike', 'altSource', 'wingFrom', 'csvSite'];
 const NUMBERS = ['start', 'duration', 'starts', 'rating', 'createdAt', 'updatedAt', 'baroOffset', 'windFrom', 'windMs'];
 const OBJECTS = ['stats', 'track', 'pilot', 'landingPos', 'extRef', 'appRef'];
 function validFlight(f, id) {
@@ -388,10 +408,12 @@ async function api(req, env, url) {
     return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner)), kv, kvRev });
   }
 
-  // v er en sjekksum av svaret. Har nettleseren alt den samme versjonen (?have=), sendes ikke turene på nytt.
+  // v er endringsmerket for lista (flightsMark). Har nettleseren alt den samme versjonen (?have=), leses ikke turene, og
+  // svaret er bare { v, same }.
   if (path === '/flights' && m === 'GET') {
-    const list = await listFlights(me, env), v = await sha256(JSON.stringify(list));
-    return json(url.searchParams.get('have') === v ? { v, same: true } : { v, ...list });
+    const v = await flightsMark(me, env);
+    if (url.searchParams.get('have') === v) return json({ v, same: true });
+    return json({ v, ...(await listFlights(me, env)) });
   }
 
   let r = path.match(/^\/flights\/([A-Za-z0-9_-]{1,64})$/);

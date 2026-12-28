@@ -576,9 +576,29 @@ test('startstedsregisteret i API og MCP er merket som tekst fra tredjepart, og b
 
 test('turlista: samme sjekksum gir et kort svar, og en annen bruker får aldri «same» på andres liste', async () => {
   const a = (await call(GJEST, '/flights')).json;
-  assert.match(a.v, /^[0-9a-f]{64}$/);
+  assert.match(a.v, /^m1:[0-9a-f]{64}$/);
   assert.deepEqual((await call(GJEST, '/flights?have=' + a.v)).json, { v: a.v, same: true });
   assert.ok(Array.isArray((await call(GJEST, '/flights?have=' + 'f'.repeat(64))).json.flights));
+});
+
+test('turlista: endringsmerket endres når en annen pilot deler, slutter å dele eller sletter en tur', async () => {
+  const v = async () => (await call(GJEST, '/flights')).json.v;
+  const has = async (id) => (await call(GJEST, '/flights')).json.flights.some((f) => f.id === id);
+  const v0 = await v();
+  assert.equal(await v(), v0, 'samme liste gir samme merke');
+  assert.equal((await call(EIER, '/flights/merke1', { method: 'PUT', body: flight('merke1', 'offentlig') })).status, 200);
+  const v1 = await v();
+  assert.notEqual(v1, v0); assert.ok(await has('merke1'));
+  const cur = (await call(EIER, '/flights/merke1')).json;
+  const { own, rev, ...body } = cur;
+  assert.equal((await call(EIER, '/flights/merke1', { method: 'PUT', body: { ...body, visibility: 'privat' } })).status, 200);
+  const v2 = await v();
+  assert.notEqual(v2, v1); assert.equal(await has('merke1'), false);
+  assert.equal((await call(GJEST, '/flights?have=' + v1)).json.same, undefined, 'et gammelt merke gir hele lista');
+  assert.equal((await call(EIER, '/flights/merke1', { method: 'PUT', body: { ...body, visibility: 'offentlig' } })).status, 200);
+  const v3 = await v();
+  assert.equal((await call(EIER, '/flights/merke1', { method: 'DELETE' })).status, 200);
+  assert.notEqual(await v(), v3);
 });
 
 test('spor: et spor lagt på en id før turen finnes, blir aldri en del av en annens tur', async () => {

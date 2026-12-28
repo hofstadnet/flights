@@ -11,6 +11,7 @@ import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
+const SEARCH_PAGE = 500;
 export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
 
 // Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
@@ -65,18 +66,19 @@ async function sitesFor(env, me) {
 const siteOf = (sites, f) => (f.siteId && sites.get(f.siteId)?.name) || text(f.launchName) || 'Ukjent startsted';
 
 // Turene brukeren kan se, med samme regel som turlista (listFlights i worker.js). mine: bare egne. day: bare den dagen.
-async function visibleFlights(env, me, { mine = false, day = null, club = false } = {}) {
+// limit/offset: nyeste først (dato, så starttid), sortert og avgrenset i databasen, så et lite svar ikke leser alle turene.
+async function visibleFlights(env, me, { mine = false, day = null, club = false, limit = null, offset = 0 } = {}) {
   const where = mine ? 'f.owner = ?1'
     : `(f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = 'klubb' AND ?2 IS NOT NULL AND u.club = ?2))${club ? ' AND ?2 IS NOT NULL AND u.club = ?2' : ''}`;
   const { results } = await env.DB.prepare(`SELECT f.id, f.owner, f.date, f.data, u.full_name AS owner_full, u.name AS owner_name FROM flights f JOIN users u ON u.id = f.owner
-    WHERE ${where} AND (?3 IS NULL OR f.date = ?3)`).bind(me.id, me.club || null, day).all();
+    WHERE ${where} AND (?3 IS NULL OR f.date = ?3)${limit ? ` ORDER BY f.date DESC, json_extract(f.data, '$.start') DESC LIMIT ${Math.trunc(limit)} OFFSET ${Math.trunc(offset)}` : ''}`).bind(me.id, me.club || null, day).all();
   return results.map((r) => ({ ...r, f: json(r.data) || {} }));
 }
 const newest = (a, b) => String(b.date).localeCompare(String(a.date)) || (b.f.start || 0) - (a.f.start || 0);
 
 // ---------- Kort ----------
 async function myFlightsCard(env, me, sites, today) {
-  const rows = (await visibleFlights(env, me, { mine: true })).sort(newest);
+  const rows = (await visibleFlights(env, me, { mine: true, limit: LIMITS.rows })).sort(newest);
   if (!rows.length) return { id: 'mine-turer', title: 'Mine siste turer', priority: 30, kind: 'status', tone: 'calm', note: 'Ingen turer ennå. Logg den første.', href: '#/logg' };
   return {
     id: 'mine-turer', title: 'Mine siste turer', priority: rows[0].date === today ? 75 : 60, kind: 'list', href: '#/turer',
@@ -206,7 +208,14 @@ export async function search(env, me, q) {
   piloter.sort(byRank(v));
 
   // Turene du kan se, etter startsted, landing eller dato (24.12.2026 eller 2026-12-24), nyeste først
-  const turer = (await visibleFlights(env, me)).filter((r) => norm([siteOf(sites, r.f), r.f.landingName, r.date, dm(r.date)].join(' ')).includes(v)).sort(newest)
+  // Nyeste først, 500 om gangen, til det er nok treff: et søk med noen få treff blant de siste turene leser ikke alt
+  const found = [];
+  for (let offset = 0; found.length < LIMITS.hits; offset += SEARCH_PAGE) {
+    const page = await visibleFlights(env, me, { limit: SEARCH_PAGE, offset });
+    found.push(...page.filter((r) => norm([siteOf(sites, r.f), r.f.landingName, r.date, dm(r.date)].join(' ')).includes(v)));
+    if (page.length < SEARCH_PAGE) break;
+  }
+  const turer = found.sort(newest)
     .map((r) => {
       const own = r.owner === me.id, pilot = own ? '' : r.f.pilot && r.f.pilot.me === false ? text(r.f.pilot.name) : text(r.owner_full || r.owner_name);
       return { kind: 'tur', label: join(siteOf(sites, r.f), dm(r.date)), sub: join('Tur', dur(r.f.duration), km(r.f.stats?.score?.km), pilot), href: '#/tur/' + encodeURIComponent(r.id) };
