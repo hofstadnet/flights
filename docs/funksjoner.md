@@ -846,6 +846,33 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 - Område: som i dagsvisningen er det turer som tok av innen 40 km fra hverandre, her over alle dagene (`?omr=`).
   Standard er området der du fløy, ellers det med flest turer.
 
+## Debrief for gruppa
+
+`#/debrief` i menyen (gruppen Fellesskap) er bare for Admin: eieren eller den som har nivået Admin i Konto. Serveren
+setter `admin` i `/api/v1/me` og i menyen fra Konto, og menypunktet og siden vises ikke for andre. Debriefen bruker
+bare spor Admin allerede kan se, og spør ikke pilotene om lov (Kristoffer 28.12.2026). Skal den åpnes for flere, må
+det vurderes på nytt mot beslutning 0004.
+
+- Lista viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
+  år (`?aar=`) og søk på sted (`?q=`). Samlinger ligger nederst på samme side, så det er én inngang.
+- En dag (`#/debrief/<dato>[/<område>]`) er dagsvisningen med kart, 3D og avspilling, pluss en gjennomgang steg for
+  steg: start, hver felles termikk, glid mellom dem og landing. Et klikk på et steg flytter avspillingen til tiden,
+  kartet og 3D til stedet, og markerer termikken som en søyle i 3D. Under avspillingen markeres steget man er ved.
+  Turen og dagsvisningen lenker hit («Debrief for gruppa», «Debrief»).
+- Felles termikk: termikkene til ulike piloter som overlapper minst 20 s med median avstand under 500 m
+  (`js/groupdebrief.js`). For hver: hvem som kom først, retningen bobla svingte (den første pilotens retning), hvem
+  som svingte motsatt av flertallet av dem som var der før (nærmere enn 350 m og 150 m i høyden), om flertallet byttet
+  retning, stig, radius og hvem som steg best.
+- Råd: høyst tre per pilot, formulert som forslag, med knapp som viser øyeblikket i 3D. Svingte mot flertallet,
+  svingte motsatt av den som var der først, steg dårligere enn den beste (tettere sving eller nærmere kjernen, bare
+  når de var innen 300 m i høyden), gikk ut mens det fortsatt steg (en annen ble igjen og kom minst 100 m høyere), og
+  hva som gikk bra. Gikk piloten ut like under et luftrom, nevnes luftrommet som mulig grunn.
+- Sporene avgjør hvor sikkert det er: med mer enn 8 s mellom punktene sies det at svingretningen er usikker, over 12 s
+  sammenlignes ikke retning, og kom to piloter inn nesten samtidig, sies det at det ikke kan avgjøres hvem som var
+  først. Stor høydeforskjell i samme boble gir en merknad i stedet for et råd. Debriefen kan ikke se vikeplikt, hva
+  piloten så, eller hvorfor noen valgte som de gjorde.
+- Ingenting lagres: alt regnes ut i nettleseren fra sporene.
+
 ## Flysteder og dagsvisning
 
 - Flysteder er gruppert etter land og fylke, med søk og valg av land. Land, fylke og kommune slås opp fra koordinatene
@@ -1254,6 +1281,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `js/ui.js` | Små hjelpere for siden: `$`, `$$`, `toast()` og `kpi()`. Lastes etter `format.js` og før `app.js`. |
 | `js/milestones.js` | Milepælene på Oversikt. Testet i `tests/unit/milestones.test.mjs`. |
 | `js/peers.js` | Turen mot de andre i lufta samtidig. Testet i `tests/unit/peers.test.mjs`. |
+| `js/groupdebrief.js` | Debrief for gruppa: felles termikk, svingretning, hvem som kom først og råd per pilot. Testet i `tests/unit/groupdebrief.test.mjs`. |
 | `js/gathering.js` | Samlingene: rydding, områder og summene per pilot og dag. Testet i `tests/unit/gathering.test.mjs`. |
 | `js/extsite.js` | Kortet «Fra klubbsporene» på flystedsiden: startretning og vind som roser, flytid og termikksteder. Testet i `tests/unit/extsite.test.mjs`. |
 | `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |

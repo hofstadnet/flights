@@ -140,7 +140,7 @@ export async function accessUser(req, env) {
     const oc = String(env.OWNER_CLUB || cfgAt(await loadSources(env), 'server.ownerClub') || '');
     const club = CLUB_ID.test(oc) ? oc : undefined;
     const row = await ensureUser(env, env.OWNER_ID, env.OWNER_NAME || env.OWNER_ID, club);
-    return row && { ...row, provider: 'Google' };
+    return row && { ...row, provider: 'Google', admin: true };
   }
 
   // Ellers den felles kontoen. Klubben styres i appen (Innstillinger › Brukere), ikke her.
@@ -158,7 +158,8 @@ export async function accessUser(req, env) {
     await env.DB.prepare('UPDATE users SET name = ?2, full_name = ?2 WHERE id = ?1').bind(row.id, name).run();
     row = { ...row, name, full_name: name };
   }
-  return row && { ...row, provider: 'Google' };
+  // admin: rollen Admin i Konto. Gir bare det som er merket for Admin i Flylogg (Debrief), ikke eierens administrasjon.
+  return row && { ...row, provider: 'Google', admin: k.admin === true };
 }
 
 /** Lokal utvikling: testbrukerne og den falske innloggingen finnes bare på localhost med DEV_LOGIN=1. */
