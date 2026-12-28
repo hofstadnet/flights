@@ -573,6 +573,11 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   og begge har spor, får kopien `copy_of` og er ikke med i lister, tall, dagsvisning eller «I lufta samtidig». Turen med
   lagret spor beholdes, ellers den eldste. Ingenting slettes, og kopiene står under Klubbpiloter › Avvik. Like turer uten
   spor kan være flere korte turer ført for hånd, og telles alle.
+- Samme flytur kan også ligge både i loggen (en venns fil, importert for hånd) og hos kilden, ofte under ulike navn
+  («Ola Nordmann» og «Ola D. Nordmann»). I «I lufta samtidig», i dagsvisningen og i debriefen vises den bare én gang:
+  to spor er samme tur når de overlapper minst halve den korteste turen og ligger innen 100 m av hverandre i minst
+  90 % av tiden (`Peers.sameTrack` i `public/js/peers.js`). Turen i loggen beholdes, og hovedturen vises aldri som en
+  annen pilot på sin egen side. Ingenting endres i databasen.
 - Klubbpiloter › Avvik viser det som mangler eller er usikkert: spor som ikke er lagret ennå, spor som
   kilden leverte tomme (kan settes til nytt forsøk), turer uten fullstendig dato, datoer hentet fra sporet, ukjent
   klasse, piloter uten hele turlista og piloter uten turer. Neste kjøring av bokmerket henter det som mangler. På hver

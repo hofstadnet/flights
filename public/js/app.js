@@ -2615,6 +2615,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const c = out[i], t0 = c.points[0].t, t1 = c.points[c.points.length - 1].t;
       if (out.some((d, j) => j < i && d.name === c.name && Math.abs(d.points[0].t - t0) < 60000 && Math.abs(d.points[d.points.length - 1].t - t1) < 60000)) out.splice(i, 1);
     }
+    // Samme spor under et annet navn: en venns fil i loggen og den samme turen hos kilden («Ola Nordmann» og «Ola D. Nordmann»),
+    // eller hovedturen selv i den andre kilden. Vises bare én gang, og aldri som en annen pilot på sin egen tur.
+    const uniq = Peers.uniqueFlights(out, (c) => c.points, an.points.slice(an.takeoffIdx, an.landingIdx + 1));
+    out.splice(0, out.length, ...uniq);
     // Høyst AUTO_MAX velges automatisk (de som var nærmest deg lengst, deretter nærmest), så 3D og kartet holder seg
     // raske på dager med mange piloter. De andre står i lista og kan slås på.
     const auto = out.filter((c) => c.on).sort((a, b) => (b.sameStart ? 1 : 0) - (a.sameStart ? 1 : 0) || (b.share || 0) - (a.share || 0) || a.minDist - b.minDist);
@@ -2969,7 +2973,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
         me: false, name: x.pilot, href: pilotHrefOf(x), club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
     }
-    return out;
+    // Samme flytur både i loggen og hos kilden (ofte under ulike navn) tegnes bare én gang. Turen i loggen står først og beholdes.
+    const uniq = Peers.uniqueFlights(out, (c) => c.points);
+    let n = 0;
+    uniq.forEach((c) => { if (!c.me) c.color = COMP_COLORS[n++ % COMP_COLORS.length]; });
+    return uniq;
   }
 
   // Dager med spor: egne og delte turer, og klubbspor fra kilden. Brukes til kalenderen og ← →.
