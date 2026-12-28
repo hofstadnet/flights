@@ -1201,7 +1201,26 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .logtop .ls-miss { color: var(--soft); }
 .lognext { margin: -6px 0 16px; }
 /* Oversikt: turer som mangler noe i loggboka */
-.logtodo { margin: 0 0 16px; padding: 10px 14px; border-radius: var(--R); background: var(--surface-2); color: var(--text); }
+.logtodo, .gaptodo { margin: 0 0 16px; padding: 10px 14px; border-radius: var(--R); background: var(--surface-2); color: var(--text); }
+/* Turer › Hull i loggen (app.js gapTable) */
+.gaphead { padding: 12px 14px 6px; }
+.gaphead p { margin: 0 0 10px; }
+.gaprow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.gapbulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.gapbulk select { max-width: 14rem; }
+.tbl.gaps td { vertical-align: top; }
+.tbl.gaps .gaptrip { min-width: 11rem; }
+.gaplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gaplist li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.gaplist .gaptext { flex: 1 1 16rem; }
+.gaplist .gapact { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gaplist .gapin { display: inline-flex; gap: 4px; align-items: center; }
+.gaplist .gapin input { width: 6.5rem; }
+.gaplist li.okd .gaptext { color: var(--soft); text-decoration: line-through; }
+.gaplist .btn { white-space: nowrap; }
+.gaplist .btn[data-gfix] { white-space: normal; text-align: left; }
+.tbl.cards.gaps .gapin input { width: 6.5rem; }
+@media (max-width: 700px) { .tbl.cards.gaps tbody td.cb { grid-row: 1 / span 2; } }
 
 /* Modellværet ved avgang på tursiden (app.js showWxDay) */
 .wxday h3 { margin: 12px 0 6px; }
