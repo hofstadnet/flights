@@ -844,7 +844,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const extPilotOf = (userId, pilots, sync, isMe) => pilots.find((x) => x.linkedUser === userId)
     || (isMe && sync?.selfId ? pilots.find((x) => x.extId === String(sync.selfId) || x.aliases?.some((a) => a.extId === String(sync.selfId))) : null) || null;
   // Et kort som kan foldes sammen. Kortene er lukket til de åpnes, og valget huskes i prefs (folds).
-  const foldCard = (key, title, hint, body) => `<details class="card fold" data-fold="${key}"${Store.LS.get('prefs', {}).folds?.[key] ? ' open' : ''}><summary><h2>${title}</h2><span class="muted small">${hint}</span></summary>${body}</details>`;
+  const foldCard = (key, title, hint, body) => `<details class="hn-fold" data-fold="${key}"${Store.LS.get('prefs', {}).folds?.[key] ? ' open' : ''}><summary><h2>${title}</h2><span class="muted small">${hint}</span></summary>${body}</details>`;
   const bindFolds = () => $$('[data-fold]', view).forEach((d) => d.addEventListener('toggle', () => {
     const prefs = Store.LS.get('prefs', {}), k = d.dataset.fold;
     if (!!prefs.folds?.[k] !== d.open) Store.LS.set('prefs', { ...prefs, folds: { ...prefs.folds, [k]: d.open } });
@@ -1237,7 +1237,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <select id="fl" aria-label="Loggbok"><option value="">Hele loggboka</option><option value="noe">Mangler noe i loggboka</option>${Object.keys(LOG_PARTS).map((k) => `<option value="${k}">Mangler ${k}</option>`).join('')}</select>
         <label class="chk"><input type="checkbox" id="ftg"> Bare med andre i lufta</label>
       </div>
-      <details class="card visbar"><summary><b>Hvem ser turene?</b> <span class="muted small">Nye turer: <span id="vnow">${esc(VIS_TEXT[defaultVis()])}</span></span></summary>
+      <details class="hn-fold"><summary><b>Hvem ser turene?</b> <span class="muted small">Nye turer: <span id="vnow">${esc(VIS_TEXT[defaultVis()])}</span></span></summary>
         <div> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle innloggede. Notater, det du lærte, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporet med tid, posisjon og høyde, også før avgang og etter landing. Resten av sporfilen får bare du.</span></div>
         <div class="visctl">
           <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
@@ -3542,7 +3542,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const shown = omr === 'alle' ? flights : areas.find((a) => a.id === omr).list;
     const opt = (v, label) => `<option value="${esc(v)}" ${v === omr ? 'selected' : ''}>${esc(label)}</option>`;
     const filt = areas.length > 1 ? `<div class="actions"><select id="garea" title="Turer som tok av innen 40 km fra hverandre">${opt('alle', 'Alle områder')}${areas.map((a) => opt(a.id, `${a.name} (${a.list.length})`)).join('')}</select></div>` : '';
-    const edit = `<details class="card fold"><summary><h2>Endre samlingen</h2></summary>${gatheringForm(g)}</details>`;
+    const edit = `<details class="hn-fold"><summary><h2>Endre samlingen</h2></summary>${gatheringForm(g)}</details>`;
     const notes = `<section class="card"><h2>Notater fra debriefen</h2>
       <textarea id="gnotes" rows="5" maxlength="${Gathering.MAX_NOTES}" aria-label="Notater fra debriefen" placeholder="Hva lærte gruppa, hva gikk bra, hva gjør vi annerledes neste gang …">${esc(g.notes || '')}</textarea>
       <div class="actions"><button class="btn" id="gsave">Lagre notatet</button><span class="muted small">Bare du ser notatet.</span></div></section>`;
@@ -4644,7 +4644,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${noSite.length ? `<section class="card flush"><div class="card-head"><h2>Turer uten startsted</h2><span class="sp"></span><span class="muted small">uten spor, og uten koordinater på ${EXT_NAME}</span></div>
           <table class="tbl"><tbody>${noSite.map((g, i) => `<tr><td>${esc(g.name)}</td><td class="r">${g.fl.length} turer</td><td class="r"><button class="btn sm" data-place="${i}">Plasser på kart</button></td></tr>`).join('')}</tbody></table>
           <p class="muted small pad">Plasserer du et startsted, får alle turene fra det samme startstedet på ${EXT_NAME} det.</p></section>` : ''}
-        ${far.length ? `<details class="card"><summary>${far.length} turer starter over 1,5 km fra flystedet de er koblet til</summary><div class="hscroll"><table class="tbl small"><tbody>
+        ${far.length ? `<details class="hn-fold"><summary>${far.length} turer starter over 1,5 km fra flystedet de er koblet til</summary><div class="hscroll"><table class="tbl small"><tbody>
           ${far.slice(0, 60).map((x) => `<tr><td class="nowrap"><a href="#/tur/${esc(x.f.id)}">${esc(x.f.date)}</a></td><td>${esc(siteName(x.f.siteId))}</td><td class="r">${num(x.d / 1000, 1)} km unna</td></tr>`).join('')}</tbody></table></div></details>` : ''}
         <dialog id="pdlg" class="wide-dlg"><form method="dialog">
           <div class="pdlg-head"><h2 id="ptitle"></h2><span class="sp"></span><button class="btn sm" type="button" id="pfull" title="Fullskjerm">⛶ Fullskjerm</button></div>
@@ -6476,7 +6476,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
               <td class="nowrap">${noDate(p) ? `<span class="muted" title="${APP_NAME} har ikke dato for turen">ukjent dato</span>` : `${fmtDate(p.start_time.slice(0, 10))} <span class="muted">${fmtClock(Date.parse(p.start_time))}</span>`}</td><td>${esc(p.takeoff_site_name || '–')}</td><td>${esc(p.glider_type || '–')}</td>
               <td class="r">${fmtDur(p.duration_sec)}</td><td class="r">${p.xc_distance_m ? num(p.xc_distance_m / 1000, 1) + ' km' : '–'}</td><td>${p.source_platform ? esc(p.source_platform) : APP_NAME}${p.track_point_count ? '' : ' · uten spor'}${p.dupOf ? ` · <a href="#/tur/${p.dupOf.id}" title="Samme tidsrom som en tur som alt er koblet">dublett hos ${APP_NAME}</a>` : ''}</td></tr>`).join('')}
             </tbody></table></div><p class="muted small pad2">Valgte turer lastes ned som IGC fra ${APP_NAME} og går gjennom vanlig import, der du ser over startsted, vinge og synlighet før lagring.</p></section>` : ''}
-          ${m.onlyOwn.length ? `<details class="card"><summary>${m.onlyOwn.length} turer finnes bare her</summary><p class="muted small">${m.onlyOwn.slice(0, 80).map((f) => `<a href="#/tur/${f.id}">${fmtDate(f.date)} ${esc(siteName(f.siteId))}</a>`).join(' · ')}</p></details>` : ''}`;
+          ${m.onlyOwn.length ? `<details class="hn-fold"><summary>${m.onlyOwn.length} turer finnes bare her</summary><p class="muted small">${m.onlyOwn.slice(0, 80).map((f) => `<a href="#/tur/${f.id}">${fmtDate(f.date)} ${esc(siteName(f.siteId))}</a>`).join(' · ')}</p></details>` : ''}`;
         $$('[data-pg]').forEach((c) => c.onchange = () => { c.checked ? sel.add(c.dataset.pg) : sel.delete(c.dataset.pg); $('#pgimp').textContent = `Importer ${sel.size} valgte`; });
         const imp = $('#pgimp');
         if (imp) imp.onclick = async () => {
@@ -7475,10 +7475,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <p class="muted small">Startsteder: ${st.linkedSites} koblet til flysteder her, ${st.created} nye (${st.fromPg} fra ${APP_NAME}, ${st.created - st.fromPg} fra ${EXT_NAME}).${st.filled ? ` ${st.filled} turer uten startsted fikk det.` : ''}
             ${auto ? `Nye turer lagres med en gang, med vinge, klasse, startsted og notat fra ${EXT_NAME}. Du kan endre dem under Turer.` : `Turer med spor går gjennom importen, der du ser over før lagring. Turer uten spor får dato, flytid, antall starter, klasse, startsted, vinge og notat fra ${EXT_NAME}.`}</p>
         </section>
-        ${plan.manual.length ? `<details class="card"><summary>${plan.manual.length} turer uten spor</summary><div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Startsted</th><th>Vinge</th><th>Klasse</th><th class="r">Tid</th><th class="r">Starter</th></tr></thead><tbody>
+        ${plan.manual.length ? `<details class="hn-fold"><summary>${plan.manual.length} turer uten spor</summary><div class="hscroll"><table class="tbl small"><thead><tr><th>Dato</th><th>Startsted</th><th>Vinge</th><th>Klasse</th><th class="r">Tid</th><th class="r">Starter</th></tr></thead><tbody>
           ${plan.manual.map((x) => `<tr><td class="nowrap">${esc(x.date || '')}</td><td>${esc(x.takeoff || '–')}</td><td>${esc(x.glider || '–')}</td><td>${esc(flCat(x))}</td><td class="r">${fmtDur(x.durationSec)}</td><td class="r">${x.starts}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
-        ${plan.badDate.length ? `<details class="card"><summary>${plan.badDate.length} turer har ugyldig dato på ${EXT_NAME}</summary><p class="muted small">Rett datoen der og hent på nytt: ${plan.badDate.map((x) => `<a href="${flUrl(esc(String(x.tripId)))}" target="_blank" rel="noopener">${esc(String(x.date || 'uten dato'))}</a>`).join(' · ')}</p></details>` : ''}
-        ${fails.length ? `<details class="card"><summary>${fails.length} kunne ikke hentes</summary><p class="muted small">${fails.join('<br>')}</p></details>` : ''}`;
+        ${plan.badDate.length ? `<details class="hn-fold"><summary>${plan.badDate.length} turer har ugyldig dato på ${EXT_NAME}</summary><p class="muted small">Rett datoen der og hent på nytt: ${plan.badDate.map((x) => `<a href="${flUrl(esc(String(x.tripId)))}" target="_blank" rel="noopener">${esc(String(x.date || 'uten dato'))}</a>`).join(' · ')}</p></details>` : ''}
+        ${fails.length ? `<details class="hn-fold"><summary>${fails.length} kunne ikke hentes</summary><p class="muted small">${fails.join('<br>')}</p></details>` : ''}`;
       if ($('#flimp')) $('#flimp').onclick = () => {
         pendingImport = trackRows.map(fileOf);
         location.hash = '#/logg';
