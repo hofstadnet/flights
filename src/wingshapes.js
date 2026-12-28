@@ -56,11 +56,11 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.22, p: [[0.12, 0], [0.45, 0.45], [0.95, 1]] },
     { t: 'seg', z: 2, w: 0.07, p: [[0.2, 0], [0.52, 0.42], [1.01, 0.95]] },
   ],
-  // Advance 2012–2022 (Alpha, Epsilon, Sigma, Iota, Xi): tuppene i aksentfargen fra omtrent tre firedeler av spennet,
-  // med en skrå grense og en hvit linje langs den
+  // Advance 2012–2022 (Alpha, Epsilon, Sigma, Iota, Xi): usymmetrisk, med aksentfargen bare på den ene tuppen (ikke
+  // speilet) og framkanten i den tredje fargen. Kontrollert mot fargesidene i produktpresentasjonene fra Advance.
   advtips: [
-    { t: 'poly', z: 1, p: [[0.7, -0.01], [0.78, 1.01], [1.01, 1.01], [1.01, -0.01]] },
-    { t: 'seg', z: 2, w: 0.05, p: [[0.7, 0], [0.78, 1]] },
+    { t: 'poly', sg: 1, z: 1, p: [[-1.01, -0.01], [-0.48, -0.01], [-0.36, 1.01], [-1.01, 1.01]] },
+    { t: 'box', z: 2, a: [0, 1.01], v: [-0.01, 0.08] },
   ],
   // Advance Alpha 5: et bredt bånd på skrå fra framkanten ved den ene tuppen til bakkanten ved den andre (ikke speilet)
   diag: [{ t: 'seg', sg: 1, z: 1, w: 0.7, p: [[-0.85, 0], [0.85, 1]] }],
@@ -72,8 +72,10 @@ export const PATTERNS = {
   // Et bredt bånd langs hele framkanten (Independence Pioneer, Swing Mistral 4, BGD Base)
   lefront: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.35], [0.5, 0.33], [1.01, 0.25], [1.01, -0.01]] }],
   // Lys framkant med sagtenner bakover (Swing Mistral 7)
-  lesaw: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.3], [0.1, 0.22], [0.2, 0.3], [0.3, 0.22], [0.4, 0.3], [0.5, 0.22], [0.6, 0.3], [0.7, 0.22], [0.8, 0.3], [0.9, 0.22], [1.01, 0.3], [1.01, -0.01]] }],
-  // Swing Mirage 2 RS: bånd langs framkanten som blir bredere og dekker tuppene, med en pil i aksent 2 ved tuppen
+  lesaw: [
+    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.42], [0.1, 0.32], [0.2, 0.42], [0.3, 0.32], [0.4, 0.42], [0.5, 0.32], [0.6, 0.42], [0.7, 0.32], [0.8, 0.42], [0.9, 0.32], [1.01, 0.42], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.05, p: [[0, 0.45], [0.1, 0.35], [0.2, 0.45], [0.3, 0.35], [0.4, 0.45], [0.5, 0.35], [0.6, 0.45], [0.7, 0.35], [0.8, 0.45], [0.9, 0.35], [1.01, 0.45]] },
+  ],
   // Swing Mirage 2 RS: fargen 2 langs hele framkanten, den ene tuppen i farge 2 med en skrå stripe i farge 3, den andre
   // tuppen i farge 3. Ikke speilet (sg). Kontrollert mot produktbildene og bilder fra Kristoffer (Flash, Nightshade).
   mirage2: [
@@ -82,19 +84,17 @@ export const PATTERNS = {
     { t: 'seg', sg: 1, z: 2, w: 0.25, p: [[0.55, 1.02], [0.85, 0.12]] },
     { t: 'poly', sg: 1, z: 2, p: [[-1.01, 0.1], [-0.68, 0.1], [-0.55, 1.01], [-1.01, 1.01]] },
   ],
-  leband: [
-    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.22], [0.55, 0.26], [0.78, 0.5], [0.85, 1.01], [1.01, 1.01], [1.01, -0.01]] },
-    { t: 'poly', z: 2, p: [[0.6, 0.55], [0.72, 0.5], [0.68, 0.78]] },
-  ],
-  // Gin Explorer: et skrått bånd nær hver tupp
-  tipdiag: [{ t: 'seg', z: 1, w: 0.3, p: [[0.68, 0], [0.84, 1]] }],
-  // BGD (Adam, Epic, Cure): korte blokker i flere farger på tvers av cellene, og en hvit linje langs spennet midt i korden
+  // Gin Explorer: et rødt bånd langs framkanten over det meste av spennet, som slutter på skrå før tuppen. Etter
+  // fargesiden i infopakken fra Gin.
+  tipdiag: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.28], [0.55, 0.3], [0.78, 0.55], [0.86, 0.55], [0.7, -0.01]] }],
+  // BGD (Adam, Epic, Cure): korte blokker i flere farger på tvers av cellene, og en hvit stripe på skrå over hele
+  // spennet, fra framkanten ved den ene tuppen mot bakkanten ved den andre (ikke speilet). Etter bildene hos BGD.
   blocks: [
     { t: 'box', z: 1, a: [0.08, 0.2], v: [0, 0.45] }, { t: 'box', z: 2, a: [0.2, 0.3], v: [0.55, 1.01] },
     { t: 'box', z: 1, a: [0.36, 0.5], v: [0.5, 1.01] }, { t: 'box', z: 2, a: [0.44, 0.56], v: [0, 0.4] },
     { t: 'box', z: 1, a: [0.64, 0.76], v: [0, 0.5] }, { t: 'box', z: 2, a: [0.72, 0.86], v: [0.55, 1.01] },
     { t: 'box', z: 1, a: [0.88, 1.01], v: [0.3, 0.8] },
-    { t: 'box', z: 'u', a: [0, 1.01], v: [0.48, 0.52] },
+    { t: 'seg', sg: 1, z: 'u', w: 0.07, p: [[-1.01, 0.72], [0, 0.42], [1.01, 0.08]] },
   ],
   // BGD Magic: flammer inn fra bakkanten i aksentfargen
   flames: [
@@ -109,12 +109,12 @@ export const PATTERNS = {
     { t: 'seg', z: 2, w: 0.1, p: [[0.35, 0.3], [0.6, 0.42], [1.01, 0.48]] },
     { t: 'seg', z: 3, w: 0.1, p: [[0.42, 0.42], [0.62, 0.58], [1.01, 0.64]] },
   ],
-  // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
+  // Nova Bantam: hovedfargen midt på, hvite tupper med et skrått bånd i hovedfargen, og et limebånd langs spennet nær
+  // framkanten ut mot tuppene. Kontrollert mot produktbildet hos Nova.
   bands: [
-    { t: 'box', z: 'u', a: [0, 1], v: [0, 0.2], s: 'tb' },
-    { t: 'box', z: 'u', a: [0, 1], v: [0.8, 1], s: 'tb' },
-    { t: 'box', z: 0, a: [0, 1], v: [0.2, 0.8], s: 'b' },
-    { t: 'box', z: 1, a: [0.6, 0.69], v: [0, 1], s: 'tb' },
+    { t: 'poly', z: 2, p: [[0.5, -0.01], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'seg', z: 0, w: 0.3, p: [[0.68, -0.02], [0.86, 1.02]] },
+    { t: 'box', z: 1, a: [0.3, 1.01], v: [0.2, 0.3] },
   ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
@@ -139,12 +139,12 @@ export const SHAPES = {
   'nova.bantam': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam (28.12.2026)',
     sizes: { 10: [12, 7.3, 5.8, 2.0, 3.55, 0.9], 12: [14, 7.9, 6.3, 2.2, 3.95, 1.0], 14: [16.6, 8.5, 6.9, 2.34, 4.49, 1.1] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C', '#F6F7F7'], u: '#F2F4F4' }],
   },
   'nova.bantam-2': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam-2 (28.12.2026)',
     sizes: { 12: [14.4, 8.0, 6.4, 2.2, 4.3, 0.5], 14: [16.2, 8.6, 7.0, 2.4, 4.5, 0.5] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C', '#F6F7F7'], u: '#F2F4F4' }],
   },
   'phi.maestro-3-light': {
     cells: 76, def: '21', design: 'flags', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
@@ -465,7 +465,7 @@ export const SHAPES = {
     ],
   },
   'bgd.base': {
-    cells: 46, def: 'M', design: 'lefront', src: 'https://www.flybgd.com/en/paragliders/base--paraglider-2021-1185-0.html (28.12.2026)',
+    cells: 46, def: 'M', design: 'blocks', src: 'https://www.flybgd.com/en/paragliders/base--paraglider-2021-1185-0.html (28.12.2026)',
     sizes: { S: [22.6, 11.2, 8.7, 2.5, 7.1, null], M: [25, 11.8, 9.2, 2.6, 7.2, null], ML: [26.3, 12.1, 9.4, 2.7, 7.4, null], L: [27.6, 12.4, 9.6, 2.7, 7.8, null] },
     colors: [
       { n: 'glacier', c: ['#58C0DE', '#A21980', '#395AA5'], u: '#DCDDDC' },
