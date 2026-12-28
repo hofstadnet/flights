@@ -56,6 +56,43 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.22, p: [[0.12, 0], [0.45, 0.45], [0.95, 1]] },
     { t: 'seg', z: 2, w: 0.07, p: [[0.2, 0], [0.52, 0.42], [1.01, 0.95]] },
   ],
+  // Advance 2012–2022 (Alpha, Epsilon, Sigma, Iota, Xi): tuppene i aksentfargen fra omtrent tre firedeler av spennet,
+  // med en skrå grense og en hvit linje langs den
+  advtips: [
+    { t: 'poly', z: 1, p: [[0.7, -0.01], [0.78, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.05, p: [[0.7, 0], [0.78, 1]] },
+  ],
+  // Advance Alpha 5: et bredt bånd på skrå fra framkanten ved den ene tuppen til bakkanten ved den andre (ikke speilet)
+  diag: [{ t: 'seg', sg: 1, z: 1, w: 0.7, p: [[-0.85, 0], [0.85, 1]] }],
+  // En stripe langs framkanten, med en tynn linje bak (UP Summit 3)
+  lestripe: [{ t: 'box', z: 1, a: [0, 1], v: [0.04, 0.12] }, { t: 'box', z: 2, a: [0, 1], v: [0.12, 0.15] }],
+  // Bakre halvdel i aksentfargen (UP Kantega XC), eller fremre del (UP Trango X-Race)
+  rearhalf: [{ t: 'box', z: 1, a: [0, 1], v: [0.5, 1.01] }],
+  fronthalf: [{ t: 'box', z: 1, a: [0, 1], v: [-0.01, 0.4] }, { t: 'box', z: 2, a: [0, 1], v: [0.4, 0.43] }],
+  // Et bredt bånd langs hele framkanten (Independence Pioneer, Swing Mistral 4, BGD Base)
+  lefront: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.35], [0.5, 0.33], [1.01, 0.25], [1.01, -0.01]] }],
+  // Lys framkant med sagtenner bakover (Swing Mistral 7)
+  lesaw: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.3], [0.1, 0.22], [0.2, 0.3], [0.3, 0.22], [0.4, 0.3], [0.5, 0.22], [0.6, 0.3], [0.7, 0.22], [0.8, 0.3], [0.9, 0.22], [1.01, 0.3], [1.01, -0.01]] }],
+  // Swing Mirage 2 RS: bånd langs framkanten som blir bredere og dekker tuppene, med en pil i aksent 2 ved tuppen
+  leband: [
+    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.22], [0.55, 0.26], [0.78, 0.5], [0.85, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'poly', z: 2, p: [[0.6, 0.55], [0.72, 0.5], [0.68, 0.78]] },
+  ],
+  // Gin Explorer: et skrått bånd nær hver tupp
+  tipdiag: [{ t: 'seg', z: 1, w: 0.3, p: [[0.68, 0], [0.84, 1]] }],
+  // BGD (Adam, Epic, Cure): korte blokker i flere farger på tvers av cellene, og en hvit linje langs spennet midt i korden
+  blocks: [
+    { t: 'box', z: 1, a: [0.08, 0.2], v: [0, 0.45] }, { t: 'box', z: 2, a: [0.2, 0.3], v: [0.55, 1.01] },
+    { t: 'box', z: 1, a: [0.36, 0.5], v: [0.5, 1.01] }, { t: 'box', z: 2, a: [0.44, 0.56], v: [0, 0.4] },
+    { t: 'box', z: 1, a: [0.64, 0.76], v: [0, 0.5] }, { t: 'box', z: 2, a: [0.72, 0.86], v: [0.55, 1.01] },
+    { t: 'box', z: 1, a: [0.88, 1.01], v: [0.3, 0.8] },
+    { t: 'box', z: 'u', a: [0, 1.01], v: [0.48, 0.52] },
+  ],
+  // BGD Magic: flammer inn fra bakkanten i aksentfargen
+  flames: [
+    { t: 'poly', z: 1, p: [[0.05, 1.01], [0.15, 0.5], [0.25, 1.01]] }, { t: 'poly', z: 1, p: [[0.3, 1.01], [0.42, 0.45], [0.52, 1.01]] },
+    { t: 'poly', z: 1, p: [[0.57, 1.01], [0.68, 0.5], [0.78, 1.01]] }, { t: 'poly', z: 1, p: [[0.82, 1.01], [0.92, 0.55], [1.01, 1.01]] },
+  ],
   // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
   bands: [
     { t: 'box', z: 'u', a: [0, 1], v: [0, 0.2], s: 'tb' },
@@ -172,6 +209,316 @@ export const SHAPES = {
     colors: [
       { n: 'Oransje', c: ['#F25A1E', '#B8350E'], u: '#F4F4F4' },
     ],
+  },
+
+  // Advance, UP, BGD, Swing, Independence og Gin: mål fra produsentens sider, manualer og produktark (lenken i src),
+  // farger lest av produsentens fargebilder. colors: [] betyr at produsenten ikke viser fargene der.
+  'up.kantega-2': {
+    cells: 53, def: 'M', src: 'https://www.up-paragliders.com/service/discontinued-models (Kantega2Handb_E_1.1.pdf p.11, \'UP Kantega 2 info.pdf\') (28.12.2026)',
+    sizes: { XS: [23.99, 11.17, 8.95, null, null, null], S: [26.23, 11.68, 9.36, null, null, null], M: [28.45, 12.16, 9.75, null, null, null], L: [30.82, 12.66, 10.14, null, null, null], XL: [33.93, 13.28, 10.64, null, null, null] },
+    colors: [
+      { n: 'red/white', c: ['#D72B15', '#1A1A1A'], u: '#F0EFEC' },
+    ],
+  },
+  'up.summit-3': {
+    cells: 61, def: 'M', design: 'lestripe', src: 'https://www.up-paragliders.com/service/discontinued-models (Summit3Handb_E_01.pdf p.11, \'UP Summit 3 info.pdf\') (28.12.2026)',
+    sizes: { XS: [23.34, 11.33, 9.08, null, null, null], S: [25.09, 11.75, 9.41, null, null, null], SM: [26.68, 12.11, 9.7, null, null, null], M: [28.15, 12.44, 9.97, null, null, null], L: [30.62, 12.98, 10.4, null, null, null] },
+    colors: [
+      { n: 'blue/orange', c: ['#7297DD', '#CD733E', '#FFFFFF'], u: '#E7E9EA' },
+    ],
+  },
+  'up.summit-2': {
+    cells: 61, def: 'M', src: 'https://www.up-paragliders.com/service/discontinued-models (Summit2Handb_E.pdf, Technical Data) (28.12.2026)',
+    sizes: { XS: [22.6, 11, 8.9, null, 6.27, null], S: [24.6, 11.5, 9.3, null, 6.54, null], M: [27, 12, 9.7, null, 6.85, null], L: [29.5, 12.6, 10.2, null, 7.16, null] },
+    colors: [],
+  },
+  'up.kantega': {
+    cells: 53, def: 'M', src: 'https://www.up-paragliders.com/service/discontinued-models (KantegaHandb_E.pdf, Technical Data) (28.12.2026)',
+    sizes: { XS: [23.5, 11, 8.9, null, 6.14, null], S: [25.8, 11.5, 9.3, null, 6.42, null], M: [28.3, 12.1, 9.8, null, 6.72, null], L: [30.7, 12.6, 10.2, null, 7.01, null], XL: [33.3, 13.1, 10.6, null, 7.29, null] },
+    colors: [],
+  },
+  'up.makalu-2': {
+    cells: 42, def: 'M', src: 'https://www.up-paragliders.com/service/discontinued-models (Makalu2_Handb_E.pdf, Technical Data) (28.12.2026)',
+    sizes: { XS: [23.8, 10.9, 8.8, null, 6.14, null], S: [26, 11.4, 9.2, null, 6.43, null], M: [28.5, 11.9, 9.6, null, 6.73, null], L: [31, 12.4, 10, null, 7.02, null], XL: [33.6, 12.9, 10.4, null, 7.3, null] },
+    colors: [],
+  },
+  'advance.alpha-6': {
+    cells: 39, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=77 (20161215_produktpraes_ALPHA6_EN_web.pdf, 20170221_Handbuch_ALPHA6_EN.pdf) (28.12.2026)',
+    sizes: { '22': [22.1, 10.3, 8.2, 2.65, 6.61, null], '24': [24, 10.8, 8.6, 2.77, 6.88, null], '26': [26.1, 11.2, 8.9, 2.88, 7.18, null], '28': [28.5, 11.7, 9.3, 3.01, 7.5, null], '31': [31.9, 12.4, 9.9, 3.19, 7.91, null] },
+    colors: [
+      { n: 'lime', c: ['#CED62B', '#018599', '#FFFFFF'], u: '#CED62B' },
+      { n: 'azur', c: ['#2E9BD6', '#F07F01', '#FFFFFF'], u: '#2E9BD6' },
+      { n: 'bordeaux', c: ['#882D36', '#D3D930', '#FFFFFF'], u: '#882D36' },
+      { n: 'yellow', c: ['#F4E115', '#A2464E', '#FFFFFF'], u: '#F4E115' },
+    ],
+  },
+  'advance.epsilon-8': {
+    cells: 45, def: '25', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=83 (20161215_PPR_EPSILON8_EN.pdf, 20170223_Handbuch_EPSILON8_EN.pdf) (28.12.2026)',
+    sizes: { '23': [22.5, 10.75, 8.25, 2.6, 6.7, null], '25': [24.95, 11.35, 8.7, 2.75, 7.06, null], '27': [27.05, 11.8, 9.05, 2.85, 7.36, null], '29': [29.05, 12.25, 9.35, 2.95, 7.63, null] },
+    colors: [
+      { n: 'aubergine', c: ['#82337E', '#C6E131', '#FFFFFF'], u: '#82337E' },
+      { n: 'lime', c: ['#B9D82F', '#019FE2', '#FFFFFF'], u: '#B9D82F' },
+      { n: 'orange', c: ['#FE7B01', '#FFFFFF', '#027A8B'], u: '#FE7B01' },
+      { n: 'pacific', c: ['#008397', '#FE1F2A', '#FFFFFF'], u: '#008397' },
+    ],
+  },
+  'advance.epsilon-9': {
+    cells: 47, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=102 (181213_PPR_EPS9_EN.pdf, 190311_Handbuch_EPS9_EN.pdf) (28.12.2026)',
+    sizes: { '22': [22.1, 10.73, 8.26, 2.59, 6.59, null], '24': [23.9, 11.15, 8.59, 2.69, 6.84, null], '26': [25.9, 11.61, 8.94, 2.8, 7.13, null], '28': [27.8, 12.03, 9.26, 2.9, 7.4, null], '30': [29.8, 12.45, 9.59, 3, 7.66, null] },
+    colors: [
+      { n: 'royal', c: ['#0864A7', '#E8DD02', '#FFFFFF'], u: '#0864A7' },
+      { n: 'spectra', c: ['#088E73', '#E62B2D', '#FFFFFF'], u: '#088E73' },
+      { n: 'aubergine', c: ['#6A3C68', '#029679', '#FFFFFF'], u: '#6A3C68' },
+      { n: 'acid', c: ['#D9CF0F', '#040404', '#FFFFFF'], u: '#D9CF0F' },
+    ],
+  },
+  'advance.epsilon-7': {
+    cells: 45, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=67 (20130307_produktpraes_eps7_EN.pdf, Betriebshandbuch_EPSILON_7_EN.pdf) (28.12.2026)',
+    sizes: { '23': [23, 10.88, 8.32, 2.63, 6.77, 0.59], '26': [26, 11.57, 8.85, 2.8, 7.2, 0.63], '28': [28, 12.01, 9.19, 2.91, 7.47, 0.65], '30': [30, 12.43, 9.51, 3.01, 7.73, 0.68] },
+    colors: [
+      { n: 'white', c: ['#FFFFFF', '#EE8827', '#0299D4'], u: '#FFFFFF' },
+      { n: 'azur', c: ['#0096D2', '#FFFFFF', '#AD9E00'], u: '#FFFFFF' },
+      { n: 'gold', c: ['#FAC300', '#FFFFFF', '#750D68'], u: '#FFFFFF' },
+      { n: 'aubergine', c: ['#740D67', '#0097D3', '#FFFFFF'], u: '#FFFFFF' },
+      { n: 'red', c: ['#D9002D', '#EE8827', '#BCC0C2'], u: '#FFFFFF' },
+    ],
+  },
+  'advance.sigma-8': {
+    cells: 61, def: '25', src: 'https://www.advance.swiss/en/services/downloads?p=60 (UserManual_SIGMA_8_EN.pdf, Technical details) (28.12.2026)',
+    sizes: { '23': [22.5, 11.63, 9.03, 2.414, 7.07, 0.543], '25': [25, 12.25, 9.49, 2.544, 7.45, 0.573], '27': [27, 12.75, 9.9, 2.644, 7.74, 0.595], '29': [29, 13.21, 10.26, 2.74, 8.02, 0.617] },
+    colors: [],
+  },
+  'advance.iota': {
+    cells: 59, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=76 (Productpresentation_IOTA.pdf, 20161215_Handbuch_IOTA_EN.pdf) (28.12.2026)',
+    sizes: { '23': [23, 11.35, 8.65, 2.49, 7.07, null], '26': [26, 11.95, 9.15, 2.64, 7.49, null], '28': [28, 12.45, 9.45, 2.746, 7.79, null], '30': [30, 12.85, 9.75, 2.838, 8.05, null] },
+    colors: [
+      { n: 'lime', c: ['#BEDC3D', '#8D408A', '#FFFFFF'], u: '#BEDC3D' },
+      { n: 'pacific', c: ['#018A9C', '#FF8702', '#FFFFFF'], u: '#018A9C' },
+      { n: 'bordeaux', c: ['#993C47', '#FABD12', '#FFFFFF'], u: '#993C47' },
+      { n: 'gold', c: ['#F5B912', '#FFFFFF', '#029EDF'], u: '#F5B912' },
+      { n: 'bronze', c: ['#D18A57', '#C4E13D', '#FFFFFF'], u: '#D18A57' },
+    ],
+  },
+  'advance.omega-8': {
+    cells: 73, def: '25', src: 'https://www.advance.swiss/en/services/downloads?p=59 (Manual_OMEGA8_EN.pdf, Technical details) (28.12.2026)',
+    sizes: { '23': [22.5, 12.32, 9.55, 2.28, 7.539, 0.4], '25': [24.5, 12.86, 9.96, 2.38, 7.867, 0.42], '27': [26.5, 13.38, 10.36, 2.47, 8.183, 0.43], '29': [28.5, 13.87, 10.57, 2.56, 8.485, 0.45] },
+    colors: [],
+  },
+  'advance.alpha-5': {
+    cells: 39, def: '26', design: 'diag', src: 'https://www.advance.swiss/en/services/downloads?p=63 (UserManual_ALPHA_5_EN_v2.pdf, Produkteinfo_EN.pdf) (28.12.2026)',
+    sizes: { '23': [23.75, 10.75, 8.75, 2.76, 6.815, 0.62], '26': [25.97, 11.24, 8.96, 2.88, 7.13, 0.65], '28': [28.48, 11.77, 9.38, 3.02, 7.46, 0.68], '31': [31.81, 12.44, 9.92, 3.19, 7.887, 0.72] },
+    colors: [
+      { n: 'aubergine', c: ['#601060', '#FBBF16', '#FFFFFF'], u: '#601060' },
+      { n: 'azur', c: ['#2890CC', '#B9772A', '#FFFFFF'], u: '#2890CC' },
+      { n: 'orange', c: ['#E38B36', '#6A136A', '#FFFFFF'], u: '#E38B36' },
+      { n: 'palm', c: ['#928B00', '#B3B5B7', '#FFFFFF'], u: '#928B00' },
+      { n: 'yellow', c: ['#EED80C', '#FFFFFF', '#AF7127'], u: '#EED80C' },
+    ],
+  },
+  'advance.alpha-7': {
+    cells: 38, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=109 (201010_PPR_ALPHA7-EN.pdf, 201108_Manual_ALPHA7_EN.pdf) (28.12.2026)',
+    sizes: { '22': [22.1, 10.4, 8.4, 2.66, 6.48, null], '24': [24, 10.8, 8.7, 2.77, 6.68, null], '26': [26.1, 11.3, 9, 2.89, 7, null], '28': [28.5, 11.8, 9.4, 3.02, 7.32, null], '31': [31.9, 12.5, 9.9, 3.19, 7.63, null] },
+    colors: [
+      { n: 'royal', c: ['#0161A4', '#FFFFFF', '#D6CC05'], u: '#0161A4' },
+      { n: 'spectra', c: ['#048C71', '#E6DA01', '#FFFFFF'], u: '#048C71' },
+      { n: 'fire', c: ['#E43B08', '#037077', '#FFFFFF'], u: '#E43B08' },
+      { n: 'grey', c: ['#999FA2', '#F13E07', '#088B71'], u: '#999FA2' },
+      { n: 'sangria', c: ['#C8015C', '#FFFFFF', '#663863'], u: '#C8015C' },
+    ],
+  },
+  'advance.sigma-9': {
+    cells: 59, def: '25', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=73 (20140513_produktpraes_sigma9_EN_SCREEN.pdf, 20161216_HB_SIGMA_9_EN_Screen.pdf) (28.12.2026)',
+    sizes: { '23': [22.5, 11.5, 8.8, 2.453, 7.105, null], '25': [25, 12.1, 9.3, 2.588, 7.488, null], '27': [27, 12.6, 9.6, 2.686, 7.775, null], '29': [29, 13, 9.9, 2.784, 8.059, null] },
+    colors: [
+      { n: 'orange', c: ['#FA7902', '#8D3989', '#FFFFFF'], u: '#FA7902' },
+      { n: 'azur', c: ['#019BDD', '#FFFFFF', '#F2DD07'], u: '#019BDD' },
+      { n: 'palm', c: ['#B7B418', '#FFFFFF', '#8D3989'], u: '#B7B418' },
+      { n: 'bronze', c: ['#D18346', '#02A3E2', '#FFFFFF'], u: '#D18346' },
+    ],
+  },
+  'advance.sigma-10': {
+    cells: 66, def: '25', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=90 (20170426_PPR_S10_EN.pdf, 170519_HB_SIGMA10_EN.pdf) (28.12.2026)',
+    sizes: { '21': [21, 11.4, 9.1, 2.3, 6.96, null], '23': [22.9, 11.9, 9.5, 2.43, 7.25, null], '25': [24.5, 12.3, 9.8, 2.48, 7.5, null], '27': [26.4, 12.8, 10.2, 2.58, 7.78, null], '29': [28.4, 13.25, 10.6, 2.67, 8.05, null] },
+    colors: [
+      { n: 'Spectra', c: ['#01AB88', '#FFFFFF', '#79018D'], u: '#01AB88' },
+      { n: 'Red', c: ['#E10000', '#FFFFFF', '#01A986'], u: '#E10000' },
+      { n: 'Pacific', c: ['#008DA1', '#D3E61B', '#FFFFFF'], u: '#008DA1' },
+      { n: 'Grey', c: ['#BBBDBD', '#F89000', '#FFFFFF'], u: '#BBBDBD' },
+    ],
+  },
+  'advance.iota-2': {
+    cells: 59, def: '25', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=95 (Producpresentation_IOTA2.pdf, 180504_Handbuch_IOTA2_EN.pdf) (28.12.2026)',
+    sizes: { '21': [21.8, 11.1, 8.9, 2.42, 6.85, null], '23': [23.7, 11.5, 9.3, 2.53, 7.15, null], '25': [25.7, 12, 9.7, 2.63, 7.45, null], '27': [27.7, 12.5, 10, 2.73, 7.73, null], '29': [29.7, 12.9, 10.4, 2.83, 8, null] },
+    colors: [
+      { n: 'Lime', c: ['#D0E600', '#FE8E01', '#FFFFFF'], u: '#D0E600' },
+      { n: 'Spectra', c: ['#01AB87', '#D9EE01', '#FFFFFF'], u: '#01AB87' },
+      { n: 'Red', c: ['#E10000', '#FFFFFF', '#900000'], u: '#E10000' },
+      { n: 'Blue', c: ['#00A5E0', '#900000', '#FFFFFF'], u: '#00A5E0' },
+    ],
+  },
+  'advance.xi': {
+    cells: 57, def: '25', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=100 (180713_XI_PPR_EN.pdf, 180808_Handbuch_XI_EN.pdf) (28.12.2026)',
+    sizes: { '21': [21.8, 11.1, 8.9, 2.43, 6.84, null], '23': [23.7, 11.5, 9.3, 2.53, 7.15, null], '25': [25.7, 12, 9.7, 2.63, 7.41, null], '27': [27.7, 12.5, 10, 2.73, 7.73, null], '29': [29.7, 12.9, 10.4, 2.83, 7.95, null] },
+    colors: [
+      { n: 'white', c: ['#FFFFFF', '#F53741', '#2DA384'], u: '#FFFFFF' },
+      { n: 'acid', c: ['#E2D906', '#1496DE', '#FFFFFF'], u: '#E2D906' },
+    ],
+  },
+  'advance.epsilon-6': {
+    cells: 51, def: '26', src: 'https://www.advance.swiss/en/services/downloads?p=54 (epsilon_6_manual.pdf, Technical details) (28.12.2026)',
+    sizes: { '23': [23.1, 11.01, 8.73, 2.63, 6.719, 0.53], '26': [26.04, 11.69, 9.27, 2.79, 7.133, 0.56], '28': [28.1, 12.15, 9.63, 2.9, 7.41, 0.58], '31': [30.61, 12.68, 10.05, 3.02, 7.734, 0.6] },
+    colors: [],
+  },
+  'advance.sigma-7': {
+    cells: 61, def: '26', src: 'https://www.advance.swiss/en/services/downloads?p=49 (SIGMA7_Manual.pdf, Technical details) (28.12.2026)',
+    sizes: { '23': [23.1, 11.42, 9.05, 2.53, 7.402, 0.51], '26': [26.04, 12.13, 9.62, 2.69, 7.862, 0.54], '28': [28.16, 12.61, 9.99, 2.79, 8.173, 0.56], '31': [30.61, 13.15, 10.42, 2.91, 8.521, 0.58] },
+    colors: [],
+  },
+  'up.kantega-xc': {
+    cells: 54, def: 'M', design: 'rearhalf', src: 'https://www.up-paragliders.com/service/discontinued-models (UP_Kantega_XC_2010-2012.pdf, KantegaXC_manual_E.pdf) (28.12.2026)',
+    sizes: { XS: [23.5, 11.47, 8.925, null, null, null], S: [26.37, 12.151, 9.455, null, null, null], M: [28.9, 12.72, 9.898, null, null, null], L: [31.14, 13.203, 10.274, null, null, null] },
+    colors: [
+      { n: 'green', c: ['#43B852', '#FFFFFF', '#262725'], u: '#43B852' },
+      { n: 'red', c: ['#96191E', '#FFFFFF', '#2E3032'], u: '#96191E' },
+      { n: 'orange', c: ['#F58939', '#FFFFFF', '#C9CACB'], u: '#F58939' },
+    ],
+  },
+  'up.trango-xrace': {
+    cells: 68, def: 'M', design: 'fronthalf', src: 'https://www.up-paragliders.com/service/discontinued-models (Trango_X_Race_Handb_E-V1.1.pdf; colours from up-paragliders-en-products-paragliders-trangoxrace.pdf, a saved copy of the manufacturer\'s product page) (28.12.2026)',
+    sizes: { S: [21.7, 12.3, 9.8, null, null, null], SM: [23.1, 12.7, 10.2, null, null, null], M: [25.1, 13.2, 10.6, null, null, null], L: [27.1, 13.7, 11, null, null, null] },
+    colors: [
+      { n: 'redblack/white', c: ['#FFFFFF', '#E63C39', '#262725'], u: '#E63C39' },
+      { n: 'sky/lime', c: ['#C8D422', '#3BBBE8', '#C7781E'], u: '#3BBBE8' },
+      { n: 'red/white', c: ['#FFFFFF', '#D0030B', '#A0BC12'], u: '#A0BC12' },
+    ],
+  },
+  'bgd.adam': {
+    cells: 34, def: 'M', design: 'blocks', src: 'https://www.flybgd.com/en/paragliders/adam--paraglider-2021-903-0.html (28.12.2026)',
+    sizes: { S: [22.1, 10, 7.7, 2.8, 6.3, null], M: [25, 10.6, 8.2, 3, 6.7, null], ML: [27.6, 11.1, 8.6, 3.1, 7, null], L: [30.2, 11.7, 9.1, 3.3, 7.8, null] },
+    colors: [
+      { n: 'Ruby', c: ['#E411E5', '#E51235', '#800BD0'], u: '#EDEDED' },
+      { n: 'Agate', c: ['#0D0FCF', '#067B72', '#8C20CF'], u: '#F5F3F2' },
+      { n: 'Topaz', c: ['#E18A1B', '#F7F748', '#C33005'], u: '#EDEDED' },
+    ],
+  },
+  'swing.spitfire-2': {
+    cells: 21, def: '11', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/spitfire/spitfire%202/Downloads/SWING%20SPITFIRE%202%20-%20Betriebsanweisung%20Englisch%20V1_0%2030_10-2015.pdf (manual on swing.de, Technical Data p.12, 28.12.2026)',
+    sizes: { Comp: [8, 5.03, 4.5, null, null, null], '8.5': [8.5, 5.18, 4.21, null, null, null], '9.5': [9.5, 5.48, 4.52, null, null, null], '11': [11, 5.9, 4.86, null, null, null], '13': [13, 6.42, 5.43, null, null, null], '15': [15, 6.89, 5.83, null, null, null], Twin: [18, 7.54, 6.39, null, null, null] },
+    colors: [],
+  },
+  'swing.mirage-2-rs': {
+    cells: 27, def: '11', design: 'leband', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
+    sizes: { '8.5': [7.8, 5.4, 4.5, null, null, null], '9.5': [8.8, 5.8, 4.8, null, null, null], '11': [10.5, 6.3, 5.2, null, null, null], '13': [12.5, 6.9, 5.7, null, null, null], '15': [15, 7.6, 6.3, null, null, null], 'Twin 17': [17, 8, 6.6, null, null, null] },
+    colors: [
+      { n: 'Nightshade', c: ['#244351', '#E41716', '#F1EEEC'], u: '#735D4E' },
+      { n: 'Flash', c: ['#7DB135', '#0474AB', '#8C2A3F'], u: '#655849' },
+      { n: 'Berry', c: ['#A6284A', '#799D34', '#1E3732'], u: '#64674D' },
+      { n: 'PRO-Design', c: ['#007DB8', '#395463', '#F1EEEC'], u: '#EEECE7' },
+    ],
+  },
+  'swing.mirage-rs': {
+    cells: 27, def: '11', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/mirage-2/content/MIRAGE%20RS%20-%20BA%20-%20EN%20-%20V1.0%20-%2002.12.2016.pdf (manual on swing.de, Technical Data p.6, 28.12.2026)',
+    sizes: { PRO: [8, 5.38, 4.42, null, null, null], '8.5': [8.5, 5.55, 4.57, null, null, null], '9.5': [9.5, 5.76, 4.82, null, null, null], '11': [11, 6.31, 5.17, null, null, null], '13': [13, 6.86, 5.63, null, null, null] },
+    colors: [],
+  },
+  'independence.pioneer': {
+    cells: 46, def: 'M', design: 'lefront', src: 'https://www.independence.aero/gleitschirme/vorgaengermodelle/pioneer/ (28.12.2026)',
+    sizes: { XS: [23, 10.84, null, null, null, null], S: [25, 11.29, null, null, null, null], M: [27, 11.74, null, null, null, null], L: [29, 12.16, null, null, null, null], XL: [31, 12.57, null, null, null, null] },
+    colors: [
+      { n: 'Gold', c: ['#FFC90D', '#0313A7', '#EC1E22'], u: '#FFC90D' },
+      { n: 'Lime', c: ['#B5E51D', '#0E24FF', '#FBFFFF'], u: '#B5E51D' },
+      { n: 'Red', c: ['#ED1B24', '#B5E51D', '#FCCC0A'], u: '#ED1B24' },
+    ],
+  },
+  'bgd.epic': {
+    cells: 42, def: 'M', design: 'blocks', src: 'https://www.flybgd.com/en/paragliders/epic--paraglider-2021-920-0.html (28.12.2026)',
+    sizes: { XS: [21, 10.2, 8, 2.6, 6.7, null], S: [23, 10.7, 8.4, 2.7, 7, null], M: [25, 11.2, 8.8, 2.8, 7.3, null], ML: [26.8, 11.6, 9.07, 2.9, 7.5, null], L: [28.9, 12, 9.4, 3, 7.8, null] },
+    colors: [
+      { n: 'Spring', c: ['#8FF628', '#0FB88C', '#1860A0'], u: '#E1E1E1' },
+      { n: 'Summer', c: ['#DFCD22', '#EA7300', '#D00600'], u: '#E0E0E0' },
+      { n: 'Winter', c: ['#02BCE0', '#EA00EA', '#8B1030'], u: '#E0E0E0' },
+    ],
+  },
+  'bgd.magic': {
+    cells: 40, def: 'M', design: 'flames', src: 'https://www.flybgd.com/en/paragliders/magic--paraglider-2021-867-0.html (28.12.2026)',
+    sizes: { XS: [21, 10.1, 7.9, 2.6, 6.2, null], S: [23, 10.5, 8.27, 2.7, 6.5, null], M: [25, 10.9, 8.6, 2.8, 6.8, null], ML: [27, 11.4, 8.9, 2.9, 7, null], L: [29, 11.8, 9.3, 3.1, 7.3, null] },
+    colors: [
+      { n: 'Virgo', c: ['#2C67CC', '#E22235', '#C8DC54'], u: '#2776C8' },
+      { n: 'Gemini', c: ['#83CF0C', '#161EB1', '#2ECD0F'], u: '#7AC504' },
+      { n: 'Leo', c: ['#EB4617', '#E7D93F', '#D1920E'], u: '#C6AA01' },
+    ],
+  },
+  'bgd.base': {
+    cells: 46, def: 'M', design: 'lefront', src: 'https://www.flybgd.com/en/paragliders/base--paraglider-2021-1185-0.html (28.12.2026)',
+    sizes: { S: [22.6, 11.2, 8.7, 2.5, 7.1, null], M: [25, 11.8, 9.2, 2.6, 7.2, null], ML: [26.3, 12.1, 9.4, 2.7, 7.4, null], L: [27.6, 12.4, 9.6, 2.7, 7.8, null] },
+    colors: [
+      { n: 'glacier', c: ['#58C0DE', '#A21980', '#395AA5'], u: '#DCDDDC' },
+      { n: 'lagoon', c: ['#42B323', '#1F1F20', '#20479B'], u: '#E1E2E1' },
+      { n: 'sunset', c: ['#D95217', '#8E2018', '#CFAA4E'], u: '#DDDDDD' },
+    ],
+  },
+  'bgd.cure': {
+    cells: 60, def: 'M', design: 'blocks', src: 'https://www.flybgd.com/en/paragliders/cure--paraglider-2021-1023-0.html (28.12.2026)',
+    sizes: { S: [21.2, 12, 9.3, 2.2, 7.1, null], M: [23, 12.5, 9.7, 2.3, 7.6, null], ML: [24.9, 13, 10, 2.4, 7.9, null], L: [26.9, 13.5, 10.4, 2.5, 8.2, null] },
+    colors: [
+      { n: 'Alkaline', c: ['#B800EB', '#3345F2', '#A5134B'], u: '#CCCCCC' },
+      { n: 'Enzyme', c: ['#00818E', '#57C20F', '#30202B'], u: '#CCCCCC' },
+      { n: 'Halogen', c: ['#F10100', '#EAEA20', '#D56917'], u: '#CCCCCC' },
+    ],
+  },
+  'gin.atlas': {
+    cells: 47, def: 'M', src: 'https://static.gingliders.com/paragliders/discontinued/atlas/Atlas_Manual_EN.pdf (manual linked from gingliders.com/en/paragliders/discontinued/, 28.12.2026)',
+    sizes: { XS: [23.09, 10.96, 8.76, null, null, null], S: [25.14, 11.43, 9.14, null, null, null], M: [27.28, 11.91, 9.52, null, null, null], L: [29.51, 12.38, 9.9, null, null, null], XL: [31.82, 12.87, 10.28, null, null, null] },
+    colors: [],
+  },
+  'gin.explorer': {
+    cells: null, def: null, design: 'tipdiag', src: 'https://static.gingliders.com/paragliders/discontinued/explorer/explorer-infopack.pdf and pg-explorer-manual-en.pdf (linked from gingliders.com/en/paragliders/discontinued/, 28.12.2026)',
+    sizes: {  },
+    colors: [
+      { n: 'Orange', c: ['#E56007', '#C60C11', '#F2F3F4'], u: '#F4B082' },
+      { n: 'Blue', c: ['#006DB2', '#C60B10', '#F2F3F4'], u: '#A3C1DD' },
+    ],
+  },
+  'gin.oasis': {
+    cells: 57, def: 'M', src: 'https://static.gingliders.com/paragliders/discontinued/oasis/pg-oasis-manual-en.pdf (manual linked from gingliders.com/en/paragliders/discontinued/, Technical data p.16, 28.12.2026)',
+    sizes: { XS: [23.24, 10.81, 9.34, 2.65, 7.05, 0.53], S: [24.76, 11.15, 9.64, 2.74, 7.27, 0.54], M: [26.87, 11.62, 10.04, 2.85, 7.58, 0.57], L: [29.06, 12.08, 10.44, 2.96, 7.88, 0.59] },
+    colors: [],
+  },
+  'independence.pioneer-3': {
+    cells: 40, def: 'M', src: 'https://www.independence.aero/gleitschirme/vorgaengermodelle/pioneer3/ (28.12.2026)',
+    sizes: { XXS: [22, 10.08, null, null, null, null], XS: [23.5, 10.5, null, null, null, null], S: [25.5, 10.94, null, null, null, null], M: [27.5, 11.36, null, null, null, null], L: [29.5, 11.77, null, null, null, null] },
+    colors: [
+      { n: 'Harlekin', c: ['#F1EF03', '#097DF1', '#F40769'], u: '#F1EF03' },
+    ],
+  },
+  'swing.mistral-4': {
+    cells: 51, def: '26', design: 'lefront', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/mistral/mistral-4/downloads/mistral4_pros-english.pdf (Swing brochure on swing.de, 28.12.2026)',
+    sizes: { '22': [25.4, 11.7, 9.3, null, null, null], '24': [26.9, 12, 9.5, null, null, null], '26': [28.9, 12.5, 9.82, null, null, null], '28': [30.4, 12.8, 10.1, null, null, null], '30': [32.5, 13.2, 10.4, null, null, null] },
+    colors: [
+      { n: 'white / red', c: ['#F0F0EE', '#FD0505', '#111111'], u: '#FD0505' },
+      { n: 'black / red', c: ['#080100', '#F90303', '#FEFEFE'], u: '#F90303' },
+      { n: 'black / orange', c: ['#000307', '#FF6B00', '#FEFEFE'], u: '#FF6B00' },
+      { n: 'blue / yellow', c: ['#0001F5', '#FFFD01', '#FFFFFD'], u: '#FFFD01' },
+      { n: 'blue / turquoise', c: ['#000BFB', '#00FEFA', '#FFFFFF'], u: '#00FEFA' },
+      { n: 'blue / orange', c: ['#0400FC', '#FB7001', '#FFFFFF'], u: '#FB7001' },
+      { n: 'red / orange', c: ['#FD0006', '#F86C00', '#FFFFFF'], u: '#F86C00' },
+      { n: 'orange / yellow', c: ['#FB7501', '#FCFF02', '#FFFFFF'], u: '#FCFF02' },
+    ],
+  },
+  'swing.mistral-7': {
+    cells: 52, def: 'M', design: 'lesaw', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/mistral/mistral-7/downloads/MISTRAL%207%20-%20Flyer%20-%20A5%20-%20DE+EN.pdf (Swing flyer on swing.de; measurements also in the EN manual, 28.12.2026)',
+    sizes: { XS: [21.4, 10.85, 8.8, null, null, null], S: [23.2, 11.3, 9.2, null, null, null], M: [25, 11.73, 9.4, null, null, null], L: [27, 12.19, 9.9, null, null, null], XL: [29, 12.63, 10.3, null, null, null] },
+    colors: [
+      { n: 'flame', c: ['#FA3F48', '#B5BAB9', '#6F6F6F'], u: '#CDCDCD' },
+      { n: 'nature', c: ['#DBF36D', '#BFB8BA', '#093E4E'], u: '#CFCFCF' },
+      { n: 'ocean', c: ['#4197A2', '#BCBCB1', '#430A99'], u: '#CFCFD1' },
+      { n: 'sunset', c: ['#FFA351', '#ACB6B4', '#8F0709'], u: '#D2CECF' },
+    ],
+  },
+  'uturn.vision': {
+    cells: 61, def: 'M', src: 'https://u-turn.de/en/produkt/vision/ (technical data image td-vision.png, 28.12.2026)',
+    sizes: { XS: [22.97, 11.74, 9.45, 2.39, 7.1, 0.686], S: [24.97, 12.24, 9.85, 2.492, 7.4, 0.716], M: [26.97, 12.72, 10.24, 2.59, 7.69, 0.744], L: [28.97, 13.18, 10.61, 2.684, 7.97, 0.771] },
+    colors: [],
   },
 
   // Ozone 2012–2021: delt i to farger (fargebildene på modellsidene). Fargekoden er sonene A, stripe, linje, B.
@@ -421,12 +768,12 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null } = 
   // Uten mål fra produsenten (bare fargene er kjent) brukes standardformen for klassen
   const d = (s.sizes || {})[size] || [...((model && CLASS_SHAPE[model.cls]) || DEFAULT)[0]];
   const raw = String(text || '').toLowerCase();
-  const named = s.colors.find((c) => raw.includes(c.n.toLowerCase()));
-  const picked = typeof pick === 'string' ? s.colors.find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
+  const named = (s.colors || []).find((c) => raw.includes(c.n.toLowerCase()));
+  const picked = typeof pick === 'string' ? (s.colors || []).find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
     id: m.id, name, size: keys.length ? size : m.size || null, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
-    pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors, color: picked || named || s.colors[0], src: s.src,
-    colorSrc: picked ? 'egen' : named ? 'navn' : 'standard',
+    pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors?.length ? s.colors : [NEUTRAL], color: picked || named || s.colors?.[0] || NEUTRAL, src: s.src,
+    colorSrc: picked ? 'egen' : named ? 'navn' : s.colors?.length ? 'standard' : 'ingen',
   };
 }
 // Egne farger fra piloten: { c: [#rrggbb …], u } med gyldige farger
