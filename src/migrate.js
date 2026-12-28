@@ -10,8 +10,12 @@
 //   jobben «migrate» (scheduled i src/worker.js), aldri i en forespørsel, så ingen venter på det. Spørringene må derfor
 //   virke, bare saktere, før steget er kjørt. Lette steg kjøres sammen med skjemaet, før forespørselen.
 // - Ingen steg skriver om eller sletter data som ikke kan lages på nytt. Sletting av tabeller i drift krever eierens ja.
-// - Sletter steget en tabell eller kolonne som eldre kode bruker, flyttes MIN_VERSION_AT i .github/workflows/rollback.yml
-//   fram til dagen steget publiseres, så en rollback ikke kan ta i bruk en versjon som leser det som er borte.
+// - breaks: steget sletter eller endrer noe som eldre kode bruker (en tabell, en kolonne). Hvert steg med DROP eller RENAME
+//   må si breaks: true eller false (testen i tests/unit/migrate.test.mjs stopper et steg uten). Antallet steg med
+//   breaks: true er SCHEMA_LEVEL, og hver versjon publiseres med taggen schema-<nivå> (ci.yml). En rollback, for hånd
+//   eller etter en røyktest som feilet, tar bare i bruk en versjon med minst dagens nivå (scripts/rollback-check.mjs).
+//   Eldre versjoner uten tagg må være laget etter LEGACY_FLOOR. Gjør en endring som bryter, i flere leveranser når det går:
+//   først ny kode som tåler begge, så steget som sletter det gamle.
 
 /** Stegene for hoveddatabasen (DB). */
 export const MAIN = [
@@ -22,6 +26,7 @@ export const MAIN = [
     // tabeller med samme navn igjen. De brukes ikke etter flyttingen.
     id: '2026-12-25-slett-gamle-klubbtabeller',
     heavy: true,
+    breaks: true, // versjoner fra før flyttingen leser klubbtabellene i DB
     run: async (db) => {
       const mode = await db.prepare(`SELECT value FROM app_kv WHERE key = 'ext:db'`).first();
       if (!mode || JSON.parse(mode.value).mode !== 'ext') return;
@@ -33,6 +38,7 @@ export const MAIN = [
   {
     // Som steget over, for klubbene til pilotene (ext_pilot_clubs), som kom etter at steget over var kjørt
     id: '2026-12-26-slett-gamle-klubbmedlemskap',
+    breaks: false, // ingen versjon leser ext_pilot_clubs i DB etter flyttingen, og eldre versjoner kjenner ikke tabellen
     run: async (db) => {
       const mode = await db.prepare(`SELECT value FROM app_kv WHERE key = 'ext:db'`).first();
       if (mode && JSON.parse(mode.value).mode === 'ext') await db.prepare('DROP TABLE IF EXISTS ext_pilot_clubs').run();
@@ -57,6 +63,7 @@ export const EXT = [
     // startsteder). Erstatter indeksen på uttrykket, som spørringene ikke bruker lenger.
     id: '2026-12-24-startsted-kolonne',
     heavy: true,
+    breaks: false, // bare en indeks som spørringene ikke bruker lenger; eldre kode virker, bare saktere
     run: async (db) => {
       await db.prepare('CREATE INDEX IF NOT EXISTS ext_flights_site ON ext_flights (owner, start_id, date)').run();
       await db.prepare('DROP INDEX IF EXISTS ext_flights_start').run();
@@ -84,6 +91,14 @@ export const EXT = [
     },
   },
 ];
+
+/** Nivået på skjemaet: hvor mange steg som har slettet noe eldre kode bruker. Versjonene publiseres med taggen
+ *  schema-<nivå>, og en rollback tar bare i bruk en versjon med minst dette nivået (scripts/rollback-check.mjs). */
+export const SCHEMA_LEVEL = [...MAIN, ...EXT].filter((s) => s.breaks === true).length;
+/** Versjoner uten tagg (publisert før 28.12.2026) må være laget etter dette: da ble klubbtabellene slettet i DB. */
+export const LEGACY_FLOOR = '2026-12-25T00:00:00Z';
+/** Nivået versjonene uten tagg kjenner. Er SCHEMA_LEVEL høyere, kan ingen av dem tas i bruk igjen. */
+export const LEGACY_LEVEL = 1;
 
 const table = (db) => db.prepare('CREATE TABLE IF NOT EXISTS migrations (id TEXT PRIMARY KEY, at INTEGER, ms INTEGER)').run();
 

@@ -58,8 +58,15 @@ Databasen kjører én spørring om gangen, så én tung spørring stopper alle a
 - [Gå tilbake til forrige versjon](#gå-tilbake-til-forrige-versjon), og angre endringen med en pull request.
 - Gå aldri tilbake til en versjon fra før klubbdataene ble flyttet til egen database (før 24.12.2026,
   [beslutning 0014](decisions/0014-klubbdata-i-egen-database.md)): den leser og skriver i de gamle tabellene, som er
-  slettet (25.12.2026). Rollback avviser versjoner laget før `MIN_VERSION_AT` i `.github/workflows/rollback.yml`
-  (25.12.2026). Sletter et nytt steg i `src/migrate.js` noe eldre kode bruker, flyttes datoen fram i samme pull request.
+  slettet (25.12.2026).
+- Hver versjon publiseres med taggen `schema-<nivå>`, der nivået er antall steg i `src/migrate.js` med `breaks: true`
+  (`SCHEMA_LEVEL`). Rollback, for hånd og etter en røyktest som feilet, tar bare i bruk en versjon med minst dagens
+  nivå (`scripts/rollback-check.mjs`). Versjonene fra før taggen (til 28.12.2026) må være laget etter `LEGACY_FLOOR`
+  (25.12.2026), og kan ikke tas i bruk når nivået blir høyere enn 1. Et nytt steg som sletter noe eldre kode bruker, får
+  `breaks: true` (testen stopper et steg med DROP eller RENAME uten valg), så ingen dato må flyttes for hånd. Gjør slike
+  endringer i to leveranser når det går: først kode som tåler begge, så steget som sletter.
+- Har den nye versjonen alt slettet noe den forrige bruker, går ikke røyktesten tilbake. Da står den nye, Build blir rød,
+  og feilen må rettes framover.
 - En rollback endrer ikke databasen. Nye tabeller og kolonner blir liggende, og gammel kode bruker dem ikke.
 - Svarer ikke Cloudflare i det hele tatt, se https://www.cloudflarestatus.com og vent.
 
