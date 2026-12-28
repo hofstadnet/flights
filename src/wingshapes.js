@@ -109,12 +109,12 @@ export const PATTERNS = {
     { t: 'seg', z: 2, w: 0.1, p: [[0.35, 0.3], [0.6, 0.42], [1.01, 0.48]] },
     { t: 'seg', z: 3, w: 0.1, p: [[0.42, 0.42], [0.62, 0.58], [1.01, 0.64]] },
   ],
-  // Nova Bantam: hovedfargen midt på, hvite tupper med et skrått bånd i hovedfargen, og et limebånd langs spennet nær
-  // framkanten ut mot tuppene. Kontrollert mot produktbildet hos Nova.
+  // Nova Bantam: mest petrol, med en hvit skrå stripe på hver halvdel (fra framkanten midt ut mot bakkanten nær tuppen),
+  // hvite tupper og et limebånd på tvers over hele korden nær hver tupp, oppe og under. Etter produktbildet hos Nova.
   bands: [
-    { t: 'poly', z: 2, p: [[0.5, -0.01], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
-    { t: 'seg', z: 0, w: 0.3, p: [[0.68, -0.02], [0.86, 1.02]] },
-    { t: 'box', z: 1, a: [0.3, 1.01], v: [0.2, 0.3] },
+    { t: 'box', z: 1, a: [0, 0.84], v: [-0.01, 1.01], s: 'tb' },
+    { t: 'seg', z: 0, w: 0.28, p: [[0.28, -0.02], [0.6, 1.02]], s: 'tb' },
+    { t: 'box', z: 2, a: [0.7, 0.79], v: [-0.01, 1.01], s: 'tb' },
   ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
@@ -139,12 +139,12 @@ export const SHAPES = {
   'nova.bantam': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam (28.12.2026)',
     sizes: { 10: [12, 7.3, 5.8, 2.0, 3.55, 0.9], 12: [14, 7.9, 6.3, 2.2, 3.95, 1.0], 14: [16.6, 8.5, 6.9, 2.34, 4.49, 1.1] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C', '#F6F7F7'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'nova.bantam-2': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam-2 (28.12.2026)',
     sizes: { 12: [14.4, 8.0, 6.4, 2.2, 4.3, 0.5], 14: [16.2, 8.6, 7.0, 2.4, 4.5, 0.5] },
-    colors: [{ n: 'Petrol', c: ['#0E6E70', '#B4DD1C', '#F6F7F7'], u: '#F2F4F4' }],
+    colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'phi.maestro-3-light': {
     cells: 76, def: '21', design: 'flags', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
