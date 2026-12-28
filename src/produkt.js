@@ -9,6 +9,7 @@
 import { loadSources, pick } from './sources.js';
 import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
+import { displayNames } from './startnames.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
@@ -107,6 +108,17 @@ async function clubTodayCard(env, me, sites, today) {
     }
   } catch { /* uten klubbdata vises bare turene i Flylogg */ }
   if (!me.club && !hasExt) return null;
+  // Navnene hos kilden blir våre navn (src/startnames.js), og startene med samme navn hos oss telles sammen
+  try {
+    const names = await displayNames(env.DB, [...by.keys()]);
+    for (const [raw, x] of [...by]) {
+      const d = names.get(raw);
+      if (!d || d === raw) continue;
+      by.delete(raw);
+      const had = by.get(d);
+      if (had) { x.pilots.forEach((p) => had.pilots.add(p)); had.best = Math.max(had.best, x.best); } else by.set(d, { ...x, site: d });
+    }
+  } catch { /* uten navnene vises navnene hos kilden */ }
   const list = [...by.values()].sort((a, b) => b.pilots.size - a.pilots.size || b.best - a.best);
   const pilots = new Set(list.flatMap((x) => [...x.pilots])).size;
   if (!list.length) return { id: 'klubben-i-dag', title: 'Fløyet i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
@@ -180,13 +192,15 @@ export async function search(env, me, q) {
   try {
     const words = String(q).trim().slice(0, LIMITS.qMax).split(/[\s,]+/).filter((w) => w.length >= LIMITS.qMin).slice(0, 4);
     if (words.length) {
-      const { results } = await env.DB.prepare(`SELECT start_id, name, ele FROM fl_sites WHERE ${words.map((_, i) => `name LIKE ?${i + 1}`).join(' AND ')} ORDER BY length(name) LIMIT 20`)
+      const { results } = await env.DB.prepare(`SELECT start_id, COALESCE(disp, name) AS name, ele, COALESCE(municipality, locality, region) AS area FROM fl_sites WHERE ${words.map((_, i) => `(name LIKE ?${i + 1} OR disp LIKE ?${i + 1})`).join(' AND ')} ORDER BY length(name) LIMIT 20`)
         .bind(...words.map((w) => `%${w}%`)).all();
       const names = new Set(steder.map((x) => norm(x.label)));
       for (const r of results) {
-        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name)) || placed.has(String(r.start_id))) continue;
-        names.add(norm(r.name));
-        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
+        // Like navn i ulike kommuner er ulike steder («Storlitinden · Harstad»)
+        const key = norm(r.name) + '|' + norm(r.area || '');
+        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name)) || names.has(key) || placed.has(String(r.start_id))) continue;
+        names.add(key);
+        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', text(r.area || ''), Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
       }
     }
   } catch { /* uten registeret */ }
