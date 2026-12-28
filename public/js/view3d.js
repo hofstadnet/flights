@@ -92,7 +92,7 @@
   // rotkorde m, avstand pilot–kalott m]. Mangler en verdi, regnes den ut. Kildene står ved hver modell.
   const WINGS = [
     // https://flyozone.com/paragliders/products/gliders/zeolite-2 (teknisk tabell, lest 28.12.2026)
-    { re: /zeoli(?:te|ght)\s*2(?!\s*gt)/, name: 'Ozone Zeolite 2', cells: 71, def: 'MS', design: 'chevron',
+    { re: /zeoli(?:te|ght)\s*2(?!\s*gt)/, name: 'Ozone Zeolite 2', cells: 71, def: 'MS', design: 'zeolite',
       sizes: { XS: [18.9, 11.3, 8.9, 2.09], S: [20.4, 11.8, 9.3, 2.17], MS: [22, 12.2, 9.6, 2.26], ML: [23.5, 12.6, 9.9, 2.33] } },
     // https://www.nova.eu/en/gliders/bantam-2 (Technical data, lest 28.12.2026)
     { re: /bantam/, name: 'Nova Bantam 2', cells: 33, def: '14', design: 'bands', minChord: 0.5,
@@ -117,6 +117,18 @@
     const size = Object.keys(w.sizes).find((k) => t.includes(` ${k.toLowerCase()} `)) || w.def;
     return { ...w, size, dims: w.sizes[size] };
   }
+  // Avstand fra (x, y) til linjestykket (x0, y0)–(x1, y1)
+  const segDist = (x, y, x0, y0, x1, y1) => {
+    const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
+  };
+  // Stripene på Zeolite 2 som linjestykker [a, v] (a: 0 midt, 1 tupp; v: 0 framkant, 1 bakkant)
+  const ZEO = [
+    [[0.035, 0], [0.035, 0.15]], [[0.035, 0.15], [0.19, 0.41]],
+    [[0.52, 1], [0.52, 0.74]], [[0.52, 0.74], [0.42, 0.55]],
+    [[0.6, 1], [0.6, 0.77]], [[0.6, 0.77], [0.67, 0.55]],
+    [[0.93, 0.62], [0.985, 0.12]],
+  ];
   const NEUTRAL = { top: '#B8C4CC', accent: '#56656F', under: '#DDE3E7' };
   // Fargen på ett punkt av vingen. u: -1–1 langs spennet, v: 0 (framkant) – 1 (bakkant), up: oversiden.
   // Mønstrene er forenklet og uten logoer.
@@ -135,13 +147,11 @@
       }
       return c.top;
     }
-    if (design === 'chevron') {
-      const near = (x, y, w2) => Math.abs(x - y) < w2;
-      if (a < 0.17 && (near(v, 0.4 + 2.2 * a, 0.06) || (a < 0.016 && v > 0.4))) return c.accent;
-      if (near(a, 0.43, 0.014) && v < 0.42) return c.accent;
-      if (a > 0.43 && a < 0.52 && near(v, 0.42 - (a - 0.43) * 3, 0.045)) return c.accent;
-      if (a > 0.58 && a < 0.97 && near(v, 0.88, 0.035)) return c.accent;
-      return c.top;
+    if (design === 'zeolite') {
+      // Etter produsentens fargebilde: en Y midt på med stammen fram til framkanten, en delt stripe på hver side
+      // (stamme fra bakkanten som deler seg framover) og en skrå stripe ved tuppen. Punktene er [a, v], halv bredde i m.
+      const hit = ZEO.some(([p, q]) => segDist(a * 6, v * 2, p[0] * 6, p[1] * 2, q[0] * 6, q[1] * 2) < 0.15);
+      return hit ? c.accent : c.top;
     }
     return c.top;
   }
@@ -167,44 +177,64 @@
     const cmin = shape.minChord || croot * tip;
     // lite: de andre pilotene, som er små på skjermen: færre punkter i profilet og ingen bule mellom ribbene
     const lite = !!wing.lite;
-    const key = JSON.stringify([shape.name, shape.size, col, size, lite]);
+    const key = JSON.stringify([shape.name, shape.size, size, lite]);
     let geo = cache.get(key);
     if (!geo) {
-      const n = shape.cells, K = lite ? 10 : 16, pos = [], cols = [], cc = new THREE.Color();
-      // Profilet: tykkelse fra NACA-formelen, 15 % av korden, mest på oversiden. Tettere ved framkanten, men jevnt nok til
-      // at mønsteret ikke blir hakkete.
+      const n = shape.cells, K = lite ? 10 : 16, pos = [], uvs = [];
+      // Profilet: tykkelse fra NACA-formelen, 15 % av korden, mest på oversiden, tettere ved framkanten
       const vs = Array.from({ length: K + 1 }, (_, i) => (1 - Math.cos((Math.PI * i) / K)) / 4 + i / K / 2);
       const thick = (v) => 5 * 0.15 * (0.2969 * Math.sqrt(v) - 0.126 * v - 0.3516 * v * v + 0.2843 * v ** 3 - 0.1015 * v ** 4);
       const prof = [...vs.map((v) => [v, thick(v) * 1.5, true]), ...vs.slice(1, -1).reverse().map((v) => [v, -thick(v) * 0.5, false])];
       // Stasjoner langs spennet: ribbe, midt i cellen (bulen), ribbe ...
       const st = [];
-      for (let j = 0; j < n; j++) st.push([-1 + (2 * j) / n, 1, j], ...(lite ? [] : [[-1 + (2 * j + 1) / n, 1.12, j]]));
-      st.push([1, 1, n - 1]);
+      for (let j = 0; j < n; j++) st.push([-1 + (2 * j) / n, 1], ...(lite ? [] : [[-1 + (2 * j + 1) / n, 1.12]]));
+      st.push([1, 1]);
       const at = (u, bulge, [v, y]) => {
         const c = cmin + (croot - cmin) * Math.pow(Math.max(0, 1 - u * u), 0.6);
         const zLE = 0.25 * c - 0.12 * croot * u ** 4;
         const r = R + y * c * (y > 0 ? bulge : 1), ph = u * th;
         return [Math.sin(ph) * r * k, (Math.cos(ph) * r + L - R) * k, (zLE - v * c) * k];
       };
+      // Teksturen: øvre halvdel er oversiden, nedre halvdel undersiden, begge fra framkant til bakkant
+      const uv = (u, v, up) => [(u + 1) / 2, up ? v / 2 : 0.5 + v / 2];
       for (let s2 = 0; s2 < st.length - 1; s2++) {
-        const [u0, b0, j] = st[s2], [u1, b1] = st[s2 + 1];
-        const shade = j % 2 ? 0.94 : 1;
+        const [u0, b0] = st[s2], [u1, b1] = st[s2 + 1];
         for (let q = 0; q < prof.length; q++) {
-          const p0 = prof[q], p1 = prof[(q + 1) % prof.length];
+          const p0 = prof[q], p1 = prof[(q + 1) % prof.length], up = p0[2] && p1[2];
           const A = at(u0, b0, p0), B = at(u1, b1, p0), C = at(u1, b1, p1), D = at(u0, b0, p1);
-          cc.set(wingPaint(shape.design, col, (u0 + u1) / 2, (p0[0] + p1[0]) / 2, p0[2] && p1[2])).multiplyScalar(shade);
           pos.push(...A, ...B, ...C, ...A, ...C, ...D);
-          for (let m = 0; m < 6; m++) cols.push(cc.r, cc.g, cc.b);
+          const a = uv(u0, p0[0], up), bq = uv(u1, p0[0], up), cq = uv(u1, p1[0], up), dq = uv(u0, p1[0], up);
+          uvs.push(...a, ...bq, ...cq, ...a, ...cq, ...dq);
         }
       }
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.computeVertexNormals();
       cache.set(key, geo);
     }
+    // Mønsteret males i en tekstur (512 × 256), så stripene blir skarpe uten flere trekanter. Annenhver celle er litt mørkere.
+    const tkey = JSON.stringify([shape.design, shape.cells, col]);
+    let tex = cache.get(tkey);
+    if (!tex) {
+      const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d'), img = cx.createImageData(W, H), rgb = new Map();
+      // Fargene er alltid #rrggbb (fra oppsettet eller pilotfargen)
+      const rgbOf = (h) => { if (!rgb.has(h)) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h)), x = m ? parseInt(m[1], 16) : 0x999999; rgb.set(h, [x >> 16, (x >> 8) & 255, x & 255]); } return rgb.get(h); };
+      for (let y = 0; y < H; y++) {
+        const up = y < H / 2, v = ((y % (H / 2)) + 0.5) / (H / 2);
+        for (let x = 0; x < W; x++) {
+          const u = ((x + 0.5) / W) * 2 - 1, f = Math.floor(((u + 1) / 2) * shape.cells) % 2 ? 0.93 : 1;
+          const [r, g2, b2] = rgbOf(wingPaint(shape.design, col, u, v, up)), o = (y * W + x) * 4;
+          img.data[o] = r * f; img.data[o + 1] = g2 * f; img.data[o + 2] = b2 * f; img.data[o + 3] = 255;
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+      cache.set(tkey, tex);
+    }
     const g = new THREE.Group(), cells = new THREE.Group();
-    cells.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    cells.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })));
     // Bulen og pusten skaleres om kalottens midtpunkt
     const mid = L * k; cells.position.y = mid; cells.children[0].position.y = -mid;
     g.add(cells);
