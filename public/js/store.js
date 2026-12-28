@@ -137,6 +137,7 @@
     return p;
   }
 
+  const unconfirmed = {};
   const LS = {
     get(k, d) {
       if (k === 'session') return me ? { name: me.name, fullName: me.fullName, provider: me.provider } : d;
@@ -149,12 +150,14 @@
     },
     // Som set, men verdien gjelder først når serveren har bekreftet den. Brukes for valg der en feil ikke må
     // gjelde videre i det stille, som synligheten for nye turer.
+    // Mens serveren ikke har svart, er verdien ikke bekreftet (unconfirmed).
     async save(k, v) {
       if (!SERVER_KEYS.includes(k)) { LS.set(k, v); return; }
       const before = kv[k];
-      kv[k] = v;
-      try { await saveKv(k); } catch (e) { if (same(kv[k], v)) kv[k] = before; throw e; }
+      kv[k] = v; unconfirmed[k] = (unconfirmed[k] || 0) + 1;
+      try { await saveKv(k); } catch (e) { if (same(kv[k], v)) kv[k] = before; throw e; } finally { unconfirmed[k]--; }
     },
+    confirmed: (k) => !unconfirmed[k],
   };
 
   // Svar som er dyre for databasen (alle klubbturene), huskes i fem minutter i denne fanen

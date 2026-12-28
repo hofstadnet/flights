@@ -781,3 +781,21 @@ test('klubblista gir id, navn og antall piloter, og tåler en tegnkode som ikke 
   assert.equal(r[0].id, '8');
   assert.equal(r[0].name, 'Klubb Æ');
 });
+
+test('tallene for et startsted gjelder alle turene, også når lista er kortet ned', async () => {
+  const db = memD1(), env = { DB: db, TRACKS: { put: async () => {} } };
+  db.raw.exec('CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT)');
+  await extSchema(db); await syncSchema(db); await flSchema(db);
+  const f = (tripId, pilotExtId, date, km) => ({ tripId, pilotExtId, date, time: '12:00', durationSec: 600, distanceKm: km, startId: '10', countryId: '160', takeoff: 'Testheia', cls: 'PG', hasTrack: false });
+  await importExt(db, 'eier', [{ extId: '1', name: 'Testpilot En', flClub: '7' }, { extId: '2', name: 'Testpilot To', flClub: '7' }],
+    [f('900', '1', '2020-06-01', 88.5), f('901', '1', '2025-06-01', 3), f('902', '2', '2025-06-02', 4), f('903', '2', '2025-06-03', 0), { ...f('904', '1', '2025-06-04', 9), startId: '20' }]);
+  const get = async (q) => extRoutes('/ext/flights', 'GET', null, env, new URL('https://flylogg.test/api/ext/flights?' + new URLSearchParams(q)), me, h);
+  const r = await get({ start: '10', all: '1', limit: '2', totals: '1' });
+  assert.deepEqual(r.flights.map((x) => x.tripId), ['903', '902']);
+  assert.equal(r.limited, 2);
+  // Den eldste turen er utenfor lista, men er rekorden
+  assert.deepEqual(r.totals, { flights: 4, pilots: 2, sec: 2400, best: { id: 'fl-900', km: 88.5, pilot: 'Testpilot En' } });
+  const all = await get({ start: '10', all: '1' });
+  assert.equal(all.limited, undefined);
+  assert.equal(all.totals, undefined);
+});

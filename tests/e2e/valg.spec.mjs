@@ -60,6 +60,29 @@ test('feiler lagringen av standarden ved første import, lagres ingen turer, og 
   expect(await page.evaluate(() => Store.LS.get('prefs', {}).visibility)).toBe('privat');
 });
 
+test('to raske trykk på Lagre mens valget lagres, gir ett forsøk, og ingen turer når valget avvises', async () => {
+  await page.evaluate(async () => { const p = { ...Store.LS.get('prefs', {}) }; delete p.visibility; await Store.LS.save('prefs', p); });
+  const n0 = (await own()).length;
+  let puts = 0;
+  await page.route('**/api/kv/prefs', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    puts++; await new Promise((r) => setTimeout(r, 400));
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"testfeil"}' });
+  });
+  await go('#/logg');
+  await page.setInputFiles('#files', file('2025-05-03.igc', { seed: 73, t0: Date.UTC(2025, 4, 3, 10, 0) }));
+  await expect(page.locator('.visask.first')).toBeVisible();
+  await page.locator('#review [data-vis="offentlig"]').click();
+  await page.evaluate(() => { const b = document.getElementById('saveAll'); b.click(); b.click(); });
+  await expect(page.locator('#toast')).toContainText('så ingen turer er lagret');
+  await page.waitForTimeout(600);
+  expect(puts).toBe(1);
+  expect(await own()).toHaveLength(n0);
+  expect(await page.evaluate(() => Store.LS.get('prefs', {}).visibility)).toBeFalsy();
+  await page.unroute('**/api/kv/prefs');
+  await page.evaluate(async () => { await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: 'privat' }); });
+});
+
 test('med turer, men uten bekreftet standard, stopper importen ved valget i stedet for å dele av seg selv', async () => {
   await page.evaluate(async () => { const p = { ...Store.LS.get('prefs', {}) }; delete p.visibility; await Store.LS.save('prefs', p); });
   await go('#/logg');
@@ -157,12 +180,24 @@ test('starttida på en tur uten spor føres i norsk tid, også når nettleseren 
     // Bare notatet endres: tidspunktet er det samme som før, med sekundene
     await form.locator('[name="notes"]').fill('Bare et notat');
     await form.locator('button.primary').click();
-    await p.waitForFunction(async (i) => (await Store.getFlight(i))?.notes === 'Bare et notat', id);
+    // Venter på serveren, ikke bare på turen i nettleseren: den endres før lagringen er ferdig
+    const saved = (k, v) => p.waitForFunction(async ([i, key, want]) => {
+      const r = await fetch('api/flights/' + i, { headers: { 'X-Flylogg': '1' } }), f = r.ok ? await r.json() : {};
+      return (key === 'start' ? new Date(f.start).toISOString() : f[key]) === want;
+    }, [id, k, v]);
+    await saved('notes', 'Bare et notat');
     expect(await p.evaluate(async (i) => new Date((await Store.getFlight(i)).start).toISOString(), id)).toBe('2025-06-20T15:45:12.000Z');
     // Nytt klokkeslett er norsk tid
     await p.locator('#lb [name="startTime"]').fill('18:05');
     await p.locator('#lb button.primary').click();
-    await p.waitForFunction(async (i) => new Date((await Store.getFlight(i)).start).toISOString() === '2025-06-20T16:05:00.000Z', id);
+    await saved('start', '2025-06-20T16:05:00.000Z');
+    // Bare ny dato, over overgangen til vintertid: samme klokkeslett i norsk tid den nye dagen
+    await go('#/tur/' + id, p);
+    await expect(p.locator('#lb [name="startTime"]')).toHaveValue('18:05');
+    await p.locator('#lb [name="date"]').fill('2025-01-20');
+    await p.locator('#lb button.primary').click();
+    await saved('date', '2025-01-20');
+    expect(await p.evaluate(async (i) => new Date((await Store.getFlight(i)).start).toISOString(), id)).toBe('2025-01-20T17:05:00.000Z');
     await ctx.close();
   }
 });

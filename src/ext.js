@@ -908,7 +908,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     // Indeksen må nevnes ved navn: med datoer i utvalget velger databasen ellers datoindeksen, og leser alles turer for hver pilot.
     const from = /^\d{1,6}$/.test(q.get('club') || '') && !ID.test(q.get('pilot') || '') && !q.get('trip') ? 'ext_pilots p CROSS JOIN ext_flights f INDEXED BY ext_flights_pilot_date' : 'ext_flights f JOIN ext_pilots p';
     // track_sec: flytiden fra analysen av sporet, bare for turer der kilden mangler den
-    let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden, p.fl_club AS fl_club, CASE WHEN COALESCE(f.sec, 0) = 0 THEN ${SEC_SQL} END AS track_sec FROM ${from} ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
+    let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden, p.fl_club AS fl_club, CASE WHEN COALESCE(f.sec, 0) = 0 THEN ${SEC_SQL} END AS track_sec`;
+    const body = ` FROM ${from} ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
+    sql += body; const head = sql.length - body.length;
     if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); sql += ` AND p.id IN ${IN_CLUB(args.length)}`; }
     if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); sql += ` AND f.pilot_id = ?${args.length}`; }
     // ?start=: turene fra startstedene hos kilden (høyst 20, kommaskilt), til siden for et flysted
@@ -920,9 +922,19 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) { args.push(q.get('to')); sql += ` AND f.date <= ?${args.length}`; }
     if (q.get('hidden') !== '1') sql += ' AND p.hidden = 0';
     if (q.get('all') !== '1') sql += ' AND p.scope IS NULL'; // all=1: også piloter utenfor klubben (samtidige turer, åpne en tur)
-    sql += ` ORDER BY f.date DESC, f.time DESC LIMIT ${int(q.get('limit') || 5000, 5000, 1, 20000)}`;
-    const [{ results }, clubs] = await Promise.all([db.prepare(sql).bind(...args).all(), clubNames(db, me.id)]);
-    return h.json({ flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, club: clubOf(clubs, x.fl_club)?.short || null, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
+    // ?totals=1 med ?start=: tallene for alle turene fra startstedene (antall, piloter, flytid og den lengste), ikke bare
+    // for de som kommer i lista, så en stor startplass ikke får feil rekord (indeksen ext_flights_site)
+    const totals = starts.length && q.get('totals') === '1' && !q.get('trip')
+      ? db.prepare(`WITH t AS (SELECT f.id, f.pilot_id, f.km, p.name AS pilot_name, ${SEC_SQL} AS s${sql.slice(head)})
+          SELECT (SELECT COUNT(*) FROM t) AS n, (SELECT COUNT(DISTINCT pilot_id) FROM t) AS pilots, (SELECT COALESCE(SUM(s), 0) FROM t) AS sec,
+            (SELECT json_object('id', id, 'km', km, 'pilot', pilot_name) FROM t WHERE km > 0 ORDER BY km DESC LIMIT 1) AS best`).bind(...args).first()
+      : null;
+    const limit = int(q.get('limit') || 5000, 5000, 1, 20000);
+    sql += ` ORDER BY f.date DESC, f.time DESC LIMIT ${limit}`;
+    const [{ results }, clubs, tot] = await Promise.all([db.prepare(sql).bind(...args).all(), clubNames(db, me.id), totals]);
+    return h.json({ ...(tot ? { totals: { flights: tot.n, pilots: tot.pilots, sec: tot.sec, best: tot.best ? JSON.parse(tot.best) : null } } : {}),
+      ...(results.length === limit ? { limited: limit } : {}),
+      flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, club: clubOf(clubs, x.fl_club)?.short || null, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
       ...(x.track_sec > 0 ? { durationSec: x.track_sec, durationFrom: 'spor' } : {}),
       quality: x.quality ?? null, flags: [...(x.quality == null ? [] : flagsOf(x.quality)), ...(x.track_sec > 0 ? ['durFromTrack'] : [])],
       url: extLink('trip', { id: x.id.slice(3) }) })) });

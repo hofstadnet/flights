@@ -325,6 +325,33 @@ test('en ny egen tur lagres av seg selv mens klubbene fortsatt hentes', async ()
   await popup.close();
 });
 
+// Feil funnet i en gjennomgang: et spor som bokmerket la til en tur ført uten spor, ga turen standarden for nye turer, så
+// en tur med «Bare meg» ble synlig for alle i Flylogg.
+test('et spor som bokmerket legger til en tur uten spor, endrer ikke hvem som ser turen', async () => {
+  const date = `${YY - 1}-07-10`;
+  await app.goto('/#/kilde');
+  await app.evaluate(async (d) => {
+    await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: 'offentlig' });
+    await Store.putFlight({ id: 'bm-privat', date: d, start: Date.parse(d + 'T10:05:00Z'), category: 'PG', wingId: '', siteId: '', launchName: 'Prøvebakken',
+      landingName: 'Hovedlanding', duration: 1200, starts: 1, track: null, stats: null, notes: 'Mitt notat', lesson: 'Lærte noe', wind: '', rating: 0, visibility: 'privat', createdAt: Date.now() });
+    await Store.flush();
+  }, date);
+  OWN.push({ ...OWN[0], id: '60004', tripdate: date, triptime: '12:00:00', description: '' });
+  const href = await app.locator('#flbm').getAttribute('href');
+  hits = []; peak = 0;
+  await fl.goto('https://kilde.example.invalid/side?l=1&a=1');
+  await fl.evaluate((h) => { const a = document.createElement('a'); a.id = 'flylogg-bm'; a.href = h; a.textContent = 'Flylogg'; document.body.append(a); }, href);
+  const [popup] = await Promise.all([ctx.waitForEvent('page'), fl.click('#flylogg-bm')]);
+  watch(popup);
+  await expect(popup.locator('#flauto')).toContainText('1 med spor', { timeout: 60_000 });
+  const f = await popup.evaluate(() => Store.getFlight('bm-privat'));
+  expect(f.track).toBeTruthy();
+  expect([f.visibility, f.notes, f.lesson]).toEqual(['privat', 'Mitt notat', 'Lærte noe']);
+  await expect(fl.locator('body')).toContainText(/Flylogg: (Ferdig|Feil)/, { timeout: 120_000 });
+  expect(problems).toEqual([]);
+  await popup.close();
+});
+
 test('bokmerket på bokmerkelinja laster koden fra flyloggen, og sier fra når det ikke går', async () => {
   // I produksjon (https) er lenken en liten laster. Vinduet stoppes her, så det er bare lastingen som testes.
   const href = await app.evaluate(() => window.HN_BOOKMARK('https://flights.hofstad.net'));
