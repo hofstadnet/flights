@@ -34,13 +34,14 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.15, p: [[0.6, 1], [0.6, 0.77], [0.69, 0.4]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.12], [0.985, 0.07]] },
   ],
-  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): vingen er delt i to farger. A dekker
-  // den ene halvdelen og framkanten på den andre. Grensen går fra bakkanten midt på, på skrå ut mot tuppen, som en
-  // fjellkam med en stripe (sone 2) og en tynn linje (sone 3) langs. Ikke speilet (sg).
+  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): vingen er delt i to farger. A (sone 1)
+  // dekker den ene halvdelen og framkanten på den andre, B (sone 4) resten av den andre halvdelen og bakkanten på den
+  // første. Grensen går fra framkanten midt på og ut langs framkanten som en fjellkam, med en bred stripe (sone 2) og en
+  // tynn linje (sone 3) langs. Ikke speilet (sg). Kontrollert mot fargebildene på modellsidene fra samme vinkel.
   ozsplit: [
-    { t: 'poly', sg: 1, z: 3, p: [[-0.05, 1.01], [0.0, 0.74], [0.07, 0.78], [0.16, 0.55], [0.24, 0.6], [0.38, 0.42], [0.47, 0.45], [0.64, 0.3], [0.79, 0.27], [1.01, 0.15], [1.01, 1.01]] },
-    { t: 'seg', sg: 1, z: 1, w: 0.22, p: [[-0.08, 0.96], [-0.03, 0.7], [0.06, 0.73], [0.14, 0.5], [0.24, 0.55], [0.37, 0.37], [0.47, 0.4], [0.63, 0.25], [0.79, 0.22], [1.01, 0.1]] },
-    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-0.05, 1.01], [0.0, 0.74], [0.07, 0.78], [0.16, 0.55], [0.24, 0.6], [0.38, 0.42], [0.47, 0.45], [0.64, 0.3], [0.79, 0.27], [1.01, 0.15]] },
+    { t: 'poly', sg: 1, z: 3, p: [[-1.01, 1.01], [-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3], [1.01, 1.01]] },
+    { t: 'seg', sg: 1, z: 1, w: 0.25, p: [[-0.03, -0.07], [0.02, 0.04], [-0.01, 0.14], [0.07, 0.24], [0.14, 0.19], [0.27, 0.28], [0.39, 0.22], [0.57, 0.26], [0.73, 0.21], [0.98, 0.24]] },
+    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3]] },
   ],
   // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
   novate: [
@@ -92,6 +93,14 @@ export const PATTERNS = {
   flames: [
     { t: 'poly', z: 1, p: [[0.05, 1.01], [0.15, 0.5], [0.25, 1.01]] }, { t: 'poly', z: 1, p: [[0.3, 1.01], [0.42, 0.45], [0.52, 1.01]] },
     { t: 'poly', z: 1, p: [[0.57, 1.01], [0.68, 0.5], [0.78, 1.01]] }, { t: 'poly', z: 1, p: [[0.82, 1.01], [0.92, 0.55], [1.01, 1.01]] },
+  ],
+  // Skywalk Spice 2: lys framkant midt på, mørk flekk ved framkanten mot tuppene, og en mørk og en lys stripe langs
+  // spennet på den ytre halvdelen (produsentens bilder)
+  spice: [
+    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.24], [0.4, 0.22], [0.55, 0.1], [0.62, -0.01]] },
+    { t: 'poly', z: 2, p: [[0.55, -0.01], [0.5, 0.22], [0.62, 0.3], [1.01, 0.35], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.1, p: [[0.35, 0.3], [0.6, 0.42], [1.01, 0.48]] },
+    { t: 'seg', z: 3, w: 0.1, p: [[0.42, 0.42], [0.62, 0.58], [1.01, 0.64]] },
   ],
   // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
   bands: [
@@ -521,6 +530,15 @@ export const SHAPES = {
     colors: [],
   },
 
+  // Skywalk: mål fra produsentens side om Spice 2 (2021), fargene fra produsentens bilder
+  'skywalk.spice-2': {
+    cells: 70, def: 'S', design: 'spice', src: 'https://skywalk.info/2021/04/15/spice-sneak-peek/ (28.12.2026)',
+    sizes: { XXS: [22, 11.9, 9.3, 2.313, null, 0.503], XS: [23.43, 12.3, 9.6, 2.387, null, 0.519], S: [24.9, 12.7, 9.9, 2.461, null, 0.535], M: [26.93, 13.2, 10.3, 2.559, null, 0.556] },
+    colors: [
+      { n: 'red', c: ['#F0201C', '#FFFFFF', '#1E4A66', '#D9D9D9'], u: '#E6E6E6' },
+      { n: 'white', c: ['#F2F2F2', '#A8DCC8', '#1E4A66', '#8CC8B0'], u: '#E6E6E6' },
+    ],
+  },
   // Ozone 2012–2021: delt i to farger (fargebildene på modellsidene). Fargekoden er sonene A, stripe, linje, B.
   'ozone.buzz-z3': {
     cells: 45, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z3 (28.12.2026)',
@@ -790,8 +808,8 @@ export function cleanPick(p) {
   const o = own(p);
   return o ? { c: o.c, ...(o.u ? { u: o.u } : {}) } : null;
 }
-// Nøkkelen for fargen på en klubbpilots vinge: piloten og vingeteksten (små bokstaver, uten ekstra mellomrom)
-export const colorKey = (pilot, text) => pilot + '|' + String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+// Nøkkelen for fargen på en klubbpilots vinge: piloten og modellen (id i vingeregisteret)
+export const colorKey = (pilot, model) => pilot + '|' + model;
 /** Fargene eieren har satt for klubbpilotenes vinger (app_kv «wings:colors» i hoveddatabasen). */
 export async function wingColors(main) {
   const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'wings:colors'").first().catch(() => null);
