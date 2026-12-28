@@ -664,10 +664,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 
 ## 3D
 
-- På smal skjerm (1000 px og smalere), og ellers når linja ikke får plass (iPad, fullskjerm med «Skjul menyene» og
+- På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
-  nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. På brede
-  skjermer står valgene i linja som før. Gjelder tursiden og Dagsvisning.
+  nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
+  valgene i linja som før, på flere linjer om nødvendig. Gjelder tursiden og Dagsvisning.
 - Tallboksen og pilotlista står i én kolonne øverst til høyre, så lista alltid begynner under boksen, også i fullskjerm
   uten menyer. En lang liste ruller i stedet for å gå ned i avspilleren. En pilot som ikke er i lufta ved klokka, står
   med «starter 12:14» (med «gjør seg klar» det siste kvarteret før start) eller «landet 12:51», ut fra pilotens eget spor.

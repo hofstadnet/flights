@@ -133,15 +133,16 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const on = !box.classList.contains('open');
     box.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on));
   });
-  // Valgene står i linja bare når hele linja får plass. Ellers legges de bak «Visning», så linja aldri må dras
-  // sidelengs (iPad, smal PC, fullskjerm med knappene for menyene og fullskjerm i tillegg).
+  // I fullskjerm går menylinja i én rad. Valgene står der bare når hele linja får plass, ellers legges de bak
+  // «Visning», så linja aldri må dras sidelengs (iPad, smal PC, med knappene for menyene og fullskjerm i tillegg).
   function fitVizOpts(tabs) {
     if (!tabs || typeof ResizeObserver === 'undefined') return;
     let raf = 0, w = -1;
     const fit = () => {
       raf = 0;
       tabs.classList.add('measure');
-      const over = tabs.scrollWidth > tabs.clientWidth + 1;
+      // Utenfor fullskjerm brytes linja i stedet (PC), så der trengs bare målingen i fullskjerm
+      const over = !!tabs.closest('.viz:fullscreen, .viz.pseudo-fs') && tabs.scrollWidth > tabs.clientWidth + 1;
       tabs.classList.remove('measure');
       tabs.classList.toggle('compact', over);
       if (!over) { const box = tabs.querySelector('.viz-opts.open'); if (box) { box.classList.remove('open'); tabs.querySelector('.vizoptbtn')?.setAttribute('aria-expanded', 'false'); } }
