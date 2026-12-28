@@ -327,6 +327,13 @@ main { padding: 32px 40px 80px; max-width: 1480px; }
 .acct-look { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0 4px; }
 .acct-look > div { display: flex; align-items: center; gap: 8px; }
 .acct-actions { display: flex; align-items: center; gap: 16px; margin: 14px 0 0; }
+/* Temavalget under Innstillinger, med samme form som bryteren i sidemenyen. Med den felles menyen (body.hn-shell) står
+   temavalget og Logg ut der, så kortet har bare det som gjelder Flylogg. */
+.design { display: inline-flex; background: var(--surface-3); border-radius: 10px; padding: 3px; gap: 2px; }
+.design button { border: 0; background: transparent; color: var(--soft); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.design button:hover { color: var(--ink); }
+.design button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+body.hn-shell .acct-look, body.hn-shell #setlogout { display: none; }
 /* Innstillinger og Logg ut: ikon med en trykkflate på minst 32 px */
 .me .link { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 8px; }
 .me .link:hover { background: var(--surface-3); }

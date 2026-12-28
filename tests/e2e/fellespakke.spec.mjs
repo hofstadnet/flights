@@ -44,6 +44,10 @@ test('med fellespakken: felles meny med alle punktene, sidemenyen skjult, og Per
   await page.locator('.hn-nav a', { hasText: 'Innstillinger' }).click();
   await expect(page.locator('#view h1')).toHaveText('Innstillinger i Flylogg');
   await expect(page.locator('[data-design-set]')).toHaveCount(0);
+  // Temavalget og Logg ut står i den felles menyen, ikke en gang til i kortet (som så ustilt ut)
+  await expect(page.locator('#view .acct-look')).toBeHidden();
+  await expect(page.locator('#setlogout')).toBeHidden();
+  await expect(page.locator('#setvis')).toBeVisible();
   // Logg ut i den felles menyen logger ut som før, og rydder det lokale
   await page.locator('.hn-nav a[aria-label="Logg ut"]').click();
   await expect(page.locator('#login')).toBeVisible();

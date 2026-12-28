@@ -7443,7 +7443,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     view.innerHTML = `
       <header class="page-head"><h1>Innstillinger i Flylogg</h1></header>
       <p class="muted small">Kontoen, nivået, lys eller mørk visning og tokenene for alle sidene står i <a href="konto/">Innstillinger i Konto</a>. Brukere og tilgang står i Admin der.</p>
-      <section class="card"><h2>Konto</h2>
+      <section class="card"><h2>Turene dine</h2>
         <p>${esc(me.fullName || me.name || 'Pilot')}</p>
         <label>Synlighet for nye turer <select id="setvis">${visOpts(defaultVis())}</select></label>
         <div class="acct-look">
