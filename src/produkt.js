@@ -13,7 +13,7 @@ import { displayNames } from './startnames.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
-export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
+export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80, steps: 5 };
 
 // Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
 // (konto/shell/v1/icons.js i hofstadnet/account). Et ikon pakken ikke har ennå, vises ikke. group: overskriften i menyen.
@@ -147,10 +147,38 @@ async function tasksCard(env, me) {
   };
 }
 
+// ---------- Kom i gang ----------
+// Stegene for en ny pilot i «Kom i gang» på «I dag» (steps i kontrakten). Bygger bare på det Flylogg alt lagrer: valget
+// for nye turer (kv «prefs».visibility, samme som velkomsten og Innstillinger i Flylogg), om det finnes en egen tur, og
+// klubben eller en forespørsel om å bli med. Standarden «Alle i Flylogg» endres ikke: steget sier bare fra om valget.
+// Hopp over lagres av skallet i Konto (api/konto/prefs/komigang), ikke her.
+export async function steps(env, me) {
+  const prefs = json((await env.DB.prepare(`SELECT value FROM kv WHERE user_id = ?1 AND key = 'prefs'`).bind(me.id).first())?.value) || {};
+  const own = await env.DB.prepare('SELECT 1 FROM flights WHERE owner = ?1 LIMIT 1').bind(me.id).first();
+  const out = [
+    { id: 'synlighet', title: 'Velg hvem som ser turene dine', label: 'Velg synlighet', href: '#/innstillinger', done: !!prefs.visibility,
+      note: 'Nye turer vises for alle som er logget inn i Flylogg til du velger noe annet. Notater vises aldri til andre.' },
+    { id: 'forste-tur', title: 'Logg eller importer den første turen', label: 'Logg tur', href: '#/logg', done: !!own,
+      note: 'Last opp spor fra appen eller instrumentet, eller før inn en tur uten spor.' },
+  ];
+  let clubs = null, asked = null;
+  try {
+    clubs = await env.DB.prepare('SELECT 1 FROM clubs LIMIT 1').first();
+    asked = me.club ? null : await env.DB.prepare('SELECT 1 FROM club_requests WHERE user_id = ?1').bind(me.id).first();
+  } catch { /* uten klubbtabellene: ikke noe klubbsteg */ }
+  if (me.club || clubs) {
+    out.push({ id: 'klubb', title: 'Bli med i klubben', label: asked ? 'Se klubben' : 'Be om å bli med', href: '#/klubb', done: !!me.club || !!asked,
+      note: asked ? 'Forespørselen er sendt.' : 'Da ser du klubbens turer og topplister.' });
+  }
+  return out;
+}
+
 export async function cards(env, me, now = Date.now()) {
   const today = osloDay(now), sites = await sitesFor(env, me);
-  const got = await Promise.allSettled([myFlightsCard(env, me, sites, today), clubTodayCard(env, me, sites, today), tasksCard(env, me)]);
-  return { v: 1, cards: got.filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, LIMITS.cards) };
+  const got = await Promise.allSettled([myFlightsCard(env, me, sites, today), clubTodayCard(env, me, sites, today), tasksCard(env, me), steps(env, me)]);
+  const out = { v: 1, cards: got.slice(0, 3).filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, LIMITS.cards) };
+  if (got[3].status === 'fulfilled') out.steps = got[3].value.slice(0, LIMITS.steps);
+  return out;
 }
 
 // ---------- Søk ----------

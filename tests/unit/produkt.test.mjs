@@ -164,6 +164,24 @@ test('kort: uten klubb og uten turer', async () => {
   assert.deepEqual(r.json.cards.map((c) => [c.id, c.kind]), [['mine-turer', 'status']], 'ikke klubbkort, ikke oppgaver');
 });
 
+test('kort: «Kom i gang» for en ny pilot, ferdig etter turer, valg og klubb', async () => {
+  const ny = (await call(GJEST, '/produkt/v1/kort')).json;
+  check('kort', ny);
+  const steg = Object.fromEntries(ny.steps.map((x) => [x.id, x]));
+  assert.equal(steg.synlighet.done, false);
+  assert.equal(steg['forste-tur'].done, false);
+  assert.equal(steg.synlighet.href, '#/innstillinger');
+  const eier = (await call(EIER, '/produkt/v1/kort')).json;
+  check('kort', eier);
+  const e = Object.fromEntries(eier.steps.map((x) => [x.id, x]));
+  assert.equal(e['forste-tur'].done, true, 'eieren har turer');
+  assert.equal(e.klubb.done, true, 'eieren er i klubben');
+  // Valget for nye turer i Flylogg gjør steget ferdig, og standarden er uendret
+  env.DB.raw.prepare(`INSERT INTO kv (user_id, key, value) VALUES ((SELECT id FROM users WHERE full_name = 'Test Gjest'), 'prefs', '{"visibility":"offentlig"}') ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value`).run();
+  const etter = (await call(GJEST, '/produkt/v1/kort')).json;
+  assert.ok(etter.steps.find((x) => x.id === 'synlighet').done);
+});
+
 test('søk: steder, piloter og turer etter synligheten', async () => {
   const q = async (who, s) => { const r = await call(who, '/produkt/v1/sok?q=' + encodeURIComponent(s)); check('sok', r.json); return r.json.hits; };
   assert.deepEqual(await q(EIER, 'p'), [], 'minst to tegn');
