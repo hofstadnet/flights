@@ -49,7 +49,9 @@
   // treffe attributter i malene.
   const toData = (html) => String(html).replace(/(\s)style(\s*=\s*["'])/gi, '$1data-style$2');
 
-  const CONFIG = { ADD_ATTR: ['target', 'data-style'], FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'base', 'meta', 'link'] };
+  // Skjemaene i malene sendes alltid med JavaScript (onsubmit), aldri til en adresse: action og formaction fjernes, så et
+  // skjema i tekst som slapp gjennom, ikke kan sende noe. CSP-en har i tillegg form-action 'self', og API-et krever X-Flylogg.
+  const CONFIG = { ADD_ATTR: ['target', 'data-style'], FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'base', 'meta', 'link'], FORBID_ATTR: ['action', 'formaction'] };
 
   // Filene til 3D-visningen, i rekkefølgen de må kjøres. Adressen må være nøyaktig lik en av disse.
   const SCRIPTS_3D = Object.freeze(['vendor/three/three.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/LineSegmentsGeometry.js',

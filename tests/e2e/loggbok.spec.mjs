@@ -42,6 +42,8 @@ test.beforeAll(async ({ browser }) => {
     for (const f of await Store.allFlights()) if (f.own !== false) await Store.deleteFlight(f.id);
     Store.saveWings([{ id: 'w-test', name: 'Testvinge 1', category: 'PG', cls: 'B', aliases: ['Testvinge 1'], since: '2024-01-01', lastCheck: null, checkMonths: 24, active: true, ownership: 'egen', ownershipSet: true }]);
     Store.LS.set('sites', []);
+    // Piloten har valgt hvem som ser nye turer (ellers stopper importen ved valget, se valg.spec.mjs)
+    await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: 'offentlig' });
     await Store.putFlight({ id: 'manuell-1', date: '2025-06-14', start: CsvLog.osloTime('2025-06-14', '12:10'), category: 'PG', wingId: 'w-test', siteId: '', launchName: 'Prøvebakken',
       landingName: 'Hovedlanding', duration: 1800, starts: 1, track: null, stats: null, notes: 'Ført for hånd', wind: 'jevn', windFrom: 270, windMs: 3, rating: 4, visibility: 'privat', createdAt: Date.now() });
     await Store.flush();

@@ -21,8 +21,9 @@ andre data.
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
 | Tema (lyst, mørkt, som systemet; mørkt er standard). Farger, skrift, toppfelt og meny fra fellespakken i Konto (beslutning 0035) | localStorage i nettleseren. Temaet også i informasjonskapselen `hn_visning` på hele domenet, så Været, Status og hofstad.net viser det samme (beslutning 0014 i hofstadnet-web). Bakgrunnen er lik som i Været og Status, med den samme svake gløden øverst i mørk visning |
-| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<sjekksum>`) og svarer `same` når kopien er lik. Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
+| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<merke>`) og svarer `same` når kopien er lik. Merket (`flightsMark` i `src/worker.js`) regnes av antall og versjoner for turene brukeren ser, navnene til de andre eierne og versjonen av vingene og stedene deres, uten å lese turene, så en uendret liste koster én liten spørring. Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
+| Oversikten over lagrene over (`hn.lokalt.flylogg`: nøklene, `flylogg-turer` og `flylogg-delt`), så «Logg ut» i Konto og på forsiden av app.hofstad.net rydder dem også før Access logger ut (`shell/v1/local.js` i hofstadnet/account) | localStorage, skrevet når Flylogg ser hvem som er innlogget |
 
 Synlighet per tur: **privat** (bare eieren), **klubb** (medlemmer av samme klubb) eller **offentlig** (alle innloggede).
 Standard for nye turer er offentlig (alle innloggede, og bare de eieren har gitt tilgang, kan logge inn), og kan endres på Turer-siden, der også mange turer kan endres samtidig.
@@ -39,7 +40,10 @@ Serveren:
   versjonen den endret fra i hodet `X-Versjon`. Er det lagret noe annet siden (en annen fane eller bokmerket), svarer
   serveren 409 med det som er lagret nå, og `merge3` i `store.js` slår sammen: det bare én side endret, vinner, lister
   med id (vinger, startsteder, utstyr) slås sammen per id, og ved samme felt vinner endringen i fanen. Uten hodet vinner
-  den siste. PUT og DELETE prøves to ganger til når databasen svarer 503
+  den siste. PUT og DELETE prøves to ganger til når databasen svarer 503. Er turen slettet et annet sted (serveren svarer
+  404 på turen), lages den ikke på nytt: lagringen feiler med `deleted`, og loggboka sier at turen og sporet er slettet
+  og tilbyr «Lagre som en ny tur» (uten spor) med det som står i skjemaet. En nettfeil under sjekken gir feilen videre,
+  og ingenting lagres. Mangler sporet til en tur som finnes, viser turen det i stedet for å feile
 - lagrer hver tur bare én gang per eier: samme spor (`track.hash`), samme tur hos kilden (`extRef.tripId`) eller
   samme tur i appen (`appRef.id`) har en unik nøkkel i egne kolonner på `flights` (`track_hash`, `fl_trip`,
   `pg_id`). En ny tur som treffer en av dem, gir 409 med `duplicate` (id-en som finnes), og importen teller den som
@@ -244,8 +248,17 @@ Navnet kan rettes i gjennomgangen før lagring.
 
 - **Hvem skal se turene?** står øverst, med Bare meg, Klubben og Alle i Flylogg (verdien `offentlig`: alle som kan logge inn,
   ikke åpent på nettet). Valget gjelder alle turene i importen, og hver tur kan endres i lista. Alle i Flylogg er
-  forhåndsvalgt. Ved første import (ingen egne turer fra før) blir valget også standarden for nye turer, og kortet sier
-  at andre ser vingen og sporet, også før avgang og etter landing.
+  forhåndsvalgt. Ved første import (ingen egne turer fra før), og når ingen standard er bekreftet ennå, blir valget også
+  standarden for nye turer, og kortet sier at andre ser vingen og sporet, også før avgang og etter landing. Valget lagres
+  på serveren før turene: feiler det, lagres ingen turer, og «Lagre» prøver igjen. Uten bekreftet standard lagrer heller
+  ikke bokmerket og kilden av seg selv før valget er tatt.
+- **Turer for andre piloter** (et annet pilotnavn i fila, som en tandempassasjer eller en venns spor) starter som Bare
+  meg, fordi den andre piloten ikke har sagt ja til å dele sporet. Valget øverst gjelder egne turer, og turen for den
+  andre piloten endres på raden.
+- **Klubben** vises ikke som valg for den som ikke er i en klubb, fordi ingen andre da ville sett turen. Står en tur alt
+  som Klubben, vises valget med forklaringen «du er ikke i en klubb, så ingen andre ser den».
+- **Datoen** er dagen i norsk tid da turen startet, ikke datoen i UTC fra fila: en tur som starter 00:30 om sommeren
+  (22:30 UTC), står på riktig dag.
 - **Vinger i filene**: et vingenavn fra selve fila eller mappenavnet blir en ny egen vinge under Utstyr når turene
   lagres («Opprett som ny vinge» er forhåndsvalgt), i bruk fra første tur, med navnet som navn i sporfiler. Velg en
   vinge du har fra før hvis det er samme vinge. Navn i parentes i filnavnet er ofte en sele eller et instrument, og står
@@ -257,7 +270,8 @@ Navnet kan rettes i gjennomgangen før lagring.
   detaljer» gir hele gjennomgangen. Én tur åpnes etter lagring med loggboka framme under overskriften «Hvordan var turen?».
 - **Spor til en tur uten spor:** finnes en egen tur uten spor samme dag, med én start og starttid innen en halvtime (eller
   uten starttid, men omtrent samme flytid, og som eneste slike tur den dagen), legges sporet til den turen i stedet for å
-  bli en ny tur. Notat, vurdering, vind, vinge, gren og synlighet fra turen beholdes. Valget «Lagre som en ny tur» står
+  bli en ny tur. Notat, «Lærte», vurdering, vind, vinge og gren fra turen beholdes. Synligheten på raden er turens, og
+  det som står der når du lagrer, gjelder (velger du Bare meg, gjelder det også sporet). Valget «Lagre som en ny tur» står
   på raden.
 - På smal skjerm (under 700 px) blir tabellene i gjennomgangen kort, én tur per kort med navnet på feltet over valget.
   På PC har tabellen sju kolonner, så den får plass på 1366 px.
@@ -293,7 +307,9 @@ fra en annen flylogg leses inn på én gang (`js/csvlog.js`). Hver rad blir en t
   startstedene i fila til kjente startsteder og vingene til utstyret ditt. Vinger som ikke finnes, opprettes som standard.
   Synlighet velges for hele importen.
 - Rader med samme dato, startsted, flytid og antall starter som en tur uten spor i loggen, eller som en rad over, står som
-  «Finnes fra før» og lagres ikke. Samme fil to ganger gir derfor ingen doble turer. En rad med én start og starttid
+  «Finnes fra før» og lagres ikke. Stedsnavnet fra fila lagres på turen (`csvSite`), og en tur på stedet raden er koblet
+  til, teller også, så samme fil to ganger gir ingen doble turer, også når «Gammelbakken» er koblet til et annet sted.
+  Endres koblingen, vurderes radene med navnet på nytt. En rad med én start og starttid
   innen en halvtime fra en tur med spor samme dag står som «Finnes fra før, med spor».
 - Grenser: 5 MB og 5000 rader per fil. Notater kortes til 2000 tegn, navn til 100.
 
@@ -760,7 +776,8 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   et helt tall fra 1 til 100 000, tomt for ingen mål). Klubb viser da hvor langt klubben er kommet i år, under Flytid.
 
 - **Loggboka øverst på turen:** på en tur med spor står vinge, startsted, synlighet, vurdering, hendelse og notat rett
-  under tittelen. «✎ Endre loggboka» (eller Rediger) folder ut skjemaet der, og etter lagring står «✓ Lagret» i
+  under tittelen. Starttida på en tur uten spor føres i norsk tid, uansett tidssonen i nettleseren, og blir stående til
+  sekundet når bare noe annet endres. «✎ Endre loggboka» (eller Rediger) folder ut skjemaet der, og etter lagring står «✓ Lagret» i
   sammendraget. Turer uten spor har skjemaet rett under tallene. På andres turer står hvem som delte turen, nederst som før.
 - **Lærte og gjør annerledes:** et eget felt i loggboka (`lesson`, høyst 2000 tegn) for det du lærte på turen og vil
   øve på. Det vises i sammendraget øverst, og som notatet aldri for andre (ikke i `SHARED`). Det er ikke med i «Mangler
@@ -921,6 +938,7 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
   Krediteringen nederst får «farger snudd i mørk visning» så lenge et slikt lag vises (lisensen krever at endringer
   nevnes). Været bruker det samme filteret.
 - Tabellrader settes alltid inn som hele tabeller: DOMPurify fjerner `<tr>` som står alene.
+- Trusted Types sender all HTML gjennom DOMPurify (`public/js/security.js`), som også fjerner `action` og `formaction`: skjemaene i malene sendes alltid med JavaScript, så et skjema i tekst som slapp gjennom, kan ikke sende noe.
 
 ## Vær og vind på turene
 
