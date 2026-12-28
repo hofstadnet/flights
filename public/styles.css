@@ -1349,3 +1349,13 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .place-area { font-weight: 400; font-size: .6em; }
 td .place-area, li .place-area { font-size: inherit; }
 .grid2 > label { display: grid; gap: 4px; }
+
+/* Rekordene har samme kort som nøkkeltallene (.kpi) og kortene i fellespakken: flate med skygge, tall i --ink og en
+   lime strek ved pekeren. Den blå gløden er bare for forsiden (hn-hero). */
+.rec { background: var(--surface); color: var(--soft); position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.rec:hover { transform: translateY(-1px); box-shadow: var(--shadow-hi); }
+.rec::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--lime); opacity: 0; transition: opacity .15s; }
+.rec:hover::before, .rec:focus-visible::before { opacity: 1; }
+.rec span { font-size: var(--fs-sm); font-weight: 500; color: var(--soft); }
+.rec b { color: var(--ink); }
+.rec em { color: var(--soft); opacity: 1; }
