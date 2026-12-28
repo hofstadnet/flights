@@ -263,7 +263,7 @@ jobs:
       # Den pakkede Workeren og dist/ fra build publiseres med hemmelighetene i samme versjon, så ny kode aldri kjører med
       # gamle hemmeligheter. Hemmelighetene legges inn fra miljøet hver gang, så en endret verdi i GitHub tas i bruk ved
       # neste publisering. De sendes til wrangler på stdin, aldri som argumenter eller filer, og skrives aldri til logg.
-      # ALLOWED_USERS blir «-» når secreten mangler, så en fjernet liste også fjerner tilgangen i Workeren.
+      # Tilgang for andre enn eieren gis i Konto (beslutning 0037), så det finnes ingen tilgangsliste her.
       - name: Publiser
         if: steps.ready.outputs.ready == 'true'
         env:
@@ -273,10 +273,9 @@ jobs:
           OWNER_ID: ${{ secrets.OWNER_ID }}
           OWNER_NAME: ${{ secrets.OWNER_NAME }}
           TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
-          ALLOWED_USERS: ${{ secrets.ALLOWED_USERS }}
         run: |
           set -o pipefail
-          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY,ALLOWED_USERS:e.ALLOWED_USERS||"-"}))' \
+          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY}))' \
             | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin
 
       # Når utløper publiseringstokenet? Bare antall dager går videre til jobben token. Tokenet sendes til curl på stdin,

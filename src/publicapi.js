@@ -1,6 +1,7 @@
 // Åpent API for flyloggen: personlige tokener, REST under /api/v1 og MCP under /api/mcp.
 //
-// - Tokenene kan bare lese. Bare SHA-256 av tokenet lagres; selve tokenet vises én gang når det lages.
+// - Tokenene kan bare lese. Bare SHA-256 av tokenet lagres. Nye tokener lages i Konto (hn_…), ikke her: de gamle
+//   fll_-tokenene virker for eieren til de går ut, og tokener uten utløp godtas ikke.
 // - /api/v1 og /api/mcp godtar bare «Authorization: Bearer …», aldri økt-cookien. Da kan ikke andre nettsider
 //   bruke innloggingen i nettleseren (CSRF), og CORS kan være åpen.
 // - Tilgangen er den samme som i appen: egne turer, klubbturer i samme klubb og offentlige turer. Andres turer
@@ -24,7 +25,6 @@ import { health } from './status.js';
 const PREFIX = 'fll_';
 // Tokenene fra den felles kontoen
 const KONTO_PREFIX = 'hn_';
-const MAX_TOKENS = 20;
 const MCP_VERSION = '2025-06-18';
 // Samme tall som «simple.limit» for API_LIMIT i wrangler.jsonc. Hele startstedsregisteret er rundt sju kall.
 export const PER_MINUTE = 120;
@@ -48,7 +48,9 @@ const toMidnight = (t = Date.now()) => Math.max(1, Math.ceil((864e5 - (t % 864e5
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Protocol-Version', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '600' };
 
-// Administrasjon av tokener (krever innlogget økt, kalles fra appen)
+// De gamle tokenene (fll_…) i appen: lista og å trekke tilbake. Nye lages ikke lenger her, men i Konto › Tokener
+// (hn_…, beslutning 0037), så POST svarer 410. De som finnes, virker til de går ut, og bare for eieren (hasAccess).
+export const NEW_TOKENS_GONE = 'Nye tokener lages i Konto › Tokener (konto/tokener). Tokenene herfra virker til de går ut.';
 export async function tokenRoutes(path, m, req, env, me, h) {
   if (!path.startsWith('/tokens')) return null;
   if (!me) return h.err(401, 'Ikke logget inn');
@@ -56,19 +58,7 @@ export async function tokenRoutes(path, m, req, env, me, h) {
     const { results } = await env.DB.prepare('SELECT id, name, hint, scope, created_at, expires_at, last_used, CASE WHEN calls_day = ?2 THEN calls ELSE 0 END AS calls_today FROM api_tokens WHERE user_id = ?1 ORDER BY created_at DESC').bind(me.id, utcDay()).all();
     return h.json({ tokens: results, limits: { perMinute: PER_MINUTE, daily: DAILY } });
   }
-  if (path === '/tokens' && m === 'POST') {
-    const b = await h.readBody(req, 1024);
-    const name = String(b.name || '').trim().slice(0, 60) || 'Token';
-    // Alle nye tokener har utløp (høyst ett år)
-    const days = [30, 90, 365].includes(+b.days) ? +b.days : 90;
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?').bind(me.id).first();
-    if (n.n >= MAX_TOKENS) return h.err(400, `Du kan ha høyst ${MAX_TOKENS} tokener`);
-    const t = PREFIX + h.token(), id = h.token().slice(0, 12);
-    await env.DB.prepare('INSERT INTO api_tokens (id, user_id, name, hash, hint, scope, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-      .bind(id, me.id, name, await h.sha256(t), t.slice(0, 8) + '…', 'read', Date.now(), Date.now() + days * 864e5).run();
-    note(req, name);
-    return h.json({ id, token: t, name, scope: 'read' });
-  }
+  if (path === '/tokens' && m === 'POST') return h.err(410, NEW_TOKENS_GONE);
   const r = path.match(/^\/tokens\/([A-Za-z0-9_-]{1,20})$/);
   if (r && m === 'DELETE') {
     note(req, (await env.DB.prepare('SELECT name FROM api_tokens WHERE id = ? AND user_id = ?').bind(r[1], me.id).first())?.name);
@@ -96,8 +86,9 @@ async function tokenUser(req, env, url, h, cost, kind = 'api') {
   }
   if (t.startsWith(KONTO_PREFIX)) return kontoTokenUser(t, env, cost, kind);
   const row = await env.DB.prepare('SELECT t.id AS tid, t.expires_at, t.calls_day, t.calls, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.hash = ?').bind(hash).first();
-  if (!row || (row.expires_at && row.expires_at < Date.now())) return { status: 401 };
-  // Tokenet gjelder bare så lenge brukeren har tilgang til siden
+  // Et token uten utløp godtas ikke: alle tokener herfra hadde utløp, og et uten er ikke laget av appen
+  if (!row || !row.expires_at || row.expires_at < Date.now()) return { status: 401 };
+  // Bare eieren (src/access.js): andre får tilgang og tokener i Konto
   if (!isDev(env, url) && !(await hasAccess(env, row.id))) return { status: 401 };
   const now = Date.now(), day = utcDay(now), used = row.calls_day === day ? row.calls || 0 : 0;
   if (used + cost > DAILY) return { status: 429, retry: toMidnight(now), error: `Dagskvoten er brukt opp: høyst ${DAILY} kall i døgnet per token (UTC).` };

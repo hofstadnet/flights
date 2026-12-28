@@ -16,7 +16,8 @@ import { generated } from './db.js';
 
 const DAY = 864e5, KEEP = 30 * DAY, WEEK = 7 * DAY, STALE = 14 * DAY;
 export const KEEP_DB = 31 * DAY, KEEP_EXT = 35 * DAY;
-export const TABLES = ['users', 'user_emails', 'access_invites', 'clubs', 'avatars', 'kv', 'flights', 'club_requests'];
+// access_invites er ikke med: tabellen brukes ikke lenger (beslutning 0037).
+export const TABLES = ['users', 'user_emails', 'clubs', 'avatars', 'kv', 'flights', 'club_requests'];
 // ext_pilot_sites er summer som regnes ut på nytt, og er ikke med. ext_track_stats er analysen av sporene, som tar lang
 // tid i nettleseren, og er med. Tabellene leses fra EXT_DB når de er flyttet dit (beslutning 0014), ellers fra DB. Startstedene (fl_*) er alltid i DB.
 export const EXT_TABLES = ['ext_clubs', 'ext_sync', 'ext_blocked', 'ext_start_scans', 'ext_pilots', 'fl_sites', 'fl_nocoord', 'fl_suggestions', 'places', 'place_starts', 'ext_track_stats', 'ext_flights', 'ext_pilot_clubs'];

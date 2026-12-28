@@ -508,7 +508,7 @@ async function nocoordFlights(db, main, owner) {
   const by = new Map(nc.map((x) => [x.start_id, x]));
   return results.map((x) => ({ ...by.get(x.start_id), ...x }));
 }
-// Tilgangene til brukeren som ennå ikke er tatt i bruk («inv:» + sjekksummen av adressen), som linked_user kan peke på
+// Gamle koblinger til en tilgang gitt i appen før Konto («inv:» + sjekksummen av adressen), som linked_user kan peke på
 const invitesOf = async (main, user) => JSON.stringify([user, ...(await main.prepare(`SELECT 'inv:' || email_hash AS x FROM user_emails WHERE user_id = ?`).bind(user).all()).results.map((r) => r.x)]);
 
 // ext: databasen for klubbdataene (src/extdb.js). Startstedsregisteret, brukerne og tilgangene ligger alltid i env.DB (main),
@@ -695,16 +695,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   if (r && m === 'PUT') {
     if (!isOwner) return h.err(403, 'Bare eieren av siden');
     const b = await h.readBody(req, 1000);
-    // En bruker som har logget inn, eller en tilgang gitt i appen før personen har logget inn («inv:» + sjekksummen av
-    // adressen). Den kobles til brukeren ved første innlogging (user_emails), og en brukt tilgang lagres som brukeren.
-    let user = b.user == null || b.user === '' ? null : String(b.user);
-    const inv = user && /^inv:([0-9a-f]{64})$/.exec(user);
-    if (inv) {
-      const i = await main.prepare('SELECT e.user_id FROM access_invites i LEFT JOIN user_emails e ON e.email_hash = i.email_hash WHERE i.email_hash = ?').bind(inv[1]).first();
-      if (!i) return h.err(400, 'Ukjent bruker');
-      if (i.user_id) user = i.user_id;
-    }
-    if (user && !user.startsWith('inv:') && (user === me.id || !(await main.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(user).first()))) return h.err(400, 'Ukjent bruker');
+    // En bruker som har logget inn. Tilganger som ikke er tatt i bruk («inv:»), finnes ikke lenger: tilgang gis i Konto.
+    const user = b.user == null || b.user === '' ? null : String(b.user);
+    if (user && (user === me.id || !(await main.prepare('SELECT 1 AS x FROM users WHERE id = ?').bind(user).first()))) return h.err(400, 'Ukjent bruker');
     const u = await db.prepare('UPDATE ext_pilots SET linked_user = ?1, updated_at = ?2 WHERE owner = ?3 AND id = ?4 AND merged_into IS NULL').bind(user, Date.now(), me.id, r[1]).run();
     if (!u.meta?.changes && !u.changes) return h.err(404, 'Ukjent pilot');
     return h.json({ ok: true });

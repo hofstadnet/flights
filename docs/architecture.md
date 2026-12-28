@@ -85,7 +85,7 @@ Publiseringen er beskrevet i [beslutning 0015](decisions/0015-publisering-etter-
 
 | Del | Filer i `src/` |
 |---|---|
-| Innlogging, klubber og medlemmer | `access.js`, `club.js`, `members.js` |
+| Innlogging, klubber og medlemmer | `access.js`, `appguard.js` (administrasjon bare på egen adresse), `club.js`, `members.js` |
 | Egne turer og spor | `worker.js`, `trackcheck.js`, `tracktext.js`, `r2text.js` |
 | Klubbturer fra kilden | `extsync.js`, `ext.js`, `extstats.js`, `clubstats.js`, `quality.js` |
 | Startsteder | `flsites.js` |

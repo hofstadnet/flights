@@ -412,6 +412,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const wxStationLink = (s, html) => { const h = wxStationHref(s); return h ? `<a class="inlink" href="${esc(h)}"${WX_TGT}>${html}</a>` : html; };
   // ?egen: egen adresse sender ikke videre til den samlede siden (src/redirect.js)
   const ownOnly = (hash, text, cls = 'btn') => `<a class="${cls}" href="${esc(OWN + '/?egen' + hash)}" target="_blank" rel="noopener">${text} ↗</a>`;
+  // Konto › Admin og Konto › Tokener (konto/admin, konto/tokener). Den samlede siden stopper dem, så der går lenken til
+  // Konto på Flyloggs egen adresse.
+  const kontoLink = (page, text, cls = 'btn') => (IN_APP ? `<a class="${cls}" href="${esc(OWN + '/konto/' + page)}" target="_blank" rel="noopener">${text} ↗</a>` : `<a class="${cls}" href="konto/${esc(page)}">${text}</a>`);
   // Lenkene til Været og Status i HTML-en går til de andre delene på samme side under app.hofstad.net
   if (IN_APP) {
     document.querySelectorAll('[data-app-href]').forEach((a) => { a.setAttribute('href', a.dataset.appHref); a.querySelector('.ext-mark')?.remove(); });
@@ -772,8 +775,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (IN_APP && OWN_ONLY[page]) { pageOwnOnly(page); return; }
     await (page === '' ? pageOverview : Object.hasOwn(pages, page) ? pages[page] : pageUnknown)(arg, arg2);
   }
-  // Sider som bare virker på Flyloggs egen adresse: administrasjonen og koblingen til appen (docs/grunnsti.md)
-  const OWN_ONLY = { brukere: 'Brukere og klubber', status: 'Status for Flylogg', app: APP_NAME };
+  // Sider som bare virker på Flyloggs egen adresse: administrasjonen, stedene og koblingen til appen (docs/grunnsti.md)
+  const OWN_ONLY = { brukere: 'Brukere og klubber', status: 'Status for Flylogg', app: APP_NAME, stedsnavn: 'Stedsnavn' };
   function pageOwnOnly(page) {
     view.innerHTML = `<header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger</a> › ${OWN_ONLY[page]}</h1></header>
       <section class="card"><p>Denne siden finnes bare på Flyloggs egen adresse.</p><p>${ownOnly(location.hash, 'Åpne der', 'btn primary')}</p></section>`;
@@ -3366,7 +3369,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Eieren av siden: brukerne, forespørsler og klubber
   async function pageUsers() {
     if (!Store.me?.owner) { view.innerHTML = '<header class="page-head"><h1>Brukere</h1></header><p>Bare for eieren av siden.</p>'; return; }
-    const [{ users }, { clubs }, access] = await Promise.all([Store.members.users(), Store.members.clubs(), Store.members.access()]);
+    const [{ users }, { clubs }] = await Promise.all([Store.members.users(), Store.members.clubs()]);
     const opts = (sel) => `<option value="">Ingen klubb</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)}</option>`).join('')}`;
     const cname = (id) => (clubs.find((c) => c.id === id) || {}).name || id;
     const reqs = users.filter((u) => u.request);
@@ -3375,29 +3378,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       ${reqs.length ? `<section class="card"><h2>Forespørsler</h2><table class="tbl"><tbody>${reqs.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>vil bli med i ${esc(cname(u.request))}</td>
         <td class="muted">${new Date(u.requestAt).toLocaleDateString('nb-NO')}</td>
         <td class="r nowrap"><button class="btn sm primary" data-approve="${esc(u.id)}" data-club="${esc(u.request)}">Godkjenn</button> <button class="btn sm" data-reject="${esc(u.id)}">Avslå</button></td></tr>`).join('')}</tbody></table></section>` : ''}
-      <section class="card flush" id="access"><div class="card-head pad"><h2>Tilgang</h2><span class="sp"></span><span class="muted small">${access.invites.length + access.listed.length} i tillegg til deg</span></div>
-        <form id="grant" class="fgrid pad">
-          <label>E-post (Google-konto)<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
-          <label>Navn<input name="fullname" required maxlength="80" autocomplete="off"></label>
-          <label>Klubb<select name="club">${opts(null)}</select></label>
-          <div class="wide row-actions"><span class="muted small">Personen logger inn med Google-kontoen for adressen. Adressen lagres ikke, bare navnet og en forkortet adresse.
-            Står Google-innloggingen i testmodus, må adressen også legges inn som testbruker hos Google.</span><span class="sp"></span><button class="btn primary">Gi tilgang</button></div></form>
-        ${access.invites.length || access.listed.length ? `<table class="tbl"><thead><tr><th>Navn</th><th>Adresse</th><th>Klubb</th><th>Status</th><th></th></tr></thead><tbody>
-          ${access.invites.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint || '')}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
-            <td class="muted">${x.used ? 'Har logget inn' : 'Ikke logget inn ennå'} · gitt ${new Date(x.since).toLocaleDateString('nb-NO')}${x.onList ? '<br>Står også på lista i GitHub, så tilgangen varer til lista er fjernet' : ''}</td>
-            <td class="r"><button class="btn sm" data-unaccess="${esc(x.id)}" data-name="${esc(x.name)}">Fjern tilgang</button></td></tr>`).join('')}
-          ${access.listed.map((x) => `<tr><td>${esc(x.name)}</td><td class="muted">${esc(x.hint)}</td><td>${x.club ? esc(cname(x.club)) : '<span class="muted">–</span>'}</td>
-            <td class="muted" colspan="2">Tilgangslisten i GitHub (endres med scripts/users.mjs)</td></tr>`).join('')}</tbody></table>` : ''}
-        ${access.listed.length ? `<div class="row-actions pad"><span class="muted small">${access.listed.length === 1 ? 'Én adresse' : `${access.listed.length} adresser`} står på tilgangslisten i GitHub.
-          Flytt dem inn i appen, så kan du endre og fjerne dem her. Etterpå kan secreten ALLOWED_USERS fjernes fra miljøet production.</span>
-          <span class="sp"></span><button class="btn sm" id="importlist">Flytt til appen</button></div>` : ''}
-      </section>
+      <section class="card" id="access"><h2>Tilgang</h2>
+        <p>Hvem som får logge inn i Flylogg, styres i Konto. Der gir du tilgang til en person, og personen får en bruker her første gang den logger inn.</p>
+        <p>${kontoLink('admin', 'Åpne Konto › Admin')}</p></section>
       <section class="card flush"><div class="card-head pad"><h2>Brukere</h2><span class="sp"></span><span class="muted small">${users.length} som har logget inn</span></div>
         <table class="tbl"><thead><tr><th>Navn</th><th>Klubb</th><th>Første innlogging</th><th>Sist aktiv</th><th></th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}${u.me ? ' <span class="muted">(deg)</span>' : ''}</td>
           <td><select class="sm" data-uclub="${esc(u.id)}" aria-label="Klubben til ${esc(u.name)}">${opts(u.club)}</select></td><td class="muted">${u.since ? new Date(u.since).toLocaleDateString('nb-NO') : '–'}</td>
           <td class="muted nowrap" data-lastseen>${u.lastSeen ? new Date(u.lastSeen).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
           <td class="r">${u.canDelete ? `<button class="btn sm" data-deluser="${esc(u.id)}" data-name="${esc(u.name)}">Slett</button>` : ''}</td></tr>`).join('')}</tbody></table>
-        <p class="muted small pad">Hvem som får logge inn, styres under Tilgang over. Her velger du klubben til dem som har logget inn. Sist aktiv er sist personen brukte Flylogg, oppdatert høyst én gang i timen. Bare det siste tidspunktet lagres. En bruker uten tilgang kan slettes.</p></section>
+        <p class="muted small pad">Hvem som får logge inn, styres i Konto. Her velger du klubben til dem som har logget inn. Sist aktiv er sist personen brukte Flylogg, oppdatert høyst én gang i timen. Bare det siste tidspunktet lagres. Ta tilgangen i Konto før du sletter en bruker, ellers får personen en ny, tom bruker neste gang.</p></section>
       <section class="card"><h2>Ny klubb</h2><form id="newclub" class="fgrid">
         <label>Id<input name="cid" required pattern="[a-z0-9-]{2,20}" placeholder="f.eks. klubba"></label>
         <label>Kortnavn<input name="cshort" required maxlength="12"></label><label class="wide">Navn<input name="cname" required maxlength="80"></label>
@@ -3406,17 +3395,6 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     $$('[data-uclub]').forEach((s) => s.onchange = () => setClub(s.dataset.uclub, s.value || null));
     $$('[data-approve]').forEach((b) => b.onclick = () => setClub(b.dataset.approve, b.dataset.club));
     $$('[data-reject]').forEach((b) => b.onclick = async () => { try { await Store.members.reject(b.dataset.reject); pageUsers(); } catch (e) { toast(e.message); } });
-    $('#grant').onsubmit = async (e) => {
-      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
-      try { await Store.members.grant({ email: d.email, name: d.fullname, club: d.club || null }); toast(`${d.fullname} har fått tilgang`); pageUsers(); } catch (x) { toast(x.message); }
-    };
-    if ($('#importlist')) $('#importlist').onclick = async () => {
-      try { const r = await Store.members.importList(); toast(r.moved === 1 ? 'Én adresse er flyttet inn i appen' : `${r.moved} adresser er flyttet inn i appen`); pageUsers(); } catch (x) { toast(x.message); }
-    };
-    $$('[data-unaccess]').forEach((b) => b.onclick = async () => {
-      if (!confirm(`Fjerne tilgangen til ${b.dataset.name}? Turene og innstillingene blir liggende, men personen kan ikke logge inn, og API-tokenene til personen slettes.`)) return;
-      try { await Store.members.revoke(b.dataset.unaccess); toast('Tilgangen er fjernet'); pageUsers(); } catch (x) { toast(x.message); }
-    });
     $$('[data-deluser]').forEach((b) => b.onclick = async () => {
       if (!confirm(`Slette ${b.dataset.name}? Innlogging, innstillinger, koblinger og profilbilde slettes for godt.`)) return;
       try { await Store.members.removeUser(b.dataset.deluser); toast('Brukeren er slettet'); pageUsers(); } catch (x) { toast(x.message); }
@@ -3571,8 +3549,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const rat = ratingsLine;
     const rows = cl.members.filter((m) => m.pub || m.me);
     return `<section class="card flush"><div class="card-head pad"><h2>Medlemmer</h2><span class="sp"></span>
-        ${cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button> ' : ''}<button class="btn sm ghost" id="cleave">Gå ut av klubben</button></div>
-      ${cl.canEdit ? `<form id="cform" class="fgrid pad" hidden>
+        ${cl.canEdit && IN_APP ? ownOnly('#/klubb', 'Endre klubben', 'btn sm') + ' ' : cl.canEdit ? '<button class="btn sm" id="cedit">Endre klubben</button> ' : ''}<button class="btn sm ghost" id="cleave">Gå ut av klubben</button></div>
+      ${cl.canEdit && !IN_APP ? `<form id="cform" class="fgrid pad" hidden>
         <label>Navn<input name="clubname" maxlength="80" required value="${esc(cl.club.name)}"></label>
         <label>Kortnavn<input name="short" maxlength="12" required value="${esc(cl.club.short)}"></label>
         <label>Mål for flytimer i året<input name="goal" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="Ingen mål" value="${cl.club.goalHours ?? ''}"></label>
@@ -5335,12 +5313,13 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
     const ago = (t) => { if (!t) return 'aldri'; const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `for ${Math.round(h / 24)} dager siden`; };
     const broken = data.sources.filter((s) => s.emptyRuns >= 3);
-    const owner = !!Store.me?.owner;
+    // Konkurransene endres bare på Flyloggs egen adresse (src/appguard.js). Under den samlede siden lenker eieren dit.
+    const owner = !!Store.me?.owner && !IN_APP;
     const srcName = (id) => (id === 'manual' ? 'Arrangør' : (data.sources.find((s) => s.id === id) || {}).name || id);
     // Alle land med norsk navn, til skjemaet for konkurranser som legges inn for hånd
     const allCountries = owner ? [...ISO3.keys()].map((k) => [k, countryLabel({ country: k })]).sort((a, b) => a[1].localeCompare(b[1], 'nb')) : [];
     view.innerHTML = `
-      <header class="page-head"><h1>Konkurranser</h1><div class="actions">${owner ? '<button class="btn" id="cadd">Legg inn konkurranse</button><button class="btn" id="crefresh">Hent nå</button>' : ''}</div></header>
+      <header class="page-head"><h1>Konkurranser</h1><div class="actions">${owner ? '<button class="btn" id="cadd">Legg inn konkurranse</button><button class="btn" id="crefresh">Hent nå</button>' : Store.me?.owner && IN_APP ? ownOnly('#/konkurranser', 'Legg inn eller hent') : ''}</div></header>
       ${owner ? `<section class="card" id="cformcard" hidden><h2 id="cformh">Legg inn konkurranse</h2>
         <p class="muted small">For konkurranser som ikke står hos kildene, som Norgescup-runder og arrangementer på Ekstremsportveko. Kommer konkurransen senere hos en kilde, slås de sammen.</p>
         <form id="cform" class="fgrid">
@@ -6358,6 +6337,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     view.innerHTML = tabs + '<section class="card"><p class="muted">Henter vingene …</p></section>';
     if (id) return pageWing(decodeURIComponent(id), tabs, stale);
     const d = await Store.ext.wings().catch((e) => ({ error: e.message }));
+    // Vingeregisteret rettes bare på Flyloggs egen adresse (src/appguard.js)
+    const ownerInApp = !!d.canFix && IN_APP;
+    if (ownerInApp) d.canFix = false;
     if (stale()) return;
     if (d.error) { view.innerHTML = tabs + `<section class="card"><p class="bad">Kunne ikke hente vingene: ${esc(d.error)}</p></section>`; return; }
     const st = { q: '', kind: 'PG', ...(Store.LS.get('prefs', {}).wingList || {}) };
@@ -6383,7 +6365,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div id="wl"></div>
         <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor. Klasse med spørsmålstegn er ikke kontrollert mot produsentens side eller sertifikatet.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
-      ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
+      ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
         ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
           <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>
           ${d.canFix ? `<td data-l="Koble til"><input list="wmodels" data-wfix="${i}" aria-label="Vinge for ${esc(u.text)}" placeholder="Merke og modell"> <button class="btn sm" data-wnone="${i}" title="Teksten er ikke en vinge (sele, skolevinge o.l.)">Ikke en vinge</button></td>` : ''}</tr>`).join('')}
@@ -6690,11 +6672,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if ($('#pkl')) $('#pkl').onchange = (e) => { location.hash = to(year, classes.find((c) => c === e.target.value) || ''); };
     if (!p) return;
     if ($('#plink')) {
-      // Brukerne, og tilgangene som ikke er brukt ennå (personen har ikke logget inn)
-      Promise.all([Store.members.users(), Store.members.access().catch(() => ({ invites: [] }))]).then(([{ users }, { invites }]) => {
+      // Brukerne som har logget inn. Tilgang gis i Konto, og personen finnes her først etter første innlogging.
+      Store.members.users().then(({ users }) => {
         const sel = $('#plink'); if (!sel) return;
-        const list = [...users.filter((u) => !u.me).map((u) => ({ id: u.id, name: u.name || u.id })),
-          ...(invites || []).filter((i) => !i.used).map((i) => ({ id: 'inv:' + i.id, name: `${i.name} (har ikke logget inn ennå)` }))].sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+        const list = users.filter((u) => !u.me).map((u) => ({ id: u.id, name: u.name || u.id })).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
         sel.insertAdjacentHTML('beforeend', list.map((u) => `<option value="${esc(u.id)}" ${u.id === p.linkedUser ? 'selected' : ''}>${esc(u.name)}</option>`).join(''));
         if (p.linkedUser && !list.some((u) => u.id === p.linkedUser)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(p.linkedUser)}" selected>Bruker som er fjernet</option>`);
       }).catch(() => {});
@@ -6801,7 +6782,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const pos = (d) => (Number.isFinite(d?.lat) && Number.isFinite(d?.lon) ? ` (${d.lat.toFixed(4)}, ${d.lon.toFixed(4)})` : '');
     el.innerHTML = `<div class="alert"><p><strong>${num(r.total)} forslag til startstedsregisteret</strong> fra andre brukere venter. De er ikke i registeret, API-et eller MCP før du godtar dem.</p>
       <ul class="small">${r.users.map((u, i) => `<li>${esc(u.name || u.id)}: ${num(u.n)} forslag
-        <button class="btn sm" data-sug="accept" data-i="${i}">Godta alle</button> <button class="btn sm" data-sug="reject" data-i="${i}">Avvis alle</button></li>`).join('')}</ul>
+        ${IN_APP ? '' : `<button class="btn sm" data-sug="accept" data-i="${i}">Godta alle</button> <button class="btn sm" data-sug="reject" data-i="${i}">Avvis alle</button>`}</li>`).join('')}</ul>
+      ${IN_APP ? `<p class="small">Forslagene godtas eller avvises på Flyloggs egen adresse. ${ownOnly(location.hash, 'Åpne der', 'small')}</p>` : ''}
       <details><summary class="small">De siste ${num(r.suggestions.length)}</summary><ul class="small">${r.suggestions.map((x) => `<li>${esc(kind[x.kind] || x.kind)} ${esc(x.startId || x.key)}:
         ${esc(x.data?.name || x.current || '')}${pos(x.data)}${x.data?.descr ? ` – ${esc(String(x.data.descr).slice(0, 120))}` : ''}${x.data?.record ? ` – rekord: ${esc(x.data.record)}` : ''}${x.data?.link ? ` – lenke: ${esc(x.data.link)}` : ''}
         <span class="muted">fra ${esc(who.get(x.by) || x.by)}</span></li>`).join('')}</ul></details></div>`;
@@ -7395,18 +7377,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
             <td class="r"><a class="btn sm" href="#/kilde">Åpne</a></td></tr>
         </tbody></table>
       </section>
-      ${IN_APP ? `<section class="card"><h2>API og MCP</h2>
-        <p class="muted small">Personlige tokener for andre apper og AI-assistenter lages og trekkes tilbake på Flyloggs egen adresse.</p>
-        <p>${ownOnly('#/innstillinger', 'Åpne API og MCP')}</p></section>` : `<section class="card"><h2>API og MCP</h2>
+      <section class="card"><h2>API og MCP</h2>
         <p class="muted small">Med et personlig token kan andre apper og AI-assistenter lese turene dine. Tokenet kan bare lese, aldri endre eller slette, og
-          ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenet vises bare én gang. Behandle det som et passord.</p>
-        <p><input id="tkname" aria-label="Navn på tokenet" placeholder="Navn, f.eks. Claude eller Android" style="width:240px"> <select id="tkdays" aria-label="Utløper etter"><option value="30">30 dager</option><option value="90" selected>90 dager</option><option value="365">1 år</option></select>
-          <button class="btn primary" id="tknew">Lag token</button></p>
-        <div id="tkshow"></div>
-        <div id="tklist"><p class="muted">Henter …</p></div>
-        <p class="muted small" id="tklimits"></p>
+          ser det samme som deg: dine turer, klubbturer og offentlige turer. Tokenene lages og trekkes tilbake i Konto, og gjelder for de sidene du har tilgang til.</p>
+        <p>${kontoLink('tokener', 'Åpne Konto › Tokener', 'btn primary')}</p>
+        ${IN_APP ? '' : `<div id="tklist" hidden></div>
+        <p class="muted small" id="tklimits"></p>`}
         <details><summary>Slik bruker du det</summary>
-          <p class="small">REST (JSON), med <code>Authorization: Bearer fll_…</code>:</p>
+          <p class="small">REST (JSON), med <code>Authorization: Bearer hn_…</code>:</p>
           <ul class="small">
             <li><code>GET ${esc(OWN)}/api/v1/me</code></li>
             <li><code>GET /api/v1/flights?from=2026-01-01&amp;to=2026-12-31&amp;limit=100&amp;offset=0</code> (dine turer; <code>all=1</code> tar med klubbturer og offentlige)</li>
@@ -7417,29 +7395,26 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <p class="small">MCP (for AI-assistenter): legg til <code>${esc(OWN)}/api/mcp</code> som MCP-server med tokenet som Bearer-token.
             Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
         </details>
-      </section>`}
+      </section>
       <section class="card"><h2>Eksporter dataene dine</h2>
         <p class="muted small">Alt flyloggen har om deg: turer med alle felter, sporfilene slik de ble lastet opp, vinger, egne startsteder og innstillinger.
           Koblinger til ${APP_NAME} og ${EXT_NAME} tas med som ID-er, aldri tokener.</p>
         <p><button class="btn primary" id="exzip">Turer og spor (ZIP)</button> <button class="btn" id="excsv">Bare turene (CSV)</button> <span class="muted small" id="exst"></span></p>
       </section>`;
     const fmtTs = (t) => (t ? new Date(t).toLocaleDateString('nb-NO') : '–');
+    // De gamle tokenene fra Flylogg (fll_…): bare lista og å trekke tilbake. Nye lages i Konto. Lista vises bare når det
+    // finnes noen, og de går ut av seg selv.
     const loadTokens = async () => {
       const { tokens, limits } = await Store.tokens.list();
+      const el = $('#tklist'); if (!el) return;
+      el.hidden = !tokens.length;
       if (limits) $('#tklimits').textContent = `Hvert token kan brukes ${limits.perMinute} ganger i minuttet og ${limits.daily.toLocaleString('nb-NO')} ganger i døgnet. Over grensen svarer API-et 429 og sier når du kan prøve igjen.`;
-      $('#tklist').innerHTML = tokens.length ? '<table class="tbl small"><tbody>' + tokens.map((t) => `<tr><td><b>${esc(t.name || '')}</b> <code>${esc(t.hint || '')}</code></td><td>bare lesing</td><td>laget ${fmtTs(t.created_at)}</td>
-        <td>${t.expires_at ? (t.expires_at < Date.now() ? '<span class="bad">utløpt</span>' : 'utløper ' + fmtTs(t.expires_at)) : 'uten utløp'}</td><td>sist brukt ${fmtTs(t.last_used)}</td><td>${t.calls_today ? `${(+t.calls_today).toLocaleString('nb-NO')} kall i dag` : ''}</td>
-        <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') + '</tbody></table>' : '<p class="muted">Ingen tokener.</p>';
+      el.innerHTML = tokens.length ? '<p class="small">Gamle tokener fra Flylogg. De virker til de går ut, og nye lages i Konto.</p><table class="tbl small"><tbody>' + tokens.map((t) => `<tr><td><b>${esc(t.name || '')}</b> <code>${esc(t.hint || '')}</code></td><td>bare lesing</td><td>laget ${fmtTs(t.created_at)}</td>
+        <td>${t.expires_at ? (t.expires_at < Date.now() ? '<span class="bad">utløpt</span>' : 'utløper ' + fmtTs(t.expires_at)) : '<span class="bad">uten utløp, virker ikke</span>'}</td><td>sist brukt ${fmtTs(t.last_used)}</td><td>${t.calls_today ? `${(+t.calls_today).toLocaleString('nb-NO')} kall i dag` : ''}</td>
+        <td class="r"><button class="btn sm" data-revoke="${esc(t.id)}">Trekk tilbake</button></td></tr>`).join('') + '</tbody></table>' : '';
       $$('[data-revoke]').forEach((b) => b.onclick = async () => { if (!confirm('Trekke tilbake tokenet? Programmer som bruker det, mister tilgangen med en gang.')) return; await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
     };
-    if (!IN_APP) loadTokens();
-    if ($('#tknew')) $('#tknew').onclick = async () => {
-      const r = await Store.tokens.create($('#tkname').value, +$('#tkdays').value);
-      $('#tkshow').innerHTML = `<div class="alert ok"><p>Kopier tokenet nå. Det vises ikke igjen.</p><p><input id="tkval" aria-label="Token" readonly style="width:100%;font-family:monospace"></p><button class="btn sm" id="tkcopy">Kopier</button></div>`;
-      $('#tkval').value = r.token; $('#tkname').value = '';
-      $('#tkcopy').onclick = async () => { await navigator.clipboard.writeText(r.token); toast('Kopiert'); };
-      loadTokens();
-    };
+    if (!IN_APP) loadTokens().catch(() => {});
     $('#exzip').onclick = () => exportProfile(true);
     $('#excsv').onclick = () => exportProfile(false);
     $('#pf').onsubmit = (e) => {

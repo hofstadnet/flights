@@ -96,8 +96,8 @@ resource "cloudflare_zero_trust_access_identity_provider" "google" {
   }
 }
 
-# Alle som logger inn med Google, slipper gjennom Access til /api/. Workeren avgjør hvem som har tilgang: eieren,
-# tilgangslisten (ALLOWED_USERS) og tilgangene eieren gir i appen (src/access.js, beslutning 0008). Andre får 403.
+# Alle som logger inn med Google, slipper gjennom Access til /api/. Workeren avgjør hvem som har tilgang: eieren og de
+# den felles kontoen sier ja til (src/access.js, beslutning 0037). Andre får 403.
 resource "cloudflare_zero_trust_access_policy" "owner" {
   account_id       = var.account_id
   name             = "flights: innlogging med Google"

@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { flightKeySchema } from '../../src/worker.js';
-import { emailHash } from '../../src/access.js';
+import { emailHash, clearKontoCache } from '../../src/access.js';
 
 const TEAM = 'team.example.com', AUD = 'aud-test', ORIGIN = 'https://flylogg.example.com';
 let keys, realFetch, env, pgCalls = [];
@@ -74,6 +74,29 @@ async function call(who, path, { method = 'GET', body, headers = {}, raw } = {})
 
 const EIER = 'eier@example.com', MEDLEM = 'medlem@example.com', GJEST = 'gjest@example.com', UTMELDT = 'utmeldt@example.com';
 
+// Den felles kontoen (binding ACCOUNT), oppdiktet: konto er adressene som har tilgang til Flylogg, med navn, og
+// kontoTokens er hn_-tokenene den kjenner (token → adresse). Tilgang gis og tas bare her (beslutning 0037).
+const konto = new Map(), kontoTokens = new Map();
+const sha = async (s) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).toString('hex');
+const fakeAccount = {
+  access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && konto.has(email), name: konto.get(email) }),
+  checkToken: async (token, site) => {
+    const email = kontoTokens.get(token);
+    return email && site === 'flylogg' && konto.has(email) ? { ok: true, allowed: true, token: 'kt-' + token.slice(-6), email_hash: await sha(email) } : { ok: true, allowed: false };
+  },
+};
+const takeAccess = (email) => { konto.delete(email); clearKontoCache(); };
+/** Et hn_-token fra den oppdiktede Konto for adressen. */
+const kontoToken = (email) => { const t = 'hn_' + crypto.randomUUID().replace(/-/g, '') + 'testtoken'; kontoTokens.set(t, email); return t; };
+/** Et gammelt fll_-token lagt rett i D1, siden nye ikke lages lenger (POST /tokens gir 410). */
+async function oldToken(who, { expires = Date.now() + 30 * 864e5, name = 'Test' } = {}) {
+  const t = 'fll_' + crypto.randomUUID().replace(/-/g, '');
+  const uid = who === EIER ? 'eier' : env.DB.raw.prepare('SELECT user_id FROM user_emails WHERE email_hash = ?').get(await emailHash(who)).user_id;
+  env.DB.raw.prepare('INSERT INTO api_tokens (id, user_id, name, hash, hint, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(crypto.randomUUID().slice(0, 12), uid, name, await sha(t), t.slice(0, 8) + '…', 'read', Date.now(), expires);
+  return t;
+}
+
 before(async () => {
   const alg = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
   keys = await crypto.subtle.generateKey(alg, true, ['sign', 'verify']);
@@ -92,11 +115,14 @@ before(async () => {
   env = {
     DB: fakeD1(), TRACKS: fakeR2(), ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD,
     OWNER_EMAIL: EIER, OWNER_ID: 'eier', OWNER_NAME: 'Testeier', OWNER_CLUB: 'testklubb',
-    TOKEN_KEY: b64u(new Uint8Array(32).fill(7)), SOURCES: SOURCES_JSON,
+    TOKEN_KEY: b64u(new Uint8Array(32).fill(7)), SOURCES: SOURCES_JSON, ACCOUNT: fakeAccount,
   };
   assert.equal((await call(EIER, '/me')).status, 200);
   for (const [email, name, club] of [[MEDLEM, 'Test Medlem', 'testklubb'], [GJEST, 'Test Gjest', null], [UTMELDT, 'Test Utmeldt', 'testklubb']]) {
-    assert.equal((await call(EIER, '/admin/access', { method: 'POST', body: { email, name, club } })).status, 200);
+    konto.set(email, name);
+    const me = await call(email, '/me');
+    assert.equal(me.status, 200);
+    if (club) assert.equal((await call(EIER, '/admin/users/' + me.json.user.id, { method: 'PUT', body: { club } })).status, 200);
   }
 });
 after(() => { globalThis.fetch = realFetch; });
@@ -142,7 +168,8 @@ test('spor: andre får bare tid, posisjon og høyde, og eieren får originalen',
   const rad = (await call(MEDLEM, '/flights')).json.flights.find((f) => f.id === 'delt1');
   assert.deepEqual(rad.track, { format: 'IGC', signed: true, points: 1 });
   for (const [who, name, want] of [[EIER, 'Test Testesen.igc', text], [MEDLEM, 'delt1.igc', ren]]) {
-    const headers = { Authorization: 'Bearer ' + (await call(who, '/tokens', { method: 'POST', body: { name: 'Delt', days: 30 } })).json.token };
+    // Eieren med et gammelt fll_-token, de andre med et token fra Konto
+    const headers = { Authorization: 'Bearer ' + (who === EIER ? await oldToken(EIER) : kontoToken(who)) };
     const r = (await call(null, '/mcp', { method: 'POST', headers, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_track', arguments: { id: 'delt1' } } } })).json;
     assert.deepEqual(JSON.parse(r.result.content[0].text), { name, text: want });
     // Et spor merket med en annen eier enn turens vises aldri, heller ikke gjennom API-et
@@ -173,32 +200,55 @@ test('andres profilbilde huskes ikke av nettleseren, ditt eget gjør det', async
   assert.equal((await call(GJEST, '/img/u/eier')).status, 404, 'utenfor klubben');
 });
 
-test('utmelding av klubben varer, og fjernet tilgang stenger også API-nøklene', async () => {
+test('utmelding av klubben varer, og tilgang tatt i Konto stenger innloggingen og tokenene', async () => {
   assert.equal((await call(UTMELDT, '/me')).json.user.club, 'testklubb');
-  const t = (await call(UTMELDT, '/tokens', { method: 'POST', body: { name: 'Test', days: 30 } })).json.token;
-  const bearer = { Authorization: 'Bearer ' + t };
+  const gammelt = { Authorization: 'Bearer ' + await oldToken(UTMELDT) }, bearer = { Authorization: 'Bearer ' + kontoToken(UTMELDT) };
+  assert.equal((await call(null, '/v1/me', { headers: gammelt })).status, 401, 'gamle tokener virker bare for eieren');
   assert.equal((await call(null, '/v1/me', { headers: bearer })).status, 200);
-  // Før: klubben i tilgangen ble satt tilbake ved neste kall
   assert.equal((await call(UTMELDT, '/club/leave', { method: 'POST', body: {} })).status, 200);
   assert.equal((await call(UTMELDT, '/me')).json.user.club ?? null, null);
   assert.equal((await call(UTMELDT, '/me')).json.user.club ?? null, null, 'fortsatt utmeldt');
-  // Før: nøkkelen virket videre etter at tilgangen var fjernet
-  assert.equal((await call(EIER, '/admin/access/' + await emailHash(UTMELDT), { method: 'DELETE' })).status, 200);
+  takeAccess(UTMELDT);
   assert.equal((await call(UTMELDT, '/me')).status, 403);
   assert.equal((await call(null, '/v1/me', { headers: bearer })).status, 401);
   assert.equal((await call(null, '/mcp', { method: 'POST', headers: bearer, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).status, 401);
 });
 
-test('eieren sletter en bruker uten tilgang, men aldri seg selv, en med tilgang eller en med turer', async () => {
+test('svarer ikke Konto, eller svarer den med en feil, slipper bare eieren inn', async () => {
+  const PERSON = 'konto-nede@example.com';
+  for (const account of [undefined, { access: async () => { throw new Error('nede'); } }, { access: async () => ({ ok: false, allowed: true }) }]) {
+    const was = env.ACCOUNT;
+    env.ACCOUNT = account;
+    clearKontoCache();
+    try {
+      assert.equal((await call(PERSON, '/me')).status, 403);
+      assert.equal((await call(EIER, '/me')).status, 200);
+    } finally { env.ACCOUNT = was; }
+  }
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM user_emails WHERE email_hash = ?').get(await emailHash(PERSON)).n, 0, 'ingen bruker opprettet');
+});
+
+test('de gamle adressene for tilgang er borte, og ingenting leser eller skriver access_invites', async () => {
+  for (const [method, path] of [['GET', '/admin/access'], ['POST', '/admin/access'], ['POST', '/admin/access/import'], ['DELETE', '/admin/access/' + 'a'.repeat(64)]]) {
+    const r = await call(EIER, path, { method, body: method === 'GET' ? undefined : { email: 'ny@example.com', name: 'Ny' } });
+    assert.ok(r.status === 404 || r.status === 405, `${method} ${path}: ${r.status}`);
+  }
+  // En gammel tilgang i tabellen slipper ikke inn lenger
+  const GAMMEL = 'gammel-tilgang@example.com';
+  env.DB.raw.prepare('INSERT INTO access_invites (email_hash, name, created_at) VALUES (?, ?, ?)').run(await emailHash(GAMMEL), 'Gammel', 1);
+  assert.equal((await call(GAMMEL, '/me')).status, 403);
+});
+
+test('eieren sletter en bruker, men aldri seg selv eller en med turer', async () => {
   const remove = (who, id) => call(who, '/admin/users/' + id, { method: 'DELETE' }), db = env.DB.raw;
   const id = async (who) => db.prepare('SELECT user_id FROM user_emails WHERE email_hash = ?').get(await emailHash(who)).user_id;
   await call(MEDLEM, '/me');
   const medlem = await id(MEDLEM), utmeldt = await id(UTMELDT);
   assert.equal((await remove(MEDLEM, utmeldt)).status, 403);
   assert.equal((await remove(EIER, 'eier')).status, 400);
-  assert.equal((await remove(EIER, medlem)).status, 409, 'har tilgang');
+  // Tilgangen står i Konto, som Flylogg ikke kan spørre om andre enn den som logger inn, så alle utenom eieren kan slettes
   const list = (await call(EIER, '/admin/users')).json.users;
-  assert.deepEqual([medlem, utmeldt, 'eier'].map((x) => list.find((u) => u.id === x).canDelete), [false, true, false]);
+  assert.deepEqual([medlem, utmeldt, 'eier'].map((x) => list.find((u) => u.id === x).canDelete), [true, true, false]);
   const pilot = db.prepare('INSERT INTO ext_pilots (id, owner, source, ext_id, linked_user) VALUES (?, ?, ?, ?, ?)');
   pilot.run('fl-980', utmeldt, 'x', '980', null);
   assert.equal((await remove(EIER, utmeldt)).status, 409, 'har hentede turer');
@@ -226,7 +276,7 @@ test('status og revisjonslogg: bare for eieren, uten innhold, og med riktige han
   assert.ok(s.api.some((x) => x.area === 'admin/users' && x.n > 0));
   assert.ok(s.api.every((x) => /^[a-z0-9-]+(\/[a-z-]+)?$/.test(x.area)), 'aldri id-er');
   const log = (await call(EIER, '/admin/audit')).json.rows;
-  assert.ok(log.some((x) => x.action === 'access.grant' && x.who === 'Testeier' && x.target === 'Test Medlem'));
+  assert.ok(log.some((x) => x.action === 'user.club' && x.who === 'Testeier' && x.target === 'Test Medlem: testklubb'));
   assert.ok(log.some((x) => x.action === 'user.delete' && x.target === 'Test Utmeldt'));
   assert.ok(!JSON.stringify(log).includes('@'), 'ingen e-postadresser');
   const n = log.length;
@@ -368,7 +418,7 @@ test('klubblogo: egen logo for mørkt tema, som bare klubben ser og bare eieren 
 });
 
 test('API-et gir startstedsregisteret, men aldri klubbpilotenes turer', async () => {
-  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Flysteder', days: 30 } })).json.token;
+  const t = await oldToken(EIER);
   const bearer = { Authorization: 'Bearer ' + t };
   env.DB.raw.exec(`INSERT OR REPLACE INTO fl_sites (key, start_id, country_id, name, lat, lon, ele, descr) VALUES
     ('s9001', '9001', '160', 'Testøya, Nordheia', 69.1, 15.8, 320, 'Ring tårnet før flyging'),
@@ -400,7 +450,7 @@ test('detaljene fra startstedssiden lagres og kommer med i API-et', async () => 
     photos: ['https://example.com/bilde.jpg?start_id=9101', 'data:x', 'https://kilde.example.invalid/side?rqtid=3&start_id=9101&thumb'] }] } });
   assert.equal(saved.json.saved, 1);
   assert.ok(!(await call(EIER, '/flsites/details?countries=160&limit=2000')).json.sites.some((x) => x.startId === '9101'), 'hentes ikke på nytt');
-  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Detaljer', days: 30 } })).json.token;
+  const t = await oldToken(EIER);
   const s = (await call(null, '/v1/sites?start=9101', { headers: { Authorization: 'Bearer ' + t } })).json.sites[0];
   assert.deepEqual({ region: s.region, dropM: s.dropM, directions: s.directions, link: s.link, photos: s.photos }, { region: 'Troms', dropM: 300, directions: ['SE', 'S', 'SW', 'W', 'NW'], link: 'https://example.com/testheia', photos: ['https://kilde.example.invalid/side?rqtid=3&start_id=9101&thumb'] });
   assert.equal(s.fields.Description, undefined, 'beskrivelsen står bare én gang');
@@ -472,18 +522,22 @@ test('svar fra API-et er data: sperret for kode, og sporfiler sendes som ren tek
   assert.equal(spor.text, '<kml/>');
 });
 
-test('tokener gjelder bare så lenge brukeren har tilgang', async () => {
-  const NY = 'token@example.com';
-  await call(EIER, '/admin/access', { method: 'POST', body: { email: NY, name: 'Test Token', club: null } });
-  const t = (await call(NY, '/tokens', { method: 'POST', body: { name: 'test', days: 30 } })).json.token;
+test('nye tokener lages i Konto: POST /tokens gir 410, og de gamle kan ses og trekkes tilbake', async () => {
+  const r = await call(EIER, '/tokens', { method: 'POST', body: { name: 'test', days: 30 } });
+  assert.equal(r.status, 410);
+  assert.match(r.json.error, /konto\/tokener/);
+  const eget = await oldToken(EIER);
   const med = (tok) => call(null, '/v1/me', { headers: { Authorization: 'Bearer ' + tok } });
-  assert.equal((await med(t)).status, 200);
-  const eget = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'test', days: 30 } })).json.token;
-  const inv = (await call(EIER, '/admin/access')).json;
-  const rad = Object.values(inv).flat().find((x) => x?.name === 'Test Token');
-  assert.equal((await call(EIER, '/admin/access/' + rad.id, { method: 'DELETE' })).status, 200);
-  assert.equal((await med(t)).status, 401, 'uten tilgang virker ikke tokenet');
-  assert.equal((await med(eget)).status, 200, 'eierens token virker');
+  assert.equal((await med(eget)).status, 200, 'eierens gamle token virker til det går ut');
+  const list = (await call(EIER, '/tokens')).json.tokens;
+  const rad = list.find((x) => x.hint === eget.slice(0, 8) + '…');
+  assert.ok(rad);
+  assert.equal((await call(EIER, '/tokens/' + rad.id, { method: 'DELETE' })).status, 200);
+  assert.equal((await med(eget)).status, 401, 'trukket tilbake');
+  assert.equal((await med(await oldToken(EIER, { expires: Date.now() - 1000 }))).status, 401, 'utløpt');
+  assert.equal((await med(await oldToken(EIER, { expires: null }))).status, 401, 'uten utløp godtas ikke');
+  assert.equal((await med(await oldToken(MEDLEM))).status, 401, 'bare eieren');
+  assert.equal((await med(kontoToken(MEDLEM))).status, 200, 'tokenet fra Konto virker');
 });
 
 test('delte turer: andre får bare feltene som skal deles', async () => {
@@ -564,7 +618,7 @@ test('startstedsregisteret i API og MCP er merket som tekst fra tredjepart, og b
   assert.deepEqual(d.fields, { Siterecord: 'Oppdiktet 12 km', Region: 'Testfylke' });
   assert.equal(d.link, null);
   assert.deepEqual(d.photos, ['https://kilde.example.invalid/side?rqtid=3&start_id=1']);
-  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Merking', days: 30 } })).json.token;
+  const t = await oldToken(EIER);
   const bearer = { Authorization: 'Bearer ' + t };
   const rest = (await call(null, '/v1/sites?start=9101', { headers: bearer })).json;
   assert.equal(rest.source, 'Turkilden');
@@ -603,8 +657,7 @@ test('profilen lagres bare gjennom /profile, med reglene der', async () => {
 });
 
 test('desimaltall og tull i limit og offset gir et gyldig svar, ikke en feil', async () => {
-  const tok = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'limit-test', days: 30 } })).json;
-  const key = tok?.token || tok?.key;
+  const key = await oldToken(EIER);
   assert.ok(key, 'fikk et token');
   for (const qs of ['limit=2.5&offset=1.5', 'limit=abc&offset=-3', 'limit=1e9']) {
     const r = await call(null, '/v1/flights?' + qs, { headers: { Authorization: 'Bearer ' + key } });
@@ -645,7 +698,7 @@ test('helsesjekken er åpen, og sier bare om de faste jobbene går', async () =>
 });
 
 test('API-et har fartsgrense og dagskvote per token, og en MCP-batch teller hvert kall', async () => {
-  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Grenser', days: 30 } })).json.token;
+  const t = await oldToken(EIER, { name: 'Grenser' });
   const bearer = { Authorization: 'Bearer ' + t };
   const seen = [];
   // Bindingen API_LIMIT: slipper gjennom til limit er brukt opp, som den i Cloudflare
@@ -683,7 +736,7 @@ test('API-et har fartsgrense og dagskvote per token, og en MCP-batch teller hver
 });
 
 test('MCP: en batch får høyst to spor', async () => {
-  const t = (await call(EIER, '/tokens', { method: 'POST', body: { name: 'Spor', days: 30 } })).json.token;
+  const t = await oldToken(EIER);
   assert.equal((await call(EIER, '/tracks/mcpspor', { method: 'PUT', body: { id: 'mcpspor', name: 'a.igc', text: 'AXXX\r\n' } })).status, 200);
   assert.equal((await call(EIER, '/flights/mcpspor', { method: 'PUT', body: flight('mcpspor') })).status, 200);
   const batch = [1, 2, 3].map((id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'get_track', arguments: { id: 'mcpspor' } } }));
@@ -800,12 +853,39 @@ test('tokener fra Konto: Konto avgjør, og Flylogg finner brukeren på hashen av
     answer = svar;
     env.DB.raw.prepare('INSERT OR REPLACE INTO konto_token_calls (id, day, calls) VALUES (?, ?, ?)').run('konto-tok-1', new Date().toISOString().slice(0, 10), 5000);
     assert.equal((await med()).status, 429, 'dagskvoten');
-  } finally { delete env.ACCOUNT; }
+  } finally { env.ACCOUNT = fakeAccount; }
 });
 
-test('nye tokener har alltid utløp, også når det bes om uten', async () => {
-  const r = await call(EIER, '/tokens', { method: 'POST', body: { name: 'uten', days: 0 } });
-  assert.equal(r.status, 200);
-  const row = env.DB.raw.prepare('SELECT expires_at FROM api_tokens WHERE id = ?').get(r.json.id);
-  assert.ok(row.expires_at > Date.now() + 80 * 864e5 && row.expires_at < Date.now() + 100 * 864e5, '90 dager');
+test('fra den samlede siden (X-HN-App) stoppes eierens administrasjon, men egne endringer virker', async () => {
+  const app = { 'X-HN-App': '1' };
+  const via = (who, path, method, body = {}) => call(who, path, { method, body, headers: app });
+  for (const [method, path, body] of [['PUT', '/club', { name: 'Ny', short: 'NY' }], ['POST', '/clubs', { id: 'nyklubb', name: 'Ny', short: 'NY' }],
+    ['PUT', '/admin/users/eier', { club: null }], ['POST', '/admin/status'], ['POST', '/places', { name: 'Sted' }], ['POST', '/flsites', { sites: [] }],
+    ['PUT', '/ext/sites/123', { countryId: '160' }], ['PUT', '/ext/wings-fix', { text: 'x' }], ['PUT', '/ext/pilots/fl-1/link', { user: null }],
+    ['POST', '/competitions/refresh'], ['POST', '/competitions/manual', { name: 'x' }]]) {
+    const r = await via(EIER, path, method, body);
+    assert.equal(r.status, 403, `${method} ${path}`);
+    assert.equal(r.json.error, 'Brukes på flights.hofstad.net', `${method} ${path}`);
+  }
+  assert.equal((await call(EIER, '/clubs')).json.clubs.some((c) => c.id === 'nyklubb'), false, 'ingen klubb opprettet');
+  // Lesing virker, og egne endringer: tur, innstillinger, profil
+  assert.equal((await call(EIER, '/club', { headers: app })).status, 200);
+  assert.equal((await via(EIER, '/flights/app1', 'PUT', flight('app1'))).status, 200);
+  assert.equal((await via(EIER, '/flights/app1', 'DELETE')).status, 200);
+  assert.equal((await via(EIER, '/kv/prefs', 'PUT', { fraApp: true })).status, 200);
+  assert.equal((await via(EIER, '/profile', 'PUT', { bio: 'Fra appen', ratings: {}, statsVis: 'klubb' })).status, 200);
+  // Andre får den vanlige meldingen, og egne endringer virker for dem også
+  const m = await via(MEDLEM, '/club', 'PUT', { name: 'Ny', short: 'NY' });
+  assert.equal(m.status, 403);
+  assert.notEqual(m.json.error, 'Brukes på flights.hofstad.net');
+  assert.equal((await via(MEDLEM, '/kv/prefs', 'PUT', { fraApp: true })).status, 200);
+  // Samme endring fra egen adresse virker for eieren
+  assert.equal((await call(EIER, '/admin/status', { method: 'POST', body: {} })).status, 200);
+});
+
+test('ingen nye tokener her, heller ikke uten utløp', async () => {
+  const n = () => env.DB.raw.prepare('SELECT COUNT(*) AS n FROM api_tokens').get().n, før = n();
+  assert.equal((await call(EIER, '/tokens', { method: 'POST', body: { name: 'uten', days: 0 } })).status, 410);
+  assert.equal((await call(MEDLEM, '/tokens', { method: 'POST', body: { name: 'uten', days: 30 } })).status, 410);
+  assert.equal(n(), før);
 });

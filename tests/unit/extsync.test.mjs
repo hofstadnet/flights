@@ -488,7 +488,6 @@ test('en klubbpilots turer kan gis til brukeren som kopi, og bare den brukeren s
   const env = { DB: db, TRACKS: { put: async (k, v) => { store.set(k, v); }, get: async (k) => (store.has(k) ? { text: async () => store.get(k) } : null) } };
   await extSchema(db); await syncSchema(db);
   db.raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER);
-    CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER);
     CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER);
     INSERT INTO users (id, full_name) VALUES ('eier', 'Eier Eiersen'), ('ny', 'Ny Pilot'), ('annen', 'Annen Bruker');
     INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'ext', '1', 'Ny Pilot'), ('fl-2', 'eier', 'ext', '2', 'Kari Test');
@@ -521,27 +520,25 @@ test('en klubbpilots turer kan gis til brukeren som kopi, og bare den brukeren s
   assert.deepEqual((await shared({ id: 'ny' })).shares, []);
 });
 
-test('turene kan gis til en tilgang før personen har logget inn, og følger med ved første innlogging', async () => {
+test('turene gis bare til en bruker som har logget inn, ikke til en gammel tilgang («inv:»)', async () => {
   const db = memD1(), env = { DB: db, TRACKS: { get: async () => null } };
   await extSchema(db); await syncSchema(db);
   const hash = 'a'.repeat(64);
   db.raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, full_name TEXT, club TEXT, provider TEXT, created_at INTEGER);
-    CREATE TABLE access_invites (email_hash TEXT PRIMARY KEY, name TEXT NOT NULL, club TEXT, hint TEXT, created_at INTEGER);
     CREATE TABLE user_emails (email_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER);
-    INSERT INTO users (id, full_name) VALUES ('eier', 'Eier Eiersen');
-    INSERT INTO access_invites (email_hash, name) VALUES ('${hash}', 'Ny Pilot');
+    INSERT INTO users (id, full_name) VALUES ('eier', 'Eier Eiersen'), ('ny', 'Ny Pilot');
+    INSERT INTO user_emails (email_hash, user_id) VALUES ('${hash}', 'ny');
     INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-1', 'eier', 'ext', '1', 'Ny Pilot');
     INSERT INTO ext_flights (id, owner, pilot_id, date, data) VALUES ('fl-11', 'eier', 'fl-1', '2026-06-01', '{"tripId":"11"}');`);
   const link = (user) => extRoutes('/ext/pilots/fl-1/link', 'PUT', { body: { user } }, env, null, me, h, true);
-  assert.equal((await link('inv:' + 'b'.repeat(64))).status, 400);
-  assert.deepEqual(await link('inv:' + hash), { ok: true });
+  assert.equal((await link('inv:' + hash)).status, 400);
   const shared = async () => (await extRoutes('/ext/shared', 'GET', null, env, null, { id: 'ny' }, h)).shares;
-  assert.deepEqual(await shared(), []); // ikke logget inn ennå
-  db.raw.exec(`INSERT INTO users (id, full_name) VALUES ('ny', 'Ny Pilot'); INSERT INTO user_emails (email_hash, user_id) VALUES ('${hash}', 'ny');`);
+  assert.deepEqual(await shared(), []);
+  assert.deepEqual(await link('ny'), { ok: true });
   assert.equal((await shared()).length, 1);
-  // Etter innloggingen lagres brukeren i stedet for tilgangen
-  await link('inv:' + hash);
-  assert.equal(db.raw.prepare('SELECT linked_user FROM ext_pilots WHERE id = ?').get('fl-1').linked_user, 'ny');
+  // En gammel kobling til en tilgang før Konto («inv:» + sjekksummen) følger fortsatt brukeren
+  db.raw.prepare('UPDATE ext_pilots SET linked_user = ? WHERE id = ?').run('inv:' + hash, 'fl-1');
+  assert.equal((await shared()).length, 1);
 });
 
 test('ikonet med T er vanlig tandem, og turer som er lagret med feil klasse, rettes én gang', async () => {

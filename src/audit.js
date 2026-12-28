@@ -1,4 +1,4 @@
-// Revisjonslogg for eieren: hvem som gjorde hva og når, for handlinger som endrer tilgang, sletter noe eller deler data.
+// Revisjonslogg for eieren: hvem som gjorde hva og når, for handlinger som endrer brukere, sletter noe eller deler data.
 //
 // Loggen har brukeren, handlingen og et kort navn på det den gjaldt, aldri IP, nettleserinfo eller innhold. Den skrives
 // etter at handlingen er utført, og radene slettes etter ett år (prune, fra cron). Bare eieren kan lese den.
@@ -6,9 +6,9 @@ const KEEP_MS = 365 * 864e5;
 
 // Handlingene som logges. Vanlig bruk (lagre en tur, hente turer, innstillinger) er ikke med.
 const ACTIONS = [
-  ['POST', /^\/admin\/access$/, 'access.grant'], ['DELETE', /^\/admin\/access\/[0-9a-f]{64}$/, 'access.revoke'], ['POST', /^\/admin\/access\/import$/, 'access.import'],
   ['PUT', /^\/admin\/users\/[^/]+$/, 'user.club'], ['DELETE', /^\/admin\/users\/[^/]+$/, 'user.delete'], ['DELETE', /^\/admin\/users\/[^/]+\/request$/, 'user.reject'],
-  ['POST', /^\/tokens$/, 'token.create'], ['DELETE', /^\/tokens\/[^/]+$/, 'token.delete'],
+  // Tilgang og nye tokener gis i Konto (beslutning 0037). Gamle rader med access.* og token.create vises fortsatt.
+  ['DELETE', /^\/tokens\/[^/]+$/, 'token.delete'],
   ['DELETE', /^\/flights\/[^/]+$/, 'flight.delete'], ['POST', /^\/app\/disconnect$/, 'link.delete'],
   ['DELETE', /^\/ext\/pilots\/[^/]+$/, 'pilot.delete'], ['PUT', /^\/ext\/pilots\/[^/]+\/link$/, 'pilot.share'],
   ['PUT', /^\/club$/, 'club.edit'], ['PUT', /^\/club\/logo(\/dark)?$/, 'club.logo'], ['DELETE', /^\/club\/logo(\/dark)?$/, 'club.logo'],

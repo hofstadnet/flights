@@ -16,9 +16,14 @@ https://flights.hofstad.net/.well-known/security.txt.
 ## What is in place
 
 - Cloudflare Access in front of the sign-in and the API under `/api/`, with Google as the only identity provider and
-  a policy that admits the owner and the addresses on the access list. The Worker verifies the Access JWT (signature,
-  issuer, audience, expiry) on every API request. `/api/v1/` and `/api/mcp` bypass Access and require a personal
-  bearer token instead. The one exception is `GET /api/v1/health`, which is open and only returns whether each scheduled job
+  a policy that admits any Google account. The Worker verifies the Access JWT (signature, issuer, audience, expiry) on
+  every API request, and only lets in the owner and the people the shared account service (Konto) allows. If Konto
+  fails or does not answer, only the owner gets in. `/api/v1/` and `/api/mcp` bypass Access and require a personal
+  bearer token from Konto instead (old site tokens keep working for the owner until they expire, and tokens without an
+  expiry are refused).
+- Owner administration (club, registry, places, competitions, users) only works on the site's own address. Requests
+  forwarded by the unified site carry `X-HN-App`, and the Worker refuses owner administration for them with 403
+  (`src/appguard.js`). The one exception is `GET /api/v1/health`, which is open and only returns whether each scheduled job
   is ok, failed or late. The landing page, the privacy page and the app's static files are public and hold no user
   data.
 - A strict Content-Security-Policy: scripts, styles and fonts from the site's own origin only, no inline code or

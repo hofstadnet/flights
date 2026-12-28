@@ -78,9 +78,13 @@ before(async () => {
     TOKEN_KEY: b64u(new Uint8Array(32).fill(7)), SOURCES: JSON.stringify({ ...SOURCES, register: { ...SOURCES.register, sites: SITES } }),
   };
   assert.equal((await call(EIER, '/me')).status, 200);
-  for (const [email, name, club] of [[MEDLEM, 'Test Medlem', 'testklubb'], [GJEST, 'Test Gjest', null]]) {
-    assert.equal((await call(EIER, '/admin/access', { method: 'POST', body: { email, name, club } })).status, 200);
-    assert.equal((await call(email, '/me')).status, 200);
+  // Tilgangen gis i Konto (beslutning 0037): en oppdiktet Konto som sier ja til de to, og eieren setter klubben
+  const people = new Map([[MEDLEM, 'Test Medlem'], [GJEST, 'Test Gjest']]);
+  env.ACCOUNT = { access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && people.has(email), name: people.get(email) }) };
+  for (const [email, club] of [[MEDLEM, 'testklubb'], [GJEST, null]]) {
+    const me = await call(email, '/me');
+    assert.equal(me.status, 200);
+    if (club) assert.equal((await call(EIER, '/admin/users/' + me.json.user.id, { method: 'PUT', body: { club } })).status, 200);
   }
   const put = async (who, f) => assert.equal((await call(who, '/flights/' + f.id, { method: 'PUT', body: f })).status, 200, f.id);
   await put(EIER, flight('eier1', 'privat'));

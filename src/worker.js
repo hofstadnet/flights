@@ -24,7 +24,7 @@ import { models, matchGlider, CLASSES } from './wings.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
-import { accessEmail, accessUser, emailHasAccess, isDev } from './access.js';
+import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
 import { statusSchema, statusRoutes, record, measure, runJob, areaOf, SKIP, sendStatus } from './status.js';
@@ -50,6 +50,7 @@ import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 import { clubArea } from './clubarea.js';
 import { produktRoutes } from './produkt.js';
+import { adminViaApp, ownerHere } from './appguard.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
@@ -327,7 +328,11 @@ async function api(req, env, url) {
   if (me) actor(req, me);
   const tr = await tokenRoutes(path, m, req, env, me, h);
   if (tr) return tr;
-  const isOwner = !!me && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner));
+  const realOwner = !!me && (me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner));
+  // Administrasjonen brukes bare på egen adresse, ikke fra den samlede siden (src/appguard.js)
+  const viaApp = adminViaApp(req, path, realOwner);
+  if (viaApp) return err(403, viaApp);
+  const isOwner = ownerHere(req, realOwner);
   const flr = await flRoutes(path, m, req, env, url, me, h, isOwner);
   if (flr) return flr;
   // Steder med startene under (src/places.js): navn og starter for alle innloggede, forslag, lagring og retninger for eieren
@@ -583,13 +588,10 @@ export default {
 };
 
 /**
- * RPC for værtjenesten (service binding med entrypoint «FlightsAccess»). Gir bare ja eller nei på om en adresse har
- * tilgang til Flylogg, så værtjenesten ikke trenger en egen liste. Ingen data om turer eller piloter går ut her.
+ * RPC for værtjenesten (service binding med entrypoint «FlightsAccess»): startstedene ved en stasjon og området til
+ * klubben. Tilgangen til Været avgjøres i Konto, ikke her. Ingen data om turer eller piloter går ut her.
  */
 export class FlightsAccess extends WorkerEntrypoint {
-  async hasWeatherAccess(email) {
-    return emailHasAccess(this.env, email);
-  }
   /** Startstedene ved en værstasjon, for lenken fra stasjonssiden i Været (src/sitewx.js). Bare fra registeret. */
   async launchesNear(lat, lon, km, ele) {
     const cfg = await loadSources(this.env);

@@ -12,7 +12,7 @@ for alle, og personvernet står på den [felles personvernsiden](https://hofstad
 | `public/` | Siden: HTML, CSS og JavaScript, skrevet slik det kjøres. Bygget kopierer bibliotekene til `public/vendor/` og lager `dist/`, som publiseres ([beslutning 0012](docs/decisions/0012-innholdets-sum-i-adressen.md)). |
 | `src/` | Workeren: API under `/api/`, innlogging med Cloudflare Access, D1 og R2. |
 | `infra/` | Cloudflare som kode (OpenTofu): D1, R2, Google-innlogging og Access. |
-| `scripts/` | Kopiering av biblioteker, CSP-sjekk oppdatering av tilgangslisten (`users.mjs`) og gjenoppretting fra sikkerhetskopien (`restore.mjs`). |
+| `scripts/` | Kopiering av biblioteker, CSP-sjekk og gjenoppretting fra sikkerhetskopien (`restore.mjs`). |
 | `tests/unit/` | Enhetstester for innloggingen og loggreglene. |
 | `docs/` | [Arkitektur](docs/architecture.md), [funksjoner](docs/funksjoner.md), [kildene](docs/kilder.md), [drift](docs/drift.md), [under en sti](docs/grunnsti.md) og [beslutningsnotater](docs/decisions/README.md). |
 
@@ -52,9 +52,11 @@ DEV_LOGIN=1
 - Ingen åpen registrering: bare eieren og de som har Flylogg i den felles kontoen
   ([hofstadnet/account](https://github.com/hofstadnet/account), binding `ACCOUNT`, `src/konto.js`) slipper inn. Konto
   vises under `/konto/`, og nivåmerket ved navnet i sidemenyen kommer derfra (`konto/shell/chip.js`, delt med Været og
-  Status, utenom summene i `dist/`). Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. De gamle listene
-  (tilganger i appen og secreten `ALLOWED_USERS`) gjelder fortsatt til alle er flyttet
-  ([0005](docs/decisions/0005-flere-brukere-med-tilgangsliste.md), [0008](docs/decisions/0008-tilgang-gis-i-appen.md)).
+  Status, utenom summene i `dist/`). Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. Tilgang og
+  nye tokener gis bare i Konto (Konto › Admin og Konto › Tokener). De gamle listene (`ALLOWED_USERS`, tilgangene i
+  appen) er fjernet ([0037](docs/decisions/0037-konto-avgjor-tilgangen.md)).
+- Administrasjonen (klubben, registeret, stedene, konkurransene, brukerne) brukes bare på flights.hofstad.net. Fra den
+  samlede siden app.hofstad.net (`X-HN-App`) gir den 403 (`src/appguard.js`, [docs/grunnsti.md](docs/grunnsti.md)).
 - Logger uten IP, nettleserinfo og innhold fra forespørselen. Se [SECURITY.md](SECURITY.md).
 
 ## Lisens
