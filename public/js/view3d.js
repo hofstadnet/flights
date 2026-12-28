@@ -112,13 +112,15 @@
     for (const it of pattern || []) {
       const side = it.s || 't';
       if (!side.includes(up ? 't' : 'b')) continue;
+      // sg: mønsteret er ikke speilet, og x går fra −1 (venstre tupp) til 1 (høyre tupp)
+      const x = it.sg ? u : a;
       let hit = false;
-      if (it.t === 'box') hit = a >= it.a[0] && a <= it.a[1] && v >= it.v[0] && v <= it.v[1];
-      else if (it.t === 'poly') hit = inPoly(a, v, it.p);
+      if (it.t === 'box') hit = x >= it.a[0] && x <= it.a[1] && v >= it.v[0] && v <= it.v[1];
+      else if (it.t === 'poly') hit = inPoly(x, v, it.p);
       else if (it.t === 'seg') {
         for (let i = 0; i + 1 < it.p.length && !hit; i++) {
           const [p0, p1] = [it.p[i], it.p[i + 1]];
-          hit = segDist(a * half, v * croot, p0[0] * half, p0[1] * croot, p1[0] * half, p1[1] * croot) < (it.w || 0.15);
+          hit = segDist(x * half, v * croot, p0[0] * half, p0[1] * croot, p1[0] * half, p1[1] * croot) < (it.w || 0.15);
         }
       }
       if (hit) out = pick(it.z);

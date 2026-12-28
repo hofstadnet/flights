@@ -34,6 +34,14 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.15, p: [[0.6, 1], [0.6, 0.77], [0.69, 0.4]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.12], [0.985, 0.07]] },
   ],
+  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): vingen er delt i to farger. A dekker
+  // den ene halvdelen og framkanten på den andre. Grensen går fra bakkanten midt på, på skrå ut mot tuppen, som en
+  // fjellkam med en stripe (sone 2) og en tynn linje (sone 3) langs. Ikke speilet (sg).
+  ozsplit: [
+    { t: 'poly', sg: 1, z: 3, p: [[-0.05, 1.01], [0.0, 0.74], [0.07, 0.78], [0.16, 0.55], [0.24, 0.6], [0.38, 0.42], [0.47, 0.45], [0.64, 0.3], [0.79, 0.27], [1.01, 0.15], [1.01, 1.01]] },
+    { t: 'seg', sg: 1, z: 1, w: 0.22, p: [[-0.08, 0.96], [-0.03, 0.7], [0.06, 0.73], [0.14, 0.5], [0.24, 0.55], [0.37, 0.37], [0.47, 0.4], [0.63, 0.25], [0.79, 0.22], [1.01, 0.1]] },
+    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-0.05, 1.01], [0.0, 0.74], [0.07, 0.78], [0.16, 0.55], [0.24, 0.6], [0.38, 0.42], [0.47, 0.45], [0.64, 0.3], [0.79, 0.27], [1.01, 0.15]] },
+  ],
   // Nova Bantam: hovedfargen midt i korden, lys for- og bakkant, et bånd på tvers nær tuppene
   bands: [
     { t: 'box', z: 'u', a: [0, 1], v: [0, 0.2], s: 'tb' },
@@ -94,6 +102,217 @@ export const SHAPES = {
       { n: 'bordeaux/royal', c: ['#6E2A3A', '#1C9BE0'] },
     ],
   },
+  // Ozone 2012–2021: delt i to farger (fargebildene på modellsidene). Fargekoden er sonene A, stripe, linje, B.
+  'ozone.buzz-z3': {
+    cells: 45, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z3 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.47, 2.63], S: [24.1, 11.14, 8.82, 2.74], MS: [25.8, 11.52, 9.13, 2.83], ML: [27.3, 11.85, 9.39, 2.92], L: [29.3, 12.28, 9.73, 3.02], XL: [31.8, 12.79, 10.13, 3.15] },
+    colors: [
+      { n: 'OWWM', c: ['#FF9204', '#FFFFFF', '#FFFFFF', '#6B232E'], u: '#F4F4F4' },
+      { n: 'LWWA', c: ['#0697DE', '#FFFFFF', '#FFFFFF', '#506D85'], u: '#F4F4F4' },
+      { n: 'AWWR', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.buzz-z4': {
+    cells: 45, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z4 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.47, 2.63], S: [24.1, 11.14, 8.82, 2.74], MS: [25.8, 11.52, 9.13, 2.83], ML: [27.3, 11.85, 9.39, 2.92], L: [29.3, 12.28, 9.73, 3.02], XL: [31.8, 12.79, 10.13, 3.15] },
+    colors: [
+      { n: 'CWWH', c: ['#178722', '#FFFFFF', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'HWWA', c: ['#C6F42B', '#FFFFFF', '#FFFFFF', '#506D85'], u: '#F4F4F4' },
+      { n: 'RWWM', c: ['#FE0006', '#FFFFFF', '#FFFFFF', '#6B232E'], u: '#F4F4F4' },
+      { n: 'MWWU', c: ['#6B232E', '#FFFFFF', '#FFFFFF', '#FFCB00'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.buzz-z5': {
+    cells: 48, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z5 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.23, 2.63], S: [24.1, 11.14, 8.57, 2.74], MS: [25.8, 11.52, 8.87, 2.84], ML: [27.3, 11.85, 9.12, 2.92], L: [29, 12.22, 9.4, 3.01], XL: [31.3, 12.71, 9.78, 3.13] },
+    colors: [
+      { n: 'BWKH', c: ['#1900D2', '#FFFFFF', '#000000', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'HWHC', c: ['#C6F42B', '#FFFFFF', '#C6F42B', '#178722'], u: '#F4F4F4' },
+      { n: 'PWLB', c: ['#9501D0', '#FFFFFF', '#0697DE', '#1900D2'], u: '#F4F4F4' },
+      { n: 'RYWO', c: ['#FE0006', '#FFFD36', '#FFFFFF', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.buzz-z6': {
+    cells: 48, def: 'MS', design: 'ozsplit', src: OZ + 'buzz-z6 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.23, 2.63], S: [24.1, 11.14, 8.57, 2.74], MS: [25.8, 11.52, 8.87, 2.84], ML: [27.3, 11.85, 9.12, 2.92], L: [29, 12.22, 9.4, 3.01], XL: [31.3, 12.71, 9.78, 3.13] },
+    colors: [
+      { n: 'IGWH', c: ['#008AB5', '#73866F', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'AGWI', c: ['#506D85', '#73866F', '#FFFFFF', '#008AB5'], u: '#F4F4F4' },
+      { n: 'TGWP', c: ['#EB349D', '#73866F', '#FFFFFF', '#9501D0'], u: '#F4F4F4' },
+      { n: 'RYWO', c: ['#FE0006', '#FFFD36', '#FFFFFF', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.delta-2': {
+    cells: 62, def: 'MS', design: 'ozsplit', src: OZ + 'delta-2 (28.12.2026)',
+    sizes: { XS: [21.1, 11.3, 8.9, 2.35], S: [23.1, 11.8, 9.3, 2.45], MS: [24.4, 12.1, 9.5, 2.52], ML: [25.7, 12.5, 9.8, 2.59], L: [27.3, 12.8, 10.1, 2.67], XL: [30, 13.5, 10.6, 2.8] },
+    colors: [
+      { n: 'KWWL', c: ['#000000', '#FFFFFF', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'KWWH', c: ['#000000', '#FFFFFF', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'AWWO', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FF9204'], u: '#F4F4F4' },
+      { n: 'RYYO', c: ['#FE0006', '#FFFD36', '#FFFD36', '#FF9204'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.delta-3': {
+    cells: 66, def: 'MS', design: 'ozsplit', src: OZ + 'delta-3 (28.12.2026)',
+    sizes: { XS: [20, 10.97, 8.67, 2.3], S: [21.9, 11.46, 9.06, 2.41], MS: [23.1, 11.78, 9.31, 2.48], ML: [24.4, 12.11, 9.56, 2.54], L: [25.9, 12.47, 9.85, 2.62], XL: [28.5, 13.08, 10.33, 2.75] },
+    colors: [
+      { n: 'BHBL', c: ['#1900D2', '#C6F42B', '#1900D2', '#0697DE'], u: '#F4F4F4' },
+      { n: 'HKHP', c: ['#C6F42B', '#000000', '#C6F42B', '#9501D0'], u: '#F4F4F4' },
+      { n: 'WKWG', c: ['#FFFFFF', '#000000', '#FFFFFF', '#73866F'], u: '#F4F4F4' },
+      { n: 'CYCH', c: ['#178722', '#FFFD36', '#178722', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'YRYR', c: ['#FFFD36', '#FE0006', '#FFFD36', '#FE0006'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.delta-4': {
+    cells: 66, def: 'MS', design: 'ozsplit', src: OZ + 'delta-4 (28.12.2026)',
+    sizes: { XS: [19.3, 10.81, 8.52, 2.25], S: [21.7, 11.46, 9.04, 2.38], MS: [23.1, 11.83, 9.33, 2.46], ML: [24.4, 12.16, 9.59, 2.53], L: [25.7, 12.47, 9.84, 2.6], XL: [27.6, 12.92, 10.19, 2.69] },
+    colors: [
+      { n: 'AKWT', c: ['#506D85', '#000000', '#FFFFFF', '#EB349D'], u: '#F4F4F4' },
+      { n: 'HGWC', c: ['#C6F42B', '#73866F', '#FFFFFF', '#178722'], u: '#F4F4F4' },
+      { n: 'OKYA', c: ['#FF9304', '#000000', '#FFFD36', '#506D85'], u: '#F4F4F4' },
+      { n: 'AGYR', c: ['#506D85', '#73866F', '#FFFD36', '#FE0006'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.rush-3': {
+    cells: null, def: null, design: 'ozsplit', src: OZ + 'rush-3 (28.12.2026)',
+    sizes: {  },
+    colors: [
+      { n: 'AWWM', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#6B232E'], u: '#F4F4F4' },
+      { n: 'AWWL', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'AWWR', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+      { n: 'AWWY', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FFFD36'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.rush-4': {
+    cells: 57, def: 'MS', design: 'ozsplit', src: OZ + 'rush-4 (28.12.2026)',
+    sizes: { XS: [21.4, 10.09, 8.55, 2.47], S: [23.8, 11.51, 9.02, 2.61], MS: [25.1, 11.82, 9.27, 2.68], ML: [26.5, 12.13, 9.51, 2.75], L: [28.1, 12.48, 9.78, 2.83], XL: [30.8, 13.08, 10.25, 2.97] },
+    colors: [
+      { n: 'LKKH', c: ['#0697DE', '#000000', '#000000', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'PKKL', c: ['#9502D0', '#000000', '#000000', '#0697DE'], u: '#F4F4F4' },
+      { n: 'CKKH', c: ['#178722', '#000000', '#000000', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'OKKP', c: ['#FF9204', '#000000', '#000000', '#9502D0'], u: '#F4F4F4' },
+      { n: 'RYYO', c: ['#FE0006', '#FFFD36', '#FFFD36', '#FF9204'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.rush-5': {
+    cells: 57, def: 'MS', design: 'ozsplit', src: OZ + 'rush-5 (28.12.2026)',
+    sizes: { XS: [21.41, 10.9, 8.55, 2.47], S: [23.86, 11.51, 9.02, 2.61], MS: [25.16, 11.81, 9.27, 2.68], ML: [26.5, 12.13, 9.51, 2.75], L: [28.06, 12.48, 9.78, 2.83], XL: [30.81, 13.08, 10.25, 2.97] },
+    colors: [
+      { n: 'HGKL', c: ['#C6F42B', '#73866F', '#000000', '#0697DE'], u: '#F4F4F4' },
+      { n: 'PWKT', c: ['#9501D0', '#FFFFFF', '#000000', '#EB349D'], u: '#F4F4F4' },
+      { n: 'UYAI', c: ['#FFCB00', '#FFFD36', '#506D85', '#008AB5'], u: '#F4F4F4' },
+      { n: 'MYKR', c: ['#6B232E', '#FFFD36', '#000000', '#FE0006'], u: '#F4F4F4' },
+      { n: 'RWKY', c: ['#FE0006', '#FFFFFF', '#000000', '#FFFD36'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.swift': {
+    cells: null, def: null, design: 'ozsplit', src: OZ + 'swift (28.12.2026)',
+    sizes: {  },
+    colors: [
+      { n: 'OWRW', c: ['#FF9204', '#FFFFFF', '#FE0006', '#FFFFFF'], u: '#F4F4F4' },
+      { n: 'WWMO', c: ['#FFFFFF', '#FFFFFF', '#6B232E', '#FF9204'], u: '#F4F4F4' },
+      { n: 'MWWL', c: ['#6B232E', '#FFFFFF', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.swift-4': {
+    cells: 57, def: 'MS', design: 'ozsplit', src: OZ + 'swift-4 (28.12.2026)',
+    sizes: { XS: [21.4, 10.9, 8.55, 2.47], S: [23.8, 11.51, 9.02, 2.61], MS: [25.1, 11.82, 9.27, 2.68], ML: [26.5, 12.13, 9.51, 2.75], L: [28.1, 12.48, 9.78, 2.83] },
+    colors: [
+      { n: 'HWHL', c: ['#C6F42B', '#FFFFFF', '#C6F42B', '#0697DE'], u: '#F4F4F4' },
+      { n: 'RWRO', c: ['#FE0006', '#FFFFFF', '#FE0006', '#FF9304'], u: '#F4F4F4' },
+      { n: 'LWLP', c: ['#0697DE', '#FFFFFF', '#0697DE', '#9501D0'], u: '#F4F4F4' },
+      { n: 'MWMR', c: ['#6B232E', '#FFFFFF', '#6B232E', '#FE0006'], u: '#F4F4F4' },
+      { n: 'BWBL', c: ['#1900D2', '#FFFFFF', '#1900D2', '#0697DE'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.swift-5': {
+    cells: 57, def: 'MS', design: 'ozsplit', src: OZ + 'swift-5 (28.12.2026)',
+    sizes: { XS: [21.41, 10.9, 8.55, 2.47], S: [23.86, 11.51, 9.02, 2.61], MS: [25.16, 11.81, 9.27, 2.68], ML: [26.5, 12.13, 9.51, 2.75], L: [28.06, 12.48, 9.78, 2.83] },
+    colors: [
+      { n: 'LOWR', c: ['#0697DE', '#FF9304', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+      { n: 'LOWW', c: ['#0697DE', '#FF9304', '#FFFFFF', '#FFFFFF'], u: '#F4F4F4' },
+      { n: 'YOWP', c: ['#FFFD36', '#FF9304', '#FFFFFF', '#9501D0'], u: '#F4F4F4' },
+      { n: 'LOWP', c: ['#0697DE', '#FF9304', '#FFFFFF', '#9501D0'], u: '#F4F4F4' },
+      { n: 'RYRO', c: ['#FE0006', '#FFFD36', '#FE0006', '#FF9304'], u: '#F4F4F4' },
+      { n: 'POWY', c: ['#9501D0', '#FF9304', '#FFFFFF', '#FFFD36'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.alpina-2': {
+    cells: 62, def: 'MS', design: 'ozsplit', src: OZ + 'alpina-2 (28.12.2026)',
+    sizes: { XS: [21.1, 11.3, 8.9, 2.35], S: [23.1, 11.8, 9.3, 2.45], MS: [24.4, 12.1, 9.5, 2.52], ML: [25.7, 12.5, 9.8, 2.59], L: [27.3, 12.8, 10.1, 2.67] },
+    colors: [
+      { n: 'AWWH', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'AWWO', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FF9204'], u: '#F4F4F4' },
+      { n: 'AWWR', c: ['#506D85', '#FFFFFF', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+      { n: 'OWWH', c: ['#FF9204', '#FFFFFF', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'RHHO', c: ['#FE0006', '#C6F42B', '#C6F42B', '#FF9204'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.alpina-3': {
+    cells: 66, def: 'MS', design: 'ozsplit', src: OZ + 'alpina-3 (28.12.2026)',
+    sizes: { XS: [20, 10.97, 8.67, 2.3], S: [21.9, 11.46, 9.06, 2.41], MS: [23.1, 11.78, 9.31, 2.48], ML: [24.4, 12.11, 9.56, 2.54], L: [25.9, 12.47, 9.85, 2.62] },
+    colors: [
+      { n: 'WAKL', c: ['#FFFFFF', '#506D85', '#000000', '#0697DE'], u: '#F4F4F4' },
+      { n: 'CHKY', c: ['#178722', '#C6F42B', '#000000', '#FFFD36'], u: '#F4F4F4' },
+      { n: 'TWPR', c: ['#EB349D', '#FFFFFF', '#9501D0', '#FE0006'], u: '#F4F4F4' },
+      { n: 'LHAP', c: ['#0697DE', '#C6F42B', '#506D85', '#9501D0'], u: '#F4F4F4' },
+      { n: 'RYMO', c: ['#FE0006', '#FFFD36', '#6B232E', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.alpina-4': {
+    cells: 66, def: 'MS', design: 'ozsplit', src: OZ + 'alpina-4 (28.12.2026)',
+    sizes: { XS: [19.3, 10.81, 8.52, 2.25], S: [21.7, 11.46, 9.04, 2.38], MS: [23.1, 11.83, 9.33, 2.46], ML: [24.4, 12.16, 9.59, 2.53], L: [25.7, 12.47, 9.84, 2.6] },
+    colors: [
+      { n: 'RPYR', c: ['#FE0006', '#9502D0', '#FFFD36', '#FE0006'], u: '#F4F4F4' },
+      { n: 'WLPW', c: ['#FFFFFF', '#0697DE', '#9502D0', '#FFFFFF'], u: '#F4F4F4' },
+      { n: 'YOPY', c: ['#FFFD36', '#FF9304', '#9502D0', '#FFFD36'], u: '#F4F4F4' },
+      { n: 'HALH', c: ['#C6F42B', '#506D85', '#0697DE', '#C6F42B'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.geo-5': {
+    cells: 48, def: 'MS', design: 'ozsplit', src: OZ + 'geo-5 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.23, 2.63], S: [24.1, 11.14, 8.57, 2.74], MS: [25.8, 11.52, 8.87, 2.84], ML: [27.3, 11.85, 9.12, 2.92], L: [29, 12.22, 9.4, 3.01] },
+    colors: [
+      { n: 'MHMR', c: ['#6B232E', '#C6F42B', '#6B232E', '#FE0006'], u: '#F4F4F4' },
+      { n: 'LHLP', c: ['#0697DE', '#C6F42B', '#0697DE', '#9501D0'], u: '#F4F4F4' },
+      { n: 'CHCY', c: ['#178722', '#C6F42B', '#178722', '#FFFD36'], u: '#F4F4F4' },
+      { n: 'BHBL', c: ['#1900D2', '#C6F42B', '#1900D2', '#0697DE'], u: '#F4F4F4' },
+      { n: 'OHMR', c: ['#FF9304', '#C6F42B', '#6B232E', '#FE0006'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.geo-6': {
+    cells: 48, def: 'MS', design: 'ozsplit', src: OZ + 'geo-6 (28.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.23, 2.63], S: [24.1, 11.14, 8.57, 2.74], MS: [25.8, 11.52, 8.87, 2.84], ML: [27.3, 11.85, 9.12, 2.92], L: [29, 12.22, 9.4, 3.01] },
+    colors: [
+      { n: 'LRYR', c: ['#0697DE', '#FE0006', '#FFFD36', '#FE0006'], u: '#F4F4F4' },
+      { n: 'ALWL', c: ['#506D85', '#0697DE', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'PWLY', c: ['#9501D0', '#FFFFFF', '#0697DE', '#FFFD36'], u: '#F4F4F4' },
+      { n: 'HLWL', c: ['#C6F42B', '#0697DE', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'OROR', c: ['#FF9304', '#FE0006', '#FF9304', '#FE0006'], u: '#F4F4F4' },
+      { n: 'AUAH', c: ['#506D85', '#FFCB00', '#506D85', '#C6F42B'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.mojo-5': {
+    cells: 40, def: 'M', design: 'ozsplit', src: OZ + 'mojo-5 (28.12.2026)',
+    sizes: { XS: [22, 10.39, 8.05, 2.72], S: [23.9, 10.83, 8.39, 2.83], M: [26, 11.29, 8.75, 2.95], L: [28.3, 11.77, 9.12, 3.08], XL: [30.7, 12.27, 9.51, 3.21] },
+    colors: [
+      { n: 'CWH', c: ['#178722', '#FFFFFF', '#FFFFFF', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'PWL', c: ['#9501D0', '#FFFFFF', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'MWR', c: ['#6B232E', '#FFFFFF', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+      { n: 'HWL', c: ['#C6F42B', '#FFFFFF', '#FFFFFF', '#0697DE'], u: '#F4F4F4' },
+      { n: 'RYO', c: ['#FE0006', '#FFFD36', '#FFFD36', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.element-2': {
+    cells: 35, def: 'M', design: 'ozsplit', src: OZ + 'element-2 (28.12.2026)',
+    sizes: { XXS: [19.05, 9.29, 7.62, 2.54], XS: [22.89, 10.2, 8.8, 2.79], S: [25, 10.6, 9.3, 2.91], M: [27.5, 11.1, 9.6, 3.06], L: [30.2, 11.7, 10, 3.2] },
+    colors: [
+      { n: 'BWWG', c: ['#1900D2', '#FFFFFF', '#FFFFFF', '#73866F'], u: '#F4F4F4' },
+      { n: 'OWWY', c: ['#FF9204', '#FFFFFF', '#FFFFFF', '#FFFD36'], u: '#F4F4F4' },
+      { n: 'MWWO', c: ['#6B232E', '#FFFFFF', '#FFFFFF', '#FF9204'], u: '#F4F4F4' },
+    ],
+  },
+
 };
 
 // Vinger uten mål: en vanlig form for klassen (sideforhold og celler som er typiske for klassen), tydelig som standard.
@@ -125,14 +344,15 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null } = 
     const [dims, cells] = (model && CLASS_SHAPE[model.cls]) || DEFAULT;
     return { id: m.id || null, name, size: m.size || null, known: false, dims, cells, minChord: null, pattern: [], colors: [NEUTRAL], color: own(pick) || NEUTRAL, colorSrc: own(pick) ? 'egen' : 'ingen' };
   }
-  const keys = Object.keys(s.sizes);
+  const keys = Object.keys(s.sizes || {});
   const size = keys.find((k) => norm(k) === norm(m.size)) || s.def;
-  const d = s.sizes[size] || [];
+  // Uten mål fra produsenten (bare fargene er kjent) brukes standardformen for klassen
+  const d = (s.sizes || {})[size] || [...((model && CLASS_SHAPE[model.cls]) || DEFAULT)[0]];
   const raw = String(text || '').toLowerCase();
   const named = s.colors.find((c) => raw.includes(c.n.toLowerCase()));
   const picked = typeof pick === 'string' ? s.colors.find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
-    id: m.id, name, size, known: true, dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells, minChord: d[5] ?? null,
+    id: m.id, name, size: keys.length ? size : m.size || null, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
     pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors, color: picked || named || s.colors[0], src: s.src,
     colorSrc: picked ? 'egen' : named ? 'navn' : 'standard',
   };
