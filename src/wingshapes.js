@@ -34,14 +34,14 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.15, p: [[0.6, 1], [0.6, 0.77], [0.69, 0.4]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.12], [0.985, 0.07]] },
   ],
-  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): vingen er delt i to farger. A (sone 1)
-  // dekker den ene halvdelen og framkanten på den andre, B (sone 4) resten av den andre halvdelen og bakkanten på den
-  // første. Grensen går fra framkanten midt på og ut langs framkanten som en fjellkam, med en bred stripe (sone 2) og en
-  // tynn linje (sone 3) langs. Ikke speilet (sg). Kontrollert mot fargebildene på modellsidene fra samme vinkel.
+  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina, Geo, Mojo, Element): A (sone 1) dekker framkanten og B
+  // (sone 4) bakkanten. Grensen går langs spennet på skrå: nesten ingen B ved den ene tuppen og omtrent halve korden ved
+  // den andre, med et hakk midt på. En bred stripe (sone 2) ligger på A-siden av grensen og en tynn linje (sone 3) i den.
+  // Kontrollert mot flybilder ovenfra på modellsidene (Buzz Z5, Swift 4). Ikke speilet (sg).
   ozsplit: [
-    { t: 'poly', sg: 1, z: 3, p: [[-1.01, 1.01], [-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3], [1.01, 1.01]] },
-    { t: 'seg', sg: 1, z: 1, w: 0.25, p: [[-0.03, -0.07], [0.02, 0.04], [-0.01, 0.14], [0.07, 0.24], [0.14, 0.19], [0.27, 0.28], [0.39, 0.22], [0.57, 0.26], [0.73, 0.21], [0.98, 0.24]] },
-    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-1.01, 0.62], [-0.6, 0.58], [-0.25, 0.5], [-0.04, 0.42], [0.0, -0.01], [0.05, 0.1], [0.02, 0.2], [0.1, 0.3], [0.17, 0.25], [0.3, 0.34], [0.42, 0.28], [0.6, 0.32], [0.76, 0.27], [1.01, 0.3]] },
+    { t: 'poly', sg: 1, z: 3, p: [[-1.01, 1.01], [-1.01, 0.98], [-0.6, 0.92], [-0.3, 0.86], [-0.12, 0.82], [-0.06, 0.7], [0, 0.74], [0.06, 0.6], [0.2, 0.62], [0.4, 0.56], [0.6, 0.55], [0.8, 0.5], [1.01, 0.48], [1.01, 1.01]] },
+    { t: 'seg', sg: 1, z: 1, w: 0.22, p: [[-1.01, 0.91], [-0.6, 0.85], [-0.3, 0.79], [-0.12, 0.75], [-0.06, 0.63], [0, 0.67], [0.06, 0.53], [0.2, 0.55], [0.4, 0.49], [0.6, 0.48], [0.8, 0.43], [1.01, 0.41]] },
+    { t: 'seg', sg: 1, z: 2, w: 0.04, p: [[-1.01, 0.98], [-0.6, 0.92], [-0.3, 0.86], [-0.12, 0.82], [-0.06, 0.7], [0, 0.74], [0.06, 0.6], [0.2, 0.62], [0.4, 0.56], [0.6, 0.55], [0.8, 0.5], [1.01, 0.48]] },
   ],
   // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
   novate: [
