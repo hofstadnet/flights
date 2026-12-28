@@ -21,6 +21,7 @@ import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
+import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
@@ -409,6 +410,43 @@ async function api(req, env, url) {
     const fix = names.length ? await wingFixes(env.DB) : null;
     return json({ models: models().map(({ id, brand, model, cls, kind, checked }) => ({ id, brand, model, cls, kind, checked })), classes: CLASSES,
       ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
+  }
+
+  // Formen og fargene til vingene i 3D-avspillingen (src/wingshapes.js). items: [{ text, model?, pick?, pilot? }], høyst 60.
+  // pick er pilotens eget fargevalg (fra Utstyr). pilot er en klubbpilot: da gjelder fargen eieren har satt for piloten
+  // og modellen (app_kv «wings:colors», nøkkel «pilot|modell»), bare for eieren.
+  if (path === '/wings/shapes' && m === 'POST') {
+    const b = await readBody(req, 20000);
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
+    const fix = await wingFixes(env.DB);
+    const colors = isOwner && items.some((x) => x && x.pilot) ? await wingColors(env.DB) : {};
+    return json({ shapes: items.map((x) => {
+      const text = String((x && x.text) || '').slice(0, 120), model = x && typeof x.model === 'string' ? x.model.slice(0, 80) : null;
+      const id = model || matchGlider(text, fix).id;
+      const set = x && typeof x.pilot === 'string' && id ? colors[colorKey(x.pilot, id)] : null;
+      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model });
+    }) }, 200, { 'Cache-Control': 'private, no-store' });
+  }
+  // Fargene eieren har satt for klubbpilotene med én modell (?model=): { pilot: fargevalg }
+  if (path === '/wings/colors' && m === 'GET') {
+    if (!isOwner) return err(403, 'Bare eieren kan se fargene på klubbpilotenes vinger');
+    const model = String(url.searchParams.get('model') || '').slice(0, 80), all = await wingColors(env.DB), out = {};
+    for (const [k, v] of Object.entries(all)) { const i = k.lastIndexOf('|'); if (k.slice(i + 1) === model) out[k.slice(0, i)] = v; }
+    return json({ colors: out }, 200, { 'Cache-Control': 'private, no-store' });
+  }
+  // Fargen på en klubbpilots vinge i 3D (bare eieren): pick = navnet på et fargevalg eller { c, u }, null = fjern
+  if (path === '/wings/colors' && m === 'PUT') {
+    if (!isOwner) return err(403, 'Bare eieren kan sette fargen på klubbpilotenes vinger');
+    const b = await readBody(req, 2000);
+    const pilot = typeof b.pilot === 'string' && /^[\w.:-]{1,40}$/.test(b.pilot) ? b.pilot : '';
+    const model = typeof b.model === 'string' && /^[a-z0-9.-]{1,80}$/.test(b.model) ? b.model : '';
+    if (!pilot || !model) return err(400, 'Mangler pilot eller modell');
+    const pick = cleanPick(b.pick);
+    const all = await wingColors(env.DB), k = colorKey(pilot, model);
+    if (pick == null) delete all[k]; else all[k] = pick;
+    if (Object.keys(all).length > 5000) return err(400, 'For mange farger');
+    await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('wings:colors', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(all)).run();
+    return json({ ok: true });
   }
 
   if (path === '/me' && m === 'GET') {

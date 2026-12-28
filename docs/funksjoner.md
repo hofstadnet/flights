@@ -671,6 +671,16 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 
 ## 3D
 
+- **Vingen i 3D.** Hver pilot vises med formen og fargene til vingen sin: flatt areal, spenn, korde og celler for
+  modellen og størrelsen, og et forenklet mønster i produsentens fargevalg. Registeret ligger i `src/wingshapes.js`
+  (mål og fargevalg fra produsentens sider, med kilde), og `POST /api/wings/shapes` gir formen for vingene på turen.
+  Modellen og størrelsen leses av vingeteksten, og et fargevalg som står i teksten («Mirage 2 RS 9.5 (Flash)») brukes.
+  Ellers gjelder pilotens valg under Utstyr (Farge i 3D: et av produsentens fargevalg eller egne farger), og så
+  produsentens første fargevalg. Eieren velger fargen for klubbpilotene på Klubb › Vinger › modellen (app_kv
+  «wings:colors», nøkkel pilot og modell, bare for eieren). Ukjente modeller får en standardform for klassen og
+  sporfargen. Hele vingen er én mesh med tekstur (4 tegnekall per pilot), og andre piloter får en mindre tekstur.
+  Bilder av modellene: `node` med `View3D.gliderModel` i en nettleser, se `tests/unit/wingshapes.test.mjs` for
+  kontrollen av dataene.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står

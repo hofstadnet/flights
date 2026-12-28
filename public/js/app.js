@@ -51,6 +51,23 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // ---------- Vinger ----------
   const wings = () => Store.wings();
   const wingById = (id) => wings().find((w) => w.id === id);
+  // Vingen i 3D: teksten gir målene (View3D.wingShape), fargene fra egen vinge under Utstyr når de er valgt
+  // Vingen til 3D-avspillingen: teksten, pilotens eget fargevalg (egne vinger) og klubbpiloten (fargen eieren har satt)
+  const wing3d = (f) => {
+    if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null };
+    const w = isMine(f) ? wingById(f.wingId) : null;
+    return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null };
+  };
+  // Henter formene for vingene og gir { shape, color } til View3D. Ukjente modeller uten egen farge får sporfargen (fallback).
+  async function wings3d(list) {
+    const shapes = await Store.wingShapes(list.map((x) => x.wing)).catch(() => null);
+    return list.map((x, i) => {
+      const s = shapes && shapes[i];
+      if (!s) return null;
+      const color = s.colorSrc === 'ingen' ? x.fallback : s.color;
+      return { shape: s, color };
+    });
+  }
   function matchWing(name) {
     if (!name) return null;
     const n = name.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -2261,7 +2278,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er siden forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(an.points)), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, others: comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const on3 = comps.filter((c) => c.on);
+      const [mw, ...ow] = await wings3d([{ wing: wing3d(f), fallback: null }, ...on3.map((c) => ({ wing: wing3d(c.f), fallback: { c: [c.color, '#12354A'], u: '#ffffff' } }))]);
+      if (ac.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), an, { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, wing: mw && { shape: mw.shape, color: mw.color || undefined }, others: on3.map((c, i) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: ow[i] })) });
       // Siden er forlatt, eller et nytt bygg er startet, mens 3D ble bygget
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
@@ -2580,7 +2600,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         air[x.tripId] = real ? [points[0].t, points[points.length - 1].t] : 0;
         if (!real) continue;
         const sc = score(points);
-        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
+        out.push({ f: { id: x.id, gliderInFile: x.glider, pilot: { name: x.pilot }, pilotId: x.pilotId, ext: true, url: x.url }, name: x.pilot, club: x.club, color: COMP_COLORS[out.length % COMP_COLORS.length], points, ...sc, on: sc.auto });
       }
       rememberAirMany(air);
     }
@@ -3207,7 +3227,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       // Luftrommet hentes først. Er dagen forlatt imens, finnes ikke bryterne lenger.
       const [airspace, ok] = await Promise.all([airspaceFor(bboxOf(shown.flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))), ready3d(ac.signal, build3d)]);
       if (ac.signal.aborted || !ok) return;
-      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points })) });
+      const ow = await wings3d(shown.map((c) => ({ wing: wing3d(c.f), fallback: { c: [c.color, '#12354A'], u: '#ffffff' } })));
+      if (ac.signal.aborted) return;
+      const v = await View3D.create($('#v3d'), clockFor(shown), { signal: ac.signal, lite: LITE3D, texture: $('#tex').value, airspace, airspaceOn: $('#asp').checked, hideMain: true, others: shown.map((c, i) => ({ id: c.f.id, name: c.name, color: c.color, points: c.points, wing: ow[i] })) });
       if (ac.signal.aborted || !v) { v?.dispose(); return; }
       v3d = v;
       v3d.setFollow($('#follow').value); v3d.setOrbit?.($('#orbit3').checked); if ($('#names3')) v3d.setLabels($('#names3').checked); v3d.setPlaces($('#places3').checked);
@@ -4902,6 +4924,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <label data-own>Sjekk hver (måneder)<input type="number" name="checkMonths" min="1" max="60"></label>
         <label>Produsentens glidetall<input type="number" step="0.1" min="3" max="15" name="ld"></label>
         <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
+        <label class="wide">Farge i 3D<select name="col3d"><option value="">Produsentens standard</option></select><span class="muted small" id="col3hint">Fargevalgene produsenten har for modellen. Vingen vises med denne fargen i 3D-avspillingen.</span></label>
+        <label data-col3>Hovedfarge<input type="color" name="col3a" value="#c8f238"></label>
+        <label data-col3>Aksentfarge<input type="color" name="col3b" value="#12354a"></label>
         <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Avbryt</button><span class="sp"></span><button class="btn primary" value="ok">Lagre</button></div>
       </form></dialog>`;
     let editing = null;
@@ -4925,6 +4950,27 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (m.kind === 'SPG' || m.kind === 'PG') form.elements.category.value = m.kind === 'SPG' ? 'SPG' : 'PG';
       if (m.cls === 'M') form.elements.type.value = 'mini';
     };
+    // Fargen i 3D: produsentens fargevalg for modellen (fra registeret over formene), eller egne farger
+    const syncCol3 = () => $$('#wf [data-col3]').forEach((el) => { el.hidden = form.elements.col3d.value !== '__own'; });
+    let col3Seq = 0;
+    async function loadCol3(cur) {
+      const seq = ++col3Seq, m = regModels.find((x) => regName(x).toLowerCase() === form.elements.wmodel.value.trim().toLowerCase());
+      const text = form.elements.wname.value.trim() || (m ? regName(m) : '');
+      const sel = form.elements.col3d;
+      const shape = text || m ? await Store.wingShapes([{ text, model: m ? m.id : null }]).then((x) => x[0]).catch(() => null) : null;
+      if (seq !== col3Seq) return;
+      const names = shape && shape.colorSrc !== 'ingen' ? shape.colors.map((c) => c.n) : [];
+      sel.replaceChildren(new Option(names.length ? `Produsentens standard (${names[0]})` : 'Produsentens standard', ''), ...names.map((n) => new Option(n, n)), new Option('Egne farger', '__own'));
+      if (typeof cur === 'string' && names.includes(cur)) sel.value = cur;
+      else if (cur && typeof cur === 'object' && Array.isArray(cur.c)) { sel.value = '__own'; form.elements.col3a.value = cur.c[0] || '#c8f238'; form.elements.col3b.value = cur.c[1] || '#12354a'; }
+      else sel.value = '';
+      $('#col3hint').textContent = names.length ? `${names.length} fargevalg fra produsenten.${shape.known ? '' : ' Målene for modellen mangler, så formen er en standardform.'}` : 'Ingen fargevalg for modellen i registeret ennå. Velg egne farger, eller la den få sporfargen.';
+      syncCol3();
+    }
+    const curCol3 = () => (form.elements.col3d.value === '__own' ? { c: [form.elements.col3a.value, form.elements.col3b.value] } : form.elements.col3d.value);
+    form.elements.col3d.onchange = syncCol3;
+    form.elements.wname.addEventListener('change', () => loadCol3(curCol3()));
+    form.elements.wmodel.addEventListener('change', () => loadCol3(curCol3()));
     const syncOwn = () => $$('#wf [data-own]').forEach((el) => { el.hidden = form.elements.ownership.value !== 'egen'; });
     form.elements.ownership.onchange = syncOwn;
     const openWing = (w) => {
@@ -4935,7 +4981,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
       const cur = v.model && regModels.find((x) => x.id === v.model);
       form.elements.wmodel.value = cur ? regName(cur) : '';
-      syncOwn(); $('#dlg').showModal();
+      syncOwn(); loadCol3(v.colors3d || ''); $('#dlg').showModal();
     };
     $('#add').onclick = () => openWing(null);
     $$('[data-lwgo]').forEach((b) => b.onclick = async () => {
@@ -4962,6 +5008,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         aliases: d.aliases.split(',').map((x) => x.trim()).filter(Boolean),
         since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
         checkMonths: +d.checkMonths || 24, active: egen && !d.until });
+      if (d.col3d === '__own') w.colors3d = { c: [d.col3a, d.col3b] }; else if (d.col3d) w.colors3d = d.col3d; else delete w.colors3d;
       Store.saveWings(list); route();
     };
     $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); toast('Sjekk registrert i dag'); route(); });
@@ -6695,13 +6742,27 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       <section class="kpis">${kpi('Piloter', num(ps.length), '')}${kpi('Turer', num(tot.n), '')}${kpi('Flytid', hours(tot.sec) + ' t', '')}${kpi('Lengste tur', tot.km ? num(tot.km, 0) + ' km' : '–', '')}</section>
       ${mine.length ? `<p class="small">Du har ${mine.map((x) => `<a href="#/turer/vinge/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(', ')} under <a href="#/utstyr">Utstyr</a>.</p>` : ''}
       <section class="card flush"><div class="card-head pad"><h2>Pilotene</h2><span class="sp"></span><span class="muted small">fra ${EXT_NAME} · bare synlig for deg</span></div>
-        ${ps.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Størrelse</th><th>Sist</th></tr></thead><tbody>
+        ${ps.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Størrelse</th><th>Sist</th><th class="col3" hidden>Farge i 3D</th></tr></thead><tbody>
         ${ps.map((p) => `<tr data-href="#/klubbpiloter/${esc(p.id)}"><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
           <td data-l="Klubb">${p.club ? `<span title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</span>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
-          <td class="r" data-l="Lengste">${p.maxKm ? num(p.maxKm, 0) + ' km' : '–'}</td><td data-l="Størrelse">${esc(p.sizes.join(', ')) || '<span class="muted">–</span>'}</td><td class="nowrap" data-l="Sist">${extDate(p.last)}</td></tr>`).join('')}
+          <td class="r" data-l="Lengste">${p.maxKm ? num(p.maxKm, 0) + ' km' : '–'}</td><td data-l="Størrelse">${esc(p.sizes.join(', ')) || '<span class="muted">–</span>'}</td><td class="nowrap" data-l="Sist">${extDate(p.last)}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}" hidden></td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>'}
         <p class="muted small pad">Tallene gjelder turene der vingen er ført hos ${EXT_NAME}. Turer registrert flere ganger er telt én gang.</p></section>`;
-    $$('tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = tr.dataset.href; });
+    $$('tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a, select')) location.hash = tr.dataset.href; });
+    // Fargen i 3D per pilot (bare eieren): produsentens fargevalg for modellen. Ukjent farge = produsentens standard.
+    const [colors, shape] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null)]);
+    if (stale() || !colors || !shape || shape.colorSrc === 'ingen') return;
+    const names = shape.colors.map((c) => c.n);
+    $$('.col3').forEach((el) => { el.hidden = false; });
+    $$('[data-c3]').forEach((td) => {
+      const cur = colors[td.dataset.c3], sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Farge i 3D');
+      sel.append(new Option(`Standard (${names[0]})`, ''), ...names.map((n) => new Option(n, n)));
+      if (cur && typeof cur === 'object') sel.append(new Option('Egne farger', '__own'));
+      sel.value = typeof cur === 'string' && names.includes(cur) ? cur : cur ? '__own' : '';
+      sel.onchange = () => { if (sel.value === '__own') return; Store.setWingColor(td.dataset.c3, id, sel.value || null).then(() => toast('Fargen er lagret')).catch((e) => toast(e.message)); };
+      td.append(sel);
+    });
   }
 
   async function pageClubPilots(pid, arg2) {
