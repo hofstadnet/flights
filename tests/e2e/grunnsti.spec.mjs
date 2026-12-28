@@ -99,3 +99,16 @@ test('under app: eierens administrasjon lenker til egen adresse, og serveren sto
   expect(r).toEqual({ club: 403, error: 'Brukes på flights.hofstad.net', prefs: 200 });
   expect(problems).toEqual([]);
 });
+
+// Feil i drift 28.12.2026: fargen eieren har valgt for en klubbpilots vinge ble ikke brukt i 3D under app, fordi
+// POST /wings/shapes (bare lesing) ble behandlet som en endring fra en vanlig bruker.
+test('under app: eieren ser fargen valgt for en klubbpilots vinge i 3D', async ({ page, baseURL }) => {
+  await underApp(page, baseURL, 'kristoffer');
+  const h = { 'X-Flylogg': '1', Origin: baseURL };
+  const set = await page.request.put(baseURL + '/api/wings/colors', { data: { pilot: 'fl-9740099', model: 'phi.maestro-3-light', pick: 'white/lilak' }, headers: h });
+  expect(set.status()).toBe(200);
+  const r = await page.request.post(baseURL + '/api/wings/shapes', { data: { items: [{ text: 'Phi Maestro 3 Light 21', pilot: 'fl-9740099' }] }, headers: { ...h, 'X-HN-App': '1' } });
+  expect(r.status()).toBe(200);
+  const s = (await r.json()).shapes[0];
+  expect([s.color.n, s.colorSrc]).toEqual(['white/lilak', 'egen']);
+});

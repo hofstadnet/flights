@@ -419,7 +419,8 @@ async function api(req, env, url) {
     const b = await readBody(req, 20000);
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
     const fix = await wingFixes(env.DB);
-    const colors = isOwner && items.some((x) => x && x.pilot) ? await wingColors(env.DB) : {};
+    // Bare lesing (POST fordi lista kan være lang): eieren ser fargene også fra den samlede siden, så realOwner.
+    const colors = realOwner && items.some((x) => x && x.pilot) ? await wingColors(env.DB) : {};
     return json({ shapes: items.map((x) => {
       const text = String((x && x.text) || '').slice(0, 120), model = x && typeof x.model === 'string' ? x.model.slice(0, 80) : null;
       const id = model || matchGlider(text, fix).id;
