@@ -276,7 +276,7 @@ jobs:
         run: |
           set -o pipefail
           node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY}))' \
-            | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin
+            | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin --tag "$(node scripts/rollback-check.mjs --tag)"
 
       # Når utløper publiseringstokenet? Bare antall dager går videre til jobben token. Tokenet sendes til curl på stdin,
       # aldri som argument. Kontotokener sjekkes hos kontoen, brukertokener hos brukeren.
@@ -316,6 +316,12 @@ jobs:
           SHA: ${{ github.sha }}
           APP_SMOKE: https://app.hofstad.net
         run: |
+          # Bare til en versjon som virker mot skjemaet (scripts/rollback-check.mjs). Har den nye versjonen alt slettet noe
+          # den forrige bruker, står den nye, og jobben feiler: da må feilen rettes framover (docs/drift.md).
+          if ! why=$(npx wrangler versions view "$VERSION" --json | node scripts/rollback-check.mjs); then
+            echo "::error::Røyktesten feilet, men versjonen fra før ($VERSION) kan ikke tas i bruk: $why. Rett feilen framover (docs/drift.md)."
+            exit 1
+          fi
           npx wrangler rollback "$VERSION" --message "Røyktesten feilet for ${SHA:0:7}" --yes
           echo "::error::Røyktesten feilet. Workeren er satt tilbake til $VERSION. Se docs/drift.md."
           bash scripts/smoke.sh https://flights.hofstad.net

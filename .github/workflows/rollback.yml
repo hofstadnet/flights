@@ -2,7 +2,7 @@ name: Rollback
 
 # Går tilbake til en tidligere versjon av Workeren uten lokal wrangler. Actions → Rollback → Run workflow på main.
 #  - Uten versjon går Workeren tilbake til versjonen før den som kjører nå. Versjonene står i loggen under «Versjonene».
-#  - Databasen endres ikke. En versjon fra før MIN_VERSION_AT (under) avvises, fordi den bruker tabeller som er slettet.
+#  - Databasen endres ikke. En versjon som ikke virker mot skjemaet, avvises (scripts/rollback-check.mjs, src/migrate.js).
 #  - Neste publisering fra main erstatter en rollback. Sett repovariabelen DEPLOY_PAUSED til «true» for å stoppe
 #    publiseringen til feilen er rettet, og slett den (eller sett «false») etterpå.
 # Kjører i miljøet «production», som bare tillater main. Ingen kode fra pakkene kjører, utenom wrangler.
@@ -49,13 +49,12 @@ jobs:
       - name: Versjonene
         run: npx wrangler deployments list
 
-      # Versjonen må være laget etter MIN_VERSION_AT: eldre kode bruker tabeller som migreringene har slettet
-      # (docs/drift.md, «Siden er nede»). Flyttes fram når et nytt steg i src/migrate.js sletter noe gammel kode bruker.
+      # Versjonen må virke mot skjemaet: taggen schema-<n> minst SCHEMA_LEVEL, eller for eldre versjoner uten tagg laget
+      # etter LEGACY_FLOOR (src/migrate.js, scripts/rollback-check.mjs). Ellers bruker den noe migreringene har slettet.
       - name: Kontroller versjonen
         id: target
         env:
           VERSION: ${{ inputs.version }}
-          MIN_VERSION_AT: '2026-12-25T00:00:00Z'
         run: |
           set -euo pipefail
           if [ -n "$VERSION" ] && ! [[ "$VERSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
@@ -66,12 +65,10 @@ jobs:
             VERSION=$(npx wrangler deployments list --json | jq -r 'sort_by(.created_on) | .[-2].versions[0].version_id // empty')
             [ -n "$VERSION" ] || { echo "::error::Fant ingen publisering før den som kjører nå"; exit 1; }
           fi
-          created=$(npx wrangler versions view "$VERSION" --json | jq -r '.metadata.created_on // empty')
-          [ -n "$created" ] || { echo "::error::Fant ikke når versjonen ble laget"; exit 1; }
-          if [ "$(date -u -d "$created" +%s)" -lt "$(date -u -d "$MIN_VERSION_AT" +%s)" ]; then
-            echo "::error::Versjonen er fra $created, før $MIN_VERSION_AT. Den bruker tabeller som er slettet, og kan ikke tas i bruk (docs/drift.md)."; exit 1
+          if ! why=$(npx wrangler versions view "$VERSION" --json | node scripts/rollback-check.mjs); then
+            echo "::error::Versjonen $VERSION kan ikke tas i bruk: $why (docs/drift.md)."; exit 1
           fi
-          echo "Versjonen $VERSION er fra $created"
+          echo "Versjonen $VERSION: $why"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Gå tilbake
