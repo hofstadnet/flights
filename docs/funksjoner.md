@@ -573,6 +573,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   og begge har spor, får kopien `copy_of` og er ikke med i lister, tall, dagsvisning eller «I lufta samtidig». Turen med
   lagret spor beholdes, ellers den eldste. Ingenting slettes, og kopiene står under Klubbpiloter › Avvik. Like turer uten
   spor kan være flere korte turer ført for hånd, og telles alle.
+- En tur kan også være lastet opp på nytt hos kilden med litt andre tall (distansen regnet ut på nytt, et annet
+  klokkeslett eller vingenavn). Har to turer til samme pilot samme dag nøyaktig samme analyse av sporet (flytid på
+  sekundet, avgang og landing med posisjon og høyde), er den ene en kopi på samme måte. Merkingen følger analysen: endres
+  den, regnes det ut på nytt. Samme tur fra to instrumenter (ulike punkter) merkes ikke.
 - Samme flytur kan også ligge både i loggen (en venns fil, importert for hånd) og hos kilden, ofte under ulike navn
   («Ola Nordmann» og «Ola D. Nordmann»). I «I lufta samtidig», i dagsvisningen og i debriefen vises den bare én gang:
   to spor er samme tur når de overlapper minst halve den korteste turen og ligger innen 100 m av hverandre i minst
