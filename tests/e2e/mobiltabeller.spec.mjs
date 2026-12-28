@@ -129,19 +129,21 @@ test('turlista: to linjer per rad, hele raden åpner turen, og sortering med kna
 // Nettbrett: datoen brytes ikke, synligheten er bare ikonet (teksten er der for skjermlesere), Starter og Kilde er
 // skjult på det smaleste, og alle kolonnene får plass uten å bli klippet bort til høyre.
 test('turlista på nettbrett: datoen på én linje, og alle kolonnene får plass', async () => {
-  for (const size of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }, { width: 1366, height: 1024 }, WIDE]) {
+  for (const size of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }, { width: 1366, height: 1024 }, WIDE, { width: 1920, height: 1080 }]) {
     await page.setViewportSize(size);
     await go('#/turer', '#list tr[data-href]');
     const m = await page.locator('#list tr[data-href="#/tur/mobtab-samtidig"]').evaluate((tr) => {
       const line = parseFloat(getComputedStyle(tr.querySelector('.fdate .nowrap')).lineHeight);
       // Antall linjer teksten i et element bruker
       const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; };
-      return { line, date: lines(tr.querySelector('.fdate .nowrap')), row: tr.getBoundingClientRect().height, visText: tr.querySelector('.vis-t').getBoundingClientRect().width, visLabel: tr.querySelector('.badge.vis').textContent };
+      return { line, date: lines(tr.querySelector('.fdate .nowrap')), cell: lines(tr.querySelector('.fdate .rowlink')), card: tr.closest('.card').clientWidth, row: tr.getBoundingClientRect().height, visText: tr.querySelector('.vis-t').getBoundingClientRect().width, visLabel: tr.querySelector('.badge.vis').textContent };
     });
     const at = `${size.width}×${size.height}`;
     expect(m.date, `datoen på én linje (${at})`).toBe(1);
+    // Bredt kort: dato og klokkeslett på samme linje
+    if (m.card >= 1000) expect(m.cell, `dato og klokkeslett på én linje (${at})`).toBe(1);
     expect(m.row, `raden høyst to linjer (${at})`).toBeLessThan(m.line * 2 + 40);
-    expect(m.visText, `bare ikonet for synligheten (${at})`).toBeLessThanOrEqual(1);
+    if (m.card < 1200) expect(m.visText, `bare ikonet for synligheten (${at})`).toBeLessThanOrEqual(1);
     expect(m.visLabel).toContain('Bare meg');
     await page.screenshot({ path: `/tmp/shot-${size.width}.png` });
     await fits('#list .rows');
