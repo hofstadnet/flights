@@ -55,7 +55,7 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 ajv.addSchema(schema);
 const check = (kind, body) => { const ok = ajv.validate({ $ref: `hofstadnet-produkt/1#/$defs/${kind}` }, body); assert.ok(ok, kind + ': ' + ajv.errorsText()); };
 
-const EIER = 'eier@example.com', MEDLEM = 'medlem@example.com', GJEST = 'gjest@example.com', UTEN = 'uten@example.com';
+const EIER = 'eier@example.com', MEDLEM = 'medlem@example.com', GJEST = 'gjest@example.com', UTEN = 'uten@example.com', ADMIN = 'admin@example.com';
 const today = osloDay();
 const SITES = [{ site: 'provetoppen', siteName: 'Prøvetoppen', kind: 'launch', main: true, lat: 61.1, lon: 10.1, ele: 820 },
   { site: 'provetoppen', siteName: 'Prøvetoppen', kind: 'landing', name: 'Landing', lat: 61.0, lon: 10.0 },
@@ -79,8 +79,8 @@ before(async () => {
   };
   assert.equal((await call(EIER, '/me')).status, 200);
   // Tilgangen gis i Konto (beslutning 0037): en oppdiktet Konto som sier ja til de to, og eieren setter klubben
-  const people = new Map([[MEDLEM, 'Test Medlem'], [GJEST, 'Test Gjest']]);
-  env.ACCOUNT = { access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && people.has(email), name: people.get(email) }) };
+  const people = new Map([[MEDLEM, 'Test Medlem'], [GJEST, 'Test Gjest'], [ADMIN, 'Test Admin']]);
+  env.ACCOUNT = { access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && people.has(email), name: people.get(email), admin: email === ADMIN }) };
   for (const [email, club] of [[MEDLEM, 'testklubb'], [GJEST, null]]) {
     const me = await call(email, '/me');
     assert.equal(me.status, 200);
@@ -97,6 +97,26 @@ before(async () => {
   assert.equal((await call(EIER, '/kv/tasks', { method: 'PUT', body: [task, { id: 'oppg2', name: 'Rundt fjellet', created: 2, tps: [] }] })).status, 200);
 });
 after(() => { globalThis.fetch = realFetch; });
+
+test('meny: Debrief bare for Admin (eieren eller Admin i Konto), og /me sier hvem som er Admin', async () => {
+  const ids = async (who) => (await call(who, '/produkt/v1/meny')).json.items.map((x) => x.id);
+  for (const who of [EIER, ADMIN]) {
+    const l = await ids(who);
+    assert.ok(l.includes('debrief'), who);
+    assert.ok(l.indexOf('debrief') === l.indexOf('dag') + 1, 'etter Dagsvisning');
+    assert.equal((await call(who, '/me')).json.user.admin, true, who);
+  }
+  for (const who of [MEDLEM, GJEST]) {
+    assert.ok(!(await ids(who)).includes('debrief'), who);
+    assert.equal((await call(who, '/me')).json.user.admin, false, who);
+  }
+  const r = await call(EIER, '/produkt/v1/meny');
+  check('meny', r.json);
+  assert.ok(r.json.items.length <= 12);
+  assert.ok(r.json.items.every((x) => !('admin' in x)));
+  // Admin i Konto er ikke eieren: eierens administrasjon er fortsatt stengt
+  assert.equal((await call(ADMIN, '/me')).json.user.owner, false);
+});
 
 test('meny: følger kontrakten, høyst ett hovedpunkt, og kan mellomlagres privat i ett minutt', async () => {
   const r = await call(MEDLEM, '/produkt/v1/meny');

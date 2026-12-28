@@ -646,7 +646,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // Undersidene markerer hovedsiden de hører til
   const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
   function markNav(page) {
-    const at = NAV_PARENT[page] || page;
+    // Samlinger ligger under Debrief for Admin, ellers under Dagsvisning
+    const at = /^samling/.test(page) && Store.me?.admin ? 'debrief' : NAV_PARENT[page] || page;
     $$('[data-nav]').forEach((a) => {
       const on = a.dataset.nav === at;
       a.classList.toggle('active', on);
@@ -771,7 +772,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     markNav(page);
     if (!/^(turer|tur|dag|flysted)$/.test(page)) flightsState = null;
     view.scrollTop = 0; window.scrollTo(0, 0);
-    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch };
+    const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch };
     // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
     if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
     if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
@@ -2050,7 +2051,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         <p class="compmore" hidden><button type="button" class="btn sm" id="compall" aria-expanded="false" aria-controls="complist"></button></p>
         ${comps.some((c) => c.capped) ? `<p class="muted small">Mange i lufta: de ${AUTO_MAX} som var nærmest deg, er slått på. Kryss av for flere.</p>` : ''}
         <p class="muted small">Turer samme dag som er delt med klubben eller offentlig, og piloter fra ${EXT_NAME}, i klubben eller på samme startsted (bare synlig for deg). Avspillingen følger klokka, så alle flyttes samtidig i 3D, på kartet og i grafen.
-          <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a></p></section>` : compsPending ? '<section class="card" id="compwait"><p class="muted small">Ser etter piloter i lufta samtidig …</p></section>' : '';
+          <a href="#/dag/${f.date}${f.siteId ? '/' + f.siteId : ''}">Vis hele dagen fra første start til siste landing →</a>${Store.me?.admin ? ` <a href="#/debrief/${f.date}${f.siteId ? '/' + f.siteId : ''}">Debrief for gruppa →</a>` : ''}</p></section>` : compsPending ? '<section class="card" id="compwait"><p class="muted small">Ser etter piloter i lufta samtidig …</p></section>' : '';
     // Turen mot de andre i lufta samtidig (js/peers.js): de som vises i lista, uten dine egne andre turer
     const peerRows = an.hasTime ? Peers.compare(Peers.stats(an.points.slice(an.takeoffIdx, an.landingIdx + 1)), shownComps().filter((c) => !c.person).map((c) => Peers.stats(c.points))) : [];
     const peerVal = (k, v) => (k === 'sec' ? fmtDur(v) : k === 'maxDist' ? km(v) : num(v) + ' m');
@@ -2956,7 +2957,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     document.addEventListener('click', close, true); cleanup.push(() => document.removeEventListener('click', close, true));
   }
 
-  async function pageDay(date, site) {
+  // mode.debrief: gjennomgangen for gruppa (#/debrief/dato, bare Admin). Samme kart, 3D og utvalg som dagsvisningen, med
+  // stegene og rådene fra js/groupdebrief.js under.
+  async function pageDay(date, site, mode = {}) {
+    const deb = !!mode.debrief, base = deb ? 'debrief' : 'dag';
     const stale = pageToken();
     const act = await activityDays();
     if (stale()) return;
@@ -2967,7 +2971,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       location.replace(`#/dag/${date}`); return;
     }
     load3D().catch(() => {}); // hentes mens sporene analyseres. Feiler det, sier build3d fra.
-    let tracks = await dayTracks(date);
+    let tracks = await dayTracks(date, { circling: deb });
     if (stale()) return;
     // Utvalg i adressen: ?omr= (område), ?klubb= og ?pilot=. Klubb og pilot følger med til neste og forrige dag.
     const hp = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -2989,6 +2993,9 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Standard: området der du fløy, ellers det med flest turer. «Alle» viser hele landet.
     const myArea = tracks.find((c) => c.me)?.area;
     let omr = hp.get('omr') || (areas.length > 1 ? myArea || areas[0].id : 'alle');
+    // Fra lista over dager i Debrief: ?sted= velger området der stedet ligger
+    const sted = hp.get('sted');
+    if (sted && !hp.get('omr')) { const a = areas.find((x) => x.list.some((c) => (c.f.siteId ? siteName(c.f.siteId) : c.f.launchName || '') === sted)); if (a) omr = a.id; }
     if (omr !== 'alle' && !areas.some((a) => a.id === omr)) omr = 'alle';
     if (omr !== 'alle') tracks = tracks.filter((c) => c.area === omr);
     const clubs = [...new Set(tracks.map((c) => c.club).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nb'));
@@ -3000,14 +3007,14 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const sites = [...new Set(tracks.map((c) => c.f.siteId).filter(Boolean))];
     if (site) tracks = tracks.filter((c) => c.f.siteId === site);
     const keep = new URLSearchParams([['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString();
-    const dayHref = (d) => `#/dag/${d}${keep ? '?' + keep : ''}`;
+    const dayHref = (d) => `#/${base}/${d}${keep ? '?' + keep : ''}`;
     const di = days.indexOf(date);
     const prev = days[di - 1], next = days[di + 1];
     const opt = (v, label, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
     // Øverst: forrige dag, kalenderen og neste dag på én linje. Utvalget (flysted, område, klubb, pilot, dato og samlinger)
     // står i «Utvalg», som er åpent på PC og lukket på mobil, med antall valg som er i bruk.
     const used = [site, omr && omr !== 'alle', klubb, pilot].filter(Boolean).length;
-    const nav = `<div class="daynav">
+    const nav = deb ? '<div class="daynav"><a class="btn" href="#/debrief">← Alle dager</a></div>' : `<div class="daynav">
         ${prev ? `<a class="btn" href="${dayHref(prev)}" title="Forrige dag med turer: ${fmtDate(prev)}" aria-label="Forrige dag med turer, ${fmtDate(prev)}">← <span class="dlong">${fmtDate(prev)}</span><span class="dshort">Forrige</span></a>` : ''}
         <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet" aria-expanded="false" aria-controls="dcalpop">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
         ${next ? `<a class="btn" href="${dayHref(next)}" title="Neste dag med turer: ${fmtDate(next)}" aria-label="Neste dag med turer, ${fmtDate(next)}"><span class="dlong">${fmtDate(next)}</span><span class="dshort">Neste</span> →</a>` : ''}</div>`;
@@ -3016,20 +3023,22 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         ${areas.length > 1 ? `<select id="darea" title="Turer som tok av innen 40 km fra hverandre">${opt('alle', 'Alle områder', omr)}${areas.map((a) => opt(a.id, `${a.name} (${a.list.length})`, omr)).join('')}</select>` : ''}
         ${clubs.length ? `<select id="dclub" aria-label="Klubb">${opt('', 'Alle klubber', klubb)}${clubs.map((c) => opt(c, c, klubb)).join('')}</select>` : ''}
         ${areas.length || clubs.length ? `<select id="dpilot" aria-label="Pilot">${opt('', 'Alle piloter', pilot)}${names.map((n) => opt(n, n, pilot)).join('')}</select>` : ''}
-        <input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato" aria-label="Gå til dato">
-        <a class="btn" href="#/samlinger?fra=${date}" title="Flere dager og piloter samlet, for eksempel en camp">Samlinger</a></div></details>`;
-    const title = `<header class="page-head"><div><div class="crumbs">Dagsvisning</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : ''}</h1></div>${nav}</header>${filters}`;
+        ${deb ? '' : `<input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato" aria-label="Gå til dato">
+        ${Store.me?.admin ? `<a class="btn" href="#/debrief/${date}${omr && omr !== 'alle' ? '?omr=' + encodeURIComponent(omr) : ''}" title="Gjennomgang av dagen for hele gruppa, steg for steg">Debrief</a>` : ''}
+        <a class="btn" href="#/samlinger?fra=${date}" title="Flere dager og piloter samlet, for eksempel en camp">Samlinger</a>`}</div></details>`;
+    const place = omr !== 'alle' ? areas.find((a) => a.id === omr)?.name : '';
+    const title = `<header class="page-head"><div><div class="crumbs">${deb ? '<a href="#/debrief">Debrief</a>' : 'Dagsvisning'}</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : deb && place ? ' · ' + esc(place) : ''}</h1></div>${nav}</header>${filters}`;
     // Nytt utvalg: område nullstiller flysted og pilot, klubb nullstiller pilot
     const bindFilters = () => {
       const go = (o) => {
         const q = new URLSearchParams(Object.entries({ omr, klubb, pilot, ...o }).filter(([, v]) => v));
         const keepSite = !('omr' in o) && site;
-        location.hash = `#/dag/${date}${keepSite ? '/' + site : ''}${q.toString() ? '?' + q : ''}`;
+        location.hash = `#/${base}/${date}${keepSite ? '/' + site : ''}${q.toString() ? '?' + q : ''}`;
       };
       const a = $('#darea'); if (a) a.onchange = () => go({ omr: a.value, pilot: '' });
       const c = $('#dclub'); if (c) c.onchange = () => go({ klubb: c.value, pilot: '' });
       const pl = $('#dpilot'); if (pl) pl.onchange = () => go({ pilot: pl.value });
-      const s = $('#dsite'); if (s) s.onchange = () => { const q = new URLSearchParams([['omr', omr], ['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString(); location.hash = `#/dag/${date}${s.value ? '/' + s.value : ''}${q ? '?' + q : ''}`; };
+      const s = $('#dsite'); if (s) s.onchange = () => { const q = new URLSearchParams([['omr', omr], ['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString(); location.hash = `#/${base}/${date}${s.value ? '/' + s.value : ''}${q ? '?' + q : ''}`; };
     };
     if (!tracks.length) {
       view.innerHTML = title + `<p>${klubb || pilot || site ? 'Ingen turer med spor med dette utvalget.' : 'Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.'}</p>`;
@@ -3041,14 +3050,15 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     const durOf = (c) => (c.points[c.points.length - 1].t - c.points[0].t) / 1000;
     const bx = best(xcOf), bd = best(durOf), ba = best((c) => c.an.maxAlt);
     const pilots = new Set(tracks.map((c) => (c.me ? 'me' : c.name)));
-    view.innerHTML = title + `
+    const kpiHtml = `
       <section class="kpis">
         ${kpi('Piloter', num(pilots.size), `${nOf(tracks.length, 'tur', 'turer')} med spor`)}
         ${kpi('Lengste XC', num(xcOf(bx), 1) + ' km', esc(bx.name))}
         ${kpi('Lengste tur', fmtDur(durOf(bd)), esc(bd.name))}
         ${kpi('Høyest', num(ba.an.maxAlt) + ' moh', esc(ba.name))}
       </section>
-      <section class="card flush">
+`;
+    const tableHtml = `      <section class="card flush">
         <table class="tbl daytbl rows"><thead><tr><th>${cbx('id="dall" aria-label="Vis alle pilotene" checked')}</th><th>Pilot</th><th>Vinge</th><th>Flysted</th><th>I lufta</th><th class="r">Tid</th><th class="r">XC</th><th class="r">Maks</th><th></th></tr></thead><tbody>
         ${tracks.map((c, i) => `<tr><td data-m="v">${cbx(`data-d="${i}" aria-label="Vis ${esc(c.name)}" checked`)}</td>
           <td data-m="a"><span class="sw" style="--c:${c.color}"></span> <b>${nameLink(c.href, esc(c.name))}</b>${c.club ? ` <span class="muted small">${esc(c.club)}</span>` : ''}</td>
@@ -3058,7 +3068,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
           <td class="r" data-m="b">${fmtDur(durOf(c))}</td>${xcOf(c) ? `<td class="r" data-l="XC">${num(xcOf(c), 1)} km</td>` : '<td class="r m-hide">–</td>'}<td class="r" data-l="Maks">${num(c.an.maxAlt)} m</td>
           <td data-m="end" data-go><a href="#/tur/${c.f.id}">Åpne</a></td></tr>`).join('')}
         </tbody></table></section>
-      <section class="card flush viz">
+`;
+    const vizHtml = `      <section class="card flush viz">
         <div class="viz-tabs"><button class="tab active" data-v="3d" aria-pressed="true">3D</button><button class="tab" data-v="map" aria-pressed="false">Kart</button>
           <span class="sp"></span>${VIZ_OPTS_BTN}<div class="viz-opts" id="vizopts">
           <select id="follow" title="Kameraet og kartet følger valgt pilot under avspilling"><option value="">Fritt kamera</option>${tracks.map((c) => `<option value="${c.f.id}">Følg ${esc(c.name)}</option>`).join('')}</select>
@@ -3077,8 +3088,11 @@ Promise.all([Store.ready, Src.ready]).then(function () {
             <select id="spd" aria-label="Fart på avspillingen"><option value="20">20×</option><option value="60" selected>60×</option><option value="150">150×</option><option value="400">400×</option><option value="1000">1000×</option></select></div>
           <canvas id="baro" class="baro"></canvas>
         </div>
+        ${deb ? '<div class="gstep" id="gstep" hidden><button class="btn sm" id="gprev" aria-label="Forrige steg">◀</button><button class="gstep-t" id="gcur" type="button"></button><button class="btn sm" id="gnext" aria-label="Neste steg">▶</button></div>' : ''}
         <p class="muted small pad2">Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.</p>
       </section>`;
+    view.innerHTML = title + (deb ? vizHtml + `<section class="card gdeb" id="gdeb"><h2>Gjennomgang steg for steg</h2><p class="muted" role="status">Lager gjennomgangen …</p></section>
+      <section class="card gadv" id="gadv" hidden></section>` + tableHtml : kpiHtml + tableHtml + vizHtml);
     bindDayNav(date, act); bindFilters();
 
     // Felles klokke: et «spor» med ett punkt hvert 2. sekund
@@ -3135,6 +3149,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
       $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
         info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
+      if (gd) debriefAt(t);
     }
     let buildAc = null;
     async function build3d() {
@@ -3171,6 +3186,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       const asLayer = L.layerGroup();
       airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))).then((fs) => airspaceLayer(fs).addTo(asLayer));
       L.control.layers({ [TOPO_LABEL]: topo, [SAT_LABEL]: sat }, { Luftrom: asLayer }).addTo(map);
+      gmarks = null;
+      if (gd) debriefMarks();
     }
     // Kartet viser alle. Ligger turene spredt og du følger en pilot, viser det området 3D viser.
     function fitDayMap(region) {
@@ -3243,6 +3260,100 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (cur >= clockPts.length - 1) cur = 0;
       if (playing) raf = requestAnimationFrame(tick);
     };
+
+    // ----- Debrief for gruppa (js/groupdebrief.js) -----
+    // Hvert steg og hvert råd flytter klokka, kameraet i 3D og kartet til stedet og øyeblikket, og stedet vises som en søyle
+    // i 3D og et nummer på kartet. Under avspilling markeres steget man er i.
+    var gd = null, gsel = -1, gnow = -2, gmarks = null; // var: setIdx og buildMapDay over bruker dem
+    if (deb) startDebrief();
+    async function startDebrief() {
+      const box = $('#gdeb'), adv = $('#gadv');
+      const who = (c) => (c.me ? Store.me?.name || 'Meg' : c.name);
+      const list = tracks.map((c) => ({ id: c.f.id, name: who(c), points: c.points, thermals: c.an?.thermals || [] }));
+      // Luftrommet (samme tjeneste som ellers i appen) kan forklare at noen gikk ut av termikken like under en grense
+      let zones = null;
+      try {
+        const b = bboxOf(tracks.flatMap((c) => c.points.filter((_, i) => i % 50 === 0)));
+        zones = (await Store.airspace([b[1] - 0.05, b[0] - 0.05, b[3] + 0.05, b[2] + 0.05])).zones || null;
+      } catch { /* uten luftrom */ }
+      if (stale() || !box.isConnected) return;
+      await new Promise((r) => setTimeout(r, 0)); // la siden tegne før utregningen
+      try { gd = GroupDebrief.build(list, { zones, airspace: window.Airspace, tz: TZ }); } catch (e) { console.error(e); box.innerHTML = '<h2>Gjennomgang steg for steg</h2><p class="alert">Gjennomgangen kunne ikke regnes ut for denne dagen.</p>'; return; }
+      if (!gd.steps.length) { box.innerHTML = '<h2>Gjennomgang steg for steg</h2><p>Trenger minst to piloter med spor i utvalget. Velg et annet område eller en annen dag.</p>'; gd = null; return; }
+      const nTh = gd.clusters.length;
+      box.innerHTML = `<div class="card-head flushhead"><h2>Gjennomgang steg for steg</h2><span class="sp"></span><span class="muted small">${nOf(gd.pilots.length, 'pilot', 'piloter')} · ${nOf(nTh, 'felles termikk', 'felles termikker')}</span></div>
+        ${nTh ? '' : '<p class="muted">Ingen felles termikk: pilotene var ikke i samme boble samtidig, eller sporene er for grove til å se det.</p>'}
+        <ol class="gsteps">${gd.steps.map((st, i) => `<li class="gst gst-${st.kind}${st.warn ? ' warn' : ''}" data-step="${i}">
+          <button type="button" class="gst-h" data-go="${i}" title="Vis i 3D og på kartet"><span class="gno">${i + 1}</span><span class="gst-tt">${esc(st.title)}</span><span class="gst-go" aria-hidden="true">▶</span></button>
+          ${st.lines.map((l) => `<p>${esc(l)}</p>`).join('')}
+          ${st.rows ? `<div class="hscroll"><table class="tbl small gtbl2"><thead><tr><th>Pilot</th><th>Inn</th><th class="r">Høyde</th><th class="r">Stig</th><th>Retning</th><th class="r">Radius</th><th></th></tr></thead><tbody>
+            ${st.rows.map((r) => `<tr${r.opposite ? ' class="opp"' : ''}><td><b>${esc(r.name)}</b></td><td>${fmtClock(r.enter)}</td><td class="r">${num(r.enterAlt)}–${num(r.top)} m</td><td class="r">${num(r.avg, 1)} m/s</td>
+              <td>${esc(r.dir)}${r.opposite ? ' ⚠' : ''}</td><td class="r">${r.radius ? num(r.radius) + ' m' : '–'}</td><td><button type="button" class="link small" data-fp="${esc(r.id)}" data-ft="${r.enter}">Følg</button></td></tr>`).join('')}</tbody></table></div>` : ''}</li>`).join('')}</ol>
+        <p class="muted small">Felles termikk: to eller flere piloter i samme boble samtidig (innen ${GroupDebrief.NEAR_H + 150} m i minst 20 sekunder). Retningen sammenlignes når pilotene var innen ${GroupDebrief.NEAR_H} m og ${GroupDebrief.NEAR_V} m i høyde.
+          Sporene viser ikke vikeplikt, hva pilotene så eller hvorfor de valgte som de gjorde, så dette er et utgangspunkt for praten, ikke en fasit.</p>`;
+      const rows = gd.pilots.map((p) => ({ p, l: gd.advice.get(p.id) || [] })).filter((x) => x.l.length);
+      adv.hidden = false;
+      adv.innerHTML = `<h2>Råd per pilot</h2>
+        ${rows.length ? `<div class="gpils">${rows.map(({ p, l }) => `<div class="gpil"><h3>${esc(p.name)}</h3>${l.map((x, k) => `<div class="insight ${x.tone}"><div class="ins-title">${esc(x.title)}</div><div class="ins-text">${esc(x.text)}</div>
+          <button type="button" class="link small" data-adv="${esc(p.id)}" data-k="${k}">Vis øyeblikket i 3D</button></div>`).join('')}</div>`).join('')}</div>` : '<p class="muted">Ingen råd ut fra sporene denne dagen.</p>'}
+        <p class="muted small">Ett til tre forslag per pilot, ut fra det sporene viser: først retningen i bobla, så stigningen og når pilotene gikk ut, og noe som gikk bra.</p>`;
+      const show = () => $('.viz').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      box.addEventListener('click', (e) => {
+        const g = e.target.closest('[data-go]'); if (g) { goStep(+g.dataset.go); show(); return; }
+        const fp = e.target.closest('[data-fp]'); if (fp) { followPilot(fp.dataset.fp, +fp.dataset.ft); markStep(+fp.closest('[data-step]').dataset.step); show(); }
+      });
+      adv.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-adv]'); if (!b) return;
+        const x = (gd.advice.get(b.dataset.adv) || [])[+b.dataset.k]; if (!x) return;
+        const k = gd.steps.findIndex((st) => st.kind === 'termikk' && st.cluster === x.cluster);
+        followPilot(x.id, x.t);
+        v3d?.setSpot(k >= 0 ? gd.steps[k] : null);
+        if (k >= 0) markStep(k);
+        show();
+      });
+      $('#gstep').hidden = false;
+      $('#gprev').onclick = () => goStep(Math.max(0, (gsel >= 0 ? gsel : Math.max(0, gnow)) - 1));
+      $('#gnext').onclick = () => goStep(Math.min(gd.steps.length - 1, (gsel >= 0 ? gsel : gnow) + 1));
+      $('#gcur').onclick = () => goStep(gsel >= 0 ? gsel : Math.max(0, gnow));
+      if (map) debriefMarks();
+      debriefAt(clockPts[cur].t);
+      markStep(-1);
+    }
+    function goStep(i) {
+      if (!gd || i < 0 || i >= gd.steps.length) return;
+      const st = gd.steps[i];
+      $('#follow').value = ''; v3d?.setFollow('');
+      setIdx(firstIdxAt(clockPts, st.t));
+      v3d?.focusAt(st.lat, st.lon, st.alt);
+      v3d?.setSpot(st.kind === 'termikk' ? st : null);
+      if (map && !$('#map').hidden) map.setView([st.lat, st.lon], Math.max(map.getZoom(), 13));
+      markStep(i);
+    }
+    // Steget som er valgt: uthevet i lista, og navnet i linja under avspillingen (også i fullskjerm)
+    function markStep(i) {
+      gsel = i;
+      $$('#gdeb .gst').forEach((li) => { const on = +li.dataset.step === i; li.classList.toggle('on', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+      const k = i >= 0 ? i : Math.max(0, gnow), st = gd.steps[k];
+      $('#gcur').textContent = `${k + 1}/${gd.steps.length} · ${st.title}`;
+    }
+    // Under avspilling: steget klokka er i
+    function debriefAt(t) {
+      const k = GroupDebrief.stepAt(gd.steps, t);
+      if (k === gnow) return;
+      gnow = k;
+      $$('#gdeb .gst').forEach((li) => li.classList.toggle('now', +li.dataset.step === k));
+      if (playing && k >= 0) { gsel = -1; markStep(-1); if (gd.steps[k].kind === 'termikk') v3d?.setSpot(gd.steps[k]); }
+    }
+    // Nummer på kartet for hver felles termikk. Trykk for å gå dit.
+    function debriefMarks() {
+      gmarks?.remove();
+      gmarks = L.layerGroup().addTo(map);
+      gd.steps.forEach((st, i) => {
+        if (st.kind !== 'termikk') return;
+        L.circleMarker([st.lat, st.lon], { radius: 11, color: st.warn ? '#f5a524' : '#C8F238', weight: 3, fillColor: '#12354A', fillOpacity: 0.55 })
+          .bindTooltip(String(i + 1), { permanent: true, direction: 'center', className: 'gmark' }).on('click', () => goStep(i)).addTo(gmarks);
+      });
+    }
   }
   function bindDayNav(date, act) {
     if (act) bindCalendar(date, act);
@@ -3283,6 +3394,61 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     };
   }
   const gatheringDates = (g) => (g.from === g.to ? fmtDate(g.from) : `${fmtDate(g.from)} – ${fmtDate(g.to)}`);
+
+  // ---------- Debrief: gjennomgang for gruppa (bare Admin) ----------
+  // #/debrief: dagene der minst to piloter med spor tok av fra samme sted, nyeste først, og samlingene. #/debrief/dato: dagen
+  // steg for steg (pageDay med debrief). Tilgangen er Admin (eieren eller Admin i Konto). Debriefen bruker bare sporene
+  // brukeren allerede kan se, og lagrer ingenting, så serveren trenger ingen egen sjekk.
+  async function pageDebrief(date, site) {
+    if (!Store.me?.admin) { view.innerHTML = '<header class="page-head"><h1>Debrief</h1></header><section class="card"><p>Debrief er bare for Admin.</p></section>'; return; }
+    if (date && /^\d{4}-\d\d-\d\d$/.test(date)) return pageDay(date, site, { debrief: true });
+    const stale = pageToken();
+    const hp = new URLSearchParams(location.hash.split('?')[1] || '');
+    const thisYear = new Date().getFullYear();
+    const year = /^\d{4}$/.test(hp.get('aar') || '') ? +hp.get('aar') : thisYear;
+    const q0 = hp.get('q') || '';
+    view.innerHTML = `<header class="page-head"><div><h1>Debrief</h1><div class="muted">Gå gjennom en dag for hele gruppa, steg for steg, med kart og 3D</div></div></header>
+      <section class="card" id="dblist"><p class="muted" role="status">Finner dagene der flere fløy sammen …</p></section>`;
+    // Egne og delte turer, og klubbturene du har hentet, med spor. Gruppert på dato og sted (startstedet).
+    const groups = new Map();
+    const add = (date2, place, pilot) => {
+      if (!date2 || !date2.startsWith(String(year)) || !place) return;
+      const k = date2 + '|' + place;
+      if (!groups.has(k)) groups.set(k, { date: date2, place, pilots: new Set() });
+      groups.get(k).pilots.add(String(pilot || '').trim().toLowerCase());
+    };
+    for (const f of await Store.allFlights()) if (f.track) add(f.date, f.siteId ? siteName(f.siteId) : f.launchName || '', isMine(f) ? '\u0000me' : f.pilot?.name);
+    try {
+      const r = await Store.ext.flights({ from: `${year}-01-01`, to: `${year}-12-31`, all: '1', limit: 20000 });
+      for (const x of r.flights) if (x.trackSaved) add(x.date, x.takeoff || '', x.pilot);
+    } catch { /* bare egne og delte turer */ }
+    if (stale()) return;
+    const days = [...groups.values()].filter((g) => g.pilots.size >= 2).sort((a, b) => b.date.localeCompare(a.date) || b.pilots.size - a.pilots.size);
+    const gs = gatherings();
+    const box = $('#dblist');
+    const years = [thisYear, thisYear - 1, thisYear - 2];
+    box.outerHTML = `<section class="card"><div class="actions"><input type="search" id="dbq" value="${esc(q0)}" placeholder="Søk på sted" aria-label="Søk på sted">
+        <select id="dby" aria-label="År">${years.map((y) => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+        <span class="muted small" id="dbn"></span></div></section>
+      <section class="card flush"><div id="dbtable"></div>
+        <p class="muted small pad" id="dbnone" hidden>Ingen dager med minst to piloter fra samme sted${q0 ? ' som passer med søket' : ''}.</p></section>
+      <section class="card"><div class="card-head flushhead"><h2>Samlinger</h2><span class="sp"></span><a class="btn sm" href="#/samlinger">Ny samling</a></div>
+        <p class="muted">Flere dager med flere piloter samlet, for eksempel en camp. Du får tabeller over pilotene og dagene, og termikken fra alle.</p>
+        ${gs.length ? `<ul class="plain">${gs.map((g) => `<li><a href="#/samling/${esc(g.id)}">${esc(g.name)}</a> <span class="muted small">${gatheringDates(g)}</span></li>`).join('')}</ul>` : ''}</section>`;
+    const draw = () => {
+      const q = ($('#dbq').value || '').trim().toLowerCase();
+      const shown = q ? days.filter((d) => d.place.toLowerCase().includes(q)) : days;
+      // Hele tabellen tegnes på nytt: rader alene blir ikke til rader når HTML-en renses (Trusted Types)
+      $('#dbtable').innerHTML = shown.length ? `<table class="tbl rows dbtbl"><thead><tr><th>Dato</th><th>Sted</th><th class="r">Piloter</th><th></th></tr></thead><tbody id="dbrows">${shown.slice(0, 300).map((d) => { const href = `#/debrief/${d.date}?sted=${encodeURIComponent(d.place)}`;
+        return `<tr><td data-m="a" data-go><a href="${href}">${fmtDate(d.date)}</a></td><td data-l="Sted">${esc(d.place)}</td><td class="r" data-m="b">${nOf(d.pilots.size, 'pilot', 'piloter')}</td><td data-m="end"><a href="${href}">Debrief</a></td></tr>`; }).join('')}</tbody></table>` : '';
+      $('#dbnone').hidden = shown.length > 0;
+      $('#dbn').textContent = nOf(shown.length, 'dag', 'dager');
+    };
+    draw();
+    const go = () => { const p = new URLSearchParams([['aar', $('#dby').value], ['q', $('#dbq').value.trim()]].filter(([k, v]) => v && !(k === 'aar' && +v === thisYear))); history.replaceState(null, '', '#/debrief' + (p.toString() ? '?' + p : '')); };
+    $('#dbq').oninput = () => { draw(); go(); };
+    $('#dby').onchange = () => { go(); route(); };
+  }
 
   async function pageGatherings() {
     const from = new URLSearchParams(location.hash.split('?')[1] || '').get('fra');
@@ -7558,6 +7724,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (next.startsWith('#/') && !location.hash.startsWith('#/')) history.replaceState(null, '', next);
     }
     $('#app').hidden = false;
+    // Debrief er bare for Admin (eieren eller Admin i Konto). Lenken tas bort før menylinja nederst kopierer menyen.
+    if (!me.admin) $('.side [data-nav="debrief"]')?.remove();
     $('#me-name').textContent = me.name;
     $('#me-sso').textContent = (me.club ? (me.clubShort || 'Klubben') + ' · ' : 'Ikke i klubben · ') + 'via ' + me.provider;
     setSidebarAvatar(null);

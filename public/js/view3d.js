@@ -434,6 +434,9 @@
     const stickGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     const stick = new THREE.Line(stickGeo, new THREE.LineBasicMaterial({ color: '#12354A' }));
     world.add(marker, ring, stick);
+    // Debrief: stedet som gjennomgås (setSpot), en lys søyle med høyde 1 som skaleres
+    const spot = new THREE.Mesh(new THREE.CylinderGeometry(90, 90, 1, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#C8F238', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+    spot.visible = false; world.add(spot);
     // Dagsvisning: ingen hovedtur, bare klokka styrer de andre sporene
     const hide = !!opts.hideMain;
     if (hide) mainLine.visible = curtain.visible = marker.visible = ring.visible = stick.visible = false;
@@ -976,6 +979,21 @@
       setThermals(v) { thermOn = !!v; applyDecor(); },
       setColorMode(m) { colorMode = m; setColors(m); for (const d of decor.values()) paintCurtain(d, m); legendFor(m); },
       setAirspace(v) { asGroup.visible = !!v; },
+      // Debrief: flytt kameraet til et sted (samme vinkel, rundt 2 km unna) og vis stedet som en lys søyle fra lo til hi
+      focusAt(lat, lon, alt) {
+        const [x, zz] = toLocal(lat, lon);
+        const to = new THREE.Vector3(x, alt, zz).multiply(world.scale);
+        const off = camera.position.clone().sub(controls.target);
+        off.setLength(Math.max(800, Math.min(2500, span * 0.15)));
+        controls.target.copy(to); camera.position.copy(to).add(off);
+        clearTerrain(); holdOrbit();
+      },
+      setSpot(s) {
+        spot.visible = !!s;
+        if (!s) return;
+        const [x, zz] = toLocal(s.lat, s.lon), h = Math.max(30, (s.hi ?? s.alt + 50) - (s.lo ?? s.alt - 50));
+        spot.scale.set(1, h, 1); spot.position.set(x, (s.lo ?? s.alt - 50) + h / 2, zz);
+      },
       airspaces: asList,
       _debug: { camera, controls, marker, world },
       resetView() {

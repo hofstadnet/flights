@@ -1366,3 +1366,28 @@ td .place-area, li .place-area { font-size: inherit; }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="color"]),
   select, textarea { font-size: max(16px, 1em) !important; }
 }
+
+/* Debrief for gruppa (#/debrief): stegene, linja under avspillingen og nummer på kartet */
+.gstep { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.gstep-t { flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 2px; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gstep .btn { flex: 0 0 auto; min-width: 40px; }
+.viz:fullscreen .gstep, .viz.pseudo-fs .gstep { flex: 0 0 auto; padding: 4px 10px; }
+.gsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gst { border: 1px solid var(--line); border-left: 4px solid var(--ice); border-radius: 0 8px 8px 0; padding: 8px 12px; background: var(--surface); }
+.gst.gst-termikk { border-left-color: var(--lime); }
+.gst.warn { border-left-color: var(--orange); }
+.gst.now { background: var(--surface-2); }
+.gst.on { outline: 2px solid var(--lime); outline-offset: -1px; background: var(--surface-2); }
+.gst p { margin: 4px 0; }
+.gst-h { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 4px 0; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; min-height: 40px; }
+.gno { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--marine); color: #fff; font-size: 13px; }
+.gst.warn .gno { background: var(--orange); color: #1d1206; }
+.gst-tt { flex: 1 1 auto; }
+.gst-go { color: var(--soft); font-size: 12px; }
+.gtbl2 tr.opp td { color: var(--orange); }
+.gtbl2 td, .gtbl2 th { white-space: nowrap; }
+.gpils { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.gpil h3 { margin: 0 0 6px; font-size: 15px; }
+.gpil .insight { cursor: default; }
+.leaflet-tooltip.gmark { background: none; border: 0; box-shadow: none; color: #fff; font-weight: 700; font-size: 12px; padding: 0; }
+.leaflet-tooltip.gmark::before { display: none; }

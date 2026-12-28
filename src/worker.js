@@ -197,7 +197,8 @@ async function sessionUser(req, env, url) {
     .bind(await sha256(t), Date.now()).first();
   return row || null;
 }
-const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, provider: u.provider });
+// admin: eieren, eller Admin i Konto (src/access.js). Styrer det som bare er for Admin, som Debrief.
+const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, admin: !!owner || u.admin === true, provider: u.provider });
 
 // Kan brukeren se turen? Samme regel som i SQL-spørringen under.
 const canSee = (me, row, ownerClub) => row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && !!me.club && ownerClub === me.club);
@@ -334,7 +335,8 @@ async function api(req, env, url) {
 
   const me = await currentUser(req, env, url);
   // Meny, kort og søk til den samlede siden (src/produkt.js). Uten tilgang er svarene tomme, ikke 403, så skallet hopper over delen.
-  const prr = await produktRoutes(path, m, env, url, me, { json, err });
+  // Admin (eieren eller Admin i Konto) får også Debrief i menyen.
+  const prr = await produktRoutes(path, m, env, url, me && { ...me, admin: me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner) || me.admin === true }, { json, err });
   if (prr) return prr;
   // Access slipper inn alle som logger inn med Google (beslutning 0008). En gyldig innlogging uten tilgang får 403, så
   // forsiden kan si det i stedet for å be om innlogging på nytt.
