@@ -846,7 +846,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const nameLink = (href, html) => (href ? `<a class="inlink" href="${esc(href)}">${html}</a>` : html);
   const VIS_TEXT = { privat: 'Bare meg', klubb: 'Klubben', offentlig: 'Alle i Flylogg' };
   const VIS_ICON = { privat: '🔒', klubb: '👥', offentlig: '🌐' };
-  const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}">${VIS_ICON[f.visibility] || ''} ${esc(VIS_TEXT[f.visibility] || f.visibility)}</span>`;
+  // Teksten står i .vis-t, så turlista kan vise bare ikonet på smal skjerm (teksten er der fortsatt for skjermlesere)
+  const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}"><span aria-hidden="true">${VIS_ICON[f.visibility] || ''}</span> <span class="vis-t">${esc(VIS_TEXT[f.visibility] || f.visibility)}</span></span>`;
   const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'offentlig';
   // Har brukeren valgt hvem som skal se nye turer? Lagrede turer endres aldri av dette valget.
   const visChosen = () => !!Store.LS.get('prefs', {}).visibility;
@@ -1137,22 +1138,24 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   // data-l og data-u er tekst foran og bak verdien (overskriften over kolonnen vises ikke der). Lenken i data-go dekker
   // hele raden. m-hide skjules på smal skjerm; mHide lar kolonnen det sorteres på, være synlig.
   const mHide = (sorted) => (k) => (k === sorted ? '' : ' m-hide');
+  // Kolonner som også skjules på nettbrett (601–1100 px), med mindre lista er sortert på dem
+  const tHide = (sorted) => (k) => (k === sorted ? '' : ' t-hide');
   // sort: { key, dir } gjør overskriftene klikkbare (data-sk), pila viser gjeldende sortering
-  const flightRow = (together, sort) => (f) => { const mh = mHide(sort?.key); return `<tr data-href="#/tur/${f.id}">
-        <td data-go>${tripLink(f.id, `${fmtDate(f.date)}${f.start ? ` <span class="muted">${fmtClock(f.start)}</span>` : ''}`)}</td>
+  const flightRow = (together, sort) => (f) => { const mh = mHide(sort?.key), th2 = tHide(sort?.key); return `<tr data-href="#/tur/${f.id}">
+        <td data-go class="fdate">${tripLink(f.id, `<span class="nowrap">${fmtDate(f.date)}</span>${f.start ? ` <span class="muted nowrap">${fmtClock(f.start)}</span>` : ''}`)}</td>
         <td>${catBadge(f.category)}${hikeBadge(f)}</td>
         <td data-m="a">${f.siteId ? siteLink(f.siteId) : flightTitle(f)}</td>
-        <td class="${(wingById(f.wingId) || {}).name || f.gliderInFile ? '' : 'm-hide'}">${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
-        <td class="r" data-m="b">${fmtDur(f.duration)}</td><td class="r${mh('starts')}" data-l="Starter">${f.starts || 1}</td>
+        <td class="fwing${(wingById(f.wingId) || {}).name || f.gliderInFile ? '' : ' m-hide'}" title="${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '')}">${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
+        <td class="r" data-m="b">${fmtDur(f.duration)}</td><td class="r${mh('starts')}${th2('starts')}" data-l="Starter">${f.starts || 1}</td>
         ${f.stats && f.stats.score ? `<td class="r" data-l="XC">${num(f.stats.score.km, 1)} km</td>` : '<td class="r m-hide">–</td>'}
         <td class="r${mh('alt')}" data-l="Maks">${f.stats ? num(f.stats.maxAlt) + ' m' : '–'}</td>
         ${together ? `<td class="r" data-u="samtidig">${togetherCell(together.get(f.id))}</td>` : ''}
-        <td class="${mh('src').trim()}">${f.track ? `<span class="badge src">${f.track.format}</span>` : '<span class="muted">manuell</span>'}</td><td class="${mh('vis').trim()}">${visBadge(f)}</td></tr>`; };
+        <td class="${(mh('src') + th2('src')).trim()}">${f.track ? `<span class="badge src">${f.track.format}</span>` : '<span class="muted">manuell</span>'}</td><td class="${mh('vis').trim()}">${visBadge(f)}</td></tr>`; };
   function flightTable(list, together, sort) {
     if (!list.length) return '<p class="muted">Ingen turer.</p>';
     const th = (k, label, cls = '', title = '') => sort ? sortHead([[k, label || '<span class="sr">Gren</span>', cls, title]], { sort: sort.key, dir: sort.dir }, 'sk') : `<th class="${cls}"${title ? ` title="${title}"` : ''}>${label}</th>`;
-    const mh = mHide(sort?.key);
-    return `<table class="tbl rows"><thead><tr>${th('date', 'Dato')}${th('cat', '')}${th('site', 'Flysted')}${th('wing', 'Vinge')}${th('dur', 'Tid', 'r')}${th('starts', 'Starter', 'r' + mh('starts'))}${th('km', 'XC', 'r')}${th('alt', 'Maks', 'r' + mh('alt'))}${together ? th('tg', 'Samtidig', 'r', 'Andre piloter i lufta samtidig') : ''}${th('src', 'Kilde', mh('src').trim())}${th('vis', 'Synlig for', mh('vis').trim())}</tr></thead><tbody>
+    const mh = mHide(sort?.key), th2 = tHide(sort?.key);
+    return `<table class="tbl rows"><thead><tr>${th('date', 'Dato')}${th('cat', '')}${th('site', 'Flysted')}${th('wing', 'Vinge')}${th('dur', 'Tid', 'r')}${th('starts', 'Starter', 'r' + mh('starts') + th2('starts'))}${th('km', 'XC', 'r')}${th('alt', 'Maks', 'r' + mh('alt'))}${together ? th('tg', 'Samtidig', 'r', 'Andre piloter i lufta samtidig') : ''}${th('src', 'Kilde', (mh('src') + th2('src')).trim())}${th('vis', 'Synlig', mh('vis').trim())}</tr></thead><tbody>
       ${list.map(flightRow(together, sort)).join('')}
       </tbody></table>`;
   }
@@ -3953,7 +3956,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       </section>
       <section class="card flush"><h2 class="pad">Lengste turer${lastN.d === 365 ? ' siste år' : lastN.d ? ` siste ${lastN.d} dager` : ''}</h2>
         ${lastN.l.length ? `<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Type</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-          ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td>${tripLink(f.id, fmtDate(f.date))}</td><td>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
+          ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, fmtDate(f.date))}</td><td>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
         </tbody></table>` : '<p class="muted pad">Ingen delte turer med distanse det siste året.</p>'}</section>
       <div class="grid2">
         <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}

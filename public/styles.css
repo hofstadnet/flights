@@ -649,6 +649,18 @@ details summary { cursor: pointer; padding: 4px 0; }
 .testusers { margin-top: 14px; font-size: var(--fs-sm, 13px); color: var(--muted); display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .testusers .link { font-size: inherit; }
 .badge.vis { white-space: nowrap; font-weight: 500; }
+/* Turlista (flightTable): datoen brytes ikke (klokkeslettet kan gå under). Det som avgjør, er bredden på kortet, ikke
+   skjermen, siden sidemenyen tar plass på nettbrett. Under 1200 px viser synligheten bare ikonet (teksten står igjen
+   for skjermlesere og i title), og under 960 px skjules Starter og Kilde (t-hide), med mindre luft mellom kolonnene. Blir tabellen likevel for bred,
+   kan den rulles sidelengs i kortet i stedet for at kolonnene til høyre klippes bort. */
+.card.flush:has(> .tbl.rows) { overflow-x: auto; container-type: inline-size; }
+@container (max-width: 1199px) {
+  .tbl .badge.vis .vis-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container (min-width: 600px) and (max-width: 959px) {
+  .tbl .t-hide { display: none; }
+  .tbl.rows th, .tbl.rows td { padding-left: 8px; padding-right: 8px; }
+}
 /* Utvikling over tid på Status (Charts.trend) */
 .trend-v { margin: 10px 0 4px; } .trend-v b { font-size: 22px; color: var(--ink); }
 .trend-p { height: 200px; touch-action: pan-y; border-radius: 6px; } .trend-p:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }

@@ -111,8 +111,8 @@ test('turlista: to linjer per rad, hele raden åpner turen, og sortering med kna
   // Et trykk på flystedet i raden åpner turen, ikke flystedet
   await tapRow(row.locator('td[data-m="a"]'), { x: 20, y: 10 });
   await expect.poll(hash).toBe('#/tur/mobtab-22');
-  // Bred skjerm: en vanlig tabell med alle kolonnene
-  await page.setViewportSize(WIDE);
+  // Bred skjerm: en vanlig tabell med alle kolonnene (på smalere PC skjules Starter og Kilde, se testen under)
+  await page.setViewportSize({ width: 1600, height: 900 });
   await go('#/turer', '#list tr[data-href]');
   expect(await page.locator('#list .rows').evaluate((t) => [t, t.tHead, t.rows[1], t.rows[1].cells[0]].map((e) => getComputedStyle(e).display))).toEqual(['table', 'table-header-group', 'table-row', 'table-cell']);
   await expect(page.locator('#list th:visible')).toHaveCount(11);
@@ -124,6 +124,28 @@ test('turlista: to linjer per rad, hele raden åpner turen, og sortering med kna
   await expect(page.locator('#list [data-sk="starts"]')).toBeHidden();
   await fits('#list .rows');
   await page.locator('#list [data-sk="date"]').click();
+});
+
+// Nettbrett: datoen brytes ikke, synligheten er bare ikonet (teksten er der for skjermlesere), Starter og Kilde er
+// skjult på det smaleste, og alle kolonnene får plass uten å bli klippet bort til høyre.
+test('turlista på nettbrett: datoen på én linje, og alle kolonnene får plass', async () => {
+  for (const size of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }, { width: 1366, height: 1024 }, WIDE]) {
+    await page.setViewportSize(size);
+    await go('#/turer', '#list tr[data-href]');
+    const m = await page.locator('#list tr[data-href="#/tur/mobtab-samtidig"]').evaluate((tr) => {
+      const line = parseFloat(getComputedStyle(tr.querySelector('.fdate .nowrap')).lineHeight);
+      // Antall linjer teksten i et element bruker
+      const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; };
+      return { line, date: lines(tr.querySelector('.fdate .nowrap')), row: tr.getBoundingClientRect().height, visText: tr.querySelector('.vis-t').getBoundingClientRect().width, visLabel: tr.querySelector('.badge.vis').textContent };
+    });
+    const at = `${size.width}×${size.height}`;
+    expect(m.date, `datoen på én linje (${at})`).toBe(1);
+    expect(m.row, `raden høyst to linjer (${at})`).toBeLessThan(m.line * 2 + 40);
+    expect(m.visText, `bare ikonet for synligheten (${at})`).toBeLessThanOrEqual(1);
+    expect(m.visLabel).toContain('Bare meg');
+    await page.screenshot({ path: `/tmp/shot-${size.width}.png` });
+    await fits('#list .rows');
+  }
 });
 
 test('Klubbpiloter og turene til en pilot: ingen sidelengs rulling, og sorteringen virker', async () => {
