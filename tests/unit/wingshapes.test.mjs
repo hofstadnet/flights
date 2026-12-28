@@ -78,3 +78,10 @@ test('ukjente vinger får standardform uten fargevalg', () => {
 test('nøkkelen for klubbpilotens farge er pilot og modell', () => {
   assert.equal(colorKey('fl-1', 'ozone.zeolite-2'), 'fl-1|ozone.zeolite-2');
 });
+
+test('valgt størrelse går foran størrelsen i teksten', () => {
+  const s = shapeFor('Ozone Zeolite 2', { size: 'ML' });
+  assert.equal(s.size, 'ML');
+  assert.ok(s.sizes.includes('ML'));
+  assert.equal(shapeFor('Ozone Zeolite 2 MS', { size: 'ML' }).size, 'ML');
+});

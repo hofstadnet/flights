@@ -74,6 +74,14 @@ export const PATTERNS = {
   // Lys framkant med sagtenner bakover (Swing Mistral 7)
   lesaw: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.3], [0.1, 0.22], [0.2, 0.3], [0.3, 0.22], [0.4, 0.3], [0.5, 0.22], [0.6, 0.3], [0.7, 0.22], [0.8, 0.3], [0.9, 0.22], [1.01, 0.3], [1.01, -0.01]] }],
   // Swing Mirage 2 RS: bånd langs framkanten som blir bredere og dekker tuppene, med en pil i aksent 2 ved tuppen
+  // Swing Mirage 2 RS: fargen 2 langs hele framkanten, den ene tuppen i farge 2 med en skrå stripe i farge 3, den andre
+  // tuppen i farge 3. Ikke speilet (sg). Kontrollert mot produktbildene og bilder fra Kristoffer (Flash, Nightshade).
+  mirage2: [
+    { t: 'poly', sg: 1, z: 1, p: [[-1.01, -0.01], [-1.01, 0.16], [1.01, 0.16], [1.01, -0.01]] },
+    { t: 'poly', sg: 1, z: 1, p: [[0.6, -0.01], [0.5, 1.01], [1.01, 1.01], [1.01, -0.01]] },
+    { t: 'seg', sg: 1, z: 2, w: 0.25, p: [[0.55, 1.02], [0.85, 0.12]] },
+    { t: 'poly', sg: 1, z: 2, p: [[-1.01, 0.1], [-0.68, 0.1], [-0.55, 1.01], [-1.01, 1.01]] },
+  ],
   leband: [
     { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.22], [0.55, 0.26], [0.78, 0.5], [0.85, 1.01], [1.01, 1.01], [1.01, -0.01]] },
     { t: 'poly', z: 2, p: [[0.6, 0.55], [0.72, 0.5], [0.68, 0.78]] },
@@ -415,12 +423,12 @@ export const SHAPES = {
     colors: [],
   },
   'swing.mirage-2-rs': {
-    cells: 27, def: '11', design: 'leband', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
+    cells: 27, def: '11', design: 'mirage2', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
     sizes: { '8.5': [7.8, 5.4, 4.5, null, null, null], '9.5': [8.8, 5.8, 4.8, null, null, null], '11': [10.5, 6.3, 5.2, null, null, null], '13': [12.5, 6.9, 5.7, null, null, null], '15': [15, 7.6, 6.3, null, null, null], 'Twin 17': [17, 8, 6.6, null, null, null] },
     colors: [
-      { n: 'Nightshade', c: ['#244351', '#E41716', '#F1EEEC'], u: '#735D4E' },
-      { n: 'Flash', c: ['#7DB135', '#0474AB', '#8C2A3F'], u: '#655849' },
-      { n: 'Berry', c: ['#A6284A', '#799D34', '#1E3732'], u: '#64674D' },
+      { n: 'Nightshade', c: ['#244351', '#E8461E', '#F1EEEC'], u: '#ECEAE6' },
+      { n: 'Flash', c: ['#8CC63F', '#1E9AD6', '#C8285A'], u: '#EEF4D8' },
+      { n: 'Berry', c: ['#A6284A', '#799D34', '#1E3732'], u: '#ECEAE6' },
       { n: 'PRO-Design', c: ['#007DB8', '#395463', '#F1EEEC'], u: '#EEECE7' },
     ],
   },
@@ -767,12 +775,13 @@ const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9.]+/g, '');
  * Formen og fargene for en vingetekst («Swing Mirage 2 RS 9.5 (Flash)»). Gir
  * { id, name, size, known, dims, cells, minChord, pattern, colors, color } der color er fargevalget som brukes:
  * pilotens eget (pick), et fargevalg som er nevnt i teksten, eller produsentens standard. known: målene er fra produsenten.
- * fix: rettede koblinger (som matchGlider), model: valgt modell (id i registeret), pick: navnet på et fargevalg eller egne farger { c, u }.
+ * fix: rettede koblinger (som matchGlider), model: valgt modell (id i registeret), pick: navnet på et fargevalg eller egne farger { c, u },
+ * size: valgt størrelse (går foran størrelsen i teksten). sizes: størrelsene modellen har i registeret.
  */
-export function shapeFor(text, { fix = null, pick = null, model: mid = null } = {}) {
-  const g = matchGlider(text, fix);
+export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null } = {}) {
+  const g0 = matchGlider(text, fix), g = pickSize ? { ...g0, size: String(pickSize) } : g0;
   // Valgt modell fra Utstyr går foran koblingen av teksten. Størrelsen leses fortsatt av teksten.
-  const m = mid && modelById(mid) ? { id: mid, size: g.id === mid ? g.size : g.size || null } : g;
+  const m = mid && modelById(mid) ? { id: mid, size: g.size || null } : g;
   const model = m.id ? modelById(m.id) : null;
   const s = m.id ? SHAPES[m.id] : null;
   const name = model ? `${model.brand} ${model.model}` : '';
@@ -788,7 +797,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null } = 
   const named = (s.colors || []).find((c) => raw.includes(c.n.toLowerCase()));
   const picked = typeof pick === 'string' ? (s.colors || []).find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
-    id: m.id, name, size: keys.length ? size : m.size || null, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
+    id: m.id, name, size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
     pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors?.length ? s.colors : [NEUTRAL], color: picked || named || s.colors?.[0] || NEUTRAL, src: s.src,
     colorSrc: picked ? 'egen' : named ? 'navn' : s.colors?.length ? 'standard' : 'ingen',
   };

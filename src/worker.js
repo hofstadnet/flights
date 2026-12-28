@@ -424,7 +424,8 @@ async function api(req, env, url) {
       const text = String((x && x.text) || '').slice(0, 120), model = x && typeof x.model === 'string' ? x.model.slice(0, 80) : null;
       const id = model || matchGlider(text, fix).id;
       const set = x && typeof x.pilot === 'string' && id ? colors[colorKey(x.pilot, id)] : null;
-      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model });
+      const size = x && typeof x.size === 'string' ? x.size.slice(0, 12) : null;
+      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model, size });
     }) }, 200, { 'Cache-Control': 'private, no-store' });
   }
   // Fargene eieren har satt for klubbpilotene med én modell (?model=): { pilot: fargevalg }
