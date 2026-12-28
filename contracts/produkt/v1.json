@@ -44,6 +44,19 @@
       "type": "object", "required": ["v", "cards"], "additionalProperties": false,
       "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } } }
     },
+    "eksport": {
+      "type": "object", "required": ["v", "part", "files"], "additionalProperties": false,
+      "$comment": "«Last ned alt ditt» i Konto: delens egne data om personen. Små filer står i svaret (json eller text), store hentes én og én (href). Konto legger dem under <part>/ i én ZIP.",
+      "properties": {
+        "v": { "const": 1 }, "part": { "$ref": "#/$defs/id" }, "name": { "$ref": "#/$defs/label" },
+        "readme": { "type": "string", "maxLength": 4000, "pattern": "^[^<>]*$" },
+        "files": { "type": "array", "maxItems": 20005, "items": { "type": "object", "required": ["path"], "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^(?!/)(?!.*\\.\\.)[^<>:*?\"|\\\\\\u0000-\\u001f]+$", "$comment": "Relativ sti i arkivet, med / mellom mappene" },
+            "json": {}, "text": { "type": "string" }, "href": { "$ref": "#/$defs/href" } },
+          "oneOf": [{ "required": ["json"] }, { "required": ["text"] }, { "required": ["href"] }] } }
+      }
+    },
     "sok": {
       "type": "object", "required": ["v", "hits"], "additionalProperties": false,
       "properties": { "v": { "const": 1 }, "hits": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["kind", "label", "href"], "additionalProperties": false,

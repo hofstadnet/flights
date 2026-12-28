@@ -232,3 +232,46 @@ test('klubbpiloter: bare for den som har hentet dem, uten skjulte, og en koblet 
   assert.ok(!(await call(EIER, '/produkt/v1/sok?q=skjult')).json.hits.length);
   assert.equal((await call(EIER, '/produkt/v1/sok?q=test%20medlem')).json.hits.filter((x) => x.kind === 'pilot').length, 1, 'koblet pilot bare én gang');
 });
+
+// «Last ned alt ditt» (src/eksport.js): bare egne turer, spor og innstillinger, etter kontrakten
+test('eksport: bare egne turer og innstillinger, spor hentes ett og ett, og bare egne', async () => {
+  const spor = 'AXXX test\r\nHFDTE010124\r\nB1200006110000N01010000EA0082000820\r\n';
+  // R2 med eier på sporene, som i drift
+  const store = new Map(), real = { get: env.TRACKS.get, head: env.TRACKS.head, put: env.TRACKS.put };
+  env.TRACKS.put = async (k, v, o) => { store.set(k, { v, meta: o?.customMetadata || {} }); };
+  env.TRACKS.head = async (k) => (store.has(k) ? { key: k, customMetadata: store.get(k).meta } : null);
+  env.TRACKS.get = async (k) => (store.has(k) ? { body: new Blob([store.get(k).v]).stream(), customMetadata: store.get(k).meta } : null);
+  assert.equal((await call(EIER, '/tracks/eier3', { method: 'PUT', body: { id: 'eier3', name: 'fil..med:rart.igc', text: spor } })).status, 200);
+  assert.equal((await call(EIER, '/flights/eier3', { method: 'PUT', body: flight('eier3', 'klubb', { track: { file: 'fil..med:rart.igc', format: 'IGC', hash: 'h1' } }) })).status, 200);
+  try {
+    const r = await call(EIER, '/produkt/v1/eksport');
+    assert.equal(r.status, 200);
+    check('eksport', r.json);
+    assert.equal(r.headers.get('Cache-Control'), 'private, no-store');
+    const data = r.json.files.find((f) => f.path === 'flylogg.json').json;
+    assert.deepEqual(data.flights.map((f) => f.id).filter((id) => !id.startsWith('mange')).sort(), ['eier1', 'eier2', 'eier3']);
+    assert.ok(data.flights.every((f) => /^(eier|mange)/.test(f.id)), 'bare egne turer');
+    assert.ok(!JSON.stringify(r.json).includes('medlem'), 'ingen andres turer');
+    assert.deepEqual(data.tasks.map((t) => t.id), ['oppg1', 'oppg2']);
+    const csv = r.json.files.find((f) => f.path === 'turer.csv').text;
+    assert.equal(csv.split('\r\n').length, data.flights.length + 1);
+    const track = r.json.files.find((f) => f.href);
+    assert.match(track.path, /^spor\/\d{4}-\d\d-\d\d_fil_med_rart\.igc$/);
+    assert.equal(data.flights.find((f) => f.id === 'eier3').trackFile, track.path);
+    const got = await worker.fetch(new Request(ORIGIN + '/' + track.href, { headers: { 'Cf-Access-Jwt-Assertion': await jwt(EIER) } }), env);
+    assert.equal(got.status, 200);
+    assert.equal(await got.text(), spor);
+    // Andres spor og turer finnes ikke for deg
+    const other = await worker.fetch(new Request(ORIGIN + '/' + track.href, { headers: { 'Cf-Access-Jwt-Assertion': await jwt(MEDLEM) } }), env);
+    assert.equal(other.status, 404);
+    assert.equal((await call(MEDLEM, '/produkt/v1/eksport/spor/medlem1')).status, 404, 'uten spor i R2');
+    assert.equal((await call(EIER, '/produkt/v1/eksport/spor/medlem1')).status, 404, 'en annens tur');
+    assert.equal((await call(EIER, '/produkt/v1/eksport', { method: 'POST', body: {} })).status, 405);
+  } finally { Object.assign(env.TRACKS, real); }
+  for (const who of [null, UTEN]) {
+    const r = await call(who, '/produkt/v1/eksport');
+    assert.equal(r.status, 200);
+    check('eksport', r.json);
+    assert.equal(r.json.files.length, 0);
+  }
+});

@@ -345,6 +345,13 @@ noen innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Kvitterin
 Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet. Profil og øvrig utstyr er ikke med. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
 åpnes rett i Excel). Koblinger til appen og kilden tas med som ID-er, aldri tokener.
 
+«Last ned alt ditt» i Konto samler Flylogg med de andre delene i én ZIP (`src/eksport.js`, kontrakten `eksport` i
+`contracts/produkt/v1.json`). `GET /api/produkt/v1/eksport` gir lista over filene: `flylogg.json` (egne turer med alle
+felter, vinger, utstyr, egne startsteder, innstillinger, oppgaver og profil), `turer.csv` og ett `href` per spor
+(`/api/produkt/v1/eksport/spor/<id>`, fila slik den ble lastet opp) og for profilbildet. Konto henter sporene ett og
+ett, så Workeren aldri har alle i minnet. Bare egne turer er med, aldri andres eller turer som er delt med klubben, og
+ingen tokener, økter eller e-post. Uten tilgang er lista tom.
+
 ## API og MCP
 
 `src/publicapi.js`. Personlige tokener lages og trekkes tilbake i Konto › Innstillinger (`konto/`, tokenene), og Innstillinger
