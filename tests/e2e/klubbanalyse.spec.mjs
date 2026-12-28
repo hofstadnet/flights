@@ -53,12 +53,19 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await page.goto('/#/flysted/analyseheia');
   await expect(page.locator('#xsite')).toContainText('Fra klubbsporene (3 spor)');
   await expect(page.locator('#xsite svg[role="img"]').first()).toHaveAttribute('aria-label', /Startretning: flest fra/);
-  // Klubbturene herfra: alle pilotene, nyeste først, med lenke til turen og piloten
-  await expect(page.locator('#xstcard')).toContainText('Klubbturene herfra');
-  await expect(page.locator('#xstrows tbody tr')).toHaveCount(3);
-  await expect(page.locator('#xstrows tbody tr').first()).toContainText('12. juni 2025');
-  await expect(page.locator('#xstrows a[href="#/klubbpiloter/fl-870001"]').first()).toHaveText('Analyse Testpilot');
-  await expect(page.locator('#xstrows a[href="#/tur/x-970003"]')).toHaveCount(1);
+  // Klubbturene er med under «Alle» i statistikken: alle pilotene, nyeste først, med lenke til turen og piloten
+  await page.locator('#sttabs [data-tab="stat"]').click();
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  await expect(page.locator('#stkpis .kpi').first()).toContainText('3');
+  await expect(page.locator('#stnote')).toContainText('3 klubbturer');
+  await expect(page.locator('#strows tbody tr').first()).toContainText('12. juni 2025');
+  await expect(page.locator('#strows a[href="#/klubbpiloter/fl-870001"]').first()).toHaveText('Analyse Testpilot');
+  await expect(page.locator('#strows a[href="#/tur/x-970003"]')).toHaveCount(1);
+  // «Mine» viser bare dine turer
+  await page.locator('#stf [data-f="mine"]').click();
+  await expect(page.locator('#strows tbody tr')).toHaveText(['Ingen turer herfra ennå.']);
+  await page.locator('#stf [data-f=""]').click();
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
   // Adressen til startstedet hos kilden går til flystedet det er koblet til
   await page.evaluate(() => Store.LS.save('prefs', Store.LS.get('prefs', {})));
   await page.goto('/#/flysted/fl-870099');
