@@ -2,7 +2,7 @@
 // sporene vises når få turer er i utsnittet. Oppdiktede steder og turer.
 import { test, expect } from '@playwright/test';
 import { track, igc } from './fixtures.mjs';
-import { resetData } from './reset.mjs';
+import { d1, resetData } from './reset.mjs';
 
 test.beforeAll(() => resetData());
 
@@ -18,7 +18,10 @@ test('kartet starter ved turene, viser sporene og samler startstedene når det z
   // Mange startsteder i et felt, og ett ved turene
   const sites = Array.from({ length: 450 }, (_, i) => ({ startId: String(791000 + i), countryId: '160', name: 'Kartfelt ' + i, lat: 64 + (i % 30) * 0.02, lon: 12 + Math.floor(i / 30) * 0.02 }));
   sites.push({ startId: '791999', countryId: '160', name: 'Kartnabben', lat: 66.33, lon: 14.15 });
-  expect((await page.evaluate((s) => Store.flSites.save(s), sites)).saved).toBe(451);
+  sites.push({ startId: '791998', countryId: '160', name: 'Kartknausen', lat: 66.29, lon: 14.05 });
+  expect((await page.evaluate((s) => Store.flSites.save(s), sites)).saved).toBe(452);
+  // Startretningen fra kilden for Kartnabben; Kartknausen har ingen og får ingen vifte
+  d1(`UPDATE fl_sites SET details = '{"fields":{},"directions":["SW","W"]}' WHERE start_id = '791999'`);
   await page.evaluate(() => { location.hash = '#/logg'; });
   await page.setInputFiles('#files', [0, 1].map((i) => ({ name: `kart${i}.igc`, mimeType: 'application/octet-stream',
     buffer: Buffer.from(igc(track({ start: HOME, minutes: 30, seed: 300 + i, t0: Date.UTC(2025, 5, 10 + i, 10) }))) })));
@@ -31,19 +34,26 @@ test('kartet starter ved turene, viser sporene og samler startstedene når det z
   // Klubbens område: rundt startstedet med flest turer, med de to turene og sporene deres
   await expect(page.locator('#kmap .kfl')).toHaveText('2');
   await expect(page.locator('#kmap path.leaflet-interactive')).toHaveCount(2);
+  // Tallet sier hvilke turer det teller, og startretningen vises bare for stedet som har en
+  await expect(page.locator('#kwhat')).toHaveText('(dine turer, alle år)');
+  await expect(page.locator('#kmap')).toHaveAttribute('data-retninger', '1');
   // Startstedet ved turene, med vårt navn i lista over steder i utsnittet
   const near = await page.evaluate(() => Store.flSites.box([66.2, 14, 66.4, 14.3], 11));
   expect(near.sites.map((x) => x.name)).toContain('Kartnabben');
+  expect(near.sites.find((x) => x.name === 'Kartnabben').dirs).toEqual(['SW', 'W']);
+  expect(near.sites.find((x) => x.name === 'Kartknausen').dirs).toBeUndefined();
   // Hele Norge: feltet er samlet i grupper med antall, og ingen spor
   await page.locator('#karea').selectOption('norge');
   await expect(page).toHaveURL(/#\/kart\?omrade=norge$/);
   await expect(page.locator('#kmap .kcl').first()).toBeVisible();
   await expect(page.locator('#kmap path.leaflet-interactive')).toHaveCount(0);
+  await expect(page.locator('#kmap')).toHaveAttribute('data-retninger', '0'); // zoomet ut: ingen vifter
   const counted = await page.$$eval('#kmap .kcl', (l) => l.reduce((s, x) => s + Number(x.textContent.replace(/\s/g, '')), 0));
   expect(counted).toBeGreaterThan(100);
   // Året med turene
   await page.locator('#kyear').selectOption('2025');
   await expect(page.locator('#kmap .kfl')).toHaveText('2');
+  await expect(page.locator('#kwhat')).toHaveText('(dine turer, 2025)');
   expect(problems).toEqual([]);
 });
 

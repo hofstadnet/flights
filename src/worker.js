@@ -403,6 +403,11 @@ async function api(req, env, url) {
   if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
   if (path === '/notams' && m === 'GET') return notamsRoute(env, url, { json, err });
   // Teksten om flystedene fra startstedsregisteret, og bildene derfra (src/sitetext.js)
+  // Startretningene per sted i registeret, til Kart i Flylogg (src/launchsectors.js): bare id og sektorer
+  if (path === '/sitetext/sectors' && m === 'GET') {
+    const list = await launchSectors(env.DB, cfgAt(await loadSources(env), 'register.sites') || []);
+    return json({ sites: list.map((x) => ({ id: x.id, sectors: x.sectors })) }, 200, { 'Cache-Control': 'private, max-age=3600' });
+  }
   const stx = await siteTextRoutes(path, m, env, url, { json, err });
   if (stx) return stx;
   // Været nå rundt et sted: de nærmeste stasjonene og webkameraene fra værtjenesten (src/sitewx.js)

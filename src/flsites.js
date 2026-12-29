@@ -199,13 +199,15 @@ async function suggestionRoutes(path, m, req, env, url, h) {
 
 // Startstedene i et utsnitt av kartet (Kart i Flylogg): bare det som vises. Er det flere enn BOX_MAX, slås de sammen i
 // ruter på omtrent 56 skjermpunkter ved zoomnivået z, med antall og snittposisjon. En rute med én start gis som starten.
-// Navnet er vårt (godkjent sted, ellers disp), med kommunen. Ingen beskrivelse eller detaljer.
+// Navnet er vårt (godkjent sted, ellers disp), med kommunen, og startretningene (dirs) når kilden har dem. Ingen
+// beskrivelse eller andre detaljer.
 export const BOX_MAX = 400;
 export async function sitesInBox(db, [s, w, n, e], z) {
   const where = 'f.lat BETWEEN ?1 AND ?2 AND f.lon BETWEEN ?3 AND ?4';
-  const one = `SELECT f.key, f.start_id, f.country_id, COALESCE(p.name, f.disp, f.name) AS name, f.municipality, f.lat, f.lon, f.ele
+  const one = `SELECT f.key, f.start_id, f.country_id, COALESCE(p.name, f.disp, f.name) AS name, f.municipality, f.lat, f.lon, f.ele, f.details
     FROM fl_sites f LEFT JOIN place_starts ps ON ps.start_id = f.start_id LEFT JOIN places p ON p.id = ps.place_id`;
-  const row = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, muni: r.municipality || null, lat: r.lat, lon: r.lon, ele: r.ele });
+  const row = (r) => { const dirs = parse(r.details, {})?.directions || [];
+    return { key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, muni: r.municipality || null, lat: r.lat, lon: r.lon, ele: r.ele, ...(dirs.length ? { dirs } : {}) }; };
   const { n: count } = await db.prepare(`SELECT COUNT(*) AS n FROM fl_sites f WHERE ${where}`).bind(s, n, w, e).first();
   if (count <= BOX_MAX) {
     const { results } = await db.prepare(`${one} WHERE ${where} LIMIT ${BOX_MAX}`).bind(s, n, w, e).all();

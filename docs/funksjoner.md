@@ -969,8 +969,14 @@ det vurderes på nytt mot beslutning 0004.
   `sitesInBox` i `src/flsites.js`). Er det over 400 i utsnittet, slår Workeren dem sammen i ruter på ca. 56 skjermpunkter
   med antall; trykk på en rute zoomer inn. Navnet er vårt (godkjent sted, ellers navnet fra `startnames`) med kommunen.
   Startsteder innen 400 m av et kjent flysted vises bare som det kjente stedet. Trykk på en start åpner stedssiden.
+- Startretningen vises som en liten vifte rundt startstedet når kartet er zoomet inn (zoom 9 eller mer), med fast
+  lengde på skjermen og pekende mot der vinden kommer fra, som på stedssiden. Grønn er god, gul mulig. For flystedene i
+  registeret kommer retningene fra teksten om stedet (`GET /api/sitetext/sectors`, `launchSectors` i
+  `src/launchsectors.js`, samme som Flyvær i Været får), for de andre fra startstedsdatabasen (`dirs` i svaret over).
+  Steder uten kjent retning får ingen vifte.
 - Turene er de du kan se (dine, eller «Alle jeg ser»: også de andre har delt med klubben eller alle), samlet per
-  startsted med antall. Grupper som ville ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
+  startsted med antall. Under kartet står hva tallet teller (dine eller dine og delte turer, og året). Grupper som ville
+  ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
   rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
   (`?vis=alle&ar=2026&omrade=norge`).
 - Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per

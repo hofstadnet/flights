@@ -19,6 +19,7 @@ async function setup() {
   const add = db.raw.prepare('INSERT INTO fl_sites (key, start_id, country_id, name, disp, municipality, lat, lon, ele) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   add.run('k1', '1', '160', 'Testby, Knausen SV', 'Knausen', 'Testby', 68.5, 16.5, 600);
   add.run('k2', '2', '160', 'Fjernvik', null, null, 60, 10, 300);
+  db.raw.prepare('UPDATE fl_sites SET details = ? WHERE key = ?').run(JSON.stringify({ fields: {}, directions: ['SW', 'W'] }), 'k2');
   // Et tett felt med mange starter langt fra de to
   for (let i = 0; i < BOX_MAX + 50; i++) add.run('m' + i, String(1000 + i), '160', 'Mange ' + i, null, null, 62 + (i % 30) * 0.01, 8 + Math.floor(i / 30) * 0.01, 100);
   return db;
@@ -35,6 +36,9 @@ test('få starter: hver for seg med vårt navn og kommunen, godkjent sted går f
   assert.equal(r.sites[0].name, 'Knausfjellet');
   // Uten vårt navn: navnet hos kilden
   assert.equal((await sitesInBox(db, [59, 9, 61, 11], 10)).sites[0].name, 'Fjernvik');
+  // Startretningene fra kilden er med når de finnes, og mangler ellers (ingen gjettet retning)
+  assert.deepEqual((await sitesInBox(db, [59, 9, 61, 11], 10)).sites[0].dirs, ['SW', 'W']);
+  assert.equal('dirs' in r.sites[0], false);
 });
 
 test('mange starter: ruter med antall, og enslige starter gis som start', async () => {

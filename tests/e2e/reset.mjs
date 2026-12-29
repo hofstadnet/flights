@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 // wrangler startes direkte med node, ikke via npx: det sparer omtrent et halvt sekund per kall, og hver fil gjør fire
 const WRANGLER = fileURLToPath(new URL('../../node_modules/wrangler/bin/wrangler.js', import.meta.url));
 
-function d1(sql, db = 'DB') {
+export function d1(sql, db = 'DB') {
   const out = execFileSync(process.execPath, [WRANGLER, 'd1', 'execute', db, '--local', '--persist-to', '.state-e2e', '--json', '--command', sql], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
