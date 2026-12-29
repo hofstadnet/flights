@@ -190,3 +190,22 @@ test('eieren ser nytt utstyr på markedet og kan skjule et funn', async ({ page 
   await expect(card.locator('details summary', { hasText: 'Skjulte (1)' })).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('figuren i 3D kan velges for klubbpiloten og for seg selv', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  await page.evaluate((t) => Store.ext.import([{ extId: 97431, name: 'Prøvepilot Echo' }], t), [trip(9743001, 97431, '2025-08-02', 'Ozone Zeolite 2 ML', 3600, 30)]);
+  await page.evaluate(() => { location.hash = '#/vinger/ozone.zeolite-2'; });
+  const sel = page.locator('#wpilots [data-f3="fl-97431"] select');
+  await expect(sel).toHaveValue('');
+  await sel.selectOption('f');
+  await expect(page.locator('.toast').last()).toContainText('Figuren er lagret');
+  expect(await page.evaluate(() => Store.wingFigures())).toEqual({ 'fl-97431': 'f' });
+  const shape = await page.evaluate(() => Store.wingShapes([{ text: 'Ozone Zeolite 2 ML', pilot: 'fl-97431' }]).then((x) => x[0]));
+  expect(shape.figure).toBe('f');
+  // Egen figur under Utstyr
+  await page.evaluate(() => { location.hash = '#/utstyr'; });
+  await page.locator('#fig3d').selectOption('m');
+  await expect.poll(() => page.evaluate(() => Store.LS.get('prefs', {}).figure3d)).toBe('m');
+  expect(problems).toEqual([]);
+});

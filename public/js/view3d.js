@@ -261,21 +261,32 @@
     return mergeParts(parts);
   }
   // Kroppen og seletøyet uten armer og hode. Gir { geo, heads: [[x, y, z]], arms: [[side, x, y, z]] }
-  function pilotGeometry(kind, helmet, lite) {
-    const key = kind + helmet + (lite ? 'l' : '');
+  // Figuren: '' nøytral, 'f' kvinne (smalere skuldre, litt bredere hofter, hestehale under hjelmen), 'm' mann (bredere
+  // skuldre og bryst). Samme utstyr og ikke overdrevet. Valget gjelder bare figuren i 3D.
+  const FIGURES = { '': { sh: 1, hip: 1, chest: 1, hair: false }, f: { sh: 0.86, hip: 1.1, chest: 0.94, hair: true }, m: { sh: 1.14, hip: 0.95, chest: 1.1, hair: false } };
+  function pilotGeometry(kind, helmet, lite, figure = '') {
+    const F = FIGURES[figure] || FIGURES[''];
+    const key = kind + helmet + (lite ? 'l' : '') + figure;
     if (PILOT_GEO.has(key)) return PILOT_GEO.get(key);
     const seg = lite ? 4 : 8, parts = [], heads = [], arms = [];
     const JACKET = '#4E6476', LEGS = '#2B3640', BOOT = '#3B2F28', SEAT = '#3A4650', WHITE = '#EEF1F3', STRAP = '#1C2328';
+    // Hestehale under hjelmen, bak i nakken og ned langs ryggen (tilt = hvor mye ryggen heller bakover)
+    const hair = ([x, y, z], tilt) => {
+      const c = Math.cos(tilt), sn = Math.sin(tilt), P = (dy, dz) => [x, y + dy * c - dz * sn, z + dy * sn + dz * c];
+      blob(parts, seg, '#5A3B26', P(-0.012, -0.024), [0.01, 0.009, 0.008]);
+      limb(parts, seg, '#5A3B26', P(-0.016, -0.028), P(-0.042, -0.034), 0.0065, 0.004);
+    };
     // Sittende person med hofta i (0, y0, z0)
     const person = (z0, y0, harness) => {
       const T = (dy, dz) => [0, y0 + dy, z0 + dz];
-      blob(parts, seg, LEGS, T(0.004, -0.004), [0.022, 0.016, 0.02]);
-      blob(parts, seg, JACKET, T(0.03, -0.012), [0.022, 0.026, 0.017], [-0.25, 0, 0]);
-      blob(parts, seg, JACKET, T(0.058, -0.022), [0.027, 0.022, 0.018], [-0.3, 0, 0]);
+      blob(parts, seg, LEGS, T(0.004, -0.004), [0.022 * F.hip, 0.016, 0.02]);
+      blob(parts, seg, JACKET, T(0.03, -0.012), [0.022 * (F.hip + 1) / 2, 0.026, 0.017], [-0.25, 0, 0]);
+      blob(parts, seg, JACKET, T(0.058, -0.022), [0.027 * F.sh, 0.022, 0.018 * F.chest], [-0.3, 0, 0]);
       limb(parts, seg, '#D9AE8A', T(0.075, -0.026), T(0.088, -0.028), 0.0075, 0.007, false);
       heads.push(T(0.104, -0.03));
-      arms.push([1, 0.026, y0 + 0.07, z0 - 0.024], [-1, -0.026, y0 + 0.07, z0 - 0.024]);
-      for (const x of [-0.012, 0.012]) {
+      arms.push([1, 0.026 * F.sh, y0 + 0.07, z0 - 0.024], [-1, -0.026 * F.sh, y0 + 0.07, z0 - 0.024]);
+      if (F.hair) hair(T(0.104, -0.03), -0.3);
+      for (const x of [-0.012 * F.hip, 0.012 * F.hip]) {
         const hip = [x, y0, z0 + 0.004], knee = [x * 1.25, y0 + 0.006, z0 + 0.052], ankle = [x * 1.25, y0 - 0.04, z0 + 0.064];
         limb(parts, seg, LEGS, hip, knee, 0.012, 0.0095);
         limb(parts, seg, LEGS, knee, ankle, 0.009, 0.0065, false);
@@ -297,11 +308,12 @@
       // Liggende bakover i skallet: overkroppen og hodet over cockpitkanten, beina inne i nesen
       parts.push([ni(podShell(seg)), new THREE.Matrix4(), null]);
       parts.push([ni(new THREE.BoxGeometry(0.05, 0.007, 0.03)), at(0, 0.026, 0.045, -0.35), lin(STRAP)]);
-      blob(parts, seg, JACKET, [0, 0.032, -0.03], [0.023, 0.03, 0.017], [-0.85, 0, 0]);
-      blob(parts, seg, JACKET, [0, 0.055, -0.052], [0.027, 0.02, 0.018], [-0.9, 0, 0]);
+      blob(parts, seg, JACKET, [0, 0.032, -0.03], [0.023 * (F.hip + 1) / 2, 0.03, 0.017], [-0.85, 0, 0]);
+      blob(parts, seg, JACKET, [0, 0.055, -0.052], [0.027 * F.sh, 0.02, 0.018 * F.chest], [-0.9, 0, 0]);
+      if (F.hair) hair([0, 0.094, -0.072], -0.9);
       limb(parts, seg, '#D9AE8A', [0, 0.068, -0.062], [0, 0.08, -0.068], 0.0075, 0.007, false);
       heads.push([0, 0.094, -0.072]);
-      arms.push([1, 0.027, 0.065, -0.05], [-1, -0.027, 0.065, -0.05]);
+      arms.push([1, 0.027 * F.sh, 0.065, -0.05], [-1, -0.027 * F.sh, 0.065, -0.05]);
     } else if (kind === 'tandem') {
       person(-0.04, 0.012, 'open');
       person(0.05, -0.03, 'open');
@@ -315,8 +327,8 @@
     return out;
   }
   // Ett nivå av piloten: kroppen, hodene og armene som egne deler (animate beveger hodene og armene)
-  function pilotLevel(size, kind, helmet, lite, ud) {
-    const { geo, heads, arms, head, arm } = pilotGeometry(kind, helmet, lite);
+  function pilotLevel(size, kind, helmet, lite, ud, figure) {
+    const { geo, heads, arms, head, arm } = pilotGeometry(kind, helmet, lite, figure);
     const g = new THREE.Group(), body = new THREE.Mesh(geo, PILOT_MAT);
     body.scale.setScalar(size); g.add(body);
     for (const [x, y, z] of heads) {
@@ -328,13 +340,14 @@
     return g;
   }
   // Piloten med detaljert modell nært kameraet og enkel modell lenger unna. lite (andre piloter) gir bare den enkle.
-  function pilotModel(size, kind, helmet, lite) {
+  function pilotModel(size, kind, helmet, lite, figure = '') {
     if (!HARNESSES.includes(kind)) kind = 'pod';
     if (!PILOT_MAT) PILOT_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const ud = { heads: [], arms: [] }, g = new THREE.Group();
     const lod = new THREE.LOD();
-    if (!lite) lod.addLevel(pilotLevel(size, kind, helmet, false, ud), 0);
-    lod.addLevel(pilotLevel(size, kind, helmet, true, ud), lite ? 0 : size * 2.5);
+    if (!FIGURES[figure]) figure = '';
+    if (!lite) lod.addLevel(pilotLevel(size, kind, helmet, false, ud, figure), 0);
+    lod.addLevel(pilotLevel(size, kind, helmet, true, ud, figure), lite ? 0 : size * 2.5);
     g.add(lod); g.userData = ud;
     return g;
   }
@@ -426,7 +439,7 @@
       for (const v of [0.2, 0.65]) lp.push(top, new THREE.Vector3(Math.sin(ph) * R * k, (Math.cos(ph) * R - R + L) * k - pivotY, (0.25 * c - 0.12 * croot * u ** 4 - v * c) * k));
     }
     hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.6 })));
-    const pilot = pilotModel(size, wing.harness || shape.harness || 'pod', (col.c || [])[1] || '#12354A', lite);
+    const pilot = pilotModel(size, wing.harness || shape.harness || 'pod', (col.c || [])[1] || '#12354A', lite, wing.figure || shape.figure || '');
     pilot.position.y = pilotY; hang.add(pilot);
     g.rotation.order = 'YZX';
     g.userData = { cells, hang, pilot, heads: pilot.userData.heads, arms: pilot.userData.arms, phase: Math.random() * 10, shape };

@@ -21,7 +21,7 @@ import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
-import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
+import { shapeFor, cleanPick, colorKey, wingColors, pilotFigures, cleanFigure } from './wingshapes.js';
 import { wingInfo } from './wingspecs.js';
 import { marketRoutes, marketJob } from './market.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
@@ -442,13 +442,15 @@ async function api(req, env, url) {
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
     const fix = await wingFixes(env.DB);
     // Bare lesing (POST fordi lista kan være lang): eieren ser fargene også fra den samlede siden, så realOwner.
-    const colors = realOwner && items.some((x) => x && x.pilot) ? await wingColors(env.DB) : {};
+    const club = realOwner && items.some((x) => x && x.pilot);
+    const [colors, figures] = club ? await Promise.all([wingColors(env.DB), pilotFigures(env.DB)]) : [{}, {}];
     return json({ shapes: items.map((x) => {
       const text = String((x && x.text) || '').slice(0, 120), model = x && typeof x.model === 'string' ? x.model.slice(0, 80) : null;
       const id = model || matchGlider(text, fix).id;
       const set = x && typeof x.pilot === 'string' && id ? colors[colorKey(x.pilot, id)] : null;
       const size = x && typeof x.size === 'string' ? x.size.slice(0, 12) : null;
-      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model, size, harness: x && typeof x.harness === 'string' ? x.harness : null });
+      const figure = x && typeof x.pilot === 'string' ? figures[x.pilot] : x && x.figure;
+      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model, size, harness: x && typeof x.harness === 'string' ? x.harness : null, figure: cleanFigure(figure) });
     }) }, 200, { 'Cache-Control': 'private, no-store' });
   }
   // Fargene eieren har satt for klubbpilotene med én modell (?model=): { pilot: fargevalg }
@@ -459,6 +461,22 @@ async function api(req, env, url) {
     return json({ colors: out }, 200, { 'Cache-Control': 'private, no-store' });
   }
   // Fargen på en klubbpilots vinge i 3D (bare eieren): pick = navnet på et fargevalg eller { c, u }, null = fjern
+  // Figuren i 3D for klubbpilotene (bare eieren): { pilot: 'f' | 'm' }. Bare et valg av figur, vises ikke andre steder.
+  if (path === '/wings/figures' && m === 'GET') {
+    if (!isOwner) return err(403, 'Bare eieren kan se figurene til klubbpilotene');
+    return json({ figures: await pilotFigures(env.DB) }, 200, { 'Cache-Control': 'private, no-store' });
+  }
+  if (path === '/wings/figures' && m === 'PUT') {
+    if (!isOwner) return err(403, 'Bare eieren kan velge figur for klubbpilotene');
+    const b = await readBody(req, 500);
+    const pilot = typeof b.pilot === 'string' && /^[\w.:-]{1,40}$/.test(b.pilot) ? b.pilot : '';
+    if (!pilot) return err(400, 'Mangler pilot');
+    const figure = cleanFigure(b.figure), all = await pilotFigures(env.DB);
+    if (figure) all[pilot] = figure; else delete all[pilot];
+    if (Object.keys(all).length > 10000) return err(400, 'For mange figurer');
+    await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('pilots:figure3d', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(all)).run();
+    return json({ ok: true });
+  }
   if (path === '/wings/colors' && m === 'PUT') {
     if (!isOwner) return err(403, 'Bare eieren kan sette fargen på klubbpilotenes vinger');
     const b = await readBody(req, 2000);

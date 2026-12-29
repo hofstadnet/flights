@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
-import { applyOwnedWings, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { applyOwnedWings, figure3d, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { fillWingFacts } from './wingfacts.js';
 import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
@@ -124,6 +124,8 @@ const byVal = (v, dir) => (a, b) => { const x = v(a), y = v(b); return (typeof x
 // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js). Vingeteksten fra kilden er fritekst; koblingen
 // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
 const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
+// Figuren piloten vises som i 3D (bare et valg av figur)
+const FIG_OPTS = [['', 'Nøytral'], ['f', 'Kvinne'], ['m', 'Mann']];
 // Klassen er bare sikker når den er kontrollert mot produsenten (checked). Ellers vises den med spørsmålstegn.
 const UNCHECKED = 'Klassen er ikke kontrollert mot produsentens side eller sertifikatet';
 const wingCls = (w) => (!w.cls ? '' : w.checked ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : `<span class="badge muted" title="${UNCHECKED}">${esc(w.clsName || w.cls)}?</span>`);
@@ -220,12 +222,12 @@ async function pageWing(id, tabs, stale) {
   const draw = () => {
     const get = val[st.sort] || ((p) => p[st.sort] || 0), cmp = byVal(get, st.dir);
     const list = ps.filter((p) => !st.club || p.club?.id === st.club).sort((a, b) => cmp(a, b) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
-    $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th></tr></thead><tbody>
+    $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th><th class="col3"${paint ? '' : ' hidden'}>Figur i 3D</th></tr></thead><tbody>
       ${list.map((p) => `<tr><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
         <td data-l="Klubb">${p.club ? `<a href="#/klubb?klubb=${encodeURIComponent(p.club.id)}" title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</a>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
         <td class="r" data-l="Km">${p.km ? num(p.km, 0) : '–'}</td><td class="r" data-l="Lengste">${p.maxKm ? kmLink(p) : '–'}</td>
         <td class="nowrap" data-l="Første">${p.first ? tripAt(p.first, p.firstTrip) : '–'}</td><td class="nowrap" data-l="Siste">${p.last ? tripAt(p.last, p.lastTrip) : '–'}</td>
-        <td data-l="Størrelse">${esc((p.sizes || []).join(', ')) || '<span class="muted">–</span>'}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}"${paint ? '' : ' hidden'}></td></tr>`).join('')}
+        <td data-l="Størrelse">${esc((p.sizes || []).join(', ')) || '<span class="muted">–</span>'}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}"${paint ? '' : ' hidden'}></td><td class="col3" data-l="Figur i 3D" data-f3="${esc(p.id)}"${paint ? '' : ' hidden'}></td></tr>`).join('')}
       </tbody></table></div>`;
     $$('#wpilots [data-ws]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wpilots')); sortClick(st, b.dataset.ws, ['name', 'club', 'first', 'size']); draw(); focus(); });
     if (paint) paint();
@@ -233,7 +235,7 @@ async function pageWing(id, tabs, stale) {
   draw();
   if ($('#wclub')) $('#wclub').onchange = (e) => { st.club = e.target.value; draw(); };
   // Fargen i 3D per pilot (bare eieren): produsentens fargevalg for modellen. Ukjent farge = produsentens standard.
-  const [colors, shape] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null)]);
+  const [colors, shape, figures] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null), Store.wingFigures().catch(() => ({}))]);
   if (stale() || !colors || !shape || shape.colorSrc === 'ingen') return;
   const names = shape.colors.map((c) => c.n);
   paint = () => {
@@ -245,6 +247,15 @@ async function pageWing(id, tabs, stale) {
       if (cur && typeof cur === 'object') sel.append(new Option('Egne farger', '__own'));
       sel.value = typeof cur === 'string' && names.includes(cur) ? cur : cur ? '__own' : '';
       sel.onchange = () => { if (sel.value === '__own') return; Store.setWingColor(td.dataset.c3, id, sel.value || null).then(() => { colors[td.dataset.c3] = sel.value || null; toast('Fargen er lagret'); prev.then((pv) => pv && pv.pick(sel.value || names[0])); }).catch((e) => toast(e.message)); };
+      td.append(sel);
+    });
+    // Figuren i 3D per pilot: bare et valg av figur, ikke vist andre steder
+    $$('#wpilots [data-f3]').forEach((td) => {
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Figur i 3D');
+      sel.append(...FIG_OPTS.map(([v, n]) => new Option(n, v)));
+      sel.value = figures[td.dataset.f3] || '';
+      sel.onchange = () => Store.setWingFigure(td.dataset.f3, sel.value).then(() => { figures[td.dataset.f3] = sel.value; toast('Figuren er lagret'); }).catch((e) => toast(e.message));
       td.append(sel);
     });
   };
@@ -267,7 +278,7 @@ function yearsCard(years) {
 async function wingPreview(id, w, ps, mine, stale) {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const pilot = ps.find((p) => p.id === q.get('pilot')) || null, own = mine.find((x) => x.id === q.get('vinge')) || null;
-  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own) } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
+  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own), figure: figure3d() } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
   const [shape] = await Promise.all([Store.wingShapes([item]).then((x) => x && x[0]).catch(() => null), load3D().catch(() => null)]);
   const card = $('#wprev');
   if (stale() || !shape || !window.View3D || !card) return null;

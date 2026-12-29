@@ -748,6 +748,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   ansikt og visir. I sving ser hodet inn i svingen, kroppen lener seg innover og den indre bremsen trekkes ned. Nær
   kameraet vises en detaljert modell med egne armer og hode (THREE.LOD), lenger unna og for andre piloter en enkel
   modell der armene er slått sammen med kroppen, så andre piloter fortsatt er 4 tegnekall.
+  Figuren kan være nøytral (standard), kvinne (smalere skuldre, litt bredere hofter, hestehale under hjelmen) eller
+  mann (bredere skuldre). Brukeren velger sin under Utstyr (prefs `figure3d`), og eieren velger for klubbpilotene på
+  Klubb › Vinger › modellen (app_kv «pilots:figure3d», `GET/PUT /api/wings/figures`, bare eieren). Det lagres bare
+  som valget av figur og brukes bare i 3D.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
