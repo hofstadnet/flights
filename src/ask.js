@@ -27,7 +27,7 @@ export const API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
 // USD per million tokens (inn, ut), for anslaget av kostnaden per spørsmål
 export const PRICES = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-6': [2, 10] };
-export const MAX_Q = 300, MAX_TEXT = 500, MAX_ROUNDS = 5, MODEL_ROWS = 25, SHOW_ROWS = 50, MAP_MAX = 60;
+export const MAX_Q = 300, MAX_TEXT = 500, MAX_ROUNDS = 5, MAX_TOOLS = 4, MODEL_ROWS = 25, SHOW_ROWS = 50, MAP_MAX = 60;
 // Innom: sporet har vært innen så mange km fra stedet. Høyst så mange spor leses per spørsmål.
 export const VIA_KM = 1, VIA_MAX_TRACKS = 80, NEAR_KM = 1.5;
 const MODEL = /^[a-z0-9._-]{2,60}$/i;
@@ -421,7 +421,12 @@ export async function ask(env, data, question, { conf, fetcher = defaultFetch, n
       if (done) { final = done.input || {}; break; }
       if (!calls.length) { final = { text: content.filter((c) => c.type === 'text').map((c) => c.text).join(' '), result: '', map: false }; break; }
       const results = [];
-      for (const c of calls) { const out = await runTool(data, c.name, c.input); seen.push(out); results.push({ type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out), ...(out.error ? { is_error: true } : {}) }); }
+      // Høyst MAX_TOOLS oppslag per runde. De andre får et svar uten oppslag, så hvert kall fortsatt har et resultat
+      for (const [i, c] of calls.entries()) {
+        const out = i < MAX_TOOLS ? await runTool(data, c.name, c.input) : { error: `Høyst ${MAX_TOOLS} oppslag om gangen` };
+        if (i < MAX_TOOLS) seen.push(out);
+        results.push({ type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out), ...(out.error ? { is_error: true } : {}) });
+      }
       if (rounds === MAX_ROUNDS - 1) results.push({ type: 'text', text: 'Svar nå med answer.' });
       messages.push({ role: 'user', content: results });
     }
@@ -438,7 +443,7 @@ export async function ask(env, data, question, { conf, fetcher = defaultFetch, n
   const issues = final ? checkText(text, seen) : ['ingen svar'];
   const checked = !issues.length;
   if (!checked) text = res?.kind === 'flights' ? `Fant ${res.total} ${res.total === 1 ? 'tur' : 'turer'}. Se tabellen.` : 'Fant ikke noe svar. Prøv å spørre på en annen måte.';
-  else for (const [name, alias] of data.pilots) text = text.replace(new RegExp(`\\b${alias}\\b`, 'g'), name);
+  else for (const [name, alias] of data.pilots) text = text.replace(new RegExp(`\\b${alias}\\b`, 'g'), () => name);
   return {
     text, checked, issues: checked ? undefined : issues, model, rounds,
     tokens: { in: u.in, out: u.out }, usd: Math.round(u.usd * 1e6) / 1e6, nok: Math.round(u.usd * conf.nok_per_usd * 1e4) / 1e4,
@@ -465,6 +470,7 @@ export async function askRoutes(path, m, req, env, me, owner, h, extRead = false
   if (path !== '/ask' && path !== '/ask/usage') return null;
   const conf = await askConf(env.DB);
   if (!me || !askAllowed(env, conf, owner)) return h.err(403, 'Spørsmålene er ikke slått på for deg');
+  if (path === '/ask/usage' && !owner) return h.err(403, 'Bare eieren ser forbruket');
   if (path === '/ask/usage') return m === 'GET' ? h.json({ usage: await usage(env.DB), max_month: conf.max_month, models: conf.models, key: !!env.ASK_KEY }) : h.err(405, 'Bare lesing');
   if (m !== 'POST') return h.err(405, 'Bruk POST');
   const b = await h.readBody(req, 2000);
