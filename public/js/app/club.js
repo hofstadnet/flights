@@ -385,15 +385,16 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
   const mine = cl.club?.reg?.id ? xclubs.find((c) => c.reg === cl.club.reg.id) : null;
   const x = xclubs.find((c) => String(c.id) === String(prefs.extClub || '')) || mine || xclubs[0];
   view.innerHTML = clubTabs('klubb', xclubs) + '<section class="card"><p class="muted">Henter klubbpilotene …</p></section>';
+  // y = '' er alle år (#/klubb/alle): tallene og topplista fra summene per pilot, lista og grafene fra de 20 000 nyeste turene
   const get = async (y) => {
-    const [p, f, s] = await Promise.all([Store.ext.pilots(x.id, { stats: '1', year: y }),
-      Store.ext.flights({ club: x.id, from: y + '-00-00', to: y + '-12-31', limit: '20000' }), Store.ext.siteStats({ club: x.id, year: y })]);
+    const [p, f, s] = await Promise.all([Store.ext.pilots(x.id, { stats: '1', ...(y ? { year: y } : {}) }),
+      Store.ext.flights({ club: x.id, ...(y ? { from: y + '-00-00', to: y + '-12-31' } : {}), limit: '20000' }), Store.ext.siteStats({ club: x.id, ...(y ? { year: y } : {}) })]);
     const own = x === mine ? await ownClubFlights(y, new Set((f.flights || []).map((v) => String(v.tripId)))) : [];
     const at = (v) => v.date + ' ' + (v.time || '');
     return [p, { ...f, own, flights: [...(f.flights || []), ...own].sort((a, b) => at(b).localeCompare(at(a))) }, addOwnSites((s || []).map((u) => ({ ...u })), own)];
   };
   const myYears = x === mine ? (await Store.allFlights()).filter(isMine).map((f) => (f.date || '').slice(0, 4)) : [];
-  let year = /^[12]\d{3}$/.test(yearArg || '') ? String(+yearArg) : String(new Date().getFullYear());
+  let year = yearArg === 'alle' ? '' : /^[12]\d{3}$/.test(yearArg || '') ? String(+yearArg) : String(new Date().getFullYear());
   let [px, fx, used] = await get(year);
   if (stale()) return;
   // Uten år i adressen og uten turer i år: året før som har turer
@@ -402,6 +403,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     if (y) { year = y; [px, fx, used] = await get(year); if (stale()) return; }
   }
   const years = [...new Set([year, ...(px.years || []), ...myYears])].filter((y) => /^[12]\d{3}$/.test(y)).sort().reverse();
+  const inYear = year ? ' ' + year : '';
   const F = fx.flights, P = (px.pilots || []).filter((q) => !q.hidden && q.n > 0), own = fx.own;
   used.sort((a, b) => b.n - a.n);
   const kmOf = (f) => +f.distanceKm || 0, secOf = (f) => +f.durationSec || 0;
@@ -413,41 +415,46 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     km: own.reduce((t, f) => t + kmOf(f), 0), maxKm: Math.max(...own.map(kmOf)), maxSec: Math.max(...own.map(secOf)) });
   const tid = (f) => { const t = String(f.tripId ?? String(f.id || '').slice(3)); return /^\d{1,9}$/.test(t) ? t : ''; };
   const tripHref = (f) => (f.own ? '#/tur/' + encodeURIComponent(f.id) : '#/tur/x-' + tid(f));
-  const pilotHref = (id) => (id === ME ? '#/turer' : /^fl-\d{1,9}$/.test(id || '') ? `#/klubbpiloter/${id}/${year}` : '#/klubbpiloter');
+  const pilotHref = (id) => (id === ME ? '#/turer' : /^fl-\d{1,9}$/.test(id || '') ? `#/klubbpiloter/${id}${year ? '/' + year : ''}` : '#/klubbpiloter');
   const clubName = x.name || x.short || 'klubben';
   const months = MONTHS.map((m, i) => ({ label: m, value: F.filter((f) => +f.date.slice(5, 7) === i + 1).length }));
   const longest = F.filter((f) => kmOf(f) > 0).sort((a, b) => kmOf(b) - kmOf(a)).slice(0, 10);
   const top = (title, key, fmt) => `<div class="top"><h3>${title}</h3><ol>${[...P].filter((q) => q[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 5)
     .map((q) => `<li class="${q.id === ME ? 'mine' : ''}"><div><span><a href="${esc(pilotHref(q.id))}">${esc(q.name)}</a></span><b>${fmt(q[key], q)}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>`;
   const actions = `${clubSrcSeg('x')}${xclubs.length > 1 ? `<select id="xclub" aria-label="Velg klubb">${xclubs.map((c) => `<option value="${esc(c.id)}" ${c === x ? 'selected' : ''}>${esc(c.name || c.short || c.id)}</option>`).join('')}</select>` : ''}
-      <select id="cyear" aria-label="Velg år">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+      <select id="cyear" aria-label="Velg år"><option value="alle" ${year ? '' : 'selected'}>Alle år</option>${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+  // Alle år med flere turer enn lista har plass til: tallene fra summene per pilot, så de ikke kortes ned
+  const T = year || !fx.limited ? { n: F.length, sec: F.reduce((t, f) => t + secOf(f), 0), km: F.reduce((t, f) => t + kmOf(f), 0) }
+    : P.reduce((t, q) => ({ n: t.n + (q.n || 0), sec: t.sec + (q.sec || 0), km: t.km + (q.km || 0) }), { n: 0, sec: 0, km: 0 });
+  const yList = !year && F.length ? (() => { const ys = F.map((f) => f.date.slice(0, 4)).filter((y) => y > '1900').sort(); const a = +ys[0], b = +ys[ys.length - 1]; return Array.from({ length: Math.min(15, b - a + 1) }, (_, i) => String(b - Math.min(15, b - a + 1) + 1 + i)); })() : [];
 
   view.innerHTML = `${clubTabs('klubb', xclubs)}
     ${x === mine ? clubHead(cl, actions) : `<header class="page-head"><div><div class="crumbs">Klubb · klubbpiloter</div><h1>${esc(clubName)}</h1></div><div class="actions">${actions}</div></header>`}
     <section class="kpis">
-      ${kpi('Turer', num(F.length), `sesongen ${year}`)}
-      ${kpi('Flytid', hours(F.reduce((t, f) => t + secOf(f), 0)) + ' t', x === mine ? goalHtml(cl.club, year, F.reduce((t, f) => t + secOf(f), 0)) : 'alle piloter')}
-      ${kpi('Piloter', num(new Set(F.map((f) => f.pilotId)).size), `av ${num(x.pilots + (x === mine ? 1 : 0))} i klubben`)}
-      ${kpi('Distanse', num(F.reduce((t, f) => t + kmOf(f), 0), 0) + ' km', `${nOf(F.filter((f) => kmOf(f) >= 15).length, 'tur', 'turer')} over 15 km`)}
+      ${kpi('Turer', num(T.n), year ? `sesongen ${year}` : 'alle år')}
+      ${kpi('Flytid', hours(T.sec) + ' t', x === mine && year ? goalHtml(cl.club, year, T.sec) : 'alle piloter')}
+      ${kpi('Piloter', num(year || !fx.limited ? new Set(F.map((f) => f.pilotId)).size : P.length), `av ${num(x.pilots + (x === mine ? 1 : 0))} i klubben`)}
+      ${kpi('Distanse', num(T.km, 0) + ' km', `${nOf(F.filter((f) => kmOf(f) >= 15).length, 'tur', 'turer')} over 15 km${!year && fx.limited ? ' blant de nyeste' : ''}`)}
     </section>
-    <section class="card flush" id="xrecent"><div class="card-head pad"><h2>Siste turer${year !== String(new Date().getFullYear()) ? ' ' + year : ''}</h2>
+    <section class="card flush" id="xrecent"><div class="card-head pad"><h2>Siste turer${year && year !== String(new Date().getFullYear()) ? ' ' + year : ''}</h2>
         <span class="muted small">${x.lastRun ? `hentet ${esc(fetchedAgo(x.lastRun))}` : 'ikke hentet ennå'}</span><span class="sp"></span>
         <a class="btn sm" href="${esc('#/klubbpiloter?klubb=' + x.id)}">Alle ${num(x.pilots)} pilotene</a></div>
       <div id="xrecentl"></div></section>
-    <section class="card flush"><h2 class="pad">Lengste turer ${year}</h2>
+    <section class="card flush"><h2 class="pad">Lengste turer${inYear || ', alle år'}</h2>
       ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
         ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td>
           <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="muted pad">Ingen turer med distanse dette året.</p>'}</section>
+      </tbody></table></div>` : `<p class="muted pad">Ingen turer med distanse${year ? ' dette året' : ''}.</p>`}</section>
     <div class="grid2">
-      <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
+      <section class="card">${yList.length ? `<h2>Turer per år</h2>${Charts.bars(yList.map((y) => ({ label: yList.length > 8 ? "'" + y.slice(2) : y, value: F.filter((f) => f.date.startsWith(y + '-')).length })), { unit: 'turer', decimals: 0, name: 'Turer per år' })}${fx.limited ? `<p class="muted small">De ${num(F.length)} nyeste turene.</p>` : ''}` : ''}
+        <h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
         <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra ${EXT_NAME}${x === mine ? ', og dine egne fra loggen din' : ''}. ${Store.me?.extRead ? 'Hentet av eieren, bare lesing.' : 'Bare du og de som har fått klubbturene i Konto, ser dem.'}</p></section>
-      <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
+      <section class="card flush"><h2 class="pad">Startsteder${inYear || ', alle år'}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
         <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${nameLink(xUsedHref(u), esc(startLabel(u.name) || ''))}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
-        <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
+        <p class="muted small pad2">Oransje: startstedene som ble brukt${year ? ' i ' + year : ''}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
     </div>
     ${join}
-    <section class="card"><h2>Sesongens toppliste <span class="muted small">${year}</span></h2>
+    <section class="card"><h2>${year ? `Sesongens toppliste <span class="muted small">${year}</span>` : 'Toppliste <span class="muted small">alle år</span>'}</h2>
       <div class="tops" id="xtops">
         ${top('Flest timer', 'sec', (v) => hours(v) + ' t')}
         ${top('Flest turer', 'n', (v, q) => `${nOf(v, 'tur', 'turer')} · ${nOf(q.days, 'dag', 'dager')}`)}
@@ -469,7 +476,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
           <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
           <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
       </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`
-      : `<p class="muted pad">Ingen turer i ${year}.</p>`;
+      : `<p class="muted pad">Ingen turer${inYear ? ' i' + inYear : ''}.</p>`;
     const more = $('#xrecentm');
     if (more) more.onclick = () => { shown += RECENT_ROWS; recentRows(); };
   };

@@ -122,3 +122,20 @@ test('en tur uten startsted hos kilden og med flere starter sier det, i lista og
   await expect(page.locator('#view .facts')).toContainText('samlet for 10 starter, ført uten spor');
   expect(problems).toEqual([]);
 });
+
+test('alle år: tallene fra summene, turer per år, og årsvalget i adressen', async () => {
+  await page.setViewportSize(WIDE);
+  await page.evaluate(() => Store.ext.import([{ extId: 97501, name: 'Prøvepilot Alfa', flClub: 9975 }],
+    [{ tripId: 9750101, pilotExtId: 97501, date: '2023-07-02', time: '12:00', durationSec: 1200, distanceKm: 4, takeoff: 'Prøveheia', startId: 9975001, cls: 'PG', starts: 1 }]));
+  await page.evaluate(() => { location.hash = '#/klubb'; location.hash = '#/klubb/alle'; });
+  await expect(page.locator('#cyear')).toHaveValue('alle');
+  await expect(page.locator('.kpis .kpi').first()).toContainText('alle år');
+  const all = +(await page.locator('.kpis .kpi .kpi-v').first().textContent()).replace(/\D/g, '');
+  await expect(page.locator('svg[aria-label^="Turer per år"]')).toHaveAttribute('aria-label', /2023: 1 turer.*2025: 2\d turer/);
+  await expect(page.locator('#xtops').locator('..').locator('h2')).toContainText('alle år');
+  await page.locator('#cyear').selectOption('2025');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/klubb/2025');
+  await expect(page.locator('.kpis .kpi .kpi-v').first()).not.toHaveText(String(all));
+  await expect(page.locator('svg[aria-label^="Turer per år"]')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
