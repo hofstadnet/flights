@@ -336,7 +336,7 @@ async function pageClubPilots(pid, arg2) {
     Store.members.pilots().then((r) => r.pilots).catch(() => [])]);
   if (stale()) return;
   const clubSel = clubs.length < 2 ? '' : `<select id="xclub" aria-label="Klubb"><option value="">Alle klubber</option>${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === club ? 'selected' : ''}>${esc(c.short)} · ${esc(c.name)} (${num(c.pilots)})</option>`).join('')}</select>`;
-  const head = `${tabs}<header class="page-head"><h1>Piloter</h1><span class="muted">klubbpilotene fra ${EXT_NAME} er bare synlige for deg</span><span class="sp"></span>${clubSel}<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot ${EXT_NAME}</a></header>`;
+  const head = `${tabs}<header class="page-head"><h1>Piloter</h1><span class="muted">${Store.me?.extRead ? `klubbpilotene fra ${EXT_NAME}, hentet av eieren (bare lesing)` : `klubbpilotene fra ${EXT_NAME}, synlige for deg og de som har fått klubbturene i Konto`}</span><span class="sp"></span>${clubSel}${Store.me?.extRead ? '' : `<a class="btn sm" href="#/klubbpiloter/avvik">Avvik mot ${EXT_NAME}</a>`}</header>`;
   // Brukerne av Flylogg øverst, så alle pilotene finnes på én side
   const usersCard = users.length ? `<section class="card flush"><div class="card-head pad"><h2>I Flylogg</h2><span class="sp"></span><span class="muted small">brukerne som viser statistikken sin for deg</span></div><div class="hscroll" id="plist">${usersTable(users)}</div></section>` : '';
   if (!pilots.length) {
@@ -396,17 +396,18 @@ async function pageClubPilots(pid, arg2) {
     const T = list.reduce((a, p) => ({ n: a.n + p.n, sec: a.sec + p.sec, km: a.km + (p.km || 0) }), { n: 0, sec: 0, km: 0 });
     const mh = mHide(ps.sort);
     const link = (p) => esc(`#/klubbpiloter/${p.id}` + (st.pyear ? '/' + st.pyear : '') + (st.pcls !== 'alle' ? '?klasse=' + st.pcls : ''));
-    const row = (p) => `<tr class="${p.hidden ? 'muted' : ''}" data-pname="${esc([p.name, ...p.aliases.map((a) => a.name)].join(' ').toLowerCase())}"><td data-m="v">${cbx(`data-ph="${esc(p.id)}" ${p.hidden ? '' : 'checked'} title="Ta med i statistikk og sammenligning" aria-label="Ta med ${esc(p.name)} i statistikken"`)}</td>
+    const ro = !!Store.me?.extRead; // leser bare: ingen avkrysning for statistikken og ingen sletting
+    const row = (p) => `<tr class="${p.hidden ? 'muted' : ''}" data-pname="${esc([p.name, ...p.aliases.map((a) => a.name)].join(' ').toLowerCase())}">${ro ? '' : `<td data-m="v">${cbx(`data-ph="${esc(p.id)}" ${p.hidden ? '' : 'checked'} title="Ta med i statistikk og sammenligning" aria-label="Ta med ${esc(p.name)} i statistikken"`)}</td>`}
         <td data-m="a" data-go><a href="${link(p)}">${esc(p.name)}</a>${p.aliases.length ? ` <span class="muted" title="Flere ${EXT_NAME}-kontoer">+${p.aliases.length}</span>` : ''}</td><td>${(p.clubs?.length ? p.clubs : p.club ? [p.club] : []).map((c) => `<span title="${esc(c.name || '')}">${esc(c.short)}</span>`).join(', ')}</td>
         <td class="r" data-m="b" data-u="${p.n === 1 ? 'tur' : 'turer'}">${num(p.n)}</td><td class="r${mh('days')}" data-u="${p.days === 1 ? 'dag' : 'dager'}">${num(p.days)}</td><td class="r" data-u="timer">${hours(p.sec)}</td><td class="r" data-u="km">${p.km ? num(p.km, 0) : ''}</td>
         <td class="r${mh('maxSec')}" data-l="Lengste">${p.maxSec ? fmtDur(p.maxSec) : ''}</td><td class="r${mh('maxKm')}" data-l="Maks" data-u="km">${p.maxKm ? num(p.maxKm, 1) : ''}</td><td class="r${mh('sites')}" data-u="${p.sites === 1 ? 'sted' : 'steder'}">${num(p.sites)}</td>
         <td class="r${mh('saved')}" data-l="Spor">${num(p.saved)} / ${num(p.tracks)}</td><td class="nowrap${mh('first')}" data-l="Første">${extDate(p.first)}</td><td class="nowrap" data-l="Siste">${extDate(p.last)}</td>
-        <td class="nowrap" data-m="end"><a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a> <button class="btn sm" data-pdel="${esc(p.id)}">Slett</button></td></tr>`;
+        <td class="nowrap" data-m="end"><a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>${ro ? '' : ` <button class="btn sm" data-pdel="${esc(p.id)}">Slett</button>`}</td></tr>`;
     const first = window.scrollY > 200 && $('#ptbl tbody') ? list.length : LIST_FIRST;
     appState.drawing++;
     $('#ptbl').innerHTML = !list.length ? `<p class="muted pad">Ingen av pilotene har turer i utvalget (${esc(what)}).</p>` : `
       <p class="muted small pad2">${num(list.length)} ${list.length === 1 ? 'pilot' : 'piloter'} · ${num(T.n)} turer · ${hours(T.sec)} timer${T.km ? ` · ${num(T.km, 0)} km` : ''}${narrowed ? ` i utvalget (${esc(what)})` : ''}.${plist.length > list.length ? ` ${num(plist.length - list.length)} uten turer i utvalget vises ikke.` : ''} Klikk på en kolonne for å sortere.</p>
-      <div class="hscroll"><table class="tbl small rows"><thead><tr><th>Vis</th>${sortHead(PCOLS, ps, 'ps')}<th></th></tr></thead><tbody>
+      <div class="hscroll"><table class="tbl small rows"><thead><tr>${ro ? '' : '<th>Vis</th>'}${sortHead(PCOLS, ps, 'ps')}<th></th></tr></thead><tbody>
       ${list.slice(0, first).map(row).join('')}
       </tbody></table></div>`;
     if (list.length > first) drawRest($('#ptbl tbody'), list, first, row, search);
@@ -517,7 +518,7 @@ async function pageClubPilot(pid, yearArg) {
   view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Piloter</a></div>
       <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1>
       <p class="pclubs muted">${clubsLine}</p></div>
-      <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
+      <div class="actions">${yearSel}${clsSel}${p ? `${Store.me?.extRead ? '' : '<button class="btn sm" id="prefetch">Hent turlista på nytt</button> '}<a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
     <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
     <section class="kpis">
       ${kpi('Turer', num(T.n), `${num(T.starts)} starter · ${num(T.dates.size)} flydager`)}
@@ -540,7 +541,7 @@ async function pageClubPilot(pid, yearArg) {
           <b>Land:</b> ${byLand.map(([k, x]) => `${esc(k)} <span class="muted">${num(x.n)}</span>`).join(' · ') || '–'}</p></section>
     </div>
     <section class="card flush"><div class="card-head pad"><h2>Turer</h2><span class="sp"></span><span class="muted small">Klikk på en kolonne for å sortere</span></div><div id="ptrips"></div></section>
-    ${p ? `<section class="card"><h2>Kontoer</h2><div class="small">${p.aliases.length ? `<p>Slått sammen med: ${p.aliases.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} (${EXT_NAME} ${esc(a.extId)}) ↗</a> <button class="btn sm" data-unmerge="${esc(a.id)}">Skill ut</button>`).join(' · ')}</p>` : ''}
+    ${p && !Store.me?.extRead ? `<section class="card"><h2>Kontoer</h2><div class="small">${p.aliases.length ? `<p>Slått sammen med: ${p.aliases.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} (${EXT_NAME} ${esc(a.extId)}) ↗</a> <button class="btn sm" data-unmerge="${esc(a.id)}">Skill ut</button>`).join(' · ')}</p>` : ''}
         <p><label>Samme person som <select id="pmerge"><option value="">Velg pilot …</option>${pilots.filter((x) => x.id !== p.id).sort((a, b) => a.name.localeCompare(b.name, 'nb')).map((x) => `<option value="${esc(x.id)}">${esc(x.name)} (${num(x.n)} turer)</option>`).join('')}</select></label>
         <button class="btn sm" id="pmergebtn">Slå sammen</button></p><p class="muted">Turene til piloten du velger, flyttes hit, og senere hentinger fra den kontoen havner også her.</p>
         ${Store.me?.owner && IN_APP ? `<p class="muted">Turene gis til en bruker på Flyloggs egen adresse. ${ownOnly(location.hash, 'Åpne der', 'small')}</p>` : Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
@@ -608,7 +609,7 @@ async function pageClubPilot(pid, yearArg) {
   airTogether(l.filter((f) => f.date && f.time).map(asFlight)).then((tg) => { if (stale()) return; together = tg; renderTrips(); }, () => { if (stale()) return; together = new Map(); renderTrips(); });
   $('#pyr').onchange = (e) => { location.hash = to(years.find((y) => y === e.target.value) || '', cls); };
   if ($('#pkl')) $('#pkl').onchange = (e) => { location.hash = to(year, classes.find((c) => c === e.target.value) || ''); };
-  if (!p) return;
+  if (!p || Store.me?.extRead) return; // den som bare leser, har ingen knapper for kontoene
   if ($('#plink')) {
     // Brukerne som har logget inn. Tilgang gis i Konto, og personen finnes her først etter første innlogging.
     Store.members.users().then(({ users }) => {
@@ -759,7 +760,9 @@ async function pageSource() {
         <span class="muted small" id="fldbn"></span></p>
       <div id="flsug"></div>
       <p class="muted small">Bokmerket henter også detaljene fra hver startstedsside (region, startretninger, lenke, foto og høydeforskjellen som er skrevet inn der), for alle startstedene i databasen. Første gang tar det flere timer; stopper det, fortsetter neste kjøring der det slapp.</p>
-      <h3>Klubbenes turer</h3>
+      ${Store.me?.extRead ? `<h3>Klubbenes turer</h3>
+      <p class="muted small">Klubbturene hentes av eieren av Flylogg. Du kan se dem, men ikke endre eller slette dem. Bokmerket henter bare dine egne turer.</p>
+      <p><a class="small" href="#/klubbpiloter">Se klubbpilotene →</a></p>` : `<h3>Klubbenes turer</h3>
       <p class="muted small" id="flclubn">Henter klubbene …</p>
       <div id="flclubs"></div>
       <p><a class="small" href="#/klubbpiloter">Se klubbpilotene →</a></p>
@@ -772,8 +775,8 @@ async function pageSource() {
         Første gang hentes hele historikken til hver pilot (alle sider, alle år og land). Senere hentes bare nye turer fra klubbens turliste,
         og hele historikken til nye piloter. Bare de avhukede klubbene får pilotene og turlistene sine hentet, så huk av alle for å få alle pilotene.
         Sporene hentes for alle turene som er lagret, også fra klubber du har fjernet valget på, høyst 20 000 per kjøring, klubbpilotene og de nyeste først.
-        Kommentarene tas ikke med. Bare du ser dem, og de er aldri med i det åpne API-et.
-        Første gang tar det lang tid med mange klubber. Lukker du vinduet, fortsetter bokmerket der det slapp neste gang.</p>
+        Kommentarene tas ikke med. Bare du og de som har fått «Klubbturene i Flylogg» i Konto, ser dem, og de er aldri med i det åpne API-et.
+        Første gang tar det lang tid med mange klubber. Lukker du vinduet, fortsetter bokmerket der det slapp neste gang.</p>`}
       <p class="muted small">Bokmerket kjører på ${EXT_NAME} i din egen økt, også for private turer, og flyloggen ser aldri innloggingen din.
         Det laster ned eksporten med alle turene, og henter bare de startstedene og sporene (KML) som mangler her.
         ${EXT_NAME} har ikke noe API ennå, så dette er en midlertidig løsning. Vinge, klasse og startsted fra ${EXT_NAME} er fasit.</p>
@@ -781,7 +784,7 @@ async function pageSource() {
     <div id="flold"></div><div id="flown"></div><div id="flres"></div>`;
   $('#flbm').setAttribute('href', code);
   if ($('#flbmfull')) $('#flbmfull').setAttribute('href', full);
-  Store.ext.clubs().then(renderFlClubs).catch(() => renderFlClubs([]));
+  if (!Store.me?.extRead) Store.ext.clubs().then(renderFlClubs).catch(() => renderFlClubs([]));
   const xsLeft = pageToken();
   const xsCount = () => ExtStats.count().then((c) => {
     if (xsLeft() || !$('#xsn')) return;
@@ -793,8 +796,7 @@ async function pageSource() {
     return ExtStats.run({ stop: xsLeft, onProgress: (n) => { if (!xsLeft() && $('#xsn')) $('#xsn').textContent = `Analyserer … ${num(n)} spor så langt.`; } })
       .then(xsCount).catch((e) => { if ($('#xsn')) $('#xsn').textContent = 'Analysen stoppet: ' + e.message; });
   };
-  $('#xsgo').onclick = xsRun;
-  xsCount();
+  if ($('#xsgo')) { $('#xsgo').onclick = xsRun; xsCount(); }
   $('#fldb').onchange = (e) => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flDb: e.target.value }); };
   Store.flSites.stats().then((st) => { if ($('#fldbn')) $('#fldbn').textContent = st.total ? `${num(st.total)} startsteder fra ${st.countries.length} land i databasen nå.` : 'Databasen er tom.'; })
     .catch(() => { if ($('#fldbn')) $('#fldbn').textContent = 'Fikk ikke telt startstedene i databasen nå. Prøv igjen senere.'; });

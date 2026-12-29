@@ -12,6 +12,7 @@
 // - startretning, termikk og flytid per startsted (GET /ext/track-stats/site, siteSummary under)
 
 import { MOVING } from './ext.js';
+import { viewSeen } from './extview.js';
 
 export function extStatsSchema(db) {
   return db.prepare('CREATE TABLE IF NOT EXISTS ext_track_stats (owner TEXT NOT NULL, id TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER, PRIMARY KEY (owner, id)) WITHOUT ROWID').run();
@@ -92,7 +93,7 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
       FROM json_each(?2) n CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = n.value
       JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
       JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
-      WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL
+      WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL${viewSeen(me)}
       ORDER BY f.date DESC LIMIT ?3`).bind(me.id, JSON.stringify(ids), MAX_SITE_ROWS).all();
     return h.json({ ...siteSummary(results), limit: results.length >= MAX_SITE_ROWS ? MAX_SITE_ROWS : null });
   }

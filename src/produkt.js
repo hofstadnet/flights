@@ -9,6 +9,7 @@
 import { loadSources, pick } from './sources.js';
 import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
+import { extOf, viewSeen } from './extview.js';
 import { displayNames } from './startnames.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
@@ -100,10 +101,11 @@ async function clubTodayCard(env, me, sites, today) {
   let hasExt = false;
   try {
     const { db } = await extDb(env);
-    hasExt = !!await db.prepare('SELECT 1 FROM ext_pilots WHERE owner = ?1 AND scope IS NULL LIMIT 1').bind(me.id).first();
+    const xo = extOf(env, me);
+    hasExt = !!await db.prepare('SELECT 1 FROM ext_pilots WHERE owner = ?1 AND scope IS NULL LIMIT 1').bind(xo.id).first();
     if (hasExt) {
       const { results } = await db.prepare(`SELECT f.pilot_id, f.takeoff, f.km, p.linked_user FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
-        WHERE f.owner = ?1 AND f.date = ?2 AND f.copy_of IS NULL AND p.hidden = 0 AND p.scope IS NULL`).bind(me.id, today).all();
+        WHERE f.owner = ?1 AND f.date = ?2 AND f.copy_of IS NULL AND p.hidden = 0 AND p.scope IS NULL${viewSeen(xo)}`).bind(xo.id, today).all();
       for (const r of results) add(text(r.takeoff) || 'Ukjent startsted', r.linked_user ? 'u:' + r.linked_user : 'x:' + r.pilot_id, r.km);
     }
   } catch { /* uten klubbdata vises bare turene i Flylogg */ }
@@ -242,7 +244,8 @@ export async function search(env, me, q) {
     .map((u) => ({ kind: 'pilot', label: text(u.full_name || u.name), sub: join('Pilot i Flylogg', text(u.club_short, 20)), href: '#/piloter/' + encodeURIComponent(u.id) }));
   try {
     const { db } = await extDb(env), linked = new Set(seen.map((u) => u.id));
-    const { results } = await db.prepare(`SELECT id, name, linked_user FROM ext_pilots WHERE owner = ?1 AND hidden = 0 AND merged_into IS NULL AND scope IS NULL`).bind(me.id).all();
+    const xo = extOf(env, me);
+    const { results } = await db.prepare(`SELECT id, name, linked_user FROM ext_pilots WHERE owner = ?1 AND hidden = 0 AND merged_into IS NULL AND scope IS NULL${viewSeen(xo, '')}`).bind(xo.id).all();
     for (const p of results) {
       if ((p.linked_user && linked.has(p.linked_user)) || !/^fl-\d{1,9}$/.test(p.id) || !norm(p.name).includes(v)) continue;
       piloter.push({ kind: 'pilot', label: text(p.name), sub: 'Klubbpilot', href: '#/klubbpiloter/' + p.id });

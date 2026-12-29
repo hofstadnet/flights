@@ -105,3 +105,20 @@ test('profilen til en klubbpilot viser klubben, med lenke til klubbsiden', async
   expect(await page.evaluate(() => Store.LS.get('prefs', {}).clubSrc)).toBe('x');
   expect(problems).toEqual([]);
 });
+
+test('en tur uten startsted hos kilden og med flere starter sier det, i lista og på turen', async () => {
+  await page.setViewportSize(WIDE);
+  await page.evaluate(async () => {
+    await Store.ext.import([{ extId: 97501, name: 'Prøvepilot Alfa', flClub: 9975 }],
+      [{ tripId: 9750099, pilotExtId: 97501, date: '2025-06-30', time: '13:50', durationSec: 12600, distanceKm: 3, takeoff: null, startId: null, cls: 'PG', starts: 10 }]);
+    location.hash = '#/klubb'; location.hash = '#/klubb/2025';
+  });
+  const first = page.locator('#xrecentt tbody tr').first();
+  await expect(first.locator('a[href="#/tur/x-9750099"]')).toHaveCount(1);
+  await expect(first).toContainText('Startsted ikke oppgitt');
+  await expect(first).toContainText('3 t 30 min / 10 starter');
+  await first.locator('a[href="#/tur/x-9750099"]').click();
+  await expect(page.locator('#view .facts')).toContainText('Startsted ikke oppgitt');
+  await expect(page.locator('#view .facts')).toContainText('samlet for 10 starter, ført uten spor');
+  expect(problems).toEqual([]);
+});
