@@ -16,6 +16,10 @@ Eieren sa ja til denne dataflyten 25.12.2026.
 - Sammendraget sendes aldri i `/api/v1` eller `/api/mcp`. I værtjenesten ser bare eieren det (beslutning 0014 der).
 - Først gjaldt det bare Kråbøl (`KLAFF_SITES`). Fra 28.12.2026, etter at prøven på Kråbøl var klar (960 dager, seks
   sesonger), også Sollifjellet, Bjerkvik og fire av de mest brukte startstedene. Flere legges til noen få om gangen.
+- Fra 29.12.2026 sendes også bare antall piloter per flysted og dag de siste 30 dagene, for alle flystedene med
+  startsted hos kilden (`WxApi.importFitDays`, `fitDaysJob` i `src/klaff.js`). Det er fasiten for hvor ofte «Kan det
+  passe nå?» treffer (beslutning 0020 i wx). Det som vises på kortet, er summen for alle stedene, aldri ett sted eller
+  én dag.
 
 ## Konsekvenser
 - Værtjenesten kan lære av klubbturene og sjekke poengene sine mot det som ble fløyet dagen etter.

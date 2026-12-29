@@ -58,3 +58,24 @@ test('jobben sender én gang i døgnet, og venter når værtjenesten mangler met
   await assert.rejects(klaffJob(down, ext, { now: now + 864e5, sites: ['9001'] }), /nede/);
   assert.equal(await klaffJob({ DB: main }, ext, { now }), 'værtjenesten mangler');
 });
+
+test('flydagene til «Kan det passe nå?»: antall piloter per flysted og dag siste 30 dager, én gang i døgnet', async () => {
+  const { ext, main } = await setup();
+  const { fitDays, fitDaysJob } = await import('../../src/klaff.js');
+  main.raw.exec('CREATE TABLE site_texts (site TEXT PRIMARY KEY, url TEXT NOT NULL, data TEXT)');
+  main.raw.prepare("INSERT INTO site_texts (site, url, data) VALUES ('testfjellet', 'https://example.invalid/a', ?), ('uten', 'https://example.invalid/b', '{}')").run(JSON.stringify({ startIds: ['9001'] }));
+  ext.raw.exec('CREATE TABLE IF NOT EXISTS ext_sync (owner TEXT PRIMARY KEY, club_id TEXT NOT NULL, country_id TEXT NOT NULL)');
+  ext.raw.exec("INSERT INTO ext_sync (owner, club_id, country_id) VALUES ('eier', '1', '160')");
+  const now = Date.UTC(2025, 5, 20);
+  const list = await fitDays(main, ext, { now });
+  assert.deepEqual(list, [{ takeoff: 'testfjellet', days: [{ date: '2025-06-01', pilots: 2 }, { date: '2025-06-02', pilots: 1 }] }]);
+  assert.doesNotMatch(JSON.stringify(list), /fl-p|fl-\d|eier|Testfjellet/);
+  assert.deepEqual(await fitDays(main, ext, { now: Date.UTC(2025, 8, 1) }), [{ takeoff: 'testfjellet', days: [] }], 'eldre enn 30 dager er ikke med');
+  const sent = [];
+  const env = { DB: main, WX: { importFitDays: async (x) => { sent.push(x); return { sites: x.length, days: 2 }; } } };
+  assert.equal(await fitDaysJob(env, ext, { now }), '1 steder og 2 dager sendt');
+  assert.match(await fitDaysJob(env, ext, { now: now + 3600e3 }), /allerede/);
+  assert.equal(sent.length, 1);
+  const missing = { DB: main, WX: { importFitDays: async () => { throw new Error('The RPC receiver does not implement the method "importFitDays".'); } } };
+  assert.equal(await fitDaysJob(missing, ext, { now: now + 864e5 }), 'venter på værtjenesten');
+});

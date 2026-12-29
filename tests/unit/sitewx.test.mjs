@@ -1,7 +1,7 @@
 // Været nå på stedssiden (src/sitewx.js), med oppdiktede stasjoner og kameraer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trimNow, siteWxRoutes, trimFit } from '../../src/sitewx.js';
+import { trimNow, siteWxRoutes, trimFit, trimTrack } from '../../src/sitewx.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const iso = (minAgo) => new Date(NOW - minAgo * 60e3).toISOString();
@@ -107,4 +107,15 @@ test('API-et sender bare stedet til Været og sier fra når det ikke svarer', as
   assert.deepEqual(await (await siteWxRoutes({ WX: { takeoffFit: async () => { throw new Error('nede'); } } }, '/sitewx/fit', url('site=a'), h)).json(), { down: true });
   assert.deepEqual(await (await siteWxRoutes({}, '/sitewx/fit', url('site=a'), h)).json(), { down: true });
   assert.deepEqual(await (await siteWxRoutes({ WX: { takeoffFit: async () => null } }, '/sitewx/fit', url('site=a'), h)).json(), { fit: null });
+});
+
+test('trimTrack: bare tallene per ledetid og svar går videre', () => {
+  const cell = { days: 5, measured: 4, windy: 1, flown: 2, extra: 'x' };
+  const r = trimTrack({ since: '2026-12-30', windy_ms: 8, gusty_ms: 12, leads: { 1: { yes: cell, maybe: { days: -1 }, no: {} }, 0: null }, x: 'y' });
+  assert.deepEqual(r.leads['1'].yes, { days: 5, measured: 4, windy: 1, flown: 2 });
+  assert.deepEqual(r.leads['1'].maybe, { days: 0, measured: 0, windy: 0, flown: 0 });
+  assert.deepEqual(r.leads['0'].no, { days: 0, measured: 0, windy: 0, flown: 0 });
+  assert.equal(r.x, undefined);
+  assert.equal(trimTrack(null), null);
+  assert.equal(trimFit(FIT).track, null, 'uten track fra Været');
 });
