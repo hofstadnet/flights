@@ -1493,3 +1493,13 @@ details.hn-fold { overflow-x: auto; }
   background: rgba(15,35,48,.85); color: #fff; border-radius: 12px; padding: 8px 14px; font-size: 13px; }
 .film-bar { width: 140px; height: 8px; accent-color: #C8F238; }
 @media (max-width: 600px) { .film-row { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Vingen i 3D på modellsiden (Klubb › Vinger › modellen) */
+.wingprev-box { position: relative; max-width: 640px; margin: 4px auto 0; }
+.wingprev-canvas { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: grab; border-radius: 10px; }
+.wingprev-canvas:active { cursor: grabbing; }
+.wcols { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 8px 0 4px; }
+.wcol { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface-2); color: var(--ink); cursor: pointer; }
+.wcol[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; font-weight: 600; }
+.wsw { display: inline-flex; border-radius: 4px; overflow: hidden; border: 1px solid rgba(0,0,0,.15); }
+.wsw i { display: block; width: 9px; height: 14px; }

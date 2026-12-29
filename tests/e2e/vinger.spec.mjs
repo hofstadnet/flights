@@ -79,7 +79,7 @@ test('vingen kan åpnes der den står: turlista og vingene på pilotsiden og tur
     trip(9741001, 97411, '2025-07-01', 'Ozone Zeolite 2 MS', 3600, 30), trip(9741002, 97411, '2025-07-02', 'Ukjent prøveduk', 600, 0)]);
   await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97411'; });
   const known = page.locator('#ptrips a.inlink', { hasText: 'Ozone Zeolite 2 MS' });
-  await expect(known).toHaveAttribute('href', /^#\/vinger\/[a-z0-9.-]+$/);
+  await expect(known).toHaveAttribute('href', /^#\/vinger\/[a-z0-9.-]+\?pilot=fl-97411$/);
   await expect(page.locator('#pwings a.inlink', { hasText: 'Ozone Zeolite 2 MS' })).toHaveCount(1);
   // En tekst som ikke finnes i registeret, står uten lenke
   await expect(page.locator('#ptrips a.inlink', { hasText: 'Ukjent prøveduk' })).toHaveCount(0);
@@ -88,5 +88,27 @@ test('vingen kan åpnes der den står: turlista og vingene på pilotsiden og tur
   // Turen fra kilden
   await page.evaluate(() => { location.hash = '#/tur/x-9741001'; });
   await expect(page.locator('#xwing a')).toHaveAttribute('href', /^#\/vinger\//);
+  expect(problems).toEqual([]);
+});
+
+test('modellsiden viser vingen i 3D i pilotens farger, og fargevalgene kan byttes', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  await page.evaluate((t) => Store.ext.import([{ extId: 97421, name: 'Prøvepilot Delta' }], t), [trip(9742001, 97421, '2025-08-01', 'Ozone Zeolite 2 ML', 3600, 30)]);
+  await page.evaluate(() => Store.setWingColor('fl-97421', 'ozone.zeolite-2', 'HIK-H'));
+  await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97421'; });
+  await page.locator('#pwings a.inlink', { hasText: 'Ozone Zeolite 2 ML' }).click();
+  await expect(page.locator('#wprev')).toBeVisible();
+  await expect(page.locator('#wprev canvas')).toHaveCount(1);
+  await expect(page.locator('#wprev-who')).toContainText('Prøvepilot Delta');
+  await expect(page.locator('#wprev-who')).toContainText('ML');
+  const pressed = page.locator('#wprev-cols button[aria-pressed="true"]');
+  await expect(pressed).toHaveText('HIK-H');
+  await page.locator('#wprev-cols button', { hasText: 'WRK-W' }).click();
+  await expect(pressed).toHaveText('WRK-W');
+  // Uten pilot: produsentens standard
+  await page.evaluate(() => { location.hash = '#/vinger/ozone.zeolite-2'; });
+  await expect(page.locator('#wprev-cols button[aria-pressed="true"]')).toHaveText('HRK-W');
+  await expect(page.locator('#wprev canvas')).toHaveCount(1);
   expect(problems).toEqual([]);
 });

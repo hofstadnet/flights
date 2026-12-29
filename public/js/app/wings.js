@@ -7,10 +7,16 @@ import { isMine } from './common.js';
 const wings = () => Store.wings();
 const wingById = (id) => wings().find((w) => w.id === id);
 // Vingen kan åpnes overalt der den står: lenke til modellen i vingeregisteret (Klubb › Vinger, #/vinger/<id>), som
-// startsteder og piloter. html er alt escapet. Uten modell står bare teksten.
+// startsteder og piloter. html er alt escapet. Uten modell står bare teksten. q gir hvem sin vinge det er, så modellsiden
+// viser den i pilotens farger: { pilot } for en klubbpilot, { vinge } for en egen vinge under Utstyr.
 const esc0 = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const wingModelHref = (id) => (id ? '#/vinger/' + encodeURIComponent(id) : '');
-const wingLink = (html, id) => (id ? `<a class="inlink" href="${esc0(wingModelHref(id))}" title="Vingen i vingeregisteret">${html}</a>` : html);
+const wingModelHref = (id, q) => {
+  if (!id) return '';
+  const p = new URLSearchParams(Object.entries(q || {}).filter(([, v]) => v));
+  const qs = p.toString();
+  return '#/vinger/' + encodeURIComponent(id) + (qs ? '?' + qs : '');
+};
+const wingLink = (html, id, q) => (id ? `<a class="inlink" href="${esc0(wingModelHref(id, q))}" title="Vingen i vingeregisteret">${html}</a>` : html);
 // Vingetekster (fritekst fra kilden eller fila) koblet til modellen i registeret på serveren, høyst 50 om gangen.
 // Svarene huskes mens siden er åpen. Gir et Map fra tekst til modell-id (eller null).
 const glideMatch = new Map();

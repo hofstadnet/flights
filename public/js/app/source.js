@@ -187,6 +187,9 @@ async function pageWing(id, tabs, stale) {
   const mine = wings().filter((x) => x.model === id);
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), '')}${kpi('Turer', num(tot.n), '')}${kpi('Flytid', hours(tot.sec) + ' t', '')}${kpi('Lengste tur', tot.km ? num(tot.km, 0) + ' km' : '–', '')}</section>
+    <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
+      <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
+      <p class="muted small">Forenklet modell etter målene og fargevalgene fra produsenten. Dra for å se den fra andre kanter.</p></section>
     ${mine.length ? `<p class="small">Du har ${mine.map((x) => `<a href="#/turer/vinge/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(', ')} under <a href="#/utstyr">Utstyr</a>.</p>` : ''}
     <section class="card flush"><div class="card-head pad"><h2>Pilotene</h2><span class="sp"></span><span class="muted small">fra ${EXT_NAME} · bare synlig for deg</span></div>
       ${ps.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Størrelse</th><th>Sist</th><th class="col3" hidden>Farge i 3D</th></tr></thead><tbody>
@@ -196,6 +199,7 @@ async function pageWing(id, tabs, stale) {
       </tbody></table></div>` : '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>'}
       <p class="muted small pad">Tallene gjelder turene der vingen er ført hos ${EXT_NAME}. Turer registrert flere ganger er telt én gang.</p></section>`;
   $$('tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a, select')) location.hash = tr.dataset.href; });
+  const prev = wingPreview(id, w, ps, mine, stale);
   // Fargen i 3D per pilot (bare eieren): produsentens fargevalg for modellen. Ukjent farge = produsentens standard.
   const [colors, shape] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null)]);
   if (stale() || !colors || !shape || shape.colorSrc === 'ingen') return;
@@ -207,9 +211,50 @@ async function pageWing(id, tabs, stale) {
     sel.append(new Option(`Standard (${names[0]})`, ''), ...names.map((n) => new Option(n, n)));
     if (cur && typeof cur === 'object') sel.append(new Option('Egne farger', '__own'));
     sel.value = typeof cur === 'string' && names.includes(cur) ? cur : cur ? '__own' : '';
-    sel.onchange = () => { if (sel.value === '__own') return; Store.setWingColor(td.dataset.c3, id, sel.value || null).then(() => toast('Fargen er lagret')).catch((e) => toast(e.message)); };
+    sel.onchange = () => { if (sel.value === '__own') return; Store.setWingColor(td.dataset.c3, id, sel.value || null).then(() => { toast('Fargen er lagret'); prev.then((pv) => pv && pv.pick(sel.value || names[0])); }).catch((e) => toast(e.message)); };
     td.append(sel);
   });
+}
+
+// Vingen i 3D øverst på modellsiden, med produsentens fargevalg som knapper. Kommer man fra en pilot (?pilot=) eller en
+// egen vinge (?vinge=), vises den i fargene og størrelsen til den. 3D-koden hentes først her (js/load3d.js), og siden
+// står uten kortet hvis den ikke kommer. Gir { pick(navn) } så fargen kan byttes fra tabellen, eller null.
+async function wingPreview(id, w, ps, mine, stale) {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const pilot = ps.find((p) => p.id === q.get('pilot')) || null, own = mine.find((x) => x.id === q.get('vinge')) || null;
+  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
+  const [shape] = await Promise.all([Store.wingShapes([item]).then((x) => x && x[0]).catch(() => null), load3D().catch(() => null)]);
+  const card = $('#wprev');
+  if (stale() || !shape || !window.View3D || !card) return null;
+  card.hidden = false;
+  const who = own ? own.name : pilot ? pilot.name || '' : '';
+  $('#wprev-who').textContent = [who, shape.size ? 'str. ' + shape.size : ''].filter(Boolean).join(' · ');
+  let v;
+  try { v = View3D.wingPreview($('#wprev-box'), { shape, color: shape.color }); } catch { card.hidden = true; return null; }
+  cleanup.push(() => v.dispose());
+  // Knappene: produsentens fargevalg, og pilotens egne farger først når de ikke er et av dem
+  const list = shape.colorSrc === 'ingen' ? [] : [...shape.colors];
+  if (shape.color && list.length && !list.some((c) => c.n === shape.color.n)) list.unshift({ ...shape.color, n: shape.color.n || 'Egne farger' });
+  const cols = $('#wprev-cols');
+  const btns = list.map((c) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'wcol'; b.setAttribute('aria-pressed', String(c.n === shape.color?.n));
+    const sw = document.createElement('span'); sw.className = 'wsw'; sw.setAttribute('aria-hidden', 'true');
+    // Fargene settes fra skriptet: CSP tillater ikke style-attributter i HTML
+    for (const hex of [...(c.c || []).slice(0, 3), c.u].filter(Boolean)) { const i = document.createElement('i'); i.style.background = hex; sw.append(i); }
+    b.append(sw, document.createTextNode(c.n));
+    b.onclick = () => pick(c.n);
+    cols.append(b);
+    return [c.n, b, c];
+  });
+  function pick(n) {
+    const hit = btns.find(([k]) => k === n);
+    if (!hit) return;
+    btns.forEach(([, b]) => b.setAttribute('aria-pressed', String(b === hit[1])));
+    v.set(hit[2]);
+  }
+  if (btns.length < 2) cols.hidden = true;
+  return { pick };
 }
 
 async function pageClubPilots(pid, arg2) {
@@ -462,7 +507,7 @@ async function pageClubPilot(pid, yearArg) {
     ([y, x]) => `<tr class="${y === year ? 'mine' : ''}"><td><a href="${esc(to(y, cls))}">${esc(y)}</a></td><td class="r">${num(x.n)}</td><td class="r">${num(x.dates.size)}</td><td class="r">${hours(x.sec)}</td><td class="r">${x.km ? num(x.km, 0) : ''}</td><td class="r">${x.maxSec ? fmtDur(x.maxSec) : ''}</td></tr>`,
     { foot: sum(TC, 'Alle år', year ? to('', cls) : '') });
   if (wings.length) sortTable('#pwings', [['k', 'Vinge'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['last', 'Siste']], wings, { sort: 'sec', dir: -1 },
-    ([k, x]) => `<tr><td>${wingLink(esc(k), wingOf.get(k))}</td><td class="r">${num(x.n)}</td><td class="r">${hours(x.sec)}</td><td class="nowrap">${extDate(x.last)}</td></tr>`, { limit: 8 });
+    ([k, x]) => `<tr><td>${wingLink(esc(k), wingOf.get(k), { pilot: pid })}</td><td class="r">${num(x.n)}</td><td class="r">${hours(x.sec)}</td><td class="nowrap">${extDate(x.last)}</td></tr>`, { limit: 8 });
   // Turene i utvalget, sortert på kolonnen du klikker på. De første 100 vises, og flere kan hentes fram.
   // Samme oppsett som Turer i menyen (flightTable i overview.js): dato og klokkeslett, gren, flysted, vinge, tid, starter
   // og km, og hele raden går til turen. Det som bare gjelder egne turer (synlighet, redigering, hull), er ikke med.
@@ -483,7 +528,7 @@ async function pageClubPilot(pid, yearArg) {
       ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
         <td>${f.cls ? catBadge(f.cls) : ''}</td>
         <td data-m="a">${siteCell(f)}</td>
-        <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${wingLink(esc(f.glider || '–'), wingOf.get(f.glider))}</td>
+        <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${wingLink(esc(f.glider || '–'), wingOf.get(f.glider), { pilot: pid })}</td>
         <td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r${mh('starts')}" data-l="Starter">${num(f.starts || 1)}</td>
         <td class="r" data-l="XC">${f.distanceKm ? num(f.distanceKm, 1) + ' km' : '–'}</td>
         <td class="r" data-u="samtidig">${together ? togetherCell(tgOf(f)) : '<span class="muted">…</span>'}</td>
