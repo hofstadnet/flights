@@ -2,7 +2,7 @@
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
 import { $, $$, esc, fmtDate, fmtDur, hours, nOf, num, view } from './base.js';
-import { LAUNCHES, SITE_IDS, loadSites, siteMain, siteName, startLabel } from './sites.js';
+import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain, siteName, startLabel } from './sites.js';
 import { liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
 import { creditsHtml } from './links.js';
 import { cleanup, pageToken } from './router.js';
@@ -13,7 +13,8 @@ import { ME_COLOR } from './day.js';
 // ---------- Kart: startstedene og turene i ett kart (#/kart?vis=mine|alle&ar=ÅÅÅÅ&omrade=klubb|mine|norge) ----------
 // Startstedene hentes for utsnittet (GET /flsites?bbox) og slås sammen i ruter når kartet er zoomet ut. Turene er de du
 // kan se (dine og de andre har delt med klubben eller alle), samlet per startsted, og sporene hentes først når få
-// turer er i utsnittet. Kartet starter i området rundt klubben, ikke hele landet.
+// turer er i utsnittet. For eieren tar «Alle turer» også med de hentede klubbturene (antall per startsted, uten spor),
+// uten turene som alt er i Flylogg. Kartet starter i området rundt klubben, ikke hele landet.
 const KART_TRACKS = 40; // høyst så mange spor i utsnittet, ellers bare startstedene
 const KART_TRACK_ZOOM = 10;
 const KART_DIR_ZOOM = 9; // startretningene vises fra dette zoomnivået, så de ikke ligger oppå hverandre når kartet er zoomet ut
@@ -69,14 +70,16 @@ async function pageMap() {
   if (stale()) return;
   const hp = new URLSearchParams(location.hash.split('?')[1] || '');
   const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
-  const state = { vis: hp.get('vis') === 'alle' ? 'alle' : 'mine', year: years.includes(hp.get('ar')) ? hp.get('ar') : '',
+  // Eieren ser klubbturene også, og starter med alle turene samlet; de andre starter med sine egne
+  const withExt = !!Store.me?.owner, defVis = withExt ? 'alle' : 'mine';
+  const state = { vis: ['alle', 'mine'].includes(hp.get('vis')) ? hp.get('vis') : defVis, year: years.includes(hp.get('ar')) ? hp.get('ar') : '',
     area: ['klubb', 'mine', 'norge'].includes(hp.get('omrade')) ? hp.get('omrade') : 'klubb' };
   const home = kartHome(all);
   const club = Store.me?.clubShort;
   view.innerHTML = `${pageTabs('steder', 'kart')}
     <header class="page-head"><div><h1>Kart</h1><div class="muted">Startsteder og turer${club ? ' · ' + esc(club) : ''}</div></div>
       <div class="kart-filters">
-        <div class="seg" id="kvis" role="group" aria-label="Turer"><button data-v="mine">Mine turer</button><button data-v="alle" title="Dine og turene andre har delt med deg">Alle jeg ser</button></div>
+        <div class="seg" id="kvis" role="group" aria-label="Turer"><button data-v="mine">Mine turer</button><button data-v="alle" title="${withExt ? 'Dine, de andre har delt med deg, og klubbturene' : 'Dine og turene andre har delt med deg'}">Alle turer</button></div>
         <select id="kyear" aria-label="År"><option value="">Alle år</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}</select>
         <select id="karea" aria-label="Område"><option value="klubb">${club ? 'Klubbens område' : 'Mitt område'}</option><option value="mine">Alle turene</option><option value="norge">Hele Norge</option></select>
       </div></header>
@@ -96,7 +99,9 @@ async function pageMap() {
   L.control.layers(null, { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, { collapsed: narrow }).addTo(map);
   liveAirspace(map, asLayer);
   mapFullscreen($('#kmap'), map, $('.kart-card'));
-  const note = (t) => { $('#knote').textContent = t; };
+  // Teksten under kartet: meldinger, ellers fordelingen for stedet du sist trykket på
+  let picked = '';
+  const note = (t) => { $('#knote').textContent = t || picked; };
 
   // Startstedene: kjente steder (registeret og dine egne) står fast; resten av startstedene hentes for utsnittet
   const known = SITE_IDS.map((id) => siteMain(id)).filter((m) => m && m.lat != null && !m.custom);
@@ -142,39 +147,62 @@ async function pageMap() {
   let shown = [];
   function pick() {
     shown = all.filter((f) => (state.vis === 'alle' || isMine(f)) && (!state.year || f.date.startsWith(state.year))).map((f) => ({ f, p: posOf(f) })).filter((x) => x.p);
-    const u = '#/kart' + (() => { const q = new URLSearchParams(); if (state.vis === 'alle') q.set('vis', 'alle'); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
+    const u = '#/kart' + (() => { const q = new URLSearchParams(); if (state.vis !== defVis) q.set('vis', state.vis); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
     if (location.hash !== u) history.replaceState(null, '', u);
     press($$('#kvis button'), (x) => x.dataset.v === state.vis);
-    $('#kwhat').textContent = `(${state.vis === 'alle' ? 'dine og delte turer' : 'dine turer'}, ${state.year || 'alle år'})`;
+    $('#kwhat').textContent = `(${state.vis === 'mine' ? 'dine turer' : withExt ? 'dine, delte og klubbturene' : 'dine og delte turer'}, ${state.year || 'alle år'})`;
     // Termikken fra turene i utvalget
     thermalsLayer.clearLayers();
     shown.flatMap(({ f }) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f }))).sort((a, b) => a.avg - b.avg).forEach((t) => {
       const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}`); m.options.renderer = canvas; m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
     });
   }
-  // Samlet per startsted (eller per punkt på ca. 1 km uten startsted), med antall turer
+  // Klubbturene per startsted hos kilden for året (bare eieren), uten turene som alt er i Flylogg. Hentes én gang per år.
+  const extTrips = [...new Set(all.map((f) => f.extRef?.tripId).filter((x) => x != null).map(String))];
+  const extCache = new Map();
+  let ext = [];
+  async function loadExt() {
+    if (!withExt || state.vis !== 'alle') { ext = []; return; }
+    const y = state.year;
+    if (!extCache.has(y)) extCache.set(y, Store.ext.siteStatsSkip(y, extTrips).catch((e) => { extCache.delete(y); note('Klubbturene kunne ikke hentes: ' + e.message); return []; }));
+    const list = await extCache.get(y);
+    if (y === state.year && state.vis === 'alle') ext = (list || []).filter((x) => x.lat != null && x.n > 0);
+  }
+  // Samlet per startsted (eller per punkt på ca. 1 km uten startsted), med antall turer. Klubbturene legges på det
+  // kjente flystedet innen 400 m, ellers på startstedet hos kilden.
   function drawFlights() {
     flightsLayer.clearLayers();
     const groups = new Map();
+    const add = (k, p, name) => { if (!groups.has(k)) groups.set(k, { l: [], ext: 0, pts: [], p, name }); return groups.get(k); };
     for (const x of shown) {
       const k = x.f.siteId && siteMain(x.f.siteId) ? 's:' + x.f.siteId : `p:${Math.round(x.p.lat * 100)},${Math.round(x.p.lon * 50)}`;
-      if (!groups.has(k)) groups.set(k, { l: [], p: x.f.siteId && siteMain(x.f.siteId)?.lat != null ? { lat: siteMain(x.f.siteId).lat, lon: siteMain(x.f.siteId).lon } : x.p, name: x.f.siteId ? siteName(x.f.siteId) : startLabel(x.f.launchName) || 'Ukjent startsted' });
-      groups.get(k).l.push(x);
+      add(k, x.f.siteId && siteMain(x.f.siteId)?.lat != null ? { lat: siteMain(x.f.siteId).lat, lon: siteMain(x.f.siteId).lon } : x.p, x.f.siteId ? siteName(x.f.siteId) : startLabel(x.f.launchName) || 'Ukjent startsted').l.push(x);
+    }
+    const launches = ext.length ? LAUNCHES.filter((x) => x.lat != null) : [];
+    for (const e of ext) {
+      const s = nearest(launches, e, 400);
+      const g = s && siteMain(s.site)?.lat != null ? add('s:' + s.site, { lat: siteMain(s.site).lat, lon: siteMain(s.site).lon }, siteName(s.site)) : add('x:' + e.startId, { lat: e.lat, lon: e.lon }, startLabel(e.name) || e.name || 'Ukjent startsted');
+      g.ext += e.n; g.pts.push({ lat: e.lat, lon: e.lon });
     }
     // Grupper som ville ligget oppå hverandre ved denne zoomen (under 40 skjermpunkter), slås sammen med den største
     const z = map.getZoom(), merged = [];
     for (const g of [...groups.values()].sort((a, b) => b.l.length - a.l.length)) {
       const pt = map.project([g.p.lat, g.p.lon], z);
       const m = merged.find((x) => x.pt.distanceTo(pt) < 40);
-      if (m) { m.l.push(...g.l); m.names.push(g.name); } else merged.push({ ...g, pt, l: [...g.l], names: [g.name] });
+      if (m) { m.l.push(...g.l); m.ext += g.ext; m.pts.push(...g.pts); m.names.push(g.name); } else merged.push({ ...g, pt, l: [...g.l], pts: [...g.pts], names: [g.name] });
     }
     for (const g of merged) {
       if (g.names.length > 1) g.name = `${g.names[0]} og ${nOf(g.names.length - 1, 'sted', 'steder')} til`;
-      const n = g.l.length, d = Math.round(Math.min(44, 20 + Math.sqrt(n) * 3)), mine = g.l.filter((x) => isMine(x.f)).length;
-      L.marker([g.p.lat, g.p.lon], { icon: L.divIcon({ className: 'kfl', html: `<span>${num(n)}</span>`, iconSize: [d, d] }), keyboard: false, zIndexOffset: 500, title: `${g.name}: ${nOf(n, 'tur', 'turer')}` })
-        .bindTooltip(`<b>${esc(g.name)}</b><br>${nOf(n, 'tur', 'turer')}${state.vis === 'alle' ? ` (${num(mine)} dine)` : ''} · ${hours(g.l.reduce((s, x) => s + (x.f.duration || 0), 0))} t`)
+      const n = g.l.length + g.ext, d = Math.round(Math.min(44, 20 + Math.sqrt(n) * 3)), mine = g.l.filter((x) => isMine(x.f)).length;
+      // Fordelingen: dine, delte (fra andre i Flylogg) og klubbturene
+      const parts = state.vis === 'alle' ? [[mine, 'dine'], [g.l.length - mine, 'delte'], [g.ext, 'klubbturer']].filter(([v]) => v > 0).map(([v, t]) => `${num(v)} ${t}`) : [];
+      const split = parts.length > 1 || g.ext ? ` (${parts.join(', ')})` : '';
+      const hrs = g.l.length ? ` · ${hours(g.l.reduce((s, x) => s + (x.f.duration || 0), 0))} t${g.ext ? ' i Flylogg' : ''}` : '';
+      L.marker([g.p.lat, g.p.lon], { icon: L.divIcon({ className: 'kfl', html: `<span>${num(n)}</span>`, iconSize: [d, d] }), keyboard: false, zIndexOffset: 500, title: `${g.name}: ${nOf(n, 'tur', 'turer')}${split}` })
+        .bindTooltip(`<b>${esc(g.name)}</b><br>${nOf(n, 'tur', 'turer')}${esc(split)}${hrs}`)
         .on('click', () => {
-          const b = L.latLngBounds(g.l.map((x) => [x.p.lat, x.p.lon])); b.extend([g.p.lat, g.p.lon]);
+          picked = `${g.name}: ${nOf(n, 'tur', 'turer')}${split}.`; note('');
+          const b = L.latLngBounds([...g.l.map((x) => [x.p.lat, x.p.lon]), ...g.pts.map((x) => [x.lat, x.lon])]); b.extend([g.p.lat, g.p.lon]);
           map.fitBounds(b.pad(0.5), { maxZoom: 13, padding: [40, 40] });
           if (map.getZoom() >= 13 && g.l.length > KART_TRACKS && g.p) note(`${nOf(g.l.length, 'tur', 'turer')} herfra. Velg et år for å se sporene.`);
         }).addTo(flightsLayer);
@@ -215,13 +243,14 @@ async function pageMap() {
   map.on('zoomend', () => drawFlights());
   map.on('moveend', () => { clearTimeout(t); t = setTimeout(() => { if (alive) { drawSites(); drawTracks(); } }, 250); });
   map.on('overlayadd', (e) => { if (e.layer === sitesLayer) drawSites(); if (e.layer === tracksLayer) drawTracks(); });
-  const redo = () => { pick(); drawFlights(); drawTracks(); };
+  const redo = () => { picked = ''; pick(); drawFlights(); drawTracks(); loadExt().then(() => { if (alive) drawFlights(); }); };
   $$('#kvis button').forEach((b) => b.onclick = () => { state.vis = b.dataset.v; redo(); if (state.area === 'mine') place(); });
   $('#kyear').onchange = (e) => { state.year = e.target.value; redo(); if (state.area === 'mine') place(); };
   $('#karea').onchange = (e) => { state.area = e.target.value; pick(); place(); };
   pick();
   place();
   drawFlights();
+  loadExt().then(() => { if (alive) drawFlights(); });
   if (!home && state.area === 'klubb') note('Ingen turer ennå. Kartet viser hele landet.');
 }
 

@@ -276,6 +276,8 @@
       wings: () => call('GET', '/ext/wings'), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
       fixWing: (text, id) => call('PUT', '/ext/wings-fix', { text, id }),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
+      // Det samme uten turene som alt er i Flylogg (exclude: tur-ID-ene hos kilden), til Kart
+      siteStatsSkip: (year, exclude) => call('POST', '/ext/site-stats', { year: year || null, exclude }).then((x) => x.sites),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = [], prevYear = []) => call('POST', '/ext/sync/done', { clubs, prevYear }),

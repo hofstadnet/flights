@@ -870,16 +870,24 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   }
   // Flysteder for klubbpilotene: per startsted hos kilden, med turer, starter, piloter, timer, siste tur og posisjon
   // (flystedsdatabasen, ellers anslaget fra sporene). ?club=<id> eller ?pilot=<id>. Uten filter: alle synlige klubbpiloter.
-  if (path === '/ext/site-stats' && m === 'GET') {
+  // POST /ext/site-stats { year?, exclude: [tur-ID hos kilden] }: det samme, uten turene som alt er i Flylogg (Kart: «Alle
+  // turer» teller hver tur én gang). Høyst 20 000 ID-er.
+  const post = path === '/ext/site-stats' && m === 'POST' ? await h.readBody(req, 4e5) : null;
+  if (post && !Array.isArray(post.exclude ?? [])) return h.err(400, 'exclude må være en liste');
+  if (path === '/ext/site-stats' && (m === 'GET' || post)) {
+    const q = post ? new URLSearchParams(/^\d{4}$/.test(String(post.year || '')) ? { year: String(post.year) } : {}) : url.searchParams;
+    const skip = post ? [...new Set((post.exclude || []).slice(0, 20000).map((x) => String(x).replace(/^fl-/, '')).filter((x) => /^[A-Za-z0-9_]{1,40}$/.test(x)).map((x) => 'fl-' + x))] : [];
     const args = [me.id];
     let where = 'f.owner = ?1';
-    if (/^\d{1,6}$/.test(url.searchParams.get('club') || '')) { args.push(url.searchParams.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.id IN ${IN_CLUB(args.length)}`; }
-    else if (ID.test(url.searchParams.get('pilot') || '')) { args.push(url.searchParams.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
+    if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); where += ` AND p.hidden = 0 AND p.scope IS NULL AND p.id IN ${IN_CLUB(args.length)}`; }
+    else if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); where += ` AND f.pilot_id = ?${args.length}`; }
     else where += ' AND p.hidden = 0 AND p.scope IS NULL';
     // ?year=: bare turene det året («2024-00-00», ukjent måned og dag, hører også til 2024)
-    const yr = url.searchParams.get('year');
+    const yr = q.get('year');
     if (/^\d{4}$/.test(yr || '')) { args.push(yr + '-', +yr + 1 + '-'); where += ` AND f.date >= ?${args.length - 1} AND f.date < ?${args.length}`; }
-    const byYear = /^\d{4}$/.test(yr || '');
+    if (skip.length) { args.push(JSON.stringify(skip)); where += ` AND f.id NOT IN (SELECT value FROM json_each(?${args.length}))`; }
+    // Per tur når året er valgt eller noen turer skal holdes utenfor, ellers fra summene per pilot og startsted
+    const byYear = /^\d{4}$/.test(yr || '') || skip.length > 0;
     if (!byYear) await sums();
     const { results } = await db.prepare(!byYear ? `SELECT f.start_id AS sid, MAX(f.country_id) AS cid, MAX(f.name) AS name, SUM(f.n) AS n, SUM(f.starts) AS starts,
       COUNT(*) AS pilots, SUM(f.sec) AS sec, MAX(f.last) AS last FROM ext_pilot_sites f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id

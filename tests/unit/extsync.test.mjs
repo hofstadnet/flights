@@ -342,6 +342,13 @@ test('flystedene til klubbpilotene: per startsted, filtrert på klubb eller pilo
   assert.deepEqual(await stats({ club: '7', year: '2026' }), [['20', 1, 1, '2026-08-01', 68.2, true]]);
   assert.deepEqual(await stats({ club: '7', year: '2025' }), [['10', 2, 1, '2025-06-01', 68.1, false]]);
   assert.deepEqual(await stats({ year: '2024' }), []);
+  // POST (Kart, «Alle turer»): turene som alt er i Flylogg (tur-ID-en hos kilden), telles ikke to ganger
+  const skip = async (body) => (await extRoutes('/ext/site-stats', 'POST', { body }, env, new URL('https://flylogg.test/api/ext/site-stats'), me, h)).sites
+    .map((s) => [s.startId, s.n]).sort();
+  assert.deepEqual(await skip({ exclude: ['a', 'fl-b', 'ukjent'] }), [['20', 1], ['30', 1]]);
+  assert.deepEqual(await skip({ year: 2026, exclude: [] }), [['10', 1], ['20', 1]]);
+  assert.deepEqual(await skip({}), [['10', 2], ['20', 1], ['30', 1]]);
+  assert.equal((await extRoutes('/ext/site-stats', 'POST', { body: { exclude: 'fl-a' } }, env, new URL('https://flylogg.test/api/ext/site-stats'), me, h)).status, 400);
 });
 
 test('summene per pilot følger med når turer og spor kommer til, endres, flyttes og slettes', async () => {
