@@ -1079,16 +1079,24 @@ det vurderes på nytt mot beslutning 0004.
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
 - Stedssiden har to faner: «Info» og «Statistikk». Fra Flysteder og søket åpnes Info (`#/flysted/<id>?fane=info`),
   fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
-- Info for flysteder fra startstedsregisteret (`register`): ingressen og «Før du starter» øverst (teksten til hver fare
-  bak et trykk), kartet, og «Om stedet» med elementene på stedet: hver start (S1, S2 …) med en liten vindrose for
-  retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og gangrutene til start (G, G1 …): hver med navn, lengde, høydemeter, gangtid,
-  høydeprofil og GPX til nedlasting. Gangrutene står hele på kartet i hver sin farge med mørk kant, og et trykk på
-  navnet viser ruten på kartet.
-  Merkene er de samme på kartet, og hver start har vindretningene som sektorer rundt seg (grønn best, gul mulig, grå ikke
-  egnet, etter lista i registeret). Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
-  over starten som en tegning sett fra siden, som på flystedssiden: luftrommet som et bånd øverst med navn, klasse og
-  grense, terrenget med start og landing, og en pil fra starten opp til grensen med avstanden (fra den felles
-  luftromstjenesten). Så kommer opptil tre bilder. Bildene og webkamerabildene i «Nå» åpnes store over siden ved et trykk. Siden lenker ikke til registeret og nevner det ikke (eieren har laget begge). Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+- Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
+  1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
+     landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Under fanene står knapper som
+     hopper til delene.
+  2. Ingressen og «Nå» (værstasjonene og webkameraene ved stedet).
+  3. «Før du starter» med hele teksten for hver fare, ved siden av luftrommet over starten som en tegning sett fra
+     siden (luftrommet som et bånd med navn, klasse og grense, terrenget med start og landing, og en pil fra starten
+     opp til grensen med avstanden, fra den felles luftromstjenesten).
+  4. Et stort kart med forklaring under: startene (S1, S2 …) med vindretningene som sektorer (grønn best, gul mulig,
+     grå ikke egnet, etter lista i registeret), landingene (L1 …), parkeringene (P) og gangrutene, hele og i hver sin
+     farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
+  5. «Start og landing»: hver start med en liten vindrose, kategoriene og teksten, glidet til landing og landingene.
+     Resten av teksten om start og landing ligger bak et trykk.
+  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (bratte biter
+     over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på
+     navnet på en rute viser den på kartet.
+  7. Alle bildene fra registeret (høyst 8), som åpnes store over siden ved et trykk, og datoene for beskrivelsen.
+  Siden lenker ikke til registeret og nevner det ikke (eieren har laget begge). Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
   `GET /api/sitetext/img/<fil>.webp` bildene og `GET /api/sitetext/gpx?site=<id>&n=<nr>` GPX-filene, gjennom Workeren

@@ -1287,16 +1287,65 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .hn-konto-slot[hidden]{display:none}
 
 /* Teksten om flystedet fra startstedsregisteret og luftrommet over starten (siteText, siteAirspace i js/app/search.js) */
-.st-lead { max-width: 70ch; margin: 0 0 10px; }
+.st-lead { max-width: 70ch; margin: 0 0 14px; font-size: 16px; }
 .st-tabs { margin: 0 0 14px; }
-#st-info .grid2 { align-items: start; }
-#st-info .grid2 > div > .card, .st-left .card { margin: 0; }
-.st-left { display: grid; gap: 16px; align-content: start; }
-.st-left > :empty { display: none; }
-.st-haz { padding: 8px 12px; }
-.st-haz details { margin-top: 2px; }
-.st-haz summary { cursor: pointer; }
-.st-haz details p { margin: 2px 0 6px 16px; }
+/* Toppen: oversiktsbildet bak navnet når registeret har et, ellers som før. Bildet er et eget element (ingen style-attributter). */
+.st-head { position: relative; }
+.st-head-rose:empty { display: none; }
+.st-hero .st-head-rose { position: absolute; top: 16px; right: 16px; }
+.st-bigrose { width: 96px; height: 96px; display: block; }
+.st-bigrose-bg { fill: color-mix(in srgb, var(--surface) 88%, transparent); stroke: var(--rule); }
+.st-bigrose path { stroke: var(--rule); stroke-width: 0.4; fill: transparent; }
+.st-bigrose path.q-p { fill: #7CC242; }
+.st-bigrose path.q-m { fill: #F2C230; }
+.st-bigrose path.q-n { fill: color-mix(in srgb, var(--soft) 35%, transparent); }
+.st-bigrose-c { fill: var(--ink); }
+.st-bigrose text { font-size: 5px; font-weight: 700; fill: var(--soft); }
+.st-hero { min-height: 300px; border-radius: 18px; overflow: hidden; padding: 22px 24px; align-items: flex-end; isolation: isolate; color: #fff; }
+.st-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.st-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(6 20 30 / .82), rgb(6 20 30 / .25) 55%, rgb(6 20 30 / .05)); }
+.st-hero h1, .st-hero .crumbs, .st-hero .crumbs a, .st-hero .muted { color: #fff; }
+.st-hero .crumbs a { text-decoration-color: rgb(255 255 255 / .5); }
+.st-eyebrow { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; margin: 2px 0 6px; opacity: .9; }
+.st-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.st-chips li { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
+.st-hero .st-chips li { background: rgb(6 20 30 / .45); border-color: rgb(255 255 255 / .55); color: #fff; backdrop-filter: blur(4px); }
+/* Hopp til delene */
+.st-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.st-jump[hidden] { display: none; }
+.st-jump .chip { border: 1px solid var(--rule); cursor: pointer; font: inherit; font-size: 13px; padding: 4px 12px; }
+/* Delene i rekkefølge, to og to ved siden av hverandre på stor skjerm */
+#st-info > div:empty, .st-two > :empty { display: none; }
+#st-info > div, #st-info > section, .st-two > div > .card { margin: 0 0 16px; }
+.st-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
+.st-two > div > .card { margin: 0; }
+#st-info > .st-two { margin: 0 0 16px; }
+#st-info > .st-two:not(:has(> :not(:empty))) { display: none; }
+.st-bigmap { height: 440px; }
+@media (max-width: 700px) { .st-bigmap { height: 340px; } .st-hero { min-height: 240px; padding: 16px; } .st-bigrose { width: 72px; height: 72px; } }
+.st-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 14px 10px; font-size: 12px; color: var(--soft); }
+.st-legend:empty { display: none; }
+.st-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.st-lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #12354A; }
+.st-lg-s { background: #C8F238; }
+.st-lg-l { background: #fff; }
+.st-lg-p { background: #5B8DEF; }
+.st-lg-r { width: 18px; height: 5px; border-radius: 3px; border-width: 1px; background: #FF8A3D; }
+.st-lg-g1 { background: #3DD6FF; }
+.st-lg-g2 { background: #E05BFF; }
+.st-lg-sect { border-radius: 2px; border-width: 1px; }
+.st-lg-p1 { background: #7CC242; border-color: #7CC242; }
+.st-lg-m1 { background: #F2C230; border-color: #F2C230; }
+/* Før du starter: hele teksten, med samme farger som varselet */
+.st-haz { background: var(--warn-bg, #FFF3E8); color: var(--warn-t, #7A3E0E); box-shadow: inset 3px 0 0 var(--orange, #F08A24); }
+.st-haz h2 { display: flex; align-items: center; gap: 8px; color: inherit; }
+.st-haz-i { display: inline-flex; justify-content: center; align-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--orange, #F08A24); color: #fff; font-size: 14px; font-weight: 800; }
+.st-haz-one { margin: 8px 0 0; }
+.st-haz-one p { margin: 2px 0 0; font-size: 14px; }
+.st-glide { margin: 10px 0 4px; padding: 8px 12px; border-radius: 10px; background: var(--surface-3); font-size: 14px; }
+.st-glide span { color: var(--soft); }
+.st-drive { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.st-prof-steep { fill: none; stroke: #E5484D; stroke-width: 3; stroke-linecap: round; }
 .st-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
 .st-info > :empty { display: none; }
 .st-info .card { margin: 0; }
@@ -1333,7 +1382,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-more summary { cursor: pointer; color: var(--soft); }
 .st-more p, .st-fl p { margin: 4px 0; font-size: 14px; }
 .st-fl h3 { font-size: 15px; margin: 8px 0 4px; }
-.st-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.st-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr)); gap: 8px; margin: 8px 0 4px; }
 .st-photos figure { margin: 0; min-width: 0; }
 .st-photos img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
 .st-photos figcaption { font-size: 12px; color: var(--soft); }
@@ -1351,17 +1400,6 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-air-small { fill: var(--soft); font-size: 10.5px; }
 .st-air-launch { fill: #C8F238; stroke: #12354A; stroke-width: 2; }
 .st-air-landing { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
-#st-info .grid2:has(> #sttext:empty) { grid-template-columns: minmax(0, 1fr); }
-/* Smal skjerm: kartet, så teksten om stedet, så luftrom og bilder */
-@media (max-width: 1000px) {
-  #st-info .grid2 { gap: 16px; }
-  .st-left { display: contents; }
-  .st-left > .card { order: 1; }
-  #sttext { order: 2; }
-  #stair { order: 3; }
-  #stphotos { order: 4; }
-}
-
 /* =====================================================================
    Det felles toppfeltet og menyen fra fellespakken (js/shell.js, konto/shell/v1/shell.css).
    Før de er lagt inn, er elementene tomme og tar ingen plass i rammen. Når de er lagt inn (body.hn-shell), skjules

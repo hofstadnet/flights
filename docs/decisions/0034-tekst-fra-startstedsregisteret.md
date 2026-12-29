@@ -13,7 +13,8 @@ registeret, og registeret skal være som det er.
 - Workeren leser de offentlige sidene i registeret (`src/sitetext.js`), fordi registeret ikke har noe API. Adressene
   kommer fra `register.sites[].url` i oppsettet. Høyst 20 sider i timen, hver side én gang i døgnet.
 - Med: ingress, «Før du starter», start per retning, landing, adkomst, punktene på kartet, gangrutene (linje,
-  lengde, høydemeter, gangtid, høydeprofil og GPX), opptil tre bilder og datoene. Fra 29.12.2026 lenker siden ikke til
+  lengde, høydemeter, gangtid, høydeprofil og GPX), toppen (område, nøkkelfakta, oversiktsbilde), opptil åtte bilder og
+  datoene. Fra 29.12.2026 lenker siden ikke til
   registeret og nevner det ikke, fordi eieren har laget begge. Ikke med: vær, luftrom og flyaktivitet, som Været, luftromstjenesten og Flylogg
   har mer av, og skjemaet for å melde fra.
 - Kontroll: en side må ha stedsdataene (JSON) og ingressen. Mangler en av dem, beholdes den siste gode teksten, og
