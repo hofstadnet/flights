@@ -1466,8 +1466,9 @@ body.hn-shell .shell { display: block; }
 body.hn-shell .shell > .side, body.hn-shell #tabbar { display: none; }
 .app-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 18px; padding: 18px 14px 28px; color: var(--soft); font-size: 13px; }
 .app-foot a, .app-foot .link { color: var(--soft); }
-body.hn-shell .app-foot { margin-left: var(--hn-side-w, 232px); }
-@media (max-width: 860px) { body.hn-shell .app-foot { margin-left: 0; padding-bottom: calc(var(--hn-bottom-h, 64px) + 20px + env(safe-area-inset-bottom)); } }
+/* Like bred som innholdet (main), så Personvern står midt under siden og ikke midt i hele skjermen */
+body.hn-shell .app-foot { margin-left: var(--hn-side-w, 232px); max-width: 1480px; padding-left: 40px; padding-right: 40px; }
+@media (max-width: 860px) { body.hn-shell .app-foot { margin-left: 0; padding-left: 14px; padding-right: 14px; padding-bottom: calc(var(--hn-bottom-h, 64px) + 20px + env(safe-area-inset-bottom)); } }
 /* Det som står fast når siden rulles, havner under det felles toppfeltet, ikke bak det */
 body.hn-shell .tbl th { top: var(--hn-top-h, 56px); }
 body.hn-shell .hscroll .tbl th { top: 0; }
