@@ -888,7 +888,7 @@ function logTop(f) {
   savedFlight = null; appState.askHow = null;
   const notes = String(f.notes || '').trim(), lesson = String(f.lesson || '').trim(), miss = missingLog(f);
   return `<details class="logtop" id="logtop"${ask ? ' open' : ''}><summary class="card logsum"><span class="sr">Loggbok</span>
-      <span><b>Vinge</b>${wingLink(esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt'), wing?.model)}</span>
+      <span><b>Vinge</b>${wingLink(esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt'), wing?.model, { vinge: wing?.id })}</span>
       <span><b>Startsted</b>${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || 'Ukjent')}</span>
       <span><b>Synlighet</b>${visBadge(f)}</span>
       ${+f.rating ? `<span><b>Vurdering</b>${'★'.repeat(+f.rating)}</span>` : ''}${f.incident ? `<span><b>Hendelse</b>${esc(f.incident)}</span>` : ''}
@@ -943,7 +943,7 @@ function logbookCard(f, ask = false) {
 }
 function bindCommon(f, tr) {
   // Vingen fra kilden lenker til modellen i vingeregisteret når teksten kan kobles
-  if (f.ext && f.gliderInFile) matchGliders([f.gliderInFile]).then((m) => { const el = $('#xwing'), id = m.get(f.gliderInFile); if (el && id) el.innerHTML = wingLink(esc(f.gliderInFile), id); });
+  if (f.ext && f.gliderInFile) matchGliders([f.gliderInFile]).then((m) => { const el = $('#xwing'), id = m.get(f.gliderInFile); if (el && id) el.innerHTML = wingLink(esc(f.gliderInFile), id, { pilot: f.pilotId }); });
   const lb = $('#lb');
   if (lb) lb.onsubmit = async (e) => {
     e.preventDefault();
