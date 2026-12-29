@@ -118,7 +118,7 @@ Henting av turene krever et abonnement i appen. Uten det svarer appen 403, og fl
 ## Kilden
 
 «Kilden» er den andre flyloggen turene hentes fra. Den har ikke noe API ennå, så flyloggen henter
-turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der. Brukere og klubber (`#/brukere`) og Status for Flylogg (`#/status`) nås fra Admin i Konto, ikke fra Innstillinger, og hele arkivet med spor lastes ned med «Last ned alt ditt» i Konto.
+turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der. Brukere og klubber (`#/brukere`) nås fra Admin i Konto, og Status for Flylogg (`#/status`) fra kortet for Flylogg i Status › Avansert, som er den ene inngangen til driften; ingen av dem står under Innstillinger, og hele arkivet med spor lastes ned med «Last ned alt ditt» i Konto.
 
 - Bokmerket kjører hos kilden i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
   innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
@@ -638,7 +638,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   klubbpiloter, `all=1` gir alle.
 - «Sist aktiv» under Innstillinger › Brukere er kolonnen `users.last_seen`: ett tidspunkt som skrives over når
   brukeren gjør en forespørsel til API-et, høyst én gang i timen. Det er ingen logg over innlogginger.
-- Status (`#/status`, bare for eieren): `metrics_daily` har én måling per dag av størrelsen på databasen og sporlageret,
+- Status (`#/status`, bare for eieren, lenket fra Status › Avansert, som samler driften for alle delene; siden lenker tilbake øverst): `metrics_daily` har én måling per dag av størrelsen på databasen og sporlageret,
   turer, spor, piloter og brukere, tatt av cron (`src/status.js`). `metrics_api` har antall kall, feil og svartider per dag
   og del av API-et i 90 dager, uten bruker, IP eller adresse. Svartidene skrives noen sekunder etter kallet, så de siste
   kan mangle når Workeren stoppes.

@@ -129,6 +129,7 @@ async function pageStatus() {
   view.innerHTML = `
     <header class="page-head"><div><div class="crumbs"><a href="konto/admin">Admin</a> /</div><h1>Status</h1></div><span class="sp"></span>
       <span class="muted small">${now ? 'Målt ' + when(now.at) : 'Ikke målt ennå'}</span><button class="btn sm" id="stmeasure">Mål nå</button></header>
+    <p class="muted small">Driften for alle delene står samlet i <a href="https://status.hofstad.net/#/avansert" target="_blank" rel="noopener">Status › Avansert ↗</a>. Her står det bare Flylogg har i tillegg: klubbdataene, revisjonsloggen og «Mål nå».</p>
     ${broken.length ? `<p class="alert" role="alert">${broken.map((j) => `${esc(JOB_TEXT[j.id] || j.id)}: ${JOB_STATE[j.state][1].toLowerCase()}`).join(' · ')}. Se «Faste jobber» under.</p>` : ''}
     ${hot.length ? `<p class="alert" role="alert">Uvanlig mange feil: ${hot.map((k) => KIND[k].toLowerCase()).join(' og ')}. Se hvilke deler det gjelder under «Svartider siste 7 dager».</p>` : ''}
     ${now ? `<section class="kpis">
