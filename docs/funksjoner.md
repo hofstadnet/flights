@@ -1000,6 +1000,13 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   viser, og et klikk på en rad filtrerer lista på den gruppen. `#/turer/aar/<år>` viser turene i ett år. Valget av
   synlighet er foldet inn under «Hvem ser turene?».
 - **Utvikling** har grafene over tid (arbeidsstigning, glidetall, XC og tid i termikk) og termikktallene, se under.
+  Valget «Mine / Klubb / Alle» ved siden av perioden (`#/utvikling/<periode>?vis=klubb|alle`, standard Mine) viser
+  arbeidsstigning og XC over tid, turer, flytid, snittstig og lengste XC for klubbturene med analysert spor
+  (`GET /api/ext/track-stats/flights?from=&to=`, høyst de 5 000 nyeste, uten skjulte piloter og kopier, bare tall)
+  eller for alle turene du kan se, med dine tall ved siden av. Rådene, glidetallet og tid i termikk gjelder bare dine.
+  «Klubb» vises for eieren, den som har klubbturene i Konto, og den som har hentet klubbpiloter selv.
+- Oversikt viser dine turer, med en linje under tallene som går videre til det samme for klubben (samme år) og
+  Utvikling for alle.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -1486,6 +1493,8 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   Tida er samlet når en føring har flere starter («3 t 30 min / 10 starter», også på turen), og en tur uten startsted
   sier «Startsted ikke oppgitt». Startsteder som bare er tekst i klubblista hos kilden (uten lenke til registeret der,
   vanlig i utlandet), får navnet uten startsted-ID (`plainStart` i `src/extsync.js`), og raden tas med i rådataene.
+- Pilotsiden for en bruker (`#/piloter/<bruker>`) har «Turer per år» og et årsvalg (`?ar=<år>`, standard alle år) som
+  styrer tallene øverst og markerer året i tabellen per år. Startstedene gjelder alle år.
 - Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
   klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
   medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til
