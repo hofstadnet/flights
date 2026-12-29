@@ -26,28 +26,29 @@ import { matchGlider, modelById } from './wings.js';
 
 // Mønstre som flere modeller deler
 export const PATTERNS = {
-  // Ozone Zeolite 2: en Y midt på med stammen fram til framkanten, to striper fra bakkanten ved en tredjedel av spennet
-  // som deler seg framover, og en stripe langs framkanten ytterst mot tuppen
+  // Ozone Zeolite 2: en Y midt på med stammen bak til bakkanten, to striper fra framkanten ved en tredjedel av spennet
+  // som deler seg bakover, og en stripe langs bakkanten ytterst mot tuppen. Snudd 29.12. etter Ozones bilde ovenfra
+  // og Kristoffers flybilde: i Ozones 3/4-bilder er den indre kanten av buen framkanten.
   zeolite: [
-    { t: 'seg', z: 1, w: 0.15, p: [[0.035, 0], [0.035, 0.15], [0.19, 0.41]] },
-    { t: 'seg', z: 1, w: 0.15, p: [[0.52, 1], [0.52, 0.74], [0.41, 0.46]] },
-    { t: 'seg', z: 1, w: 0.15, p: [[0.6, 1], [0.6, 0.77], [0.69, 0.4]] },
-    { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.12], [0.985, 0.07]] },
+    { t: 'seg', z: 1, w: 0.15, p: [[0.035, 1], [0.035, 0.85], [0.19, 0.59]] },
+    { t: 'seg', z: 1, w: 0.15, p: [[0.52, 0], [0.52, 0.26], [0.41, 0.54]] },
+    { t: 'seg', z: 1, w: 0.15, p: [[0.6, 0], [0.6, 0.23], [0.69, 0.6]] },
+    { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.88], [0.985, 0.93]] },
   ],
-  // Ozone Alpina 4: én hovedfarge med et bølget bånd langs spennet (farge 2), med en spiss mot framkanten midt på og en
-  // mot bakkanten på hver halvdel, og en smal stripe (farge 3) langs framkantsiden av båndet. Speilet. Etter Ozones
+  // Ozone Alpina 4: én hovedfarge med et bølget bånd langs spennet (farge 2), med en spiss mot bakkanten midt på og en
+  // mot framkanten på hver halvdel, og en smal stripe (farge 3) langs baksiden av båndet. Speilet. Etter Ozones
   // tegning på modellsiden.
   alpina4: [
-    { t: 'poly', z: 1, p: [[-0.01, 0.12], [0.03, 0.25], [0.08, 0.4], [0.2, 0.48], [0.36, 0.52], [0.46, 0.56], [0.52, 0.66], [0.55, 0.8], [0.58, 0.66], [0.66, 0.56], [0.8, 0.52], [1.01, 0.5], [1.01, 0.7], [0.8, 0.72], [0.66, 0.76], [0.58, 0.86], [0.55, 1], [0.52, 0.86], [0.46, 0.76], [0.36, 0.72], [0.2, 0.68], [0.08, 0.6], [0.03, 0.45], [-0.01, 0.32]] },
-    { t: 'seg', z: 2, w: 0.06, p: [[-0.01, 0.12], [0.03, 0.25], [0.08, 0.4], [0.2, 0.48], [0.36, 0.52], [0.46, 0.56], [0.52, 0.66], [0.55, 0.8], [0.58, 0.66], [0.66, 0.56], [0.8, 0.52], [1.01, 0.5]] },
+    { t: 'poly', z: 1, p: [[-0.01, 0.88], [0.03, 0.75], [0.08, 0.6], [0.2, 0.52], [0.36, 0.48], [0.46, 0.44], [0.52, 0.34], [0.55, 0.2], [0.58, 0.34], [0.66, 0.44], [0.8, 0.48], [1.01, 0.5], [1.01, 0.3], [0.8, 0.28], [0.66, 0.24], [0.58, 0.14], [0.55, 0], [0.52, 0.14], [0.46, 0.24], [0.36, 0.28], [0.2, 0.32], [0.08, 0.4], [0.03, 0.55], [-0.01, 0.68]] },
+    { t: 'seg', z: 2, w: 0.06, p: [[-0.01, 0.88], [0.03, 0.75], [0.08, 0.6], [0.2, 0.52], [0.36, 0.48], [0.46, 0.44], [0.52, 0.34], [0.55, 0.2], [0.58, 0.34], [0.66, 0.44], [0.8, 0.48], [1.01, 0.5]] },
   ],
-  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina 2–3, Geo, Mojo, Element): B (sone 4) dekker framkanten og A
-  // (sone 1) resten, likt på begge halvdeler. B er bredest midt på (med et hakk) og smalner mot
-  // tuppene. En bred stripe (sone 2) ligger bak grensen og en tynn linje (sone 3) i den. Kontrollert mot flybilder.
+  // Ozone 2012–2021 (Buzz Z3–Z6, Delta, Rush, Swift, Alpina 2–3, Geo, Mojo, Element): A (sone 1) dekker framkanten og B
+  // (sone 4) bakkanten, likt på begge halvdeler. B er bredest midt på (med et hakk) og smalner mot
+  // tuppene. En bred stripe (sone 2) ligger foran grensen og en tynn linje (sone 3) i den. Kontrollert mot flybilder.
   ozsplit: [
-    { t: 'poly', z: 3, p: [[-0.01, -0.01], [-0.01, 0.52], [0.04, 0.48], [0.08, 0.38], [0.14, 0.42], [0.25, 0.36], [0.4, 0.32], [0.55, 0.26], [0.7, 0.2], [0.85, 0.15], [1.01, 0.12], [1.01, -0.01]] },
-    { t: 'seg', z: 1, w: 0.22, p: [[-0.01, 0.59], [0.04, 0.55], [0.08, 0.45], [0.14, 0.49], [0.25, 0.43], [0.4, 0.39], [0.55, 0.33], [0.7, 0.27], [0.85, 0.22], [1.01, 0.19]] },
-    { t: 'seg', z: 2, w: 0.04, p: [[-0.01, 0.52], [0.04, 0.48], [0.08, 0.38], [0.14, 0.42], [0.25, 0.36], [0.4, 0.32], [0.55, 0.26], [0.7, 0.2], [0.85, 0.15], [1.01, 0.12]] },
+    { t: 'poly', z: 3, p: [[-0.01, 1.01], [-0.01, 0.48], [0.04, 0.52], [0.08, 0.62], [0.14, 0.58], [0.25, 0.64], [0.4, 0.68], [0.55, 0.74], [0.7, 0.8], [0.85, 0.85], [1.01, 0.88], [1.01, 1.01]] },
+    { t: 'seg', z: 1, w: 0.22, p: [[-0.01, 0.41], [0.04, 0.45], [0.08, 0.55], [0.14, 0.51], [0.25, 0.57], [0.4, 0.61], [0.55, 0.67], [0.7, 0.73], [0.85, 0.78], [1.01, 0.81]] },
+    { t: 'seg', z: 2, w: 0.04, p: [[-0.01, 0.48], [0.04, 0.52], [0.08, 0.62], [0.14, 0.58], [0.25, 0.64], [0.4, 0.68], [0.55, 0.74], [0.7, 0.8], [0.85, 0.85], [1.01, 0.88]] },
   ],
   // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
   novate: [
