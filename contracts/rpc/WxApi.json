@@ -11,6 +11,7 @@
     "hours": { "args": ["stationIds", "from", "to"], "returns": "{ stasjon: [time] } (schema/v1/observation-hour.json)" },
     "stationsNear": { "args": ["lat", "lon", "km"], "returns": "[stasjon med distance_km], nærmest først" },
     "takeoffFit": { "args": ["takeoff"], "returns": "schema/v1/sitefit.json (FcApi.siteFit), eller null når stedet ikke har retninger eller varslene er av" },
+    "positionFit": { "args": ["place"], "returns": "schema/v1/sitefit.json (FcApi.fitAt) for { lat, lon, elevation_m, sectors }, eller null uten punkt innen 10 km eller når varslene er av" },
     "cameraImage": { "args": ["id"], "returns": "{ type, body, at } (body ArrayBuffer, at ms eller null) eller null, bare kameraer alle innloggede ser" },
     "placeOf": { "args": ["lat", "lon"], "returns": "{ country, region, county, municipality, locality } (schema/v1/place.json) eller null" },
     "lapse": { "args": ["lat", "lon", "at"], "returns": "schema/v1/lapse.json" },

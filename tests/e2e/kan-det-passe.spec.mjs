@@ -58,3 +58,32 @@ test('passer trolig ikke: grunnen står, og uten svar fra Været står ingenting
   await expect(page.locator('#stnow')).toBeAttached();
   await expect(page.locator('#stfit .st-fit')).toHaveCount(0);
 });
+
+async function openOwn(page, site, fit) {
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  const asked = [];
+  await page.route(/\/api\/sitewx\/fit\?/, (r) => { asked.push(new URL(r.request().url()).searchParams.toString()); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fit }) }); });
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate((s) => Store.LS.set('sites', [...Store.LS.get('sites', []), s]), site);
+  await page.goto(`/#/flysted/${site.site}?fane=info`);
+  return asked;
+}
+
+test('eget startsted: retningene fra appen går til Været, og kortet sier hvor varselet er fra', async ({ page }) => {
+  const site = { site: 'egen-prove', siteName: 'Prøvehaugen', lat: 61.4, lon: 10.2, ele: 640, kind: 'launch', main: true, custom: true, source: 'plassert', wind: { SW: 1 } };
+  const asked = await openOwn(page, site, { ...fitFor('yes'), near_km: 4.3 });
+  const card = page.locator('#stfit .st-fit');
+  await expect(card).toHaveClass(/st-fit-is-yes/);
+  await expect(card.locator('.st-fit-own')).toHaveText('Eget startsted: varselet er for et punkt 4,3 km unna, og retningene er retningene som fulgte med stedet.');
+  expect(asked[0]).toBe('lat=61.4&lon=10.2&sec=203-248&ele=640');
+});
+
+test('eget startsted uten retninger: kortet sier hva som mangler og spør ikke Været', async ({ page }) => {
+  const site = { site: 'egen-uten', siteName: 'Rettningsløs', lat: 61.5, lon: 10.3, ele: 500, kind: 'launch', main: true, custom: true, source: 'plassert' };
+  const asked = await openOwn(page, site, null);
+  await expect(page.locator('#stfit .st-fit-none')).toContainText('Mangler startretning');
+  expect(asked).toEqual([]);
+});

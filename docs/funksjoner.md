@@ -1147,7 +1147,11 @@ det vurderes på nytt mot beslutning 0004.
   tall). Siden viser «Kan passe», «Kan være vanskelig» eller «Passer trolig ikke» med tidsrom, vind og grunnen, en
   timestripe og hvordan regelen vurderer (`public/js/sitefit.js`). Har brukeren klubbsporene for stedet (minst 20 starter),
   står det hvor stor andel av startene som gikk mot retningen i varselet; startretningen sendes aldri til Været. Aldri
-  «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne steder får ikke kortet.
+  «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne startsteder får kortet
+  når de har retninger: fra appen stedet kom fra, ellers fra klubbsporene (minst 20 starter, sektorer med minst 10 % av
+  startene). Da sendes posisjonen (rundet til ca. 10 m), høyden og retningene til Været (RPC `positionFit`), som bruker
+  varselet fra nærmeste punkt innen 10 km og ikke lagrer posisjonen. Kortet sier hvor langt unna punktet er og hvor
+  retningene kommer fra. Mangler retningene, sier kortet det.
   Under «Slik vurderes det» står hvor ofte svaret kvelden før har truffet til nå, summert for alle flystedene: dager med
   «kan passe» og hvor mange av dem som hadde målt sterk vind, og hvor mange flydager som fikk «passer trolig ikke».
   Fasiten er antall piloter per flysted og dag, sendt én gang i døgnet (`fitDaysJob`, beslutning 0030).

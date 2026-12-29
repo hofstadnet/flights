@@ -110,8 +110,37 @@
     return d.length ? mean(d) : null;
   }
 
+  const WIND8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const MIN_SHARE = 0.1;
+  /**
+   * Retningene for et eget startsted: fra appen stedet kom fra (wind: { N: 1, SW: 2, … }, 45° per retning), ellers fra
+   * klubbsporene (dirs: starter i 16 sektorer, minst MIN_STARTS, sektorer med minst MIN_SHARE av startene). Gir
+   * { sectors: [{ from, to }], source: 'app' | 'tracks' } eller null.
+   */
+  function ownSectors(wind, dirs) {
+    const arc = (c, half) => ({ from: Math.round((c - half + 360) % 360), to: Math.round((c + half) % 360) });
+    if (wind && typeof wind === 'object') {
+      const sec = WIND8.map((k, i) => (Number(wind[k]) > 0 ? arc(i * 45, 22.5) : null)).filter(Boolean);
+      if (sec.length) return { sectors: sec, source: 'app' };
+    }
+    if (Array.isArray(dirs) && dirs.length === 16) {
+      const n = dirs.reduce((a, b) => a + (Number(b) || 0), 0);
+      if (n >= MIN_STARTS) {
+        const sec = dirs.map((x, i) => ((Number(x) || 0) / n >= MIN_SHARE ? arc(i * 22.5, 11.25) : null)).filter(Boolean);
+        if (sec.length) return { sectors: sec, source: 'tracks', n };
+      }
+    }
+    return null;
+  }
+
+  /** Linja om hvor varselet og retningene kommer fra for et eget startsted. */
+  function ownText(fit, source) {
+    const from = source === 'tracks' ? 'startene i klubbsporene' : source === 'app' ? 'retningene som fulgte med stedet' : 'stedet';
+    return `Eget startsted: varselet er for et punkt ${one(fit.near_km)} km unna, og retningene er ${from}.`;
+  }
+
   /** Hele kortet. dirs (valgfri): startretningen fra klubbsporene. wxHref: lenken til Flyvær. */
-  function html(fit, { dirs = null, wxHref = '', wxTarget = '', now = Date.now() } = {}) {
+  function html(fit, { dirs = null, wxHref = '', wxTarget = '', now = Date.now(), own = null } = {}) {
     if (!fit) return '';
     const s = summary(fit, now), l = fit.limits || {};
     const h = historyText(history(dirs, mainDir(fit)));
@@ -120,6 +149,7 @@
       ${fit.hours?.length ? `<div class="st-fit-strip" aria-label="Timene de neste to døgnene">${strip(fit.hours, now)}</div>
       <p class="st-fit-key small muted">${["yes", "maybe", "no"].map((k) => `<span class="st-fit-ki"><span class="st-fit-k st-fit-${k}"></span>${STATE[k]}</span>`).join("")}</p>` : ''}
       ${h ? `<p class="st-fit-hist">${esc(h)}</p>` : ''}
+      ${fit.near_km != null ? `<p class="st-fit-own small muted">${esc(ownText(fit, own))}</p>` : ''}
       <details class="st-more small"><summary>Slik vurderes det</summary><p>Varselet fra flere værmodeller, time for time i dagslys mellom 10 og 18, mot startretningene for stedet: vind fra en retning det startes i (mulig retning teller halvt), høyst ${one(l.WIND_MAX ?? 6)} m/s, kast høyst ${one(l.GUST_MAX ?? 8)} m/s (opp til ${one(l.GUST_HARD ?? 10)} teller halvt) og høyst ${one(l.GUST_SPREAD ?? 6)} over snittet, ikke nedbør og skybase minst ${num(l.BASE_MARGIN ?? 200)} m over starten. Samme regel som Flyvær i Været. Prøvd mot 674 gamle dager ved to startsteder med værstasjon: ingen av de 18 dagene det ble fløyet der, fikk «passer trolig ikke», og 4 av 110 dager som kunne passe, hadde målt vind over 8 m/s.</p>
       <p>${esc(trackText(fit.track))}</p>
       <p>Et grunnlag for egen vurdering, ikke et klarsignal. Vind i høyden, byger, turbulens og ising er ikke med.</p></details></section>`;
@@ -138,5 +168,5 @@
     return s;
   }
 
-  root.SiteFit = { html, trackText, summary, strip, history, historyText, span, dayName, mainDir, WHY, STATE };
+  root.SiteFit = { html, trackText, ownSectors, ownText, summary, strip, history, historyText, span, dayName, mainDir, WHY, STATE };
 })(typeof window !== 'undefined' ? window : globalThis);

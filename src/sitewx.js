@@ -51,6 +51,27 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const t = (x) => (typeof x === 'string' && TIME.test(x) ? x : null);
 const why = (x) => (REASONS.has(x) ? x : null);
 
+/**
+ * Posisjonen for et eget startsted fra spørringen: lat, lon, ele (valgfri) og sec=fra-til,fra-til (grader, høyst 16).
+ * Posisjonen rundes til 4 desimaler (ca. 10 m). null når noe er ugyldig.
+ */
+export function placeOf(q) {
+  const lat = Number(q.get('lat')), lon = Number(q.get('lon')), ele = q.get('ele');
+  if (!q.get('lat') || !q.get('lon') || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return null;
+  const e = ele == null || ele === '' ? null : Number(ele);
+  if (e != null && !(e > -100 && e < 9000)) return null;
+  const parts = String(q.get('sec') || '').split(',').filter(Boolean);
+  if (!parts.length || parts.length > 16) return null;
+  const sectors = [];
+  for (const x of parts) {
+    const m = /^(\d{1,3})-(\d{1,3})$/.exec(x);
+    if (!m || +m[1] > 360 || +m[2] > 360) return null;
+    sectors.push({ from: +m[1], to: +m[2], quality: 'good' });
+  }
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  return { lat: r4(lat), lon: r4(lon), elevation_m: e == null ? null : Math.round(e), sectors };
+}
+
 /** Svaret fra Været til det siden trenger, eller null når det ikke er gyldig. */
 export function trimFit(r) {
   if (!r || typeof r !== 'object' || !Array.isArray(r.hours) || !r.verdict || !STATES.has(r.verdict.state)) return null;
@@ -60,7 +81,8 @@ export function trimFit(r) {
   const windows = (Array.isArray(v.windows) ? v.windows : []).slice(0, 10).filter((w) => t(w?.from) && t(w?.to) && (w.state === 'yes' || w.state === 'maybe'))
     .map((w) => ({ from: w.from, to: w.to, state: w.state }));
   const lim = r.limits && typeof r.limits === 'object' ? Object.fromEntries(['WIND_MAX', 'GUST_MAX', 'GUST_HARD', 'GUST_SPREAD', 'RAIN_MM', 'BASE_MARGIN'].map((k) => [k, num(r.limits[k])])) : {};
-  return { generated: t(r.generated), issued: t(r.issued), limits: lim, hours,
+  const near = Number.isFinite(r.near_km) && r.near_km >= 0 && r.near_km < 100 ? Math.round(r.near_km * 10) / 10 : null;
+  return { generated: t(r.generated), issued: t(r.issued), limits: lim, hours, near_km: near,
     verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows }, track: trimTrack(r.track) };
 }
 
@@ -83,6 +105,15 @@ export function trimTrack(x) {
  * GET /api/sitewx/cam/<id>: siste bilde fra kameraet gjennom Workeren (samme opprinnelse, så CSP-en holder).
  */
 export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
+  if (path === '/sitewx/fit' && url.searchParams.has('lat')) {
+    // Et eget startsted: posisjonen, høyden og retningene går til Været (RPC positionFit), som ikke lagrer dem
+    const place = placeOf(url.searchParams);
+    if (!place) return h.err(400, 'Mangler posisjon eller retninger');
+    if (!env.WX || typeof env.WX.positionFit !== 'function') return h.json({ down: true });
+    let r;
+    try { r = await env.WX.positionFit(place); } catch { return h.json({ down: true }); }
+    return h.json({ fit: trimFit(r) }, 200, { 'Cache-Control': 'private, max-age=600' });
+  }
   if (path === '/sitewx/fit') {
     const site = url.searchParams.get('site') || '';
     if (!SITE.test(site)) return h.err(400, 'Mangler flysted');
