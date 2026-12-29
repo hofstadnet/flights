@@ -194,7 +194,9 @@ export async function refreshSums(db, owner, { id = null, budget = Infinity, cro
     try { await doRefresh(db, owner, none); } finally { working.delete(owner); }
   }
   const old = results.filter((x) => !x.none);
-  if (old.length && Date.now() - start < budget) await doRefresh(db, owner, old, start + budget, cron);
+  // En side regner ikke ut gamle summer mens databasen nylig var overbelastet (src/brake.js): da leser den bare, og cron
+  // tar dem når bremsen slipper
+  if (old.length && Date.now() - start < budget && (cron || !recentOverload())) await doRefresh(db, owner, old, start + budget, cron);
 }
 // calm: pilotene med gamle summer fra cron, som kan vente. De regnes ut i rolig tempo (pace) og ikke mens bremsen er på.
 async function doRefresh(db, owner, results, until = Infinity, calm = false) {

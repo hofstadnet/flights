@@ -465,6 +465,7 @@ test('en tur som er registrert flere ganger, telles og vises én gang, uten at n
 });
 
 import { saveStats, extStatsSchema } from '../../src/extstats.js';
+import { resetBrake } from '../../src/brake.js';
 test('samme spor lastet opp på nytt med andre tall hos kilden, er også en kopi, og to ulike spor er det ikke', async () => {
   const db = memD1(), env = { DB: db, TRACKS: { put: async () => {} } };
   db.raw.exec('CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT)');
@@ -489,7 +490,8 @@ test('samme spor lastet opp på nytt med andre tall hos kilden, er også en kopi
   assert.deepEqual(copies(), []);
 });
 
-test('summene tåler at databasen er overbelastet, og fortsetter der de slapp', async () => {
+test('summene tåler at databasen er overbelastet, og fortsetter der de slapp', async (t) => {
+  t.after(() => resetBrake()); // bremsen i minnet (src/brake.js) skal ikke følge med til de neste testene
   const db = memD1();
   await extSchema(db); await syncSchema(db);
   await importExt(db, 'eier', [{ extId: '1', name: 'Testpilot En' }], [{ tripId: '1', pilotExtId: '1', date: '2026-06-01', durationSec: 600, startId: '10', countryId: '160', takeoff: 'T' }]);
