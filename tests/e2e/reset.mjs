@@ -3,9 +3,13 @@
 // dataene som det første. Tabellene beholdes. Både DB og EXT_DB (klubbdataene, src/extdb.js) tømmes.
 // Spor i R2 blir liggende, men de hentes bare via turer i databasen.
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// wrangler startes direkte med node, ikke via npx: det sparer omtrent et halvt sekund per kall, og hver fil gjør fire
+const WRANGLER = fileURLToPath(new URL('../../node_modules/wrangler/bin/wrangler.js', import.meta.url));
 
 function d1(sql, db = 'DB') {
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', db, '--local', '--persist-to', '.state-e2e', '--json', '--command', sql], {
+  const out = execFileSync(process.execPath, [WRANGLER, 'd1', 'execute', db, '--local', '--persist-to', '.state-e2e', '--json', '--command', sql], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },

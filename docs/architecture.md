@@ -76,6 +76,11 @@ flowchart LR
   plan -->|"godkjenning"| apply["OpenTofu apply"]
 ```
 
+Nettlesertestene kjører i to jobber samtidig, med hver sin lokale Worker og database: `3d` er `tests/e2e/app.spec.mjs`
+med de tunge 3D-testene, og `resten` er alle de andre filene (`projects` i `playwright.config.mjs`). Hver del tar
+omtrent ti minutter, mot rundt tjue for alt i én jobb. Den påkrevde sjekken `e2e` venter på begge. Blir én del mye
+lengre enn den andre, flyttes filer mellom dem der.
+
 Publiseringen er beskrevet i [beslutning 0015](decisions/0015-publisering-etter-testene.md), og infrastrukturen i
 [infra/README.md](../infra/README.md).
 
