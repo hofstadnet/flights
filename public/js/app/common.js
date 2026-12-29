@@ -13,6 +13,8 @@ const PAGE_TABS = {
   oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling']],
   // Piloter: brukerne av Flylogg, og for den som har hentet klubbpiloter, samme side som klubbpilotene (#/klubbpiloter)
   klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Piloter'], ['vinger', 'Vinger']],
+  // Startstedene som liste (med tall) og på kartet (med turene): ett sted med to visninger
+  steder: [['flysteder', 'Flysteder'], ['kart', 'Kart']],
 };
 const pageTabs = (group, at, hide = []) => `<nav class="tabs pagetabs" aria-label="Faner i ${PAGE_TABS[group][0][1]}">${PAGE_TABS[group].filter(([k]) => !hide.includes(k))
   .map(([k, t]) => `<a class="tab${k === at ? ' active' : ''}" href="#/${k}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;

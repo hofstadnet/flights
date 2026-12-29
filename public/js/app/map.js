@@ -6,7 +6,7 @@ import { LAUNCHES, SITE_IDS, loadSites, siteMain, siteName, startLabel } from '.
 import { liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
 import { creditsHtml } from './links.js';
 import { cleanup, pageToken } from './router.js';
-import { isMine, press, siteHrefOf } from './common.js';
+import { isMine, pageTabs, press, siteHrefOf } from './common.js';
 import { COMP_COLORS, mapPool } from './flight.js';
 import { ME_COLOR } from './day.js';
 
@@ -51,7 +51,7 @@ async function pageMap() {
     area: ['klubb', 'mine', 'norge'].includes(hp.get('omrade')) ? hp.get('omrade') : 'klubb' };
   const home = kartHome(all);
   const club = Store.me?.clubShort;
-  view.innerHTML = `
+  view.innerHTML = `${pageTabs('steder', 'kart')}
     <header class="page-head"><div><h1>Kart</h1><div class="muted">Startsteder og turer${club ? ' · ' + esc(club) : ''}</div></div>
       <div class="kart-filters">
         <div class="seg" id="kvis" role="group" aria-label="Turer"><button data-v="mine">Mine turer</button><button data-v="alle" title="Dine og turene andre har delt med deg">Alle jeg ser</button></div>

@@ -937,7 +937,8 @@ det vurderes på nytt mot beslutning 0004.
 ## Kart
 
 - «Kart» i menyen (`#/kart`, under Fellesskap) viser startstedene og turene i ett kart, med fullskjerm. Flysteder er
-  fortsatt lista over steder med tall; Kart er for å se hvor det flys og finne et sted eller en tur på kartet.
+  fortsatt lista over steder med tall; Kart er for å se hvor det flys og finne et sted eller en tur på kartet. De to har
+  fanene «Flysteder» og «Kart» øverst, så de er ett sted med to visninger (29.12.2026).
 - Startstedene fra startstedsdatabasen hentes bare for utsnittet (`GET /api/flsites?bbox=sør,vest,nord,øst&z=zoom`,
   `sitesInBox` i `src/flsites.js`). Er det over 400 i utsnittet, slår Workeren dem sammen i ruter på ca. 56 skjermpunkter
   med antall; trykk på en rute zoomer inn. Navnet er vårt (godkjent sted, ellers navnet fra `startnames`) med kommunen.

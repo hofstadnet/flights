@@ -6,7 +6,7 @@ import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain } from './sites.js';
 import { climbLegend, liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
 import { EXT_NAME, IN_APP, REG_NAME, creditsHtml, ownOnly, srcClass } from './links.js';
 import { cleanup, pageToken } from './router.js';
-import { isMine, myFlights, press } from './common.js';
+import { isMine, myFlights, pageTabs, press } from './common.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { windText } from './pgapp.js';
 import { flCountry, flStartUrl } from './source.js';
@@ -248,7 +248,7 @@ async function pageSites() {
   const srcBadge = (m) => (m.fl ? `<span class="badge" title="${m.fromTracks ? 'Posisjonen er regnet ut fra sporene' : `Startsted fra ${EXT_NAME}`}">${EXT_NAME}${m.fromTracks ? ' · fra spor' : ''}</span>` : m.custom ? `<span class="badge src-${srcClass(m)}">${esc(m.source || 'eget')}</span>${windText(m.wind)}` : `<span class="badge src-reg">${esc(window.Src.get('register.short') || 'register')}</span>`);
   const ownN = rows.filter((r) => r.m.custom).length;
   const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0 };
-  view.innerHTML = `
+  view.innerHTML = `${pageTabs('steder', 'flysteder')}
     <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra ${REG_NAME} · ${ownN} egne</div></div>
       <a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
       <select id="swho" aria-label="Hvem" hidden><option value="meg">Meg</option></select>
