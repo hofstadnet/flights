@@ -278,8 +278,9 @@ async function pageSite(id) {
   siteAirspace(m, pageToken());
   siteNow(m, pageToken());
   stFit = null;
+  stOwn = m.custom ? { m, stale: pageToken(), asked: null } : null;
   if (!m.custom) siteFit(id, pageToken());
-  else if ($('#stfit')) $('#stfit').innerHTML = '<p class="small muted st-fit-none">«Kan det passe nå?» finnes bare for flystedene i registeret, der Været kjenner startretningene.</p>';
+  else ownFit();
   // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
   const flIds = [...new Set([...Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k), ...(place?.starts || []).map((s) => s.startId)])];
   placeDirs(place, pageToken());
@@ -300,7 +301,7 @@ async function pageSite(id) {
       const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
       ro.observe(el); xsDrop = () => { ro.disconnect(); xm.remove(); };
       return xm;
-    } }).then((s) => { const xs = $('#xsite'); if (xs) xs.hidden = filt === 'mine'; if (!y && s) { stFlown = s; drawFlown(); drawFit(); } return s; });
+    } }).then((s) => { const xs = $('#xsite'); if (xs) xs.hidden = filt === 'mine'; if (!y && s) { stFlown = s; drawFlown(); drawFit(); if (stOwn && !stFit) ownFit(); } return s; });
   };
   cleanup.push(() => xsDrop());
   showXs();
@@ -505,7 +506,29 @@ async function siteNow(m, stale) {
 
 // «Kan det passe nå?»: varselet de neste to døgnene mot startretningene, fra Været (src/sitewx.js, js/sitefit.js).
 // Startretningen fra klubbsporene (stFlown) legges til når den kommer, for dem som ser klubbsporene.
-let stFit = null;
+let stFit = null, stOwn = null;
+// Et eget startsted: retningene fra appen stedet kom fra, ellers fra klubbsporene når de er hentet. Mangler begge, sier
+// kortet hva som trengs. Posisjonen, høyden og retningene går til Været, som ikke lagrer dem.
+async function ownFit() {
+  const o = stOwn, el = $('#stfit');
+  if (!o || !el || o.stale()) return;
+  const sec = SiteFit.ownSectors(o.m.wind, stFlown?.dirs);
+  if (!sec) {
+    el.innerHTML = '<section class="card st-fit"><div class="st-now-head"><h2>Kan det passe nå?</h2></div><p class="small muted st-fit-none">Mangler startretning for dette stedet. Vurderingen kommer når stedet har retninger fra appen det kom fra, eller minst 20 starter i klubbsporene.</p></section>';
+    return;
+  }
+  const key = sec.sectors.map((x) => x.from + '-' + x.to).join(',');
+  if (o.asked === key) return;
+  o.asked = key; o.source = sec.source;
+  const q = new URLSearchParams({ lat: o.m.lat, lon: o.m.lon, sec: key });
+  if (o.m.ele != null) q.set('ele', Math.round(o.m.ele));
+  let r = null;
+  try { const x = await fetch('api/sitewx/fit?' + q, { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten vurdering */ }
+  if (o.stale() || stOwn !== o) return;
+  if (!r?.fit) { if (r && !r.down) el.innerHTML = '<section class="card st-fit"><div class="st-now-head"><h2>Kan det passe nå?</h2></div><p class="small muted st-fit-none">Været har ikke noe varsel innen 10 km fra dette stedet.</p></section>'; return; }
+  stFit = r.fit;
+  drawFit();
+}
 async function siteFit(id, stale) {
   let r = null;
   try { const x = await fetch('api/sitewx/fit?' + new URLSearchParams({ site: id }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten vurdering */ }
@@ -516,7 +539,7 @@ async function siteFit(id, stale) {
 function drawFit() {
   const el = $('#stfit');
   if (!el || !stFit) return;
-  el.innerHTML = SiteFit.html(stFit, { dirs: stFlown?.dirs || null, wxHref: WX_BASE + 'flyvaer', wxTarget: WX_TGT });
+  el.innerHTML = SiteFit.html(stFit, { dirs: stFlown?.dirs || null, wxHref: WX_BASE + 'flyvaer', wxTarget: WX_TGT, own: stOwn?.source || null });
 }
 
 // Luftrommet over starten som en høydeprofil: start, landing og grensen for nærmeste luftrom over, fra den felles

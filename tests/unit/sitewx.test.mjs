@@ -1,7 +1,7 @@
 // Været nå på stedssiden (src/sitewx.js), med oppdiktede stasjoner og kameraer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trimNow, siteWxRoutes, trimFit, trimTrack } from '../../src/sitewx.js';
+import { trimNow, siteWxRoutes, trimFit, trimTrack, placeOf } from '../../src/sitewx.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const iso = (minAgo) => new Date(NOW - minAgo * 60e3).toISOString();
@@ -118,4 +118,23 @@ test('trimTrack: bare tallene per ledetid og svar går videre', () => {
   assert.equal(r.x, undefined);
   assert.equal(trimTrack(null), null);
   assert.equal(trimFit(FIT).track, null, 'uten track fra Været');
+});
+
+test('eget startsted: posisjonen rundes, retningene kontrolleres, og svaret går gjennom trimFit', async () => {
+  const q = (s) => new URL('https://example.invalid/api/sitewx/fit?' + s).searchParams;
+  assert.deepEqual(placeOf(q('lat=61.123456&lon=10.98765&ele=612.4&sec=200-280,337-22')), { lat: 61.1235, lon: 10.9877, elevation_m: 612,
+    sectors: [{ from: 200, to: 280, quality: 'good' }, { from: 337, to: 22, quality: 'good' }] });
+  assert.equal(placeOf(q('lat=61&lon=10')), null, 'uten retninger');
+  assert.equal(placeOf(q('lat=61&lon=10&sec=1-999')), null);
+  assert.equal(placeOf(q('lat=61&lon=10&sec=1-20&ele=x')), null);
+  assert.equal(placeOf(q('lat=91&lon=10&sec=1-20')), null);
+  let got = null;
+  const env = { WX: { positionFit: async (p) => { got = p; return { ...FIT, takeoff: null, near_km: 3.21 }; } } };
+  const r = await siteWxRoutes(env, '/sitewx/fit', new URL('https://example.invalid/api/sitewx/fit?lat=61&lon=10&sec=200-280'), h, NOW);
+  const body = await r.json();
+  assert.equal(body.fit.near_km, 3.2);
+  assert.deepEqual(got, { lat: 61, lon: 10, elevation_m: null, sectors: [{ from: 200, to: 280, quality: 'good' }] });
+  assert.equal((await siteWxRoutes(env, '/sitewx/fit', new URL('https://example.invalid/api/sitewx/fit?lat=61&lon=10'), h, NOW)).status, 400);
+  const down = await siteWxRoutes({ WX: {} }, '/sitewx/fit', new URL('https://example.invalid/api/sitewx/fit?lat=61&lon=10&sec=1-20'), h, NOW);
+  assert.deepEqual(await down.json(), { down: true });
 });

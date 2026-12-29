@@ -64,3 +64,15 @@ test('treffsikkerheten til nå står som én setning, og før noe er målt sier 
   const tr = { windy_ms: 8, gusty_ms: 12, leads: { 0: { yes: z, maybe: z, no: z }, 1: { yes: { days: 20, measured: 12, windy: 1, flown: 6 }, maybe: { ...z, days: 5, flown: 1 }, no: { ...z, days: 9, flown: 1 } } } };
   assert.equal(trackText(tr), 'Til nå, for alle flystedene: kvelden før sa det «kan passe» 20 dager, og 1 av 12 med måling hadde målt vind over 8 m/s eller kast over 12 m/s. Av 8 dager det ble fløyet, fikk 1 «passer trolig ikke».');
 });
+
+test('egne startsteder: retningene fra appen først, ellers fra klubbsporene, ellers ingen', () => {
+  const { ownSectors, ownText } = globalThis.SiteFit;
+  assert.deepEqual(ownSectors({ N: 1, SW: 2, E: 0 }, null), { sectors: [{ from: 338, to: 23 }, { from: 203, to: 248 }], source: 'app' });
+  const dirs = Array(16).fill(0); dirs[10] = 30; dirs[11] = 2; dirs[0] = 8;
+  assert.deepEqual(ownSectors({}, dirs), { sectors: [{ from: 349, to: 11 }, { from: 214, to: 236 }], source: 'tracks', n: 40 });
+  assert.equal(ownSectors(null, Array(16).fill(1)), null, 'under 20 starter');
+  assert.equal(ownSectors(null, null), null);
+  assert.equal(ownText({ near_km: 3.2 }, 'tracks'), 'Eget startsted: varselet er for et punkt 3,2 km unna, og retningene er startene i klubbsporene.');
+  const out = globalThis.SiteFit.html({ ...JSON.parse(JSON.stringify(globalThis.__fitSample || {})), hours: [], verdict: { state: 'no', reason: 'dir', windows: [] }, limits: {}, near_km: 3.2 }, { own: 'app' });
+  assert.match(out, /punkt 3,2 km unna, og retningene er retningene som fulgte med stedet/);
+});
