@@ -292,11 +292,11 @@ async function pageFlight(id) {
     const fw = $('#follow').value;
     if (map && fw) { const q = fw === 'main' ? p : atTime((comps.find((c) => c.f.id === fw) || {}).points || [], T); if (q) keepInView(map, [q.lat, q.lon]); }
     const on = comps.filter((c) => c.on);
-    const mainInfo = `<span>${num(p.alt)} m</span><span>${p.vario != null ? signed(p.vario, 1) + ' m/s' : ''}</span>`;
+    const mainInfo = `<span>${num(p.alt)} m</span>${aglSpan(v3d, p)}<span>${p.vario != null ? signed(p.vario, 1) + ' m/s' : ''}</span>${kmh(p)}`;
     $('#liveo').innerHTML = liveOthersHtml([...(on.length ? [{ c: mainC, q: p, info: mainInfo }] : []), ...on.map((c) => {
       const q = atTime(c.points, T);
       if (mapOthers[c.f.id]) { if (q) mapOthers[c.f.id].setLatLng([q.lat, q.lon]).setStyle({ opacity: 1, fillOpacity: 1 }); else mapOthers[c.f.id].setStyle({ opacity: 0, fillOpacity: 0 }); }
-      return { c, q, info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.alt >= p.alt ? 'up' : 'dn'} far">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(p, q))} unna</span>` : `<span class="muted">${groundState(c.points, T)}</span>` };
+      return { c, q, info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.alt >= p.alt ? 'up' : 'dn'} far">${signed(q.alt - p.alt)} m</span><span>${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span>${kmh(q)}<span class="far">${km(Analysis.dist(p, q))} unna</span>` : `<span class="muted">${groundState(c.points, T)}</span>` };
     })], fw, T);
     const ph = late == null ? an.phases.find((x) => A + x.s <= i && i <= A + x.e) : null;
     $('#live').innerHTML = `<div><b>${an.hasTime ? fmtClockS(T) : '–'}</b><span>${late != null ? 'landet' : ph ? PHASE_LABEL[ph.type].toLowerCase() : 'klokke'}</span></div>
@@ -468,6 +468,8 @@ const aglSpan = (v3d, q) => {
   const g = v3d ? v3d.groundAt(q.lat, q.lon) : null;
   return g != null && Number.isFinite(g) ? `<span class="agl" title="Høyde over bakken (above ground level)">${num(Math.max(0, q.alt - g))} m AGL</span>` : '';
 };
+// Fart over bakken i pilotlista, som i tallboksen. Tom når sporet mangler tid.
+const kmh = (q) => (q.speed != null && Number.isFinite(q.speed) ? `<span class="kmh">${num(q.speed * 3.6)} km/t</span>` : '');
 // Valgene i «Følg»: bare pilotene som vises. Har en pilot flere turer, står avgangen bak navnet.
 function followOpts(comps) {
   const on = comps.filter((c) => c.on), n = {};
@@ -972,4 +974,4 @@ function bindCommon(f, tr) {
   if (eb && lb) eb.onclick = () => { if (top) top.open = true; lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };
 }
 
-export { compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };
+export { compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, kmh, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };
