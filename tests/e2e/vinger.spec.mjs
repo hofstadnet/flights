@@ -71,3 +71,22 @@ test('en egen vinge velges fra registeret, og vinger med kjent navn kobles av se
   await expect.poll(() => page.evaluate(() => Store.wings().find((w) => w.name === 'Nova Flux')?.model)).toBe('nova.flux');
   expect(problems).toEqual([]);
 });
+
+test('vingen kan åpnes der den står: turlista og vingene på pilotsiden og turen', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  await page.evaluate((t) => Store.ext.import([{ extId: 97411, name: 'Prøvepilot Gamma' }], t), [
+    trip(9741001, 97411, '2025-07-01', 'Ozone Zeolite 2 MS', 3600, 30), trip(9741002, 97411, '2025-07-02', 'Ukjent prøveduk', 600, 0)]);
+  await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97411'; });
+  const known = page.locator('#ptrips a.inlink', { hasText: 'Ozone Zeolite 2 MS' });
+  await expect(known).toHaveAttribute('href', /^#\/vinger\/[a-z0-9.-]+$/);
+  await expect(page.locator('#pwings a.inlink', { hasText: 'Ozone Zeolite 2 MS' })).toHaveCount(1);
+  // En tekst som ikke finnes i registeret, står uten lenke
+  await expect(page.locator('#ptrips a.inlink', { hasText: 'Ukjent prøveduk' })).toHaveCount(0);
+  await known.click();
+  await expect(page.locator('#view h1')).toContainText('Zeolite');
+  // Turen fra kilden
+  await page.evaluate(() => { location.hash = '#/tur/x-9741001'; });
+  await expect(page.locator('#xwing a')).toHaveAttribute('href', /^#\/vinger\//);
+  expect(problems).toEqual([]);
+});

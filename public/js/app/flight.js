@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, CATS, NARROW, esc, fmtClock, fmtClockS, fmtDate, fmtDur, km, kpi, nOf, num, toast, view } from './base.js';
 import { SITE_IDS, siteMain, siteName, startLabel } from './sites.js';
-import { wing3d, wingById, wings, wings3d } from './wings.js';
+import { matchGliders, wing3d, wingById, wingLink, wings, wings3d } from './wings.js';
 import { AS_NOTE, SAT_LABEL, TOPO_LABEL, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, climbLegend, fullscreenButton, keepInView, satLayer, thermalMarker, topoLayer } from './layers.js';
 import { EXT_NAME, wxStationLink } from './links.js';
 import { CAPPED, summarize } from './import.js';
@@ -48,7 +48,7 @@ async function extFlight(tripId) {
 function extInfoCard(f) {
   return `<section class="card"><h2>Fra ${EXT_NAME}</h2><dl class="facts">
     <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
-    <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd>${esc(f.gliderInFile || '–')}</dd>
+    <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd id="xwing">${esc(f.gliderInFile || '–')}</dd>
     <dt>Startsted</dt><dd>${nameLink(extStartHref(f.startId), esc(startLabel(f.launchName)))}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
     ${f.distanceKm ? `<dt>Distanse hos ${EXT_NAME}</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
     ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. ${EXT_NAME} har ${esc(f.flDate)}.</dd>` : ''}
@@ -865,7 +865,7 @@ function logTop(f) {
   savedFlight = null; appState.askHow = null;
   const notes = String(f.notes || '').trim(), lesson = String(f.lesson || '').trim(), miss = missingLog(f);
   return `<details class="logtop" id="logtop"${ask ? ' open' : ''}><summary class="card logsum"><span class="sr">Loggbok</span>
-      <span><b>Vinge</b>${esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt')}</span>
+      <span><b>Vinge</b>${wingLink(esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt'), wing?.model)}</span>
       <span><b>Startsted</b>${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || 'Ukjent')}</span>
       <span><b>Synlighet</b>${visBadge(f)}</span>
       ${+f.rating ? `<span><b>Vurdering</b>${'★'.repeat(+f.rating)}</span>` : ''}${f.incident ? `<span><b>Hendelse</b>${esc(f.incident)}</span>` : ''}
@@ -919,6 +919,8 @@ function logbookCard(f, ask = false) {
     </form></section>`;
 }
 function bindCommon(f, tr) {
+  // Vingen fra kilden lenker til modellen i vingeregisteret når teksten kan kobles
+  if (f.ext && f.gliderInFile) matchGliders([f.gliderInFile]).then((m) => { const el = $('#xwing'), id = m.get(f.gliderInFile); if (el && id) el.innerHTML = wingLink(esc(f.gliderInFile), id); });
   const lb = $('#lb');
   if (lb) lb.onsubmit = async (e) => {
     e.preventDefault();
