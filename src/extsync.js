@@ -28,6 +28,9 @@ export async function syncSchema(db) {
     harvest INTEGER DEFAULT 0, last_run INTEGER, updated_at INTEGER, PRIMARY KEY (owner, id))`).run();
   // prev_run: når klubbens turliste for i fjor sist ble hentet (den hentes ikke hver gang, se bokmerket)
   await addColumn(db, 'ext_clubs', 'prev_run INTEGER');
+  // years_done: årene klubbens turliste er hentet etter at startsteder som bare er tekst, ble tatt med (JSON-liste). Eldre år
+  // hentes på nytt én gang, litt per kjøring, så turene får startstedet.
+  await addColumn(db, 'ext_clubs', 'years_done TEXT');
   // Fra én klubb til flere, én gang per eier (så lenge eieren ikke har noen klubber i ext_clubs): klubbpilotene hører til
   // klubben i ext_sync, og den klubben blir den første valgte klubben. Sjekken først, så pilottabellen bare leses når det trengs.
   const legacy = await db.prepare(`SELECT 1 AS x FROM ext_sync s WHERE s.club_id != ''
@@ -436,9 +439,14 @@ export async function syncRoutes(path, m, req, env, me, h, ext = { db: env.DB, m
     const b = await h.readBody(req, 20000), now = Date.now();
     const list = (x) => (Array.isArray(x) ? x : []).map(String).filter((id) => DIGITS.test(id)).slice(0, 500);
     const ids = list(b.clubs), prev = list(b.prevYear);
+    // years: { klubb: [år, …] } med årene som er hentet på nytt. Kommer også midt i en kjøring, uten clubs.
+    const yrs = Object.entries(b.years && typeof b.years === 'object' ? b.years : {}).filter(([id]) => DIGITS.test(id)).slice(0, 500)
+      .map(([id, a]) => [id, JSON.stringify((Array.isArray(a) ? a : []).map(Number).filter((y) => Number.isInteger(y) && y >= 1970 && y <= 2100).slice(0, 200))]);
     await db.batch([
-      db.prepare(`INSERT INTO ext_sync (owner, club_id, country_id, last_run, updated_at) VALUES (?1, '', '', ?2, ?2)
-        ON CONFLICT(owner) DO UPDATE SET last_run = ?2`).bind(me.id, now),
+      ...(b.years && !ids.length ? [] : [db.prepare(`INSERT INTO ext_sync (owner, club_id, country_id, last_run, updated_at) VALUES (?1, '', '', ?2, ?2)
+        ON CONFLICT(owner) DO UPDATE SET last_run = ?2`).bind(me.id, now)]),
+      ...yrs.map(([id, a]) => db.prepare(`UPDATE ext_clubs SET years_done = (SELECT json_group_array(y) FROM (SELECT DISTINCT value AS y FROM json_each(COALESCE(years_done, '[]'))
+        UNION SELECT value FROM json_each(?3) ORDER BY y DESC)) WHERE owner = ?1 AND id = ?2`).bind(me.id, id, a)),
       ...ids.map((id) => db.prepare('UPDATE ext_clubs SET last_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
       ...prev.map((id) => db.prepare('UPDATE ext_clubs SET prev_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
     ]);
