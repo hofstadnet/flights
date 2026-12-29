@@ -220,7 +220,14 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
   står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
   (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
-- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
+- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer, lengste tur, høyeste punkt og
+  raskeste snittfart, med søk, gren og sortering på hver kolonne. Øverst står rekordene (flest turer, timer og piloter,
+  lengste, høyeste og raskeste tur med vingen og piloten). Valget «Hvem» bytter mellom alle klubbpilotene, én klubb
+  (`GET /api/ext/wings?club=`) og Mine vinger (egne vinger under Utstyr, regnet ut i nettleseren). Høyest og raskest
+  kommer bare fra spor som ser ut som en flytur (`TRACK_OK`, `ALT_SQL` og `FAST_SQL` i `src/quality.js`, samme grenser
+  for egne turer): ikke over 35 m/s bakkefart eller 15 m/s stig, minst fem minutter og høyst 8 000 moh. Raskest er
+  snittfarten over XC-distansen på turer over 10 km og en halvtime med minst tre termikkbobler, høyst 60 km/t. Turer uten
+  spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 5), så siden regner ikke når den åpnes.
   Hver vinge (`#/vinger/<id>`) viser tallene for vingen samlet (piloter og klubber, turer og første tur, flytid og
   lengste flytid, km totalt, lengste tur med lenke til turen og piloten, turer og timer per år) og pilotene som flyr den: klubb, turer, timer,
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb. Turene
