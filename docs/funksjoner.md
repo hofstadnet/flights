@@ -1072,7 +1072,10 @@ det vurderes på nytt mot beslutning 0004.
 - Startstedene fra startstedsdatabasen hentes bare for utsnittet (`GET /api/flsites?bbox=sør,vest,nord,øst&z=zoom`,
   `sitesInBox` i `src/flsites.js`). Er det over 400 i utsnittet, slår Workeren dem sammen i ruter på ca. 56 skjermpunkter
   med antall; trykk på en rute zoomer inn. Navnet er vårt (godkjent sted, ellers navnet fra `startnames`) med kommunen.
-  Startsteder innen 400 m av et kjent flysted vises bare som det kjente stedet. Trykk på en start åpner stedssiden.
+  Startsteder innen 400 m av et kjent flysted vises bare som det kjente stedet. Trykk på en start (eller tallet med
+  turene der) viser et lite kort med navnet, tallene og «Åpne startstedet»; dobbeltklikk åpner stedssiden med en gang.
+  Er flere steder slått sammen i tallet, lister kortet hvert sted som lenke, og «Zoom inn» zoomer til turene. På
+  berøringsskjerm er treffområdet rundt startstedene større.
 - Startretningen vises som en liten vifte rundt startstedet når kartet er zoomet inn (zoom 9 eller mer), med fast
   lengde på skjermen og pekende mot der vinden kommer fra, som på stedssiden. Grønn er god, gul mulig. For flystedene i
   registeret kommer retningene fra teksten om stedet (`GET /api/sitetext/sectors`, `launchSectors` i
@@ -1082,15 +1085,16 @@ det vurderes på nytt mot beslutning 0004.
   startsted med antall. For eieren er «Alle turer» standard og tar også med de hentede klubbturene, som antall per
   startsted (`POST /api/ext/site-stats` med året og tur-ID-ene hos kilden for turene som alt er i Flylogg, så ingen tur
   telles to ganger), uten spor. Klubbturene legges på det kjente flystedet innen 400 m. Trykk på et sted viser
-  fordelingen (dine, delte, klubbturer) under kartet. En tur som er lastet opp i Flylogg uten tur-ID-en fra kilden, kan
+  fordelingen (dine, delte, klubbturer) under kartet og i kortet. En tur som er lastet opp i Flylogg uten tur-ID-en fra kilden, kan
   fortsatt telles to ganger. Under kartet står hva tallet teller (dine eller dine og delte turer, og året). Grupper som ville
   ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
   rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
   (`?vis=mine&ar=2026&omrade=norge`, bare det som avviker fra standard).
 - Med `?t=<id>,…` (fra «Spør om turene», høyst 60) viser Kart bare de turene, med sporene uansett zoom, og valgene er
   låst til «Vis alle turer» tas.
-- Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per
-  tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
+- Sporene er av til «Spor» over kartet (eller laget i kartvalgene) slås på, så kartet ikke henter spor ved hvert flytt;
+  valget står i adressen (`?spor=1`). Da vises de når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10
+  eller mer). De hentes én gang per tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
   og luftrom er lag som kan slås på.
 
 ## Flysteder og dagsvisning
