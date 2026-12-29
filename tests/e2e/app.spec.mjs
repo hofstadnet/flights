@@ -1063,22 +1063,13 @@ test('klubbnavnet kan endres på klubbsiden', async () => {
   await noProblems();
 });
 
-test('eksporten teller bare sporene som kom med i arkivet', async () => {
-  // Før: kvitteringen sa «1 spor eksportert» selv om sporet ikke kunne hentes og manglet i ZIP-filen
+test('eksporten: turene som CSV her, hele arkivet i Konto', async () => {
+  // Arkivet med spor lages bare av «Last ned alt ditt» i Konto, så det ikke finnes to eksporter av det samme
   await go('#/innstillinger');
-  const run = async () => {
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#exzip').click()]);
-    await dl.path();
-    await page.waitForFunction(() => /eksportert/.test(document.getElementById('exst').textContent), null, { timeout: 30_000 });
-    return page.locator('#exst').textContent();
-  };
-  const ok = await run();
-  expect(ok).toMatch(/(\d+) av \1 spor ble med\./);
-  await page.route('**/api/tracks/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Prøv igjen"}' }));
-  const bad = await run();
-  await page.unroute('**/api/tracks/**');
-  expect(bad).toMatch(/0 av [1-9]\d* spor ble med\./);
-  expect(bad).toContain('kunne ikke hentes');
+  await expect(page.locator('#exzip')).toHaveCount(0);
+  await expect(page.locator('#view a', { hasText: 'Last ned alt ditt i Konto' })).toHaveAttribute('href', 'konto/#alt-ditt');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#excsv').click()]);
+  expect(dl.suggestedFilename()).toMatch(/^flylogg-turer-\d{4}-\d{2}-\d{2}\.csv$/);
   await noProblems();
 });
 

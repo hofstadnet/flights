@@ -53,8 +53,10 @@ test('under app: tokener, administrasjon og bokmerket går til Flyloggs egen adr
   await expect(page.locator('#tknew')).toHaveCount(0);
   await expect(page.locator('#tklist')).toHaveCount(0);
   await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', OWN + '/konto/tokener');
-  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', OWN + '/?egen#/brukere');
-  await expect(page.locator('#view a', { hasText: 'Åpne status' })).toHaveAttribute('href', OWN + '/?egen#/status');
+  // Brukere og Status står under Admin i Konto, ikke her (én inngang til administrasjonen)
+  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveCount(0);
+  await expect(page.locator('#view a', { hasText: 'Åpne status' })).toHaveCount(0);
+  await expect(page.locator('#view a', { hasText: 'Last ned alt ditt i Konto' })).toHaveAttribute('href', 'konto/#alt-ditt');
   // Går man rett til administrasjonen, sier siden hvor den finnes, i stedet for en feil
   await page.evaluate(() => { location.hash = '#/brukere'; });
   await expect(page.locator('#view')).toContainText('finnes bare på Flyloggs egen adresse');
@@ -75,7 +77,7 @@ test('på egen adresse: tokenene og administrasjonen er som før', async ({ page
   await page.evaluate(() => { location.hash = '#/innstillinger'; });
   await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', 'konto/tokener');
   await expect(page.locator('#tklist')).not.toContainText('Henter');
-  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveAttribute('href', '#/brukere');
+  await expect(page.locator('#view a', { hasText: 'Åpne brukere' })).toHaveCount(0);
   await expect(page.locator('.pub-sites a', { hasText: 'Været' })).toHaveAttribute('href', 'https://wx.hofstad.net/');
 });
 
