@@ -228,6 +228,10 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   for egne turer): ikke over 35 m/s bakkefart eller 15 m/s stig, minst fem minutter og høyst 8 000 moh. Raskest er
   snittfarten over XC-distansen på turer over 10 km og en halvtime med minst tre termikkbobler, høyst 60 km/t. Turer uten
   spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 6), så siden regner ikke når den åpnes.
+  Vingene telles opp av `fillGliders` i timesjobben (høyst 400 piloter, venter tre ganger spørretiden mellom bolkene), ikke
+  hver gang summene til en pilot regnes ut på nytt (da står de gamle til de er talt opp, `gv` 0). Vingesiden teller opp
+  høyst 20 piloter selv når den åpnes. Opptellingen går gjennom turene til piloten én gang (29.12.2026: delspørringene per
+  vingetekst overbelastet klubbdatabasen).
   Modellsiden har kortet **Fart gjennom lufta** (anslag): fordelingen av farten på rette glid mellom termikkene (farten
   over bakken med vinden fra termikken trukket fra, `airGlides` i `public/js/analysis.js`, `ga` i analysen av klubbsporene,
   versjon 2), anslått trimfart (toppen i fordelingen), midt 50 % og andelen av glidetiden som trolig er med speed (mer enn
