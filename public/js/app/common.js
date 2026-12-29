@@ -13,6 +13,8 @@ const PAGE_TABS = {
   oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling']],
   // Piloter: brukerne av Flylogg, og for den som har hentet klubbpiloter, samme side som klubbpilotene (#/klubbpiloter)
   klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Piloter'], ['vinger', 'Vinger']],
+  // Startstedene som liste (med tall) og på kartet (med turene): ett sted med to visninger
+  steder: [['flysteder', 'Flysteder'], ['kart', 'Kart']],
 };
 const pageTabs = (group, at, hide = []) => `<nav class="tabs pagetabs" aria-label="Faner i ${PAGE_TABS[group][0][1]}">${PAGE_TABS[group].filter(([k]) => !hide.includes(k))
   .map(([k, t]) => `<a class="tab${k === at ? ' active' : ''}" href="#/${k}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
@@ -20,6 +22,11 @@ const pageTabs = (group, at, hide = []) => `<nav class="tabs pagetabs" aria-labe
 // brukerne (#/piloter). clubs: fra Store.ext.clubs()
 const hasExtPilots = (clubs = []) => !!Store.me?.owner || clubs.some((c) => c.pilots > 0);
 const clubTabs = (at, clubs = []) => hasExtPilots(clubs) ? pageTabs('klubb', at === 'piloter' ? 'klubbpiloter' : at, ['piloter']) : pageTabs('klubb', at, ['klubbpiloter', 'vinger']);
+// Samme person i Flylogg og blant klubbpilotene: én pilotside med to faner, i stedet for to sider med en knapp mellom.
+// at: 'bruker' eller 'kilde'. extName er HTML-escapet.
+const pilotTabs = (userId, extId, at, extName) => `<nav class="tabs pagetabs pilottabs" aria-label="Faner for piloten">${[
+  ['bruker', `#/piloter/${encodeURIComponent(userId)}`, 'I Flylogg'], ['kilde', `#/klubbpiloter/${encodeURIComponent(extId)}`, `Alle turene (${extName})`]]
+  .map(([k, href, t]) => `<a class="tab${k === at ? ' active' : ''}" href="${href}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 // Brukerne av Flylogg som viser statistikken sin for deg (fra Store.members.pilots)
 const usersTable = (pilots) => pilots.length ? `<table class="tbl rows"><thead><tr><th></th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th><th>Siste tur</th></tr></thead><tbody>
     ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell" data-m="v">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
@@ -123,4 +130,4 @@ const press = (btns, isOn, cls = 'on') => btns.forEach((b) => { const on = !!isO
 // Datoen i en turrad er en lenke til turen, så radene også virker med tastatur, skjermleser og «åpne i ny fane»
 const tripLink = (id, text) => `<a class="rowlink" href="#/tur/${id}">${text}</a>`;
 
-export { pageTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
+export { pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };

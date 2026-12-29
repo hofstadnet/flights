@@ -60,3 +60,20 @@ test('Kart står i «Mer» på mobil', async ({ browser }) => {
   await expect(page.locator('#kmap')).toBeVisible();
   await ctx.close();
 });
+
+test('Flysteder og Kart er to faner på samme sted', async ({ page }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate(() => { location.hash = '#/flysteder'; });
+  await expect(page.locator('.pagetabs .tab.active')).toHaveText('Flysteder');
+  await page.locator('.pagetabs a', { hasText: 'Kart' }).click();
+  await expect(page.locator('#view h1')).toHaveText('Kart');
+  await expect(page.locator('.pagetabs .tab.active')).toHaveText('Kart');
+  await page.locator('.pagetabs a', { hasText: 'Flysteder' }).click();
+  await expect(page.locator('#view h1')).toHaveText('Flysteder');
+  expect(problems).toEqual([]);
+});

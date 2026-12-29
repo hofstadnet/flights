@@ -10,6 +10,7 @@ import { VIS_TEXT, bindFolds, catBadge, defaultVis, flightTitle, foldCard, hikeB
 import { gapCtx, gapOwn } from './flights.js';
 import { agg, averagesHtml, bindDist, recordsHtml } from './stats.js';
 import { ownOf, siteLink } from './takeoffs.js';
+import { IN_APP } from './links.js';
 import { sortHead } from './source.js';
 
 // ---------- Oversikt: nøkkeltall, rekorder, fordeling og sesong for et år eller alle år ----------
@@ -90,9 +91,13 @@ if (!/^#\/logg\/delt/.test(location.hash)) takeShared(true).catch(() => {});
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker', e.message));
 }
-// Velkomst til en ny bruker uten turer. Står til første tur er lagret.
+// Velkomst til en ny bruker uten turer. Står til første tur er lagret. Inne i den samlede siden står stegene (klubb og
+// synlighet) i «Kom i gang» på I dag, så her står bare opplastingen, som ikke kan gjøres der.
 function welcomeHtml() {
   const club = !!Store.me?.club;
+  if (IN_APP) return `<section class="card welcome" aria-labelledby="wtitle"><h2 id="wtitle">Last opp turene dine</h2>
+    <div><p>Dra hele mappa eller arkivet fra appen eller instrumentet. Startsted, landing og vinge kobles automatisk. <a class="btn primary sm" href="#/logg">Last opp spor</a></p>${whereFiles(false)}</div>
+    <p class="muted small">Klubb og hvem som ser turene velger du under <a href="../">Kom i gang på I dag</a>.</p></section>`;
   return `<section class="card welcome" aria-labelledby="wtitle"><h2 id="wtitle">Velkommen til Flylogg</h2>
     <p>Her samles turene dine med spor, startsted og vinge. Tre steg, så er du i gang:</p>
     <ol class="steps">
@@ -129,7 +134,7 @@ async function pageOverview(periodArg) {
     view.innerHTML = `${pageTabs('oversikt', 'oversikt')}
       <header class="page-head"><h1>Hei, ${esc(Store.LS.get('session', {}).name || 'pilot')}</h1><div class="actions"><a class="btn primary" href="#/logg">＋ Logg tur</a></div></header>
       ${welcomeHtml()}`;
-    $('#wvis').onchange = (e) => saveDefaultVis(e.target, () => toast('Nye turer: ' + VIS_TEXT[e.target.value].toLowerCase()));
+    if ($('#wvis')) $('#wvis').onchange = (e) => saveDefaultVis(e.target, () => toast('Nye turer: ' + VIS_TEXT[e.target.value].toLowerCase()));
     return;
   }
   view.innerHTML = `${pageTabs('oversikt', 'oversikt')}

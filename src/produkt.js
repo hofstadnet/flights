@@ -26,7 +26,6 @@ const MENU = [
   { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'oppgaver', group: 'Meg' },
   { id: 'sok', label: 'Søk', href: '#/sok', icon: 'sok', group: 'Fellesskap' },
   { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'dag', group: 'Fellesskap', tab: true },
-  { id: 'debrief', label: 'Debrief', href: '#/debrief', icon: 'graf', group: 'Fellesskap', admin: true },
   { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
   { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
   { id: 'kart', label: 'Kart', href: '#/kart', icon: 'kart', group: 'Fellesskap' },
@@ -277,7 +276,7 @@ export async function produktRoutes(path, m, env, url, me, h) {
   if (!r) return null;
   if (m !== 'GET') return h.err(405, 'Bare lesing');
   if (!me) return h.json(EMPTY[r[1]], 200, HEADERS);
-  // Punkter merket admin (Debrief) bare for Admin: eieren eller Admin i Konto
+  // Punkter merket admin bare for Admin: eieren eller Admin i Konto (ingen nå; Debrief er en fane i Dagsvisning)
   if (r[1] === 'meny') return h.json({ v: 1, items: MENU.filter((x) => !x.admin || me.admin).map(({ admin, ...x }) => x).slice(0, LIMITS.items) }, 200, HEADERS);
   if (r[1] === 'kort') return h.json(await cards(env, me), 200, HEADERS);
   return h.json(await search(env, me, url.searchParams.get('q')), 200, HEADERS);

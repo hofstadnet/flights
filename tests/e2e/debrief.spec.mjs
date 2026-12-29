@@ -46,8 +46,13 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
   }, day());
   await page.reload();
   await page.waitForFunction(() => window.Store && Store.me);
-  // I menyen for Admin
-  await expect(page.locator('.side [data-nav="debrief"]')).toHaveCount(1);
+  // Ikke eget menypunkt: «Felles dager» under Utvalg i Dagsvisning, og Debrief som fane på dagen
+  await expect(page.locator('.side [data-nav="debrief"]')).toHaveCount(0);
+  await page.evaluate((d) => { location.hash = '#/dag/' + d; }, DAY);
+  await expect(page.locator('.daytabs .tab', { hasText: 'Debrief' })).toHaveAttribute('href', new RegExp(`#/debrief/${DAY}`));
+  await page.locator('#dfilt a', { hasText: 'Felles dager' }).click();
+  await expect(page.locator('#view h1')).toHaveText('Felles dager');
+  await expect(page.locator('.side [data-nav="dag"]')).toHaveAttribute('aria-current', 'true');
   await page.evaluate(() => { location.hash = '#/debrief?aar=2025'; });
   const row = page.locator('#dbrows tr', { hasText: 'Prøvestart' });
   await expect(row).toContainText('5 piloter');
@@ -57,6 +62,7 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
   await page.fill('#dbq', 'prøve');
   await row.locator('a').first().click();
   await expect(page).toHaveURL(new RegExp(`#/debrief/${DAY}\\?sted=`));
+  await expect(page.locator('.daytabs .tab.active')).toHaveText('Debrief');
 
   // Gjennomgangen: start, felles termikk, landing
   const steps = page.locator('#gdeb .gst');
@@ -95,6 +101,9 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
 test('andre enn Admin ser ikke Debrief', async ({ browser }) => {
   await open(browser, 'klubbvenn');
   await expect(page.locator('.side [data-nav="debrief"]')).toHaveCount(0);
+  await page.evaluate((d) => { location.hash = '#/dag/' + d; }, DAY);
+  await expect(page.locator('#view')).not.toContainText('Felles dager');
+  await expect(page.locator('.daytabs')).toHaveCount(0);
   await page.evaluate(() => { location.hash = '#/debrief'; });
   await expect(page.locator('#view')).toContainText('Debrief er bare for Admin');
   await page.evaluate((d) => { location.hash = '#/debrief/' + d; }, DAY);

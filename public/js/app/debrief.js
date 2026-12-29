@@ -43,7 +43,8 @@ function bindGatheringForm(g) {
 const gatheringDates = (g) => (g.from === g.to ? fmtDate(g.from) : `${fmtDate(g.from)} – ${fmtDate(g.to)}`);
 
 // ---------- Debrief: gjennomgang for gruppa (bare Admin) ----------
-// #/debrief: dagene der minst to piloter med spor tok av fra samme sted, nyeste først, og samlingene. #/debrief/dato: dagen
+// #/debrief: «Felles dager» under Dagsvisning: dagene der minst to piloter med spor tok av fra samme sted, nyeste først, og
+// samlingene. Ikke eget menypunkt; Debrief er en fane på dagen i Dagsvisning. #/debrief/dato: dagen
 // steg for steg (pageDay med debrief). Tilgangen er Admin (eieren eller Admin i Konto). Debriefen bruker bare sporene
 // brukeren allerede kan se, og lagrer ingenting, så serveren trenger ingen egen sjekk.
 async function pageDebrief(date, site) {
@@ -54,7 +55,7 @@ async function pageDebrief(date, site) {
   const thisYear = new Date().getFullYear();
   const year = /^\d{4}$/.test(hp.get('aar') || '') ? +hp.get('aar') : thisYear;
   const q0 = hp.get('q') || '';
-  view.innerHTML = `<header class="page-head"><div><h1>Debrief</h1><div class="muted">Gå gjennom en dag for hele gruppa, steg for steg, med kart og 3D</div></div></header>
+  view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/dag">Dagsvisning</a></div><h1>Felles dager</h1><div class="muted">Dagene der minst to piloter fløy fra samme sted. Velg en dag for debriefen steg for steg, med kart og 3D.</div></div></header>
     <section class="card" id="dblist"><p class="muted" role="status">Finner dagene der flere fløy sammen …</p></section>`;
   // Egne og delte turer, og klubbturene du har hentet, med spor. Gruppert på dato og sted (startstedet).
   const groups = new Map();

@@ -411,6 +411,7 @@ input[type=checkbox] { accent-color: var(--marine); width: 15px; height: 15px; }
 .tabs { background: var(--surface-3); padding: 4px; border-radius: 12px; display: inline-flex; gap: 2px; margin-bottom: 16px; }
 .tab { border: 0; background: transparent; padding: 7px 16px; border-radius: 9px; color: var(--soft); font-weight: 600; transition: background .15s, color .15s; }
 .tab:hover { color: var(--ink); }
+a.tab { text-decoration: none; display: inline-block; }
 .tab.active, .viz-tabs .tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(14 42 59 / .12); }
 .viz-tabs { padding: 10px 14px; border-bottom: 1px solid var(--line); gap: 6px; }
 .viz-tabs .tab { padding: 6px 14px; background: var(--surface-3); }

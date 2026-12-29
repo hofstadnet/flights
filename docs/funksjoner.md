@@ -118,7 +118,7 @@ Henting av turene krever et abonnement i appen. Uten det svarer appen 403, og fl
 ## Kilden
 
 «Kilden» er den andre flyloggen turene hentes fra. Den har ikke noe API ennå, så flyloggen henter
-turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der. Brukere og klubber (`#/brukere`) og Status for Flylogg (`#/status`) nås fra Admin i Konto, ikke fra Innstillinger, og hele arkivet med spor lastes ned med «Last ned alt ditt» i Konto.
+turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der. Brukere og klubber (`#/brukere`) nås fra Admin i Konto, og Status for Flylogg (`#/status`) fra kortet for Flylogg i Status › Avansert, som er den ene inngangen til driften; ingen av dem står under Innstillinger, og hele arkivet med spor lastes ned med «Last ned alt ditt» i Konto.
 
 - Bokmerket kjører hos kilden i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
   innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
@@ -319,7 +319,8 @@ fra en annen flylogg leses inn på én gang (`js/csvlog.js`). Hver rad blir en t
 ## Ny bruker
 
 Oversikten viser en velkomst i stedet for nuller til første tur er lagret: last opp turene (med «Hvor finner jeg
-filene?»), bli med i klubben, og velg hvem som ser nye turer.
+filene?»), bli med i klubben, og velg hvem som ser nye turer. Inne i den samlede siden (app.hofstad.net/flylogg/) står
+klubben og synligheten i «Kom i gang» på I dag (`steps` i kortene), så Oversikt viser bare opplastingen og en lenke dit.
 
 ## Bygg opp startsteder
 
@@ -637,7 +638,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   klubbpiloter, `all=1` gir alle.
 - «Sist aktiv» under Innstillinger › Brukere er kolonnen `users.last_seen`: ett tidspunkt som skrives over når
   brukeren gjør en forespørsel til API-et, høyst én gang i timen. Det er ingen logg over innlogginger.
-- Status (`#/status`, bare for eieren): `metrics_daily` har én måling per dag av størrelsen på databasen og sporlageret,
+- Status (`#/status`, bare for eieren, lenket fra Status › Avansert, som samler driften for alle delene; siden lenker tilbake øverst): `metrics_daily` har én måling per dag av størrelsen på databasen og sporlageret,
   turer, spor, piloter og brukere, tatt av cron (`src/status.js`). `metrics_api` har antall kall, feil og svartider per dag
   og del av API-et i 90 dager, uten bruker, IP eller adresse. Svartidene skrives noen sekunder etter kallet, så de siste
   kan mangle når Workeren stoppes.
@@ -906,17 +907,19 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 
 ## Debrief for gruppa
 
-`#/debrief` i menyen (gruppen Fellesskap) er bare for Admin: eieren eller den som har nivået Admin i Konto. Serveren
-setter `admin` i `/api/v1/me` og i menyen fra Konto, og menypunktet og siden vises ikke for andre. Debriefen bruker
+Debrief er bare for Admin: eieren eller den som har nivået Admin i Konto. Den er ikke et eget menypunkt, men en fane på
+dagen i Dagsvisning («Dagen» og «Debrief», `#/dag/<dato>` og `#/debrief/<dato>`), og lista over dager der flere fløy
+sammen heter «Felles dager» under Utvalg i Dagsvisning (`#/debrief`). Slik er det én inngang til dagene (29.12.2026).
+Serveren setter `admin` i `/api/v1/me`, og fanen og lista vises ikke for andre. Debriefen bruker
 bare spor Admin allerede kan se, og spør ikke pilotene om lov (Kristoffer 28.12.2026). Skal den åpnes for flere, må
 det vurderes på nytt mot beslutning 0004.
 
-- Lista viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
+- Felles dager viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
   år (`?aar=`) og søk på sted (`?q=`). Samlinger ligger nederst på samme side, så det er én inngang.
 - En dag (`#/debrief/<dato>[/<område>]`) er dagsvisningen med kart, 3D og avspilling, pluss en gjennomgang steg for
   steg: start, hver felles termikk, glid mellom dem og landing. Et klikk på et steg flytter avspillingen til tiden,
   kartet og 3D til stedet, og markerer termikken som en søyle i 3D. Under avspillingen markeres steget man er ved.
-  Turen og dagsvisningen lenker hit («Debrief for gruppa», «Debrief»).
+  Turen lenker hit («Debrief for gruppa»), og dagen har fanen «Debrief».
 - Felles termikk: termikkene til ulike piloter som overlapper minst 20 s med median avstand under 500 m
   (`js/groupdebrief.js`). For hver: hvem som kom først, retningen bobla svingte (den første pilotens retning), hvem
   som svingte motsatt av flertallet av dem som var der før (nærmere enn 350 m og 150 m i høyden), om flertallet byttet
@@ -934,7 +937,8 @@ det vurderes på nytt mot beslutning 0004.
 ## Kart
 
 - «Kart» i menyen (`#/kart`, under Fellesskap) viser startstedene og turene i ett kart, med fullskjerm. Flysteder er
-  fortsatt lista over steder med tall; Kart er for å se hvor det flys og finne et sted eller en tur på kartet.
+  fortsatt lista over steder med tall; Kart er for å se hvor det flys og finne et sted eller en tur på kartet. De to har
+  fanene «Flysteder» og «Kart» øverst, så de er ett sted med to visninger (29.12.2026).
 - Startstedene fra startstedsdatabasen hentes bare for utsnittet (`GET /api/flsites?bbox=sør,vest,nord,øst&z=zoom`,
   `sitesInBox` i `src/flsites.js`). Er det over 400 i utsnittet, slår Workeren dem sammen i ruter på ca. 56 skjermpunkter
   med antall; trykk på en rute zoomer inn. Navnet er vårt (godkjent sted, ellers navnet fra `startnames`) med kommunen.
@@ -1017,6 +1021,12 @@ det vurderes på nytt mot beslutning 0004.
   (`ext_pilots.months`). De regnes ut sammen med summene, så alle turene er med uansett hvor mange klubben har.
 - Klubbpiloter har søk i pilotlista (også navnene på sammenslåtte kontoer) og en lenke til flystedene på kartet.
   Pilotsiden viser de mest brukte startstedene til piloten og lenker til kartet.
+- Er klubbpiloten samme person som en bruker i Flylogg (koblet av eieren, eller din egen konto hos kilden), er det én
+  pilotside med fanene «I Flylogg» (`#/piloter/<bruker>`) og «Alle turene» (`#/klubbpiloter/fl-<id>`), i stedet for to
+  sider med en knapp mellom (29.12.2026). Fanene vises bare når koblingen finnes og du kan se begge.
+- Turene på pilotsiden for en klubbpilot har samme oppsett som Turer i menyen: dato og klokkeslett, gren som merke,
+  flysted med lenke, vinge, tid, starter og km, og hele raden går til turen. Synlighet, redigering og hull er bare for
+  egne turer og står ikke der (Kristoffer 29.12.2026).
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».

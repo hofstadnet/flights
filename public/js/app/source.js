@@ -8,10 +8,11 @@ import { applyOwnedWings, ensureWing, wings } from './wings.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
-import { bindFolds, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, usersTable } from './common.js';
+import { bindFolds, catBadge, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, pilotTabs, usersTable } from './common.js';
 import { mHide } from './overview.js';
 import { LIST_FIRST, drawRest } from './flights.js';
 import { markShared, shareKey } from './pgapp.js';
+import { extStartHref } from './club.js';
 
 // ---------- Kilden (bokmerke til de har et API) ----------
 // Opprinnelsen, forsiden og lenkene til kilden står i oppsettet (ext i js/sources.js). Uten oppsettet godtas ingen
@@ -403,7 +404,7 @@ async function pageClubPilot(pid, yearArg) {
   view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Piloter</a></div>
       <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1>
       <p class="pclubs muted">${clubsLine}</p></div>
-      <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}<span id="puser"></span></div></header>
+      <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
     <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
     <section class="kpis">
       ${kpi('Turer', num(T.n), `${num(T.starts)} starter · ${num(T.dates.size)} flydager`)}
@@ -432,10 +433,10 @@ async function pageClubPilot(pid, yearArg) {
         ${Store.me?.owner && IN_APP ? `<p class="muted">Turene gis til en bruker på Flyloggs egen adresse. ${ownOnly(location.hash, 'Åpne der', 'small')}</p>` : Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
         <p class="muted">Når piloten har fått tilgang under Innstillinger › Brukere, kan du gi turene du har hentet, til den brukeren, også før første innlogging.
           Det er en kopi: du beholder dine. Turene importeres i loggen til piloten første gang piloten åpner Flylogg, med spor, vinge og startsted, men uten kommentarer.</p>` : ''}</div></section>` : ''}`;
-  // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, lenker siden til profilen i Flylogg
+  // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, er det samme person: fanen «I Flylogg»
   if (p) Promise.all([Store.members.pilots().then((r) => r.pilots).catch(() => []), Store.ext.sync().catch(() => null)]).then(([users, sync]) => {
     const u = users.find((x) => extPilotOf(x.id, [p], sync, x.me));
-    if (u && !stale() && $('#puser')) $('#puser').innerHTML = ` <a class="btn sm" href="#/piloter/${encodeURIComponent(u.id)}">Profilen i Flylogg →</a>`;
+    if (u && !stale() && !$('.pilottabs')) view.insertAdjacentHTML('afterbegin', pilotTabs(u.id, p.id, 'kilde', EXT_NAME));
   });
   // Startsteder, år og vinger, sortert på kolonnen du klikker på. Lange lister viser de første og en knapp for resten.
   const gval = (k) => ({ k: ([key]) => key, days: ([, x]) => x.dates.size, last: ([, x]) => x.last || '' }[k] || (([, x]) => x[k] || 0));
@@ -459,17 +460,25 @@ async function pageClubPilot(pid, yearArg) {
   if (wings.length) sortTable('#pwings', [['k', 'Vinge'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['last', 'Siste']], wings, { sort: 'sec', dir: -1 },
     ([k, x]) => `<tr><td>${esc(k)}</td><td class="r">${num(x.n)}</td><td class="r">${hours(x.sec)}</td><td class="nowrap">${extDate(x.last)}</td></tr>`, { limit: 8 });
   // Turene i utvalget, sortert på kolonnen du klikker på. De første 100 vises, og flere kan hentes fram.
-  const FCOLS = [['date', 'Dato'], ['cls', 'Klasse'], ['takeoff', 'Startsted'], ['glider', 'Vinge'], ['starts', 'Starter', 'r'], ['sec', 'Tid', 'r'], ['km', 'km', 'r']];
+  // Samme oppsett som Turer i menyen (flightTable i overview.js): dato og klokkeslett, gren, flysted, vinge, tid, starter
+  // og km, og hele raden går til turen. Det som bare gjelder egne turer (synlighet, redigering, hull), er ikke med.
+  const FCOLS = [['date', 'Dato'], ['cls', '<span class="sr">Gren</span>'], ['takeoff', 'Flysted'], ['glider', 'Vinge'], ['sec', 'Tid', 'r'], ['starts', 'Starter', 'r'], ['km', 'Km', 'r']];
   const fval = { date: (f) => `${f.date || ''} ${f.time || ''}`, cls: (f) => EXT_CLS[f.cls] || f.cls || '', takeoff: (f) => f.takeoff || '', glider: (f) => f.glider || '',
     starts: (f) => f.starts || 1, sec: (f) => f.durationSec || 0, km: (f) => f.distanceKm || 0 };
   const fs = { sort: 'date', dir: -1, shown: 100 };
   function renderTrips() {
     const cmp = byVal(fval[fs.sort], fs.dir);
     const rows = [...l].sort((a, b) => cmp(a, b) || fval.date(b).localeCompare(fval.date(a)));
-    $('#ptrips').innerHTML = !rows.length ? '<p class="muted pad">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
-      ${rows.slice(0, fs.shown).map((f) => `<tr><td class="nowrap" data-go><a href="#/tur/x-${esc(f.tripId)}">${extDate(f.date)}</a> <span class="muted">${esc(f.time || '')}</span>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
-        <td>${esc(EXT_CLS[f.cls] || f.cls)}</td><td data-m="a">${esc(startLabel(f.takeoff) || '–')}</td><td>${esc(f.glider || '')}</td><td class="r${mHide(fs.sort)('starts')}" data-l="Starter">${num(f.starts || 1)}</td><td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r" data-u="km">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td>
-        <td data-m="end"${f.trackSaved || f.hasTrack ? ' data-l="Spor"' : ''}>${f.trackSaved ? 'lagret' : f.hasTrack ? '<span class="muted">mangler</span>' : ''} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Turen hos ${EXT_NAME}">↗</a></td></tr>`).join('')}
+    const mh = mHide(fs.sort);
+    const siteCell = (f) => { const h = extStartHref(f.startId), t = esc(startLabel(f.takeoff) || '–'); return h ? `<a class="inlink" href="${esc(h)}">${t}</a>` : t; };
+    $('#ptrips').innerHTML = !rows.length ? '<p class="muted pad">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
+      ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
+        <td>${f.cls ? catBadge(f.cls) : ''}</td>
+        <td data-m="a">${siteCell(f)}</td>
+        <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${esc(f.glider || '–')}</td>
+        <td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r${mh('starts')}" data-l="Starter">${num(f.starts || 1)}</td>
+        <td class="r" data-l="Km">${f.distanceKm ? num(f.distanceKm, 1) + ' km' : '–'}</td>
+        <td data-m="end">${f.trackSaved ? '<span class="badge src">spor</span>' : f.hasTrack ? '<span class="muted">spor mangler</span>' : '<span class="muted">uten spor</span>'} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Turen hos ${EXT_NAME}">↗</a></td></tr>`).join('')}
       </tbody></table></div>${rows.length > fs.shown ? `<p class="pad2"><button class="btn sm" id="pmore">Vis ${num(Math.min(200, rows.length - fs.shown))} til</button> <span class="muted small">${num(fs.shown)} av ${num(rows.length)} vises</span></p>` : ''}`;
     $$('#ptrips [data-fs]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#ptrips')); sortClick(fs, b.dataset.fs, ['cls', 'takeoff', 'glider']); renderTrips(); focus(); });
     const more = $('#pmore'); if (more) more.onclick = () => { fs.shown += 200; renderTrips(); };
