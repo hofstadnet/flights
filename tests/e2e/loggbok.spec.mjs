@@ -137,18 +137,17 @@ test('det manuelle skjemaet: nytt startsted, starttid og «Lagre og legg inn en 
   expect(new Date(fs[1].start).toISOString()).toBe('2025-06-20T15:45:00.000Z');
 });
 
-test('turer som mangler noe i loggboka: linja på Oversikt, utvalget på Turer og «Neste» på turen', async () => {
+test('turer som mangler noe i loggboka: ingen mas på Oversikt, men utvalget på Turer og «Neste» på turen', async () => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Vind, notat og vurdering er frivillig: Oversikt og turen sier ikke at de mangler
   await go('#/oversikt/2025');
-  const todo = page.locator('.logtodo');
-  await expect(todo).toContainText('i 2025 mangler vinge, vind, notat eller vurdering');
-  await todo.locator('a').click();
-  await page.waitForFunction(() => location.hash.split('?')[0] === '#/turer/loggbok/2025');
+  await expect(page.locator('.logtodo')).toHaveCount(0);
+  await go('#/turer/loggbok/2025');
   await expect(page.locator('#fl')).toHaveValue('noe');
   // Turen med alt utfylt er ikke med, de fire andre er det
   await expect(page.locator('#list tbody tr')).toHaveCount(4);
   await page.locator('#list tbody tr').first().locator('a').first().click();
-  await expect(page.locator('#view .ls-miss')).toContainText('Mangler');
+  await expect(page.locator('#view .ls-miss')).toHaveCount(0);
   await expect(page.locator('.lognext a')).toContainText('Neste tur som mangler noe');
   await page.locator('.lognext a').click();
   await expect(page.locator('.lognext .muted')).toContainText('2 av 4');

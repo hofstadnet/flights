@@ -899,19 +899,23 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 - **Mot de andre i lufta** (`js/peers.js`): på en tur med andre i lufta samtidig står flytid, høyest, høyde over start og
   lengst fra start med plassering, median og beste blant pilotene i lista (minst to andre, uten dine egne andre turer).
   Det regnes fra sporene som alt er hentet til «I lufta samtidig», og lagres ikke.
-- **Fullføre loggboka:** en egen tur mangler noe når den er uten vinge, vind (retning, styrke eller merknad), notat eller
-  vurdering. Turer har utvalget «Mangler noe i loggboka» (eller én av delene), og `#/turer/loggbok/<år>` viser det.
-  Oversikt har en linje med antallet i året som vises, og lenken «Fullfør loggboka». Turen viser hva som mangler, og
-  «Neste tur som mangler noe i loggboka» når du kom fra utvalget.
-- **Hull i loggen** (`js/gaps.js`): utvalget «Hull i loggen» under Turer (`#/turer/hull/<år>`) viser egne turer uten
-  spor, vinge, startsted eller klokkeslett, og tall som ikke henger sammen: datoen mot starttida i norsk tid, dato fram i
-  tid, flytid som mangler eller er over 12 timer, og tall serveren ikke lagret (`capped`). Lista kan deles på gruppe.
-  Forslagene (vinge fra navnet i fila eller nærmeste tur med samme gren innen to måneder, startsted fra starten i sporet,
-  samme navn eller stedet samme dag, dato fra starttida) endrer ingenting før piloten godtar dem, én og én eller for de
-  valgte turene. Vinge og startsted kan settes på flere valgte turer om gangen (bare der det mangler), og klokkeslett og
-  flytid på turer uten spor føres rett i lista. Det som ikke er en feil, merkes som greit (`gapsOk` på turen, en liste
-  med nøkler, bare for eieren og ikke i `SHARED`), og kan vises og angres. Oversikt har en linje med antallet og lenken
-  «Rett hullene».
+- **Fylle ut loggboka:** vind (retning, styrke eller merknad), notat og vurdering er frivillig og telles aldri som
+  mangel. Turer har utvalget «Mangler noe i loggboka» (eller én av delene: vinge, vind, notat, vurdering) for den som
+  vil fylle ut, og `#/turer/loggbok/<år>` viser det, med «Neste tur som mangler noe i loggboka» på turen. Oversikt og
+  turen sier ikke at noe mangler.
+- **Hull i loggen** (`js/gaps.js`): utvalget «Hull i loggen» under Turer (`#/turer/hull/<år>`) viser bare det som gjør
+  tellingen feil: egne turer uten vinge (eller med en vingetekst som ikke er koblet til en vinge under Utstyr) eller
+  startsted, spor uten klokkeslett, og tall som ikke henger sammen: datoen mot starttida i norsk tid, dato fram i tid,
+  flytid som mangler eller er over 12 timer, og tall serveren ikke lagret (`capped`). Turer uten spor er ikke hull: de
+  teller i antall turer, starter og flytid, og turene med spor er grunnlaget for analysene (snitt, Utvikling og glidetall
+  regnes bare av turer med spor). En tur ført for hånd er komplett med bare dagen, uten klokkeslett. Lista kan deles på
+  gruppe. Forslagene (vinge fra navnet i fila eller nærmeste tur med samme gren innen to måneder, startsted fra starten i
+  sporet, samme navn eller stedet samme dag, dato fra starttida) endrer ingenting før piloten godtar dem, én og én eller
+  for de valgte turene. Vinge og startsted kan settes på flere valgte turer om gangen (bare der det mangler), og flytid
+  på turer uten spor føres rett i lista. Er det som står igjen ikke en feil, tar «Trenger ikke fylles ut» (én knapp per
+  tur, eller for de valgte) turen ut av lista (`gapsOk` på turen, en liste med nøkler, bare for eieren og ikke i
+  `SHARED`). Det kan vises og angres. Oversikt har en linje med antallet og lenken «Rett hullene» bare når det er noe å
+  rette.
 - **Turlista huskes** mens du er inne på en tur, og på dagen eller flystedet derfra: søk, utvalg og plassering er som før
   når du kommer tilbake. Det ligger bare i minnet, og er borte når du går til en annen side, laster siden på nytt eller
   logger ut.

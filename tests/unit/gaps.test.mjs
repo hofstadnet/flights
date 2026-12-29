@@ -23,10 +23,16 @@ test('en komplett tur har ingen hull', () => {
   assert.deepEqual(Gaps.find(full(), ctx()), []);
 });
 
-test('tur uten spor, vinge, sted og klokkeslett får ett hull for hver, uten forslag når ingenting passer', () => {
-  const g = Gaps.find(full({ track: null, wingId: '', siteId: '', start: null, launchName: 'Ukjent startsted' }), ctx());
-  assert.deepEqual(keys(g), ['spor', 'vinge', 'startsted', 'klokkeslett']);
+test('tur uten vinge og sted får ett hull for hver, uten forslag når ingenting passer', () => {
+  const g = Gaps.find(full({ wingId: '', siteId: '', launchName: 'Ukjent startsted' }), ctx());
+  assert.deepEqual(keys(g), ['vinge', 'startsted']);
   assert.ok(g.every((x) => !x.fix));
+});
+
+test('uten spor er ikke et hull, og en tur ført for hånd trenger ikke klokkeslett', () => {
+  assert.deepEqual(Gaps.find(full({ track: null, start: null, starts: 6 }), ctx()), []);
+  // Spor uten tid: da mangler klokkeslettet
+  assert.deepEqual(keys(Gaps.find(full({ start: null }), ctx())), ['klokkeslett']);
 });
 
 test('vinge foreslås fra navnet i fila, ellers fra nærmeste tur med samme gren innen to måneder', () => {
@@ -68,17 +74,17 @@ test('urimelig flytid, dato fram i tid og tall serveren ikke lagret er tall som 
 });
 
 test('greit skjuler bare det hullet, og kan angres', () => {
-  const f = full({ track: null, wingId: '' });
-  f.gapsOk = Gaps.markOk(f, ['spor', 'ukjent']);
-  assert.deepEqual(f.gapsOk, ['spor']);
+  const f = full({ siteId: '', wingId: '' });
+  f.gapsOk = Gaps.markOk(f, ['startsted', 'ukjent']);
+  assert.deepEqual(f.gapsOk, ['startsted']);
   assert.deepEqual(keys(Gaps.open(f, ctx())), ['vinge']);
-  assert.deepEqual(Gaps.markOk(f, ['spor'], true), []);
+  assert.deepEqual(Gaps.markOk(f, ['startsted'], true), []);
 });
 
 test('tellingen er turer per gruppe', () => {
-  const list = [full({ track: null }), full({ id: 'b', track: null, wingId: '' }), full({ id: 'c' }), full({ id: 'd', track: null, gapsOk: ['spor'] })];
+  const list = [full({ siteId: '' }), full({ id: 'b', siteId: '', wingId: '' }), full({ id: 'c', track: null }), full({ id: 'd', siteId: '', gapsOk: ['startsted'] })];
   const c = Gaps.count(list, ctx());
   assert.equal(c.total, 2);
-  assert.equal(c.spor, 2);
+  assert.equal(c.startsted, 2);
   assert.equal(c.vinge, 1);
 });
