@@ -104,9 +104,9 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   await refreshSums(db, 'eier');
   const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g);
   // [turer, sekunder, lengste km, siste, første, sum km, lengste flytid, lengste tur]
-  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100', { 2026: [1, 3600] }, 'fl-100', 'fl-100']);
-  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101', { 2026: [1, 7200] }, 'fl-101', 'fl-101']);
-  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 4);
+  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100', { 2026: [1, 3600] }, 'fl-100', 'fl-100', null, null, null, null, 0, null, 0, 0]);
+  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101', { 2026: [1, 7200] }, 'fl-101', 'fl-101', null, null, null, null, 0, null, 0, 0]);
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 6);
 
   const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
   const env = { DB: db, TRACKS: {} };
@@ -146,4 +146,62 @@ test('koblingene huskes mellom oppslagene, og glemmes når rettingene endres', (
   a.set('testvinge 23', { id: null, why: 'ukjent' });
   assert.equal(wingMatches({}).get('testvinge 23')?.why, 'ukjent');
   assert.equal(wingMatches({ 'testvinge 23': '' }).has('testvinge 23'), false);
+});
+
+test('rekordene per vinge: høyest og raskest bare fra brukbare spor, og bare pilotene i klubben med ?club=', async () => {
+  const db = memD1();
+  await extSchema(db); await syncSchema(db);
+  db.raw.exec('CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT)');
+  db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, fl_club) VALUES ('fl-1', 'eier', 'ext', '1', 'Testpilot En', '11'), ('fl-2', 'eier', 'ext', '2', 'Testpilot To', '12')`);
+  db.raw.exec(`INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id, seen) VALUES ('eier', 'fl-1', '11', 0), ('eier', 'fl-2', '12', 0)`);
+  db.raw.exec(`INSERT INTO ext_clubs (owner, id, country_id, name) VALUES ('eier', '11', '160', 'Prøveklubb Elleve'), ('eier', '12', '160', 'Prøveklubb Tolv')`);
+  let n = 0;
+  const add = (pilot, glider, km, s) => {
+    const id = 'fl-' + (200 + n++);
+    db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data) VALUES (?, 'eier', ?, '2026-06-01', '12:00', ?)`)
+      .run(id, pilot, JSON.stringify({ startId: '7', cls: 'PG', durationSec: s ? s.dur : 3600, distanceKm: km, glider }));
+    if (s) db.raw.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at) VALUES ('eier', ?, 1, ?, 0)`).run(id, JSON.stringify(s));
+    return id.slice(3);
+  };
+  const ok = (maxAlt, xc, dur, more = {}) => ({ dur, maxAlt, speed: 15, climb: 4, nTh: 5, xc: { km: xc }, ga: [[36.4, 120, 1.1], [44.6, 60, 1.8]], ...more });
+  const high = add('fl-1', 'Ozone Zeolite 2', 40, ok(2400, 40, 7200)); // 20 km/t
+  const fast = add('fl-1', 'Ozone Zeolite 2', 60, ok(1800, 60, 5400)); // 40 km/t
+  add('fl-1', 'Ozone Zeolite 2', 5, ok(9500, 5, 3600)); // høyden er feil i sporet
+  add('fl-1', 'Ozone Zeolite 2', 90, ok(1500, 90, 3600, { speed: 40 })); // bil eller fly
+  add('fl-1', 'Ozone Zeolite 2', 30, ok(1500, 30, 2000, { nTh: 0 })); // høyden teller, farten ikke (ingen termikk)
+  add('fl-1', 'Ozone Zeolite 2', 0); // uten spor: bare antall og tid
+  add('fl-2', 'Ozone Zeolite 2', 20, ok(3000, 20, 3600));
+  await refreshSums(db, 'eier');
+  const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g)['ozone zeolite 2'];
+  assert.deepEqual(g.slice(11), [2400, 'fl-' + high, 40, 'fl-' + fast, 4, { 36: 480, 44: 240 }, 4, 8]);
+  assert.equal(g[0], 6);
+
+  const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
+  const env = { DB: db, TRACKS: {} };
+  const call = (path) => extRoutes(path.split('?')[0], 'GET', {}, env, new URL('http://x/api' + path), { id: 'eier' }, h, false, { db, moving: false });
+  const all = (await call('/ext/wings')).body.wings.find((w) => w.id === 'ozone.zeolite-2');
+  assert.deepEqual([all.alt, all.altTrip, all.holders.alt.id, all.fast, all.fastTrip, all.holders.fast.id, all.maxKm, all.holders.km.id, all.tracks],
+    [3000, String(+high + 6), 'fl-2', 40, fast, 'fl-1', 90, 'fl-1', 5]);
+  const club = await call('/ext/wings?club=11');
+  assert.equal(club.body.club, '11');
+  const z = club.body.wings.find((w) => w.id === 'ozone.zeolite-2');
+  assert.deepEqual([z.pilots, z.alt, z.holders.alt.id], [1, 2400, 'fl-1']);
+  assert.deepEqual(club.body.clubs.map((c) => c.id).sort(), ['11', '12']);
+  const one = (await call('/ext/wings/ozone.zeolite-2')).body.pilots.find((p) => p.id === 'fl-1');
+  assert.deepEqual([one.alt, one.altTrip, one.fast, one.fastTrip, one.tracks], [2400, high, 40, fast, 4]);
+  // Fart gjennom lufta for modellen: fl-1 har fire brukbare spor, fl-2 ett
+  const sp = (await call('/ext/wings/ozone.zeolite-2')).body.speeds;
+  assert.deepEqual([sp.flights, sp.glides, sp.pilots, sp.trim, sp.speedShare, sp.speedAvg], [5, 10, 2, 36, 33, 44]);
+});
+
+test('anslaget av trimfart og speed: toppen i fordelingen, og glid langt over den er trolig med speed', async () => {
+  const { airSpeedSummary } = await import('../../src/wings.js');
+  const a = airSpeedSummary({ 30: 100, 34: 900, 36: 1200, 38: 800, 40: 300, 46: 400, 50: 200 }, 12, 80);
+  assert.equal(a.trim, 36);
+  assert.deepEqual([a.p25, a.p50, a.p75], [34, 36, 38]);
+  assert.equal(a.speedShare, Math.round((600 / 3900) * 100));
+  assert.equal(a.speedAvg, Math.round((46 * 400 + 50 * 200) / 600));
+  assert.deepEqual([a.flights, a.glides], [12, 80]);
+  assert.equal(airSpeedSummary({}).trim, null);
+  assert.equal(airSpeedSummary({ x: 5, '-4': 3 }).sec, 0);
 });

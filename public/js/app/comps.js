@@ -249,7 +249,7 @@ async function pageSites() {
   const ownN = rows.filter((r) => r.m.custom).length;
   const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0 };
   view.innerHTML = `${pageTabs('steder', 'flysteder')}
-    <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra ${REG_NAME} · ${ownN} egne</div></div>
+    <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra klubben · ${ownN} egne</div></div>
       <a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
       <select id="swho" aria-label="Hvem" hidden><option value="meg">Meg</option></select>
       <div class="seg" id="sf" role="group" aria-label="Vis"><button data-sf="alle">Alle</button><button data-sf="mine">Der jeg har fløyet</button><button data-sf="egne">Egne steder</button></div></header>
@@ -318,7 +318,7 @@ async function pageSites() {
       const head = (g.country !== lastCountry && !state.country ? `<tr class="grp-country"><th colspan="${cols}">${esc(g.country)}</th></tr>` : '') +
         `<tr class="grp-county"><th colspan="${cols}">${esc(g.county || (g.country === 'Ukjent land' ? 'Ikke slått opp ennå' : 'Uten fylke'))} <span class="muted">${g.l.length}</span></th></tr>`;
       lastCountry = g.country;
-      return head + shown.map((r) => `<tr><td data-m="a" data-go>${!r.fl ? `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>` : regHref(r) ? `<a href="${regHref(r)}">${esc(r.m.siteName)}</a>` : esc(r.m.siteName)}${r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
+      return head + shown.map((r) => `<tr><td data-m="a" data-go>${!r.fl ? `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>` : regHref(r) ? `<a href="${regHref(r)}">${esc(r.m.siteName)}</a>` : esc(r.m.siteName)}${r.fl && r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
         <div class="site-meta">${regionFor(r)?.muni ? `<span class="muted small">${esc(regionFor(r).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.mapName && r.m.mapName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.mapName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
         <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r" data-m="b" data-u="${others ? (r.n === 1 ? 'start' : 'starter') : r.n === 1 ? 'tur' : 'turer'}">${r.n || ''}</td>${others ? `<td class="r" data-u="${r.pilots === 1 ? 'pilot' : 'piloter'}">${r.pilots || ''}</td>` : ''}<td class="r" data-u="timer">${r.n ? hours(r.sec) : ''}</td><td class="nowrap" data-l="Sist">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
     }).join('') + (gs.length ? '' : `<tr><td colspan="${cols}" class="muted">Ingen flysteder.</td></tr>`) + '</tbody></table>'

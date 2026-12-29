@@ -220,7 +220,20 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
   står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
   (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
-- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
+- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer, lengste tur, høyeste punkt og
+  raskeste snittfart, med søk, gren og sortering på hver kolonne. Øverst står rekordene (flest turer, timer og piloter,
+  lengste, høyeste og raskeste tur med vingen og piloten). Valget «Hvem» bytter mellom alle klubbpilotene, én klubb
+  (`GET /api/ext/wings?club=`) og Mine vinger (egne vinger under Utstyr, regnet ut i nettleseren). Høyest og raskest
+  kommer bare fra spor som ser ut som en flytur (`TRACK_OK`, `ALT_SQL` og `FAST_SQL` i `src/quality.js`, samme grenser
+  for egne turer): ikke over 35 m/s bakkefart eller 15 m/s stig, minst fem minutter og høyst 8 000 moh. Raskest er
+  snittfarten over XC-distansen på turer over 10 km og en halvtime med minst tre termikkbobler, høyst 60 km/t. Turer uten
+  spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 6), så siden regner ikke når den åpnes.
+  Modellsiden har kortet **Fart gjennom lufta** (anslag): fordelingen av farten på rette glid mellom termikkene (farten
+  over bakken med vinden fra termikken trukket fra, `airGlides` i `public/js/analysis.js`, `ga` i analysen av klubbsporene,
+  versjon 2), anslått trimfart (toppen i fordelingen), midt 50 % og andelen av glidetiden som trolig er med speed (mer enn
+  8 km/t over trimfarten, `airSpeedSummary` i `src/wings.js`), også per størrelse. Det vises fra fem turer og 30 glid, med
+  hvor mange turer, glid og piloter det bygger på. Vekt og seletøy er ikke kjent. Prøvd 29.12.2026 på 15 spor hver for
+  to modeller: tydelig topp ved trimfarten og en hale med raskere glid.
   Hver vinge (`#/vinger/<id>`) viser tallene for vingen samlet (piloter og klubber, turer og første tur, flytid og
   lengste flytid, km totalt, lengste tur med lenke til turen og piloten, turer og timer per år) og pilotene som flyr den: klubb, turer, timer,
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb. Turene
@@ -421,6 +434,35 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
   Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `search_sites`, `get_track`.
 - Ikke ennå: OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
 
+## Spør om turene
+
+`src/ask.js`, [beslutning 0042](decisions/0042-sporsmal-om-turene.md). En prøve, bare for eieren: et felt øverst på Søk
+(`#/sok`) der piloten spør i vanlig tekst, f.eks. «lengste tur med speedvinge» eller «turene fra A til B».
+
+- En språkmodell tolker spørsmålet og velger mellom faste, lesende oppslag (`find_place`, `find_flights`, `flight_stats`)
+  med parametere, aldri SQL. Den avslutter med `answer` (tekst, hvilket oppslag som skal vises, og om kartet er ønsket).
+  Høyst fem runder per spørsmål.
+- Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`) og hva som er brukt (filtre og sortering) kommer fra
+  oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers står det
+  «Fant N turer. Se tabellen.». Teksten er merket som skrevet av KI.
+- «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt. «Fra A til B» er startsted A og
+  innom B: sporet har vært innen 1 km av B, også når turen landet der. Det sjekkes bare på egne turer med spor, høyst
+  80 spor per spørsmål, og bare de som kunne ha nådd stedet (lengste avstand fra start). Turer uten spor teller i
+  antall og flytid, men har ingen distanse og er ikke med når det sorteres på den.
+- Turene er de samme som piloten ellers ser: egne (standard), eller med «alle» også delte turer og klubbturene for
+  eieren og dem med `clubflights`. Modellen får dato, sted, landing, vinge, gren og tall, aldri notater eller navn på
+  andre piloter (de heter P1, P2 …, og navnene settes inn av koden etterpå).
+- «Vis sporene på kartet» åpner Kart med bare turene fra svaret (`#/kart?t=<id>,…`, høyst 60 egne turer med spor), med
+  sporene uansett zoom.
+- Oppsett i `app_kv` `ask` (valgfritt, JSON): `models` (første brukes, standard `claude-haiku-5-5`, så
+  `claude-sonnet-5-6`), `effort` (standard `low`), `max_month` (tak for spørsmål i måneden, standard 300), `audience`
+  (`off`, `owner` standard, `all`) og `nok_per_usd` (for anslaget, standard 11). Nøkkelen er hemmeligheten `ASK_KEY`.
+  Uten den er feltet borte.
+- Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`. Under
+  hvert svar står modellen, tokens og et anslag i øre. Selve spørsmålene lagres og logges ikke.
+- Prøve uten siden: legg `{ "questions": [...], "models": [...] }` i `app_kv` `ask_trial`. Jobben `ask` (hvert femte
+  minutt, bare med nøkkelen) stiller dem som eieren, sletter raden og legger svarene i `ask_trial_result`.
+
 ## Flystedsdatabase fra kilden
 
 Bokmerket for kilden kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
@@ -576,9 +618,12 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Analysene brukes til: flytid der kilden mangler den (`SEC_SQL` i `src/quality.js`, i summene, turlistene og
   flystedene, og `durationFrom: 'spor'` i `GET /api/ext/flights`), kvalitetsflagg når kilden og sporet er uenige, avgangen
   som posisjon for været og for startsteder uten koordinater (`/api/ext/sites/estimate`, før første punkt i sporet), og
-  startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>`, høyst 20 startsteder
-  og de siste 2000 sporene, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
-  (`js/extsite.js`) for startstedene hos kilden som er koblet til flystedet, med termikkstedene på kartet. En ny
+  startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>&ar=<år>`, høyst 20 startsteder
+  og de siste 2000 sporene, `ar` valgfritt, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
+  (`js/extsite.js`) på fanen Statistikk for startstedene hos kilden som er koblet til flystedet: tallene på én linje,
+  rosene for startretning og vind side om side, og termikkstedene i en smal tabell ved siden av et eget kart med de
+  samme numrene. På Info står startretningsrosen også under «Start og landing» («Slik starter pilotene»), ved siden av
+  retningene i registeret. En ny
   analyse gjør at summene til piloten regnes ut på nytt.
 - Skjemaet lages av funksjonene i `SCHEMAS` (`src/worker.js`) og `extSchema`, som kjøres på nytt når koden endres. Steg som
   skal kjøres én gang, eller er tunge (indekser på alle klubbturene), er versjonerte migreringer i `src/migrate.js`,
@@ -755,9 +800,17 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   nese), åpent seletøy (sete og rygg, beina henger), lett seletøy (tynn rygg og lårstykker, som til mini- og
   speedvinger) og tandem (to piloter med spredestag). Piloten velger under Utstyr (Seletøy i 3D), ellers gjelder
   `harnessFor` i `src/wingshapes.js`: tandem for tandemvinger, lett for speed, mini og vinger på høyst 18 m² flatt,
-  åpent for EN A, ellers pod. Hodet har hjelm i vingens aksentfarge, ansikt og visir, og ser inn i svingen. Kroppen og
-  seletøyet er slått sammen til én geometri med farge per hjørne (delt mellom pilotene), og hodet er eget, så det fortsatt
-  er 4 tegnekall per pilot.
+  åpent for EN A, ellers pod. Piloten er bygd av myke deler med menneskelige mål (hals, skuldre, albuer, hansker i
+  bremsene, knær, støvler), og duken i seletøyet buer seg rundt rygg og sete. Hodet har hjelm i vingens aksentfarge,
+  ansikt og visir. I sving ser hodet inn i svingen, kroppen lener seg innover og den indre bremsen trekkes ned. Nær
+  kameraet vises en detaljert modell med egne armer og hode (THREE.LOD), lenger unna og for andre piloter en enkel
+  modell der armene er slått sammen med kroppen, så andre piloter fortsatt er 4 tegnekall.
+  Figuren kan være nøytral (standard), kvinne (smalere skuldre, litt bredere hofter, hestehale under hjelmen) eller
+  mann (bredere skuldre). Brukeren velger sin under Utstyr (prefs `figure3d`), og eieren velger for klubbpilotene på
+  Klubb › Vinger › modellen (app_kv «pilots:figure3d», `GET/PUT /api/wings/figures`, bare eieren). Valget er «Etter
+  navnet» (standard), kvinne, mann eller nøytral med vilje. Etter navnet slår Workeren opp fornavnet i en lokal liste
+  over vanlige norske fornavn (`src/firstnames.js`, `figureFromName`): navn som nesten bare brukes om én av dem, gir
+  den figuren, andre og ukjente gir nøytral. Ingenting om navnet lagres, og det sendes ikke til andre tjenester.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
@@ -1022,6 +1075,8 @@ det vurderes på nytt mot beslutning 0004.
   ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
   rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
   (`?vis=mine&ar=2026&omrade=norge`, bare det som avviker fra standard).
+- Med `?t=<id>,…` (fra «Spør om turene», høyst 60) viser Kart bare de turene, med sporene uansett zoom, og valgene er
+  låst til «Vis alle turer» tas.
 - Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per
   tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
   og luftrom er lag som kan slås på.
@@ -1034,18 +1089,36 @@ det vurderes på nytt mot beslutning 0004.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
 - Stedssiden har to faner: «Info» og «Statistikk». Fra Flysteder og søket åpnes Info (`#/flysted/<id>?fane=info`),
-  fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
-- Info for flysteder fra startstedsregisteret (`register`): ingressen og «Før du starter» øverst (teksten til hver fare
-  bak et trykk), kartet, og «Om stedet» med elementene på stedet: hver start (S1, S2 …) med en liten vindrose for
-  retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og veien til start med gangruten (GPX).
-  Merkene er de samme på kartet, og hver start har vindretningene som sektorer rundt seg (grønn best, gul mulig, grå ikke
-  egnet, etter lista i registeret). Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
-  over starten som en tegning sett fra siden, som på flystedssiden: luftrommet som et bånd øverst med navn, klasse og
-  grense, terrenget med start og landing, og en pil fra starten opp til grensen med avstanden (fra den felles
-  luftromstjenesten). Så kommer opptil tre bilder. Bildene og webkamerabildene i «Nå» åpnes store over siden ved et trykk. Lenke til hele siden og til «Meld fra om endring» der. Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+  fra turer, klubb og piloter Statistikk (tall, turer per år og per måned, og turene herfra).
+- Øverst på Statistikk, på samme linje som fanene, står ett felles valg som styrer alt på fanen: «Alle / Klubb / Mine»
+  og år («Alle år» eller ett år). Tallene, turer per måned, kortet «Fra klubbsporene» (henter sporene for året på nytt)
+  og turlista følger valget; «Turer per år» viser alle år (høyst de siste 15) for valget av hvem. «Klubb» vises bare
+  når det finnes klubbturer, og kortet med klubbsporene er skjult under «Mine». Valget står i adressen
+  (`?fane=statistikk&vis=mine&ar=2025`). Info viser alltid alle turer og alle år.
+- Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
+  1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
+     landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk
+     står som en bryter til venstre, og på samme linje, etter en delestrek, lenker som hopper til delene på Info (de
+     ruller sidelengs på mobil og er borte under Statistikk). Nederst på Info står en kort linje med antall turer,
+     lengste tur og siste tur, som går til Statistikk.
+  2. Ingressen og «Nå» (værstasjonene og webkameraene ved stedet).
+  3. «Før du starter» med hele teksten for hver fare, ved siden av luftrommet over starten som en tegning sett fra
+     siden (luftrommet som et bånd med navn, klasse og grense, terrenget med start og landing, og en pil fra starten
+     opp til grensen med avstanden, fra den felles luftromstjenesten).
+  4. Et stort kart med forklaring under: startene (S1, S2 …) med vindretningene som sektorer (grønn best, gul mulig,
+     grå ikke egnet, etter lista i registeret), landingene (L1 …), parkeringene (P) og gangrutene, hele og i hver sin
+     farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
+  5. «Start og landing»: hver start med en liten vindrose, kategoriene og teksten, glidet til landing og landingene.
+     Resten av teksten om start og landing ligger bak et trykk.
+  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (bratte biter
+     over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på
+     navnet på en rute viser den på kartet.
+  7. Alle bildene fra registeret (høyst 8), som åpnes store over siden ved et trykk, og datoene for beskrivelsen.
+  Siden lenker ikke til registeret og nevner det ikke (eieren har laget begge). Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
-  `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.
+  `GET /api/sitetext/img/<fil>.webp` bildene og `GET /api/sitetext/gpx?site=<id>&n=<nr>` GPX-filene, gjennom Workeren
+  fordi siden bare viser bilder fra egen opprinnelse og ikke lenker ut til registeret.
   Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
   Starter som ikke er egnet (bare de lista i registeret merker slik), står grå og har ikke merke på kartet. Merker som
   ville ligget oppå hverandre på kartet, flyttes ut i en ring med en strek tilbake til punktet.
@@ -1055,6 +1128,13 @@ det vurderes på nytt mot beslutning 0004.
   ser der. `GET /api/sitewx?lat=&lon=` gir `{ stations, cameras }`, og `GET /api/sitewx/cam/<id>` bildet gjennom
   Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner. Stasjonene står i to grupper: «På starten»
   (samme regel som under, startens egne målinger) og «I nærheten» (med avstand og høyde).
+- «Kan det passe nå?» under «Nå» på Info: varselet de neste to døgnene mot startretningene, time for time i dagslys
+  mellom 10 og 18. Været vurderer med samme regel som Flyvær (RPC `takeoffFit`, beslutning 0020 i wx), og bare id-en
+  til stedet sendes dit (`GET /api/sitewx/fit?site=<id>`, `src/sitewx.js`, som bare slipper gjennom kjente koder og
+  tall). Siden viser «Kan passe», «Kan være vanskelig» eller «Passer trolig ikke» med tidsrom, vind og grunnen, en
+  timestripe og hvordan regelen vurderer (`public/js/sitefit.js`). Har brukeren klubbsporene for stedet (minst 20 starter),
+  står det hvor stor andel av startene som gikk mot retningen i varselet; startretningen sendes aldri til Været. Aldri
+  «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne steder får ikke kortet.
 - Veien andre veien: Været viser startstedet øverst på stasjonssiden med lenke til Info på stedssiden. Regelen er felles:
   en stasjon hører til et startsted når hovedstarten ligger innen 500 m i luftlinje og høyden skiller høyst 150 m (når
   begge er kjent). Været spør over bindingen (RPC `FlightsAccess.launchesNear(lat, lon, km, ele)`, `src/sitewx.js`) og
@@ -1073,7 +1153,7 @@ det vurderes på nytt mot beslutning 0004.
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
-  dine. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen.
+  dine, og «Klubb» bare klubbturene. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen.
   Høyst de 5 000 nyeste klubbturene hentes. Blir lista kortet ned (`limited` i svaret), sier merknaden over statistikken
   at eldre klubbturer ikke er med i tallene. Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
   (`#/flysted/fl-<start-id>`) med de samme turene. Tallene øverst der (turer, piloter, flytid og lengste tur) gjelder
@@ -1404,7 +1484,8 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   tilpasses det startstedene på nytt når størrelsen endres, så de fyller skjermen.
 - Har du hentet klubbpiloter fra kilden, viser klubbsiden dem som standard i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
-  på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
+  på Klubbpiloter) for ett år eller «Alle år» (`#/klubb/alle`, med «Turer per år» over turer per måned; blir lista
+  kortet ned til de 20 000 nyeste turene, kommer tallene øverst og topplista fra summene per pilot): nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
   (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
   Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
   klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med

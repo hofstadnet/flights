@@ -76,7 +76,10 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
    |---|---|
    | `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (lesing), `TOFU_STATE_PASSPHRASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
    | `cloudflare` (krever godkjenning) | `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (skriving), `TOFU_STATE_PASSPHRASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY` |
+   | `production` | `CLOUDFLARE_DEPLOY_TOKEN`, `OWNER_EMAIL`, `OWNER_ID`, `OWNER_NAME`, `TOKEN_KEY`, `ASK_KEY` (valgfri) |
+
+   `ASK_KEY` er API-nøkkelen til «Spør om turene» (`src/ask.js`, beslutning 0042), en egen nøkkel for Flylogg. Uten den er
+   spørsmålene av. Legges inn med `gh secret set ASK_KEY --repo hofstadnet/flights --env production`, og utløpet føres i Status.
 
    `TOKEN_KEY` er nøkkelen som krypterer tokenet for appkoblingen i D1: 32 tilfeldige byte i base64url, f.eks. fra `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 6. **Repovariabelen** `TOFU_ENABLED=true` når nøklene er på plass.

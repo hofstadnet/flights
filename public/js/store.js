@@ -264,6 +264,8 @@
     wingMarket: () => call('GET', '/wings/market'),
     wingMarketSeen: (key, seen = true) => call('POST', '/wings/market/seen', { key, seen }),
     setWingColor: (pilot, model, pick) => call('PUT', '/wings/colors', { pilot, model, pick }),
+    wingFigures: () => call('GET', '/wings/figures').then((x) => x.figures),
+    setWingFigure: (pilot, figure) => call('PUT', '/wings/figures', { pilot, figure }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {
@@ -276,7 +278,7 @@
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
       clubStats: (q = {}) => call('GET', '/ext/club-stats?' + new URLSearchParams(q)),
       // Vingene klubbpilotene flyr (vingeregisteret), pilotene på én vinge, og retting av koblingen for en tekst
-      wings: () => call('GET', '/ext/wings'), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
+      wings: (club) => call('GET', '/ext/wings' + (club ? '?club=' + encodeURIComponent(club) : '')), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
       fixWing: (text, id) => call('PUT', '/ext/wings-fix', { text, id }),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       // Det samme uten turene som alt er i Flylogg (exclude: tur-ID-ene hos kilden), til Kart
@@ -300,7 +302,7 @@
       // Analysen av klubbsporene (public/js/extstats.js)
       statsTodo: (v, limit) => call('GET', `/ext/track-stats/todo?v=${v}&limit=${limit}`), statsCount: (v) => call('GET', `/ext/track-stats/count?v=${v}`),
       putStats: (v, stats) => call('PUT', '/ext/track-stats', { v, stats }),
-      siteTrackStats: (startIds) => call('GET', '/ext/track-stats/site?start=' + startIds.join(',')),
+      siteTrackStats: (startIds, year = '') => call('GET', '/ext/track-stats/site?start=' + startIds.join(',') + (/^\d{4}$/.test(year) ? '&ar=' + year : '')),
       // Mange spor i samme forespørsel (høyst 20): Map(tur-id → KML). Spor som mangler, er ikke med.
       async tracks(tripIds) {
         const out = new Map();
@@ -315,6 +317,8 @@
         return out;
       },
     },
+    // «Spør om turene» (src/ask.js): ett spørsmål, svaret med treffene fra databasen
+    ask: (q) => call('POST', '/ask', { q }),
     // Startretningene per sted i registeret (GET /sitetext/sectors): [{ id, sectors: [{ from, to, quality }] }]
     siteSectors: () => call('GET', '/sitetext/sectors'),
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),

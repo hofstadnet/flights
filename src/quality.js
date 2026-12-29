@@ -54,3 +54,18 @@ export function sumQuality(rows) {
   }
   return out;
 }
+
+// Rekordene per vinge (høyest og raskest, sums.g i src/ext.js) bygger bare på spor som ser ut som en flytur. t er analysen
+// av sporet (ext_track_stats). Grensene er satt etter tallene i drift 29.12.2026: over 35 m/s (126 km/h) bakkefart i ti
+// sekunder eller 15 m/s stig er bil, fly eller feil i GPS-en, og et spor under fem minutter er ingen tur.
+const TJ = (t, k) => `json_extract(${t}.data, '$.${k}')`;
+export const TRACK_OK = (t) => `(${t}.v IS NOT NULL AND ${TJ(t, 'none')} IS NULL AND ${TJ(t, 'dur')} >= 300
+  AND COALESCE(${TJ(t, 'speed')}, 0) <= 35 AND COALESCE(${TJ(t, 'climb')}, 0) <= 15)`;
+/** Høyeste punkt i sporet (moh.), eller NULL. Over 8 000 moh. er feil i sporet. */
+export const ALT_SQL = (t) => `(CASE WHEN ${TRACK_OK(t)} AND ${TJ(t, 'maxAlt')} BETWEEN 1 AND 8000 THEN CAST(ROUND(${TJ(t, 'maxAlt')}) AS INTEGER) END)`;
+/**
+ * Snittfarten over XC-distansen (km/t), eller NULL: minst 10 km, en halvtime og tre termikkbobler, så glidet fra
+ * toppen og bilturer uten termikk ikke teller. Over 60 km/t er ikke trodd.
+ */
+export const FAST_SQL = (t) => `(CASE WHEN ${TRACK_OK(t)} AND ${TJ(t, 'xc.km')} >= 10 AND ${TJ(t, 'dur')} >= 1800 AND COALESCE(${TJ(t, 'nTh')}, 0) >= 3
+  AND ${TJ(t, 'xc.km')} * 3600.0 / ${TJ(t, 'dur')} <= 60 THEN ROUND(${TJ(t, 'xc.km')} * 3600.0 / ${TJ(t, 'dur')}, 1) END)`;
