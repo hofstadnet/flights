@@ -229,6 +229,14 @@ test('fra én klubb til flere: klubben og pilotene fra før får plass i klubbli
   await syncRoutes('/ext/sync/done', 'POST', { body: { clubs: ['7'] } }, env, me, h);
   const last = Object.fromEntries(db.raw.prepare('SELECT id, last_run FROM ext_clubs').all().map((x) => [x.id, x.last_run]));
   assert.ok(last['7'] > 0);
+  // Eldre år som er hentet på nytt, legges til de som var hentet, uten dobbelt, og uten å endre tidspunktet for kjøringen
+  const run = db.raw.prepare('SELECT last_run FROM ext_sync').get().last_run;
+  await syncRoutes('/ext/sync/done', 'POST', { body: { years: { 7: [2024, 2023] } } }, env, me, h);
+  await syncRoutes('/ext/sync/done', 'POST', { body: { years: { 7: [2023, 2022, 'x'], 99999999: [2020] } } }, env, me, h);
+  assert.deepEqual(JSON.parse(db.raw.prepare("SELECT years_done FROM ext_clubs WHERE id = '7'").get().years_done), [2024, 2023, 2022]);
+  assert.equal(db.raw.prepare('SELECT last_run FROM ext_sync').get().last_run, run);
+  sync = (await syncRoutes('/ext/sync', 'GET', null, env, me, h)).sync;
+  assert.deepEqual(sync.clubs.find((c) => c.id === '7').yearsDone, [2024, 2023, 2022]);
 
   // Pilotene i én klubb, med kortnavnet
   const url = new URL('https://flylogg.test/api/ext/pilots?club=7');
@@ -857,4 +865,26 @@ test('tallene for et startsted gjelder alle turene, også når lista er kortet n
   const all = await get({ start: '10', all: '1' });
   assert.equal(all.limited, undefined);
   assert.equal(all.totals, undefined);
+});
+
+// Klubblista med et startsted som bare er tekst hos kilden (uten lenke til registeret), etter et med lenke samme dag
+test('startsted uten lenke i klubblista gir navnet uten ID, og ikke stedet over', async () => {
+  const { rawRows } = await import('../../src/extsync.js');
+  const list = `<table>
+<tr><td bgcolor="white" colspan="6"><b>2026-07-10</b></td></tr>
+<tr><td><a href="?l=1&amp;a=47&amp;country_id=160&amp;start_id=7">Norway : Testheia</a></td></tr>
+${row('10:00', '111', '9010', 'Per Hansen', 'Klubb B', 'Vinge B', '01:00', '5')}
+<tr><td bgcolor="white">Testland : Kystbakken &amp; sand</td></tr>
+${row('13:50', '112', '9011', 'Ola Nordmann', 'Klubb B', 'Vinge C', '03:30<br>/ 10', '3.0')}
+<tr><td bgcolor="white" colspan="6"><b>2026-07-09</b></td></tr>
+<tr><td bgcolor="white">Testland : Kystbakken</td></tr>
+${row('12:00', '112', '9012', 'Ola Nordmann', 'Klubb B', 'Vinge C', '00:20', '1')}
+</table>`;
+  const r = parseClubList(list);
+  assert.deepEqual(r.flights.map((f) => [f.tripId, f.startId, f.takeoff]), [['9010', '7', 'Norway : Testheia'], ['9011', null, 'Testland : Kystbakken & sand'], ['9012', null, 'Testland : Kystbakken']]);
+  assert.equal(r.flights[1].starts, 10);
+  assert.equal(r.flights[1].durationSec, 210 * 60);
+  // Rådataene tar med raden, så tolkingen gir det samme
+  const again = parseClubList(rawRows(list, 'list'));
+  assert.deepEqual(again.flights.map((f) => [f.tripId, f.startId, f.takeoff]), r.flights.map((f) => [f.tripId, f.startId, f.takeoff]));
 });

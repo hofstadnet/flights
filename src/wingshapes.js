@@ -161,9 +161,6 @@ export const PATTERNS = {
     { t: 'box', z: 2, a: [0.965, 1.01], v: [-0.01, 1.01], s: 'tb' },
     { t: 'box', z: 1, a: [0, 0.965], v: [0.16, 0.2], s: 'b' },
   ],
-  // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
-  // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
-  // grensen, og en smal linje i farge 2 langs bakkanten. Speilet.
   // AirDesign Rise 4 og Volt 4: fargen dekker framkanten, hvit bakkant midt på som smalner mot tuppene,
   // med en tynn aksentlinje langs grensen og langs framkanten
   adsweep: [
@@ -176,6 +173,9 @@ export const PATTERNS = {
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.17] },
     { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.17, 0.22] },
   ],
+  // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
+  // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
+  // grensen, og en smal linje i farge 2 langs bakkanten. Speilet.
   vivo2: [
     { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 1.01], [0.95, 1.01], [0.87, 0.45], [0.8, 0.12], [0.7, 0.08], [0.6, 0.16], [0.53, 0.42], [0.46, 0.52], [-0.01, 0.52]] },
     { t: 'seg', z: 2, w: 0.06, p: [[-0.01, 0.52], [0.46, 0.52], [0.53, 0.42], [0.6, 0.16], [0.7, 0.08], [0.8, 0.12], [0.87, 0.45], [0.95, 1.01]] },

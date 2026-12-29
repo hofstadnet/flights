@@ -28,6 +28,9 @@ export async function syncSchema(db) {
     harvest INTEGER DEFAULT 0, last_run INTEGER, updated_at INTEGER, PRIMARY KEY (owner, id))`).run();
   // prev_run: når klubbens turliste for i fjor sist ble hentet (den hentes ikke hver gang, se bokmerket)
   await addColumn(db, 'ext_clubs', 'prev_run INTEGER');
+  // years_done: årene klubbens turliste er hentet etter at startsteder som bare er tekst, ble tatt med (JSON-liste). Eldre år
+  // hentes på nytt én gang, litt per kjøring, så turene får startstedet.
+  await addColumn(db, 'ext_clubs', 'years_done TEXT');
   // Fra én klubb til flere, én gang per eier (så lenge eieren ikke har noen klubber i ext_clubs): klubbpilotene hører til
   // klubben i ext_sync, og den klubben blir den første valgte klubben. Sjekken først, så pilottabellen bare leses når det trengs.
   const legacy = await db.prepare(`SELECT 1 AS x FROM ext_sync s WHERE s.club_id != ''
@@ -80,6 +83,14 @@ function startOf(h) {
   const s = h.match(/start_id=(\d{1,9})[^<>]{0,300}>([^<]*)</), c = h.match(/a=47&(?:amp;)?country_id=(\d+)/);
   return { startId: s ? s[1] : null, takeoff: s ? text(s[2]) : null, countryId: c ? c[1] : null };
 }
+// Startstedrad uten lenke i klubblista: startstedet er skrevet som tekst hos kilden og finnes ikke i registeret der (vanlig
+// for steder i utlandet). Én celle med kort tekst som ikke er en dato. Navnet brukes, uten startsted-ID.
+function plainStart(c) {
+  if (c.length !== 1 || /<a\s/i.test(c[0])) return null;
+  const t = text(c[0]);
+  return t && t.length <= 150 && !/^\d{4}-\d{2}-\d{2}$/.test(t) ? { startId: null, takeoff: t, countryId: null } : null;
+}
+const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function gliderOf(full) { const t = full.slice(0, 500); return { glider: t.replace(/\s*\(Multiplace\)\s*$/i, '').trim().slice(0, 120), multiplace: /\(Multiplace\)/i.test(t) }; }
 
 // Klubblista for et land: én rad per klubb, med lenke til klubbsiden og antall piloter. Klubber som er lagt ned hos
@@ -133,7 +144,7 @@ export function parseClubList(html) {
     const dm = c.length === 1 && text(c[0]).match(/^(\d{4}-\d{2}-\d{2})$/);
     if (dm) { date = dm[1]; start = null; continue; }
     const trip = r.match(/a=34&(?:amp;)?user_id=(\d+)&(?:amp;)?trip_id=(\d+)/);
-    if (!trip) { if (/start_id=\d+/.test(r)) start = startOf(r); continue; }
+    if (!trip) { if (/start_id=\d+/.test(r)) start = startOf(r); else if (date) start = plainStart(c) || start; continue; }
     if (c.length < 5 || !date) continue;
     n++;
     const pm = [...c[2].matchAll(PILOT)][0], cm = c[2].match(/a=43&[^<>]{0,200}club_id=(\d{1,9})[^<>]{0,200}>([^<]+)</);
@@ -188,6 +199,7 @@ export function rawRows(html, kind, { uid = null, skip = () => false, dates = nu
     if (!trip) {
       if (c.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(text(c[0]))) { date = text(c[0]); if (!want || want.has(date)) out.push(line([date])); }
       else if (kind === 'list' && /start_id=\d+/.test(r)) { const s = startOf(r); if (s.startId) out.push(line([`<a href="?a=47&amp;country_id=${s.countryId || ''}&amp;start_id=${s.startId}">${s.takeoff || ''}</a>`])); }
+      else if (kind === 'list' && date) { const s = plainStart(c); if (s) out.push(line([escText(s.takeoff)])); }
       continue;
     }
     if (c.length < 5 || skip(trip[1]) || (want && !want.has(date))) continue;
@@ -427,9 +439,14 @@ export async function syncRoutes(path, m, req, env, me, h, ext = { db: env.DB, m
     const b = await h.readBody(req, 20000), now = Date.now();
     const list = (x) => (Array.isArray(x) ? x : []).map(String).filter((id) => DIGITS.test(id)).slice(0, 500);
     const ids = list(b.clubs), prev = list(b.prevYear);
+    // years: { klubb: [år, …] } med årene som er hentet på nytt. Kommer også midt i en kjøring, uten clubs.
+    const yrs = Object.entries(b.years && typeof b.years === 'object' ? b.years : {}).filter(([id]) => DIGITS.test(id)).slice(0, 500)
+      .map(([id, a]) => [id, JSON.stringify((Array.isArray(a) ? a : []).map(Number).filter((y) => Number.isInteger(y) && y >= 1970 && y <= 2100).slice(0, 200))]);
     await db.batch([
-      db.prepare(`INSERT INTO ext_sync (owner, club_id, country_id, last_run, updated_at) VALUES (?1, '', '', ?2, ?2)
-        ON CONFLICT(owner) DO UPDATE SET last_run = ?2`).bind(me.id, now),
+      ...(b.years && !ids.length ? [] : [db.prepare(`INSERT INTO ext_sync (owner, club_id, country_id, last_run, updated_at) VALUES (?1, '', '', ?2, ?2)
+        ON CONFLICT(owner) DO UPDATE SET last_run = ?2`).bind(me.id, now)]),
+      ...yrs.map(([id, a]) => db.prepare(`UPDATE ext_clubs SET years_done = (SELECT json_group_array(y) FROM (SELECT DISTINCT value AS y FROM json_each(COALESCE(years_done, '[]'))
+        UNION SELECT value FROM json_each(?3) ORDER BY y DESC)) WHERE owner = ?1 AND id = ?2`).bind(me.id, id, a)),
       ...ids.map((id) => db.prepare('UPDATE ext_clubs SET last_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
       ...prev.map((id) => db.prepare('UPDATE ext_clubs SET prev_run = ? WHERE owner = ? AND id = ?').bind(now, me.id, id)),
     ]);

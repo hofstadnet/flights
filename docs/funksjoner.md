@@ -532,6 +532,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Senere: bare piloter som ikke er hentet før (`full_at`), får hele historikken. Nye turer for de andre kommer fra
   klubbens turliste for i år. Fjorårets turliste hentes hver gang i januar–mars, når turer fra i fjor fortsatt logges,
   ellers når den er eldre enn en uke (`prev_run` i `ext_clubs`). Bokmerket sier fra med `prevYear` når den er hentet.
+- Eldre år av klubbenes turlister hentes på nytt én gang, 15 år per klubb per kjøring, nyeste først og tilbake til 1980.
+  Før desember 2026 ble startsteder som bare er tekst hos kilden (vanlig i utlandet), hoppet over, og mange turer
+  manglet startsted. Årene som er hentet, lagres i `years_done` i `ext_clubs` så snart klubben er ferdig, så en kjøring
+  som stopper, ikke henter dem igjen. Etter tre–fire kjøringer er alle årene hentet.
 - Turer og piloter som ikke er endret, skrives ikke på nytt (`WHERE` i `ON CONFLICT … DO UPDATE`), og første punkt i
   sporet (`data.p0`) beholdes når en tur endres. Hver side svarer med antall nye eller endrede turer, og det er tallet
   bokmerket og siden viser.
@@ -899,19 +903,23 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 - **Mot de andre i lufta** (`js/peers.js`): på en tur med andre i lufta samtidig står flytid, høyest, høyde over start og
   lengst fra start med plassering, median og beste blant pilotene i lista (minst to andre, uten dine egne andre turer).
   Det regnes fra sporene som alt er hentet til «I lufta samtidig», og lagres ikke.
-- **Fullføre loggboka:** en egen tur mangler noe når den er uten vinge, vind (retning, styrke eller merknad), notat eller
-  vurdering. Turer har utvalget «Mangler noe i loggboka» (eller én av delene), og `#/turer/loggbok/<år>` viser det.
-  Oversikt har en linje med antallet i året som vises, og lenken «Fullfør loggboka». Turen viser hva som mangler, og
-  «Neste tur som mangler noe i loggboka» når du kom fra utvalget.
-- **Hull i loggen** (`js/gaps.js`): utvalget «Hull i loggen» under Turer (`#/turer/hull/<år>`) viser egne turer uten
-  spor, vinge, startsted eller klokkeslett, og tall som ikke henger sammen: datoen mot starttida i norsk tid, dato fram i
-  tid, flytid som mangler eller er over 12 timer, og tall serveren ikke lagret (`capped`). Lista kan deles på gruppe.
-  Forslagene (vinge fra navnet i fila eller nærmeste tur med samme gren innen to måneder, startsted fra starten i sporet,
-  samme navn eller stedet samme dag, dato fra starttida) endrer ingenting før piloten godtar dem, én og én eller for de
-  valgte turene. Vinge og startsted kan settes på flere valgte turer om gangen (bare der det mangler), og klokkeslett og
-  flytid på turer uten spor føres rett i lista. Det som ikke er en feil, merkes som greit (`gapsOk` på turen, en liste
-  med nøkler, bare for eieren og ikke i `SHARED`), og kan vises og angres. Oversikt har en linje med antallet og lenken
-  «Rett hullene».
+- **Fylle ut loggboka:** vind (retning, styrke eller merknad), notat og vurdering er frivillig og telles aldri som
+  mangel. Turer har utvalget «Mangler noe i loggboka» (eller én av delene: vinge, vind, notat, vurdering) for den som
+  vil fylle ut, og `#/turer/loggbok/<år>` viser det, med «Neste tur som mangler noe i loggboka» på turen. Oversikt og
+  turen sier ikke at noe mangler.
+- **Hull i loggen** (`js/gaps.js`): utvalget «Hull i loggen» under Turer (`#/turer/hull/<år>`) viser bare det som gjør
+  tellingen feil: egne turer uten vinge (eller med en vingetekst som ikke er koblet til en vinge under Utstyr) eller
+  startsted, spor uten klokkeslett, og tall som ikke henger sammen: datoen mot starttida i norsk tid, dato fram i tid,
+  flytid som mangler eller er over 12 timer, og tall serveren ikke lagret (`capped`). Turer uten spor er ikke hull: de
+  teller i antall turer, starter og flytid, og turene med spor er grunnlaget for analysene (snitt, Utvikling og glidetall
+  regnes bare av turer med spor). En tur ført for hånd er komplett med bare dagen, uten klokkeslett. Lista kan deles på
+  gruppe. Forslagene (vinge fra navnet i fila eller nærmeste tur med samme gren innen to måneder, startsted fra starten i
+  sporet, samme navn eller stedet samme dag, dato fra starttida) endrer ingenting før piloten godtar dem, én og én eller
+  for de valgte turene. Vinge og startsted kan settes på flere valgte turer om gangen (bare der det mangler), og flytid
+  på turer uten spor føres rett i lista. Er det som står igjen ikke en feil, tar «Trenger ikke fylles ut» (én knapp per
+  tur, eller for de valgte) turen ut av lista (`gapsOk` på turen, en liste med nøkler, bare for eieren og ikke i
+  `SHARED`). Det kan vises og angres. Oversikt har en linje med antallet og lenken «Rett hullene» bare når det er noe å
+  rette.
 - **Turlista huskes** mens du er inne på en tur, og på dagen eller flystedet derfra: søk, utvalg og plassering er som før
   når du kommer tilbake. Det ligger bare i minnet, og er borte når du går til en annen side, laster siden på nytt eller
   logger ut.
@@ -1401,6 +1409,9 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
   klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
   bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes.
+  Tida er samlet når en føring har flere starter («3 t 30 min / 10 starter», også på turen), og en tur uten startsted
+  sier «Startsted ikke oppgitt». Startsteder som bare er tekst i klubblista hos kilden (uten lenke til registeret der,
+  vanlig i utlandet), får navnet uten startsted-ID (`plainStart` i `src/extsync.js`), og raden tas med i rådataene.
 - Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
   klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
   medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til

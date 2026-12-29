@@ -31,13 +31,14 @@ test.beforeAll(async ({ browser }) => {
     await Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), visibility: 'privat' });
     const base = { category: 'PG', landingName: 'Hovedlanding', starts: 1, track: null, stats: null, notes: 'x', wind: 'rolig', rating: 3, visibility: 'privat', createdAt: Date.now() };
     const t = (d, hm) => CsvLog.osloTime(d, hm);
-    // Komplett tur: vinge, sted, klokkeslett. Gir forslagene for de andre samme dag.
-    await Store.putFlight({ ...base, id: 'hel', date: '2024-05-01', start: t('2024-05-01', '12:00'), wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 1800, gapsOk: ['spor'] });
+    // Komplett tur ført for hånd: uten spor og klokkeslett, og det er ikke hull. Gir forslagene for den neste samme dag.
+    await Store.putFlight({ ...base, id: 'hel', date: '2024-05-01', start: null, starts: 6, wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 1800, rating: 0, notes: '', wind: '' });
     // Samme dag uten vinge og sted: forslag fra turen over
     await Store.putFlight({ ...base, id: 'uten', date: '2024-05-01', start: t('2024-05-01', '14:00'), wingId: '', siteId: '', launchName: 'Ukjent startsted', duration: 1200 });
-    // Uten klokkeslett, og en med datoen dagen før starttida (00:30 norsk tid)
-    await Store.putFlight({ ...base, id: 'utentid', date: '2024-05-01', start: null, wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 900 });
+    // Uten flytid, en med datoen dagen før starttida (00:30 norsk tid), og en på 14 timer
+    await Store.putFlight({ ...base, id: 'nulltid', date: '2024-05-02', start: null, wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 0 });
     await Store.putFlight({ ...base, id: 'dato', date: '2024-06-01', start: t('2024-06-02', '00:30'), wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 900 });
+    await Store.putFlight({ ...base, id: 'lang', date: '2024-07-01', start: null, wingId: 'w-hull', siteId: 'hullheia', launchName: 'Hullheia', duration: 14 * 3600 });
     await Store.flush();
   });
   await page.reload();
@@ -47,15 +48,16 @@ test.beforeEach(() => { problems = []; });
 test.afterEach(() => expect(problems, 'feil i konsollen').toEqual([]));
 test.afterAll(async () => { await page.close(); });
 
-test('oversikten teller hullene og lenker til utvalget under Turer', async () => {
+test('oversikten teller hullene og lenker til utvalget under Turer, uten å mase om spor, klokkeslett eller notater', async () => {
   await go('#/oversikt/2024');
   const line = page.locator('.gaptodo');
-  await expect(line).toContainText('3 turer i 2024 har hull i loggen (spor 3, vinge 1, startsted 1, klokkeslett 1, tall som ikke stemmer 1)');
+  await expect(line).toContainText('4 turer i 2024 har hull i loggen (vinge 1, startsted 1, tall som ikke stemmer 3)');
+  await expect(page.locator('.logtodo')).toHaveCount(0);
   await line.getByRole('link', { name: 'Rett hullene' }).click();
   await page.waitForFunction(() => location.hash.startsWith('#/turer'));
   await expect(page.locator('#fl')).toHaveValue('hull');
-  await expect(page.locator('#gk [data-gk="spor"] span')).toHaveText('3'); // «hel» er merket greit for spor
-  await expect(page.locator('tr[data-gid]')).toHaveCount(3);
+  await expect(page.locator('tr[data-gid]')).toHaveCount(4);
+  await expect(page.locator('tr[data-gid="hel"]')).toHaveCount(0);
   // Ingenting er endret bare av å vise lista
   const fs = await own();
   expect(fs.uten.wingId).toBe('');
@@ -67,34 +69,31 @@ test('et forslag godtas for én tur, og datoen settes fra starttida', async () =
   await expect(row).toContainText('Datoen er 1.6.2024, men starttida er 2.6.2024');
   await row.locator('[data-gfix="dato:dato"]').click();
   await expect.poll(async () => (await own()).dato.date).toBe('2024-06-02');
-  await expect(row.locator('[data-gfix]')).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });
 
-test('flere valgte får forslagene, og klokkeslett føres rett i lista', async () => {
-  await page.locator('#gk [data-gk="alle"]').click();
+test('flere valgte får forslagene, og flytid føres rett i lista', async () => {
   await page.locator('[data-gsel="uten"]').check();
   await expect(page.locator('#gseln')).toHaveText('1 tur valgt');
   await page.locator('button[data-gb="fix"]').click();
   await expect.poll(async () => { const f = (await own()).uten; return [f.wingId, f.siteId, f.launchName]; }).toEqual(['w-hull', 'hullheia', 'Hullheia']);
-  await expect(page.locator('tr[data-gid="uten"]')).not.toContainText('Mangler vinge');
-  const row = page.locator('tr[data-gid="utentid"]');
-  await row.locator('[data-gtime="utentid"]').fill('11:15');
-  await row.locator('[data-gset="utentid:klokkeslett"]').click();
-  await expect.poll(async () => (await own()).utentid.start).toBe(await page.evaluate(() => CsvLog.osloTime('2024-05-01', '11:15')));
+  await expect(page.locator('tr[data-gid="uten"]')).toHaveCount(0);
+  const row = page.locator('tr[data-gid="nulltid"]');
+  await row.locator('[data-gdur="nulltid"]').fill('0:20');
+  await row.locator('[data-gset="nulltid:flytid"]').click();
+  await expect.poll(async () => (await own()).nulltid.duration).toBe(1200);
 });
 
-test('uten spor merkes som greit for alle valgte, og kan vises og angres', async () => {
-  await page.locator('#gk [data-gk="spor"]').click();
-  await page.locator('#gall').check();
-  await page.locator('button[data-gb="ok"]').click();
+test('«Trenger ikke fylles ut» gjelder hele turen, og kan vises og angres', async () => {
+  const row = page.locator('tr[data-gid="lang"]');
+  await expect(row.getByRole('button', { name: 'Trenger ikke fylles ut' })).toHaveCount(1);
+  await row.locator('[data-gok="lang"]').click();
   await expect(page.locator('.gaps')).toHaveCount(0);
   await expect(page.locator('#list .empty')).toContainText('Ingen hull i loggen');
-  const fs = await own();
-  expect(Object.values(fs).every((f) => (f.gapsOk || []).includes('spor'))).toBe(true);
+  expect((await own()).lang.gapsOk).toEqual(['flytid']);
   await page.locator('#gshow').check();
-  await page.locator('tr[data-gid="uten"] [data-gundo="uten:spor"]').click();
-  await expect.poll(async () => (await own()).uten.gapsOk).toEqual([]);
-  // Oversikten teller bare det som fortsatt er åpent
+  await page.locator('tr[data-gid="lang"] [data-gundo="lang"]').click();
+  await expect.poll(async () => (await own()).lang.gapsOk).toEqual([]);
   await go('#/oversikt/2024');
-  await expect(page.locator('.gaptodo')).toContainText('1 tur i 2024 har hull i loggen (spor 1)');
+  await expect(page.locator('.gaptodo')).toContainText('1 tur i 2024 har hull i loggen (tall som ikke stemmer 1)');
 });

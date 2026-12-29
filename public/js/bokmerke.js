@@ -330,8 +330,15 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
             cs0.pilotsDone++; progress();
           });
           var years = c0.prevYear === false ? [yy] : [yy, yy - 1];
-          await each(years, 2, function (y) { return pages(cq + '&country_id=' + c0.countryId + '&club_id=' + c0.clubId + '&a=43&year=' + y, { kind: 'list', club: c0.clubId, year: y }); });
-          if (!stopped) send({ type: 'flylogg-club-done', club: c0.clubId, prevYear: years.length > 1 });
+          // Eldre år som skal hentes på nytt (se oldYears i Flylogg)
+          (Array.isArray(c0.older) ? c0.older : []).forEach(function (y) { y = +y; if (y >= 1970 && y < yy && years.indexOf(y) < 0) years.push(y); });
+          var got = [];
+          await each(years, 2, async function (y) {
+            try { await pages(cq + '&country_id=' + c0.countryId + '&club_id=' + c0.clubId + '&a=43&year=' + y, { kind: 'list', club: c0.clubId, year: y }); got.push(y); }
+            // Et eldre år som feiler, stopper ikke klubben. Det hentes neste gang.
+            catch (err) { if (stopped || y >= yy - 1) throw err; send({ type: 'flylogg-fail', what: 'klubbliste', id: c0.clubId + ' ' + y, message: String(err.message) }); }
+          });
+          if (!stopped) send({ type: 'flylogg-club-done', club: c0.clubId, prevYear: years.indexOf(yy - 1) >= 0, years: got });
         } catch (err) { if (!stopped) send({ type: 'flylogg-fail', what: 'klubb', id: c0.clubId, message: String(err.message) }); }
         cs0.clubs++; progress();
       });

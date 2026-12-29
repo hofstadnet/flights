@@ -47,7 +47,7 @@ async function dayTracks(date, { circling = false } = {}) {
     if (!a2.hasTime) continue;
     const points = a2.points.slice(a2.takeoffIdx, a2.landingIdx + 1);
     const site = points.length ? nearest(LAUNCHES, points[0], 1500) : null;
-    out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
+    out.push({ f: { id: 'x-' + x.tripId, date, siteId: site ? site.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec, gliderInFile: x.glider, pilot: { name: x.pilot }, pilotId: x.pilotId, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } },
       me: false, name: x.pilot, href: pilotHrefOf(x), club: x.club, color: COMP_COLORS[k++ % COMP_COLORS.length], points, an: a2, on: true });
   }
   // Samme flytur både i loggen og hos kilden (ofte under ulike navn) tegnes bare én gang. Turen i loggen står først og beholdes.
