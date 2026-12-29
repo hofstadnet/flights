@@ -168,6 +168,14 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.05, p: [[-0.01, 0.52], [0.52, 0.52], [0.6, 0.58], [0.68, 0.8], [0.76, 1.01]] },
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.04] },
   ],
+  // AirDesign Rise 3: farge 2 fra framkanten bak til en kurve, midt på til halve korden og nesten til bakkanten mot
+  // tuppene, med en linje langs kurven og en smal stripe bak den mot tuppene. Smal stripe langs framkanten.
+  rise3: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.88], [0.8, 0.87], [0.64, 0.84], [0.54, 0.74], [0.46, 0.56], [0.38, 0.5], [-0.01, 0.5]] },
+    { t: 'seg', z: 3, w: 0.07, p: [[0.46, 0.6], [0.54, 0.8], [0.64, 0.9], [0.8, 0.93], [1.01, 0.94]] },
+    { t: 'seg', z: 2, w: 0.04, p: [[-0.01, 0.5], [0.38, 0.5], [0.46, 0.56], [0.54, 0.74], [0.64, 0.84], [0.8, 0.87], [1.01, 0.88]] },
+    { t: 'box', z: 4, a: [-0.01, 1.01], v: [-0.01, 0.04] },
+  ],
   // AirDesign Rise 5 og Volt 5: bredt bånd langs framkanten og en smal stripe bak det
   adleband: [
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.17] },
@@ -276,6 +284,15 @@ export const SHAPES = {
       { n: 'Vampire', c: ['#C8102E', '#1E1E1E', '#F4F4F4'], u: '#F4F4F4' },
       { n: 'Lime', c: ['#B8D43C', '#0A5C99', '#F4F4F4'], u: '#F4F4F4' },
       { n: 'Lilack', c: ['#B0127E', '#B8D43C', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.rise-3': {
+    cells: 53, def: 'M', design: 'rise3', src: 'https://ad-gliders.com (fargetegningen Petrol, Orange og Apple; målene er anslått fra Rise 4, som har samme plattform og nesten samme sideforhold, 29.12.2026)',
+    sizes: { XS: [21.34, 11.24, 9.03], S: [23.83, 11.88, 9.54], M: [25.91, 12.39, 9.95], L: [28.08, 12.89, 10.35] },
+    colors: [
+      { n: 'Petrol', c: ['#1E6E9A', '#C4DA3C', '#1A1A1A', '#F4F4F4', '#1E6E9A'], u: '#F4F4F4' },
+      { n: 'Orange', c: ['#F5892A', '#F4F4F4', '#B4309C', '#F4F4F4', '#B4309C'], u: '#F4F4F4' },
+      { n: 'Apple', c: ['#E8242C', '#C4DA3C', '#8A969A', '#F4F4F4', '#E8242C'], u: '#C4DA3C' },
     ],
   },
   'airdesign.rise-4': {
