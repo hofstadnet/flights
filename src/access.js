@@ -162,7 +162,8 @@ export async function accessUser(req, env) {
     row = { ...row, name, full_name: name };
   }
   // admin: rollen Admin i Konto. Gir bare det som er merket for Admin i Flylogg (Debrief), ikke eierens administrasjon.
-  return row && { ...row, provider: 'Google', admin: k.admin === true };
+  // rights: rettighetene fra Konto, f.eks. «clubflights» for å lese klubbturene (src/extview.js)
+  return row && { ...row, provider: 'Google', admin: k.admin === true, rights: Array.isArray(k.rights) ? k.rights.filter((x) => typeof x === 'string').slice(0, 200) : [] };
 }
 
 const localHost = (req) => ['localhost', '127.0.0.1'].includes(new URL(req.url).hostname);

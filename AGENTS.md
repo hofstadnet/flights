@@ -41,7 +41,8 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
   [beslutning 0029](docs/decisions/0029-personvern-pa-hofstad-net.md)). Endres det som lagres, eller tjenestene siden
   bruker, lages en pull request der samtidig.
 - Logger fra Workeren har aldri IP, nettleserinfo, spørrestrenger eller innhold fra forespørselen.
-- Data om klubbpiloter er bare for eieren, og aldri i `/api/v1` eller `/api/mcp`. Workeren henter aldri
+- Data om klubbpiloter er bare for eieren, og for dem som har rettigheten `clubflights` i Konto, som bare leser
+  (`src/extview.js`, [beslutning 0041](docs/decisions/0041-klubbturene-for-vip.md)). Aldri i `/api/v1` eller `/api/mcp`. Workeren henter aldri
   klubbturer selv. Eneste unntak: tall per startsted og dag (antall piloter, lengste tur, høyeste termikktopp, uten
   navn eller id) til værtjenesten over bindingen (`src/klaff.js`, [beslutning 0030](docs/decisions/0030-flydager-til-vaertjenesten.md)).
 - Arbeidsflyter: actions låst til SHA med versjonen i en kommentar, minst mulig `permissions`, og tokenene bare i

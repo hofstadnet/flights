@@ -163,6 +163,14 @@ turene med et bokmerke til de får det. Appen og kilden ligger under «Innstilli
   koordinatene (terrengmodellen i oppsettet, `geo.elevation`), ikke tatt fra kilden. Turer får startstedet når det blir kjent.
 - Vario-fila vinner også her: et spor fra kilden erstattes av en vario-fil av samme tur som importeres senere.
 
+### Klubbturene for VIP
+
+Med rettigheten `clubflights` i Konto (VIP og Admin som utgangspunkt, [beslutning 0041](decisions/0041-klubbturene-for-vip.md))
+ser personen eierens klubbturer under Klubb, Vinger, Kart, flystedene, turene og i søket, men kan ikke endre dem
+(`src/extview.js`). `/api/me` har `extRead: true`, og appen skjuler da Vis-krysset, Slett, Kontoer, «Hent turlista på
+nytt», Avvik og hentingen av klubbene. Skjulte piloter og piloter som er knyttet til en bruker, vises ikke. Alt annet
+under `/api/ext/` enn lesingen gir 403. Testbrukeren `vip` lokalt har rettigheten.
+
 ### Turer gitt til en ny bruker
 
 Når en klubbpilot får egen bruker, kan eieren av siden gi pilotens turer til brukeren uten at piloten må kjøre bokmerket
