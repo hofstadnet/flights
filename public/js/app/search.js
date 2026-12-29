@@ -160,7 +160,6 @@ async function pageSite(id) {
     <div class="st-two"><div id="ststart"></div><div id="staccess"></div></div>
     <div id="stphotos"></div>
     <div id="stfl"></div>
-    <div id="stextanchor"></div>
     <div id="stsum"></div>
     ${Places.sourceCard(place, EXT_NAME)}
     <p class="muted small" id="stmeta"></p>
@@ -168,6 +167,7 @@ async function pageSite(id) {
     <div id="st-stat" role="tabpanel" hidden>
     <div id="stdirs"></div>
     <section class="kpis" id="stkpis"></section>
+    <div id="stxanchor"></div>
     <div class="grid2">
       <section class="card"><h2>Turer per måned</h2><div id="stmonths"></div></section>
     </div>
@@ -247,7 +247,16 @@ async function pageSite(id) {
   // Teksten om stedet fra startstedsregisteret (src/sitetext.js): ingress og «Før du starter» øverst, resten nederst.
   // Har registeret lite tekst, kommer beskrivelsen fra startstedsdatabasen i tillegg.
   siteText(m.custom ? null : id, map, pageToken(), [...flIds, m.extStartId].filter(Boolean), m);
-  ExtSite.show($('#stextanchor'), flIds, { map, alive: () => !!$('#stmap') });
+  // Fra klubbsporene: på Statistikk, med eget kart for termikkstedene. Startretningen vises også på Info under
+  // «Start og landing», ved siden av retningene i registeret.
+  stFlown = null;
+  ExtSite.show($('#stxanchor'), flIds, { alive: () => !!$('#stmap'), map: () => {
+    const el = $('#xsmap'); if (!el) return null;
+    const xm = L.map(el, { scrollWheelZoom: false }); topoLayer().addTo(xm); xm.setView([m.lat, m.lon], 13);
+    const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
+    ro.observe(el); cleanup.push(() => { ro.disconnect(); xm.remove(); });
+    return xm;
+  } }).then((s) => { stFlown = s; drawFlown(); });
   // Klubbturene fra startstedene hos kilden som er koblet til flystedet: alle piloter, lagt inn i statistikken og lista
   if (flIds.length) {
     const stale = pageToken();
@@ -317,7 +326,9 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     ${t.start?.text?.length ? `<details class="st-more"><summary>Om starten</summary>${t.start.text.map((x) => `<p>${esc(x)}</p>`).join('')}</details>` : ''}
     ${t.landing?.glide ? `<p class="st-glide"><span>Glid til landing</span> <strong>${esc(t.landing.glide)}</strong></p>` : ''}
     ${lRows.length ? `<ul class="st-dirs">${lRows.join('')}</ul>` : ''}
-    ${moreLand.length ? `<details class="st-more"><summary>Om landingen</summary>${moreLand.map((x) => `<p>${esc(x)}</p>`).join('')}</details>` : ''}</section>`;
+    ${moreLand.length ? `<details class="st-more"><summary>Om landingen</summary>${moreLand.map((x) => `<p>${esc(x)}</p>`).join('')}</details>` : ''}
+    <div id="stflown"></div></section>`;
+  drawFlown();
 
   // Adkomst: parkeringen med veibeskrivelse, gangrutene med lengde, høydemeter, gangtid, høydeprofil og GPX, og
   // teksten om veien opp. Et trykk på ruten viser den på kartet.
@@ -498,6 +509,19 @@ document.addEventListener('click', (e) => {
   d.querySelector('p').textContent = a.dataset.cap || '';
   d.showModal();
 });
+// Startretningen fra klubbsporene under «Start og landing» på Info: rosen og den vanligste retningen, så man ser både
+// hva registeret anbefaler og hva pilotene faktisk gjør. Tegnes når både teksten og tallene er hentet.
+let stFlown = null;
+function drawFlown() {
+  const s = stFlown, el = $('#stflown');
+  if (!s?.n || !el || el.innerHTML) return;
+  const t = ExtSite.top(s.dirs || []);
+  if (!t) return;
+  el.innerHTML = `<div class="st-flown">${ExtSite.rose(s.dirs, 'Startretning')}<div><strong>Slik starter pilotene</strong>
+    <p>Mest mot ${esc(t.dir)}, ${num(t.share * 100)} % av ${num(t.n)} starter i klubbsporene.</p>
+    <button type="button" class="st-rbtn small" id="stflowngo">Mer fra klubbsporene på Statistikk</button></div></div>`;
+  $('#stflowngo').onclick = () => { $('#sttabs [data-tab="stat"]')?.click(); setTimeout(() => $('#xsite')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
+}
 // Fargene på gangrutene, i samme rekkefølge på kartet og i lista (klassene st-n-g0.. og st-prof-g0..)
 const ROUTE_COLORS = ['#FF8A3D', '#3DD6FF', '#E05BFF'];
 // Høydeprofilen for én gangrute: lengden bortover og høyden opp, med høyden der ruten begynner og slutter

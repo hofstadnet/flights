@@ -614,7 +614,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   som posisjon for været og for startsteder uten koordinater (`/api/ext/sites/estimate`, før første punkt i sporet), og
   startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>`, høyst 20 startsteder
   og de siste 2000 sporene, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
-  (`js/extsite.js`) for startstedene hos kilden som er koblet til flystedet, med termikkstedene på kartet. En ny
+  (`js/extsite.js`) på fanen Statistikk for startstedene hos kilden som er koblet til flystedet: tallene på én linje,
+  rosene for startretning og vind side om side, og termikkstedene i en smal tabell ved siden av et eget kart med de
+  samme numrene. På Info står startretningsrosen også under «Start og landing» («Slik starter pilotene»), ved siden av
+  retningene i registeret. En ny
   analyse gjør at summene til piloten regnes ut på nytt.
 - Skjemaet lages av funksjonene i `SCHEMAS` (`src/worker.js`) og `extSchema`, som kjøres på nytt når koden endres. Steg som
   skal kjøres én gang, eller er tunge (indekser på alle klubbturene), er versjonerte migreringer i `src/migrate.js`,

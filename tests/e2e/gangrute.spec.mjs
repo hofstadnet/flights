@@ -22,12 +22,16 @@ const text = {
 
 test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten lenke til registeret', async ({ page }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  const dirs = [0, 0, 0, 0, 1, 6, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0];
+  await page.route(/\/api\/ext\/track-stats\/site/, (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ n: 12, sec: 600, maxSec: 3600, dirs, wind: dirs, to: [61.33, 10.47, 610], th: [{ lat: 61.332, lon: 10.468, n: 3, climb: 1.2, top: 900 }, { lat: 61.329, lon: 10.475, n: 2, climb: 0.8, top: 800 }] }) }));
   await page.route(/\/api\/sitetext\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text, url: 'https://reg.example.invalid/rutetoppen/', fetchedAt: 1 }) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => {
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { 870555: 'rutetoppen' } });
     Store.LS.set('sites', [...Store.LS.get('sites', []), { site: 'rutetoppen', siteName: 'Rutetoppen', lat: 61.33, lon: 10.47, ele: 610, kind: 'launch', main: true, url: 'https://reg.example.invalid/rutetoppen/' }]);
   });
   await page.goto('/#/flysted/rutetoppen?fane=info');
@@ -60,7 +64,17 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   const order = await page.evaluate(() => ['sthaz', 'stmapcard', 'ststart', 'staccess'].map((id) => document.getElementById(id).getBoundingClientRect().top));
   expect(order[0]).toBeLessThan(order[1]);
   expect(order[1]).toBeLessThan(order[2]);
+  // Startretningen fra klubbsporene står under «Start og landing», og kortet med rosene, tabellen og kartet over
+  // termikkstedene på Statistikk
+  await expect(page.locator('#stflown')).toContainText('Mest mot ØSØ, 50 % av 12 starter');
+  await expect(page.locator('#st-stat #xsite')).toContainText('Fra klubbsporene (12 spor)');
+  await expect(page.locator('#xsite .xs-tbl .xs-n')).toHaveText(['1', '2']);
+  await expect(page.locator('#st-info #xsite')).toHaveCount(0);
   // Et trykk på navnet viser ruten på kartet
   await rows.nth(1).locator('.st-rbtn').click();
   await expect(page.locator('#stmap')).toBeInViewport();
+  // Statistikk: kartet over termikkstedene har merker med numrene fra tabellen, og hoppene er borte
+  await page.locator('#stflowngo').click();
+  await expect(page.locator('#xsmap .xs-maplabel')).toHaveText(['1', '2']);
+  await expect(page.locator('#stjump')).toBeHidden();
 });

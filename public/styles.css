@@ -1357,6 +1357,27 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-sum strong { color: var(--ink); }
 .st-sum-go { margin-left: auto; font-weight: 600; color: var(--link); }
 .st-sum:hover .st-sum-go { text-decoration: underline; }
+/* Fra klubbsporene (js/extsite.js): tallene på én linje, rosene side om side, termikkstedene i tabell og på kart */
+.xs-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 6px 0 12px; }
+.xs-facts > div { display: grid; gap: 1px; }
+.xs-facts strong { font-size: 22px; color: var(--ink); line-height: 1.2; }
+.xs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+.xs-grid.xs-one { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .xs-grid { grid-template-columns: minmax(0, 1fr); } }
+.xs-roses { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 8px; }
+.xs-roses .rose, .st-flown .rose { margin: 0; text-align: center; }
+.xs-roses .rose svg { width: 190px; height: auto; max-width: 100%; }
+.xs-tbl { width: auto; min-width: min(100%, 360px); margin-top: 8px; }
+.xs-tbl caption { text-align: left; padding: 0 0 4px; }
+.xs-n { display: inline-flex; justify-content: center; align-items: center; width: 20px; height: 20px; border-radius: 50%; background: #F2A23A; color: #12354A; font-size: 11px; font-weight: 700; }
+.xs-mapbox { border-radius: 12px; overflow: hidden; border: 1px solid var(--rule); }
+.xs-map { height: 380px; }
+.leaflet-tooltip.xs-maplabel { background: transparent; border: 0; box-shadow: none; padding: 0; font-size: 10px; font-weight: 700; color: #12354A; }
+.leaflet-tooltip.xs-maplabel::before { display: none; }
+.st-flown { display: flex; gap: 14px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.st-flown .rose svg { width: 110px; height: auto; }
+.st-flown .rose figcaption { display: none; }
+.st-flown p { margin: 2px 0 4px; font-size: 14px; }
 .st-drive { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .st-prof-steep { fill: none; stroke: #E5484D; stroke-width: 3; stroke-linecap: round; }
 .st-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
