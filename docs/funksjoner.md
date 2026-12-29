@@ -1148,6 +1148,9 @@ det vurderes på nytt mot beslutning 0004.
   timestripe og hvordan regelen vurderer (`public/js/sitefit.js`). Har brukeren klubbsporene for stedet (minst 20 starter),
   står det hvor stor andel av startene som gikk mot retningen i varselet; startretningen sendes aldri til Været. Aldri
   «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne steder får ikke kortet.
+  Under «Slik vurderes det» står hvor ofte svaret kvelden før har truffet til nå, summert for alle flystedene: dager med
+  «kan passe» og hvor mange av dem som hadde målt sterk vind, og hvor mange flydager som fikk «passer trolig ikke».
+  Fasiten er antall piloter per flysted og dag, sendt én gang i døgnet (`fitDaysJob`, beslutning 0030).
 - Veien andre veien: Været viser startstedet øverst på stasjonssiden med lenke til Info på stedssiden. Regelen er felles:
   en stasjon hører til et startsted når hovedstarten ligger innen 500 m i luftlinje og høyden skiller høyst 150 m (når
   begge er kjent). Været spør over bindingen (RPC `FlightsAccess.launchesNear(lat, lon, km, ele)`, `src/sitewx.js`) og

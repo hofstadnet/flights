@@ -61,7 +61,19 @@ export function trimFit(r) {
     .map((w) => ({ from: w.from, to: w.to, state: w.state }));
   const lim = r.limits && typeof r.limits === 'object' ? Object.fromEntries(['WIND_MAX', 'GUST_MAX', 'GUST_HARD', 'GUST_SPREAD', 'RAIN_MM', 'BASE_MARGIN'].map((k) => [k, num(r.limits[k])])) : {};
   return { generated: t(r.generated), issued: t(r.issued), limits: lim, hours,
-    verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows } };
+    verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows }, track: trimTrack(r.track) };
+}
+
+const count = (x) => (Number.isInteger(x) && x >= 0 && x < 1e7 ? x : 0);
+/** Hvor ofte svaret har truffet (wx fitTrack): bare tallene per ledetid og svar, ellers null. */
+export function trimTrack(x) {
+  if (!x || typeof x !== 'object' || !x.leads || typeof x.leads !== 'object') return null;
+  const leads = {};
+  for (const lead of ['0', '1']) {
+    const l = x.leads[lead] || {};
+    leads[lead] = Object.fromEntries(['yes', 'maybe', 'no'].map((k) => [k, Object.fromEntries(['days', 'measured', 'windy', 'flown'].map((f) => [f, count(l[k]?.[f])]))]));
+  }
+  return { windy_ms: num(x.windy_ms), gusty_ms: num(x.gusty_ms), leads };
 }
 
 /**

@@ -40,7 +40,7 @@ import { latin1Encode, readTrack, trackFor } from './tracktext.js';
 import { compressOld } from './r2text.js';
 import { wxSchema, wxRoute, weatherJob } from './weather.js';
 import { fcSchema, forecastRoute, forecastJob } from './forecast.js';
-import { klaffJob } from './klaff.js';
+import { klaffJob, fitDaysJob } from './klaff.js';
 import { stationsRoute } from './stations.js';
 import { trackStatsJob } from './trackstats.js';
 import { extStatsRoutes } from './extstats.js';
@@ -713,6 +713,8 @@ export default {
       ['forecast', () => forecastJob(env)],
       // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)
       ['klaff', later((db) => klaffJob(env, db))],
+      // Antall piloter per flysted og dag til «Kan det passe nå?» i værtjenesten, én gang i døgnet (src/klaff.js)
+      ['fitdays', later((db) => fitDaysJob(env, db))],
       // Teksten om flystedene fra startstedsregisteret, noen sider per time, hver side én gang i døgnet (src/sitetext.js)
       ['sitetext', () => siteTextJob(env)],
       // Land, fylke, kommune og sted for stedene, fra værtjenesten (src/places.js)

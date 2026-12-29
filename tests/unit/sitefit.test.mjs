@@ -56,3 +56,11 @@ test('tekst fra svaret escapes', () => {
   const out = html(fit([hour(10, 'no', { why: '<img src=x>' })], { state: 'no', reason: '<script>' }), { now: NOW });
   assert.ok(!out.toLowerCase().includes("<script") && !out.toLowerCase().includes("<img"), "ingen HTML fra svaret");
 });
+
+test('treffsikkerheten til nå står som én setning, og før noe er målt sier den at det måles', () => {
+  const { trackText } = globalThis.SiteFit;
+  assert.match(trackText(null), /sammenlignes etter hvert/);
+  const z = { days: 0, measured: 0, windy: 0, flown: 0 };
+  const tr = { windy_ms: 8, gusty_ms: 12, leads: { 0: { yes: z, maybe: z, no: z }, 1: { yes: { days: 20, measured: 12, windy: 1, flown: 6 }, maybe: { ...z, days: 5, flown: 1 }, no: { ...z, days: 9, flown: 1 } } } };
+  assert.equal(trackText(tr), 'Til nå, for alle flystedene: kvelden før sa det «kan passe» 20 dager, og 1 av 12 med måling hadde målt vind over 8 m/s eller kast over 12 m/s. Av 8 dager det ble fløyet, fikk 1 «passer trolig ikke».');
+});
