@@ -1477,7 +1477,8 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   tilpasses det startstedene på nytt når størrelsen endres, så de fyller skjermen.
 - Har du hentet klubbpiloter fra kilden, viser klubbsiden dem som standard i stedet for de delte turene («Delte turer» /
   «Klubbpiloter» øverst, valget huskes som `clubSrc` i `prefs`). Da vises klubben din (eller klubben som er valgt, som
-  på Klubbpiloter) for ett år: nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
+  på Klubbpiloter) for ett år eller «Alle år» (`#/klubb/alle`, med «Turer per år» over turer per måned; blir lista
+  kortet ned til de 20 000 nyeste turene, kommer tallene øverst og topplista fra summene per pilot): nøkkeltall, de lengste turene, turer per måned, startstedene på kartet, topplister
   (timer, turer, lengste distanse, lengste tur, samlet distanse og startsteder), med lenker til turene og pilotene.
   Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
   klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
