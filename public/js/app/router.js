@@ -13,6 +13,7 @@ import { pageCompare, pageDay } from './day.js';
 import { pageDebrief, pageGathering, pageGatherings } from './debrief.js';
 import { pageClub, pagePilots, pageStatus, pageUsers } from './club.js';
 import { pageDevelopment, pageGlide } from './stats.js';
+import { addCardShares } from './snapshare.js';
 import { pageGear, pageTakeoffs } from './takeoffs.js';
 import { pageTasks } from './tasks.js';
 import { pageComps, pageSites } from './comps.js';
@@ -167,6 +168,8 @@ async function showPage(gen) {
   if (/^(turer|flysted|klubbpiloter)$/.test(page)) prefetch3D(); // herfra åpnes gjerne en tur
   if (IN_APP && OWN_ONLY[page]) { pageOwnOnly(page); return; }
   await (page === '' ? pageOverview : Object.hasOwn(pages, page) ? pages[page] : pageUnknown)(arg, arg2);
+  // Del som bilde på kortene med grafer, bare på sidene med egne turer (js/app/snapshare.js)
+  if (gen === routeGen && /^(|oversikt|utvikling|glid)$/.test(page)) addCardShares(view, { what: page || 'oversikt' });
 }
 // Sider som bare virker på Flyloggs egen adresse: administrasjonen, stedene og koblingen til appen (docs/grunnsti.md)
 const OWN_ONLY = { brukere: 'Brukere og klubber', status: 'Status for Flylogg', app: APP_NAME, stedsnavn: 'Stedsnavn' };
