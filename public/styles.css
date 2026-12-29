@@ -1319,6 +1319,9 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-jump { display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-left: 14px; border-left: 1px solid var(--rule); }
 .st-jump::-webkit-scrollbar { display: none; }
 .st-jump[hidden], .st-jump.off { display: none; }
+.st-pick { margin-left: auto; flex: none; display: flex; gap: 8px; align-items: center; }
+.st-pick[hidden], #stf button[hidden] { display: none; }
+@media (max-width: 600px) { .st-pick { margin-left: 0; } }
 .st-jump button { flex: 0 0 auto; border: 0; background: none; color: var(--soft); font: 500 13px var(--body); padding: 6px 8px; cursor: pointer; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; }
 .st-jump button:hover { color: var(--ink); text-decoration-color: currentColor; }
 .st-jump button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
@@ -1601,3 +1604,4 @@ details.hn-fold { overflow-x: auto; }
 .ask .ask-form input { flex: 1; min-width: 0; }
 .ask .ask-text { font-size: 1.05em; margin: 12px 0 4px; }
 .kart-pinned { margin: 8px 0; }
+@media (max-width: 600px) { .st-bar:has(.st-pick:not([hidden])) { flex-wrap: wrap; } }
