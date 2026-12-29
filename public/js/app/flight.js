@@ -245,7 +245,7 @@ async function pageFlight(id) {
           <dt>Maks stig / synk, 60 s</dt><dd>${num(an.maxClimb60, 1)} / ${num(an.maxSink60, 1)} m/s</dd>
           <dt>Toppfart over bakken</dt><dd>${num(an.maxSpeed * 3.6)} km/t</dd>
           <dt>Sirkling</dt><dd>${num(an.circlingShare * 100)} % av tiden, ${an.leftShare != null ? num(an.leftShare * 100) + ' % venstre' : ''}</dd>
-          <dt>Startsted</dt><dd>${!f.siteId ? '–' : siteMain(f.siteId)?.url ? `<a href="${esc(siteMain(f.siteId).url)}" target="_blank" rel="noopener">${esc(siteName(f.siteId))} ↗</a>` : esc(siteName(f.siteId))}</dd>
+          <dt>Startsted</dt><dd>${!f.siteId ? '–' : siteMain(f.siteId) ? `<a href="#/flysted/${encodeURIComponent(f.siteId)}?fane=info">${esc(siteName(f.siteId))}</a>` : esc(siteName(f.siteId))}</dd>
           <dt>Landing</dt><dd>${num(an.landing.lat, 5)}, ${num(an.landing.lon, 5)} <button class="link" id="geo">Finn stedsnavn</button></dd>
         </dl>
         <p class="muted small">Tjenestene viser ulik makshøyde fordi de bruker ulik kilde: ${EXT_NAME} bruker GPS (${num(an.altSources.gps)} m), andre bruker baro eller korrigerer den.</p>
