@@ -1,7 +1,7 @@
 // Flylogg: kilden: klubbpiloter, vingeregisteret og flystedene der.
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
-import { pacer } from '../pace.js';
+import { pacer } from './pace.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
@@ -1027,7 +1027,7 @@ async function pageSource() {
       clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then((r) => { if (r.coords) sitesOk++; else sitesNo++; }).catch(() => {}));
       if ((sitesOk + sitesNo) % 10 === 0) show(`Startstedene til klubbene: ${num(sitesOk + sitesNo)} av ${num(clubSites.size)} slått opp${sitesNo ? `, ${num(sitesNo)} uten koordinater` : ''} …`);
     } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
-      // Opptil fire spor lagres om gangen, og bare ett med lengre pauser når databasen er overbelastet (public/js/pace.js).
+      // Opptil fire spor lagres om gangen, og bare ett med lengre pauser når databasen er overbelastet (public/js/app/pace.js).
       // Det som ikke lagres, hentes ved neste kjøring. Bokmerket får kvittering for hvert spor, og venter når det ligger
       // for langt foran. Er innloggingen utløpt, stoppes hentingen med beskjed om det.
       const put = () => Store.ext.putTrack(String(d.tripId), d.kml);

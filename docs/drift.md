@@ -60,7 +60,7 @@ Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
   viser dem som «venter: klubbdatabasen var overbelastet …». Tidspunktet ligger i `app_kv` `ext:brake` i `flights`.
 - Omregningene som kan vente (gamle summer, måneder, kvalitet og vinger) venter tre ganger så lenge som hver bolk tok.
 - Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
-  går opp til fire om gangen igjen når det går bra (`public/js/pace.js`). Hentingen kan derfor kjøres som vanlig.
+  går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
 
 Før en endring i utregningene for klubbdataene slås sammen, kjører CI lasttesten (`npm run test:load`, tests/load/):
 summene og vingene regnes ut for like mye oppdiktet data som i drift (5 885 piloter, 760 000 turer), og ingen bolk kan

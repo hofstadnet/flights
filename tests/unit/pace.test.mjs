@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pacer } from '../../public/js/pace.js';
+import { pacer } from '../../public/js/app/pace.js';
 
 const busy = (retryAfter = 0) => Object.assign(new Error('Databasen er opptatt'), { status: 503, retryAfter });
 
