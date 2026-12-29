@@ -116,6 +116,13 @@ export const PATTERNS = {
     { t: 'seg', z: 0, w: 0.28, p: [[0.28, -0.02], [0.6, 1.02]], s: 'tb' },
     { t: 'box', z: 2, a: [0.7, 0.79], v: [-0.01, 1.01], s: 'tb' },
   ],
+  // Phi Sola UL: hvit, med ett smalt skrått felt på hver halvdel fra framkanten ut mot bakkanten nær tuppen, delt i tre
+  // farger. Speilet. Etter fargetegningen fra Phi.
+  solaul: [
+    { t: 'poly', z: 1, p: [[0.45, 0.03], [0.68, 0.2], [0.56, 0.25]] },
+    { t: 'poly', z: 2, p: [[0.56, 0.25], [0.68, 0.2], [0.73, 0.39]] },
+    { t: 'poly', z: 3, p: [[0.56, 0.25], [0.73, 0.39], [0.83, 0.75]] },
+  ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
@@ -156,6 +163,14 @@ export const SHAPES = {
       { n: 'orange/petrol', c: ['#FF6A00', '#1494DC'], u: '#1494DC' },
       { n: 'lilak/petrol', c: ['#C716A8', '#FFFFFF'], u: '#1494DC' },
       { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#C716A8' },
+    ],
+  },
+  'phi.sola-ul': {
+    cells: 36, def: '16', design: 'solaul', src: 'https://phi-air.com/project/sola_ul/ (mål; fargene fra fargetegningen fra Phi, 29.12.2026)',
+    sizes: { 12: [12, 7.51, 6.01, 1.99, 4.59, 0.49], 14: [14.03, 8.12, 6.49, 2.15, 4.96, 0.53], 16: [16, 8.68, 6.94, 2.29, 5.3, 0.56], 19: [19.03, 9.46, 7.56, 2.5, 5.78, 0.61] },
+    colors: [
+      { n: 'nr. 1', c: ['#FFFFFF', '#C8102E', '#FF6A00', '#FFD200'], u: '#FFFFFF' },
+      { n: 'nr. 2', c: ['#FFFFFF', '#121820', '#1499D8', '#C5E46A'], u: '#FFFFFF' },
     ],
   },
   'phi.maestro-2': {

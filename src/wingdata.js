@@ -128,7 +128,7 @@ A: Viola, Symphonia, Symphonia 2
 B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light, Maestro 3, Maestro 3 Light
 C: Tenor, Tenor Light, Allegro
 D: Scala
-?: Maestro X-Alps, Allegro X-Alps, Beat
+?: Maestro X-Alps, Allegro X-Alps, Beat, Sola UL
 
 Supair = sup'air, sup air
 A: Step, Eona, Eona 2, Eona 3
