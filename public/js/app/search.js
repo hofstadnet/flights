@@ -151,7 +151,9 @@ async function pageSite(id) {
     <header class="page-head st-head" id="sthead"><div class="st-head-text"><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
       <h1>${esc(m.siteName)}${Places.area(place)}</h1><div class="muted" id="stsub">${m.ele != null ? num(m.ele) + ' moh' : ''}${m.custom ? (m.ele != null ? ' · ' : '') + esc(m.source || 'eget sted') : ''}${windText(m.wind)}</div></div><div id="strose" class="st-head-rose"></div></header>
     <div class="st-bar"><div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
-      <nav class="st-jump" id="stjump" aria-label="Gå til på siden" hidden></nav></div>
+      <nav class="st-jump" id="stjump" aria-label="Gå til på siden" hidden></nav>
+      <div class="st-pick" id="stpick" hidden><div class="seg" id="stf" role="group" aria-label="Hvem sine turer"><button class="on" data-f="" aria-pressed="true" title="Dine, de andre har delt med deg, og klubbturene">Alle</button><button data-f="klubb" aria-pressed="false" hidden>Klubb</button><button data-f="mine" aria-pressed="false">Mine</button></div>
+      <select id="styr" aria-label="År"><option value="">Alle år</option></select></div></div>
     <div id="st-info" role="tabpanel">
     <div id="stlead"></div>
     <div id="stnow"></div>
@@ -167,20 +169,26 @@ async function pageSite(id) {
     <div id="st-stat" role="tabpanel" hidden>
     <div id="stdirs"></div>
     <section class="kpis" id="stkpis"></section>
-    <div id="stxanchor"></div>
     <div class="grid2">
-      <section class="card"><h2>Turer per måned</h2><div id="stmonths"></div></section>
+      <section class="card"><h2>Turer per år</h2><div id="styears"></div></section>
+      <section class="card"><h2 id="stmonthsh">Turer per måned</h2><div id="stmonths"></div></section>
     </div>
-    <section class="card flush"><div class="card-head pad"><h2>Alle turer herfra</h2><span class="sp"></span>
+    <div id="stxanchor"></div>
+    <section class="card flush"><div class="card-head pad"><h2 id="strowsh">Alle turer herfra</h2><span class="sp"></span>
         ${mine.filter((f) => f.track && !f.ext).length >= 2 ? `<a class="btn sm" id="stcmp" href="${esc('#/sammenlign?sted=' + encodeURIComponent(id))}" title="Dine turer herfra i samme kart og graf">Sammenlign mine</a>` : ''}
-        <div class="seg" id="stf" role="group" aria-label="Vis"><button class="on" data-f="" aria-pressed="true">Alle</button><button data-f="mine" aria-pressed="false">Mine</button></div></div>
+        </div>
       <div class="hscroll" id="strows"></div>
       <p class="muted small pad" id="stnote">Dine turer og turene andre har delt med deg.</p></section>
     </div>`;
   // Statistikken og lista teller alle turene herfra: dine, de andre har delt med deg, og klubbturene fra startstedene
   // hos kilden som er koblet til flystedet (når du har hentet klubbpiloter). Klubbturene kommer etter, så siden tegnes
   // først med turene i Flylogg. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang.
-  let all = l, filt = '', shown = 100;
+  // Året på Statistikk (?ar=2025, tomt = alle år). Tallene, grafene, lista og klubbsporene følger det. Info viser alltid alle år.
+  // Hvem sine turer (?vis=mine eller ?vis=klubb, tomt = alle) styrer også alt på Statistikk.
+  const hq = new URLSearchParams(location.hash.split('?')[1] || '');
+  let all = l, filt = ['mine', 'klubb'].includes(hq.get('vis')) ? hq.get('vis') : '', shown = 100, year = (hq.get('ar') || '').match(/^(19|20)\d{2}$/)?.[0] || '';
+  const pick = (f) => (filt === 'mine' ? isMine(f) : filt === 'klubb' ? !!f.ext : true);
+  const inYear = (f) => (!year || f.date.startsWith(year + '-')) && pick(f);
   const when = (f) => (f.ext ? (f.time || '') : f.start ? fmtClock(f.start) : '');
   const dateOf = (f) => (f.ext ? extDate(f.date) : fmtDate(f.date));
   const rowsHtml = (list) => '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th></tr></thead><tbody>' + list.slice(0, shown).map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, dateOf(f) + (when(f) ? ' ' + esc(when(f)) : ''))}</td>
@@ -188,23 +196,40 @@ async function pageSite(id) {
       <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="6" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>'
     + (list.length > shown ? `<p class="pad2"><button class="btn sm" id="stmore">Vis alle ${num(list.length)}</button></p>` : '');
   const drawRows = () => {
-    $('#strows').innerHTML = rowsHtml(filt ? mine : all);
+    $('#strows').innerHTML = rowsHtml(all.filter(inYear));
     const more = $('#stmore'); if (more) more.onclick = () => { shown = Infinity; drawRows(); };
   };
+  const longestOf = (list) => list.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
   const drawStat = () => {
-    const pilots = new Set(all.map((f) => (f.ext ? 'x:' + (f.pilotId || f.pilot?.name) : pilotKey(f)))).size;
-    const longest = all.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
-    const longestT = all.reduce((b, f) => ((f.duration || 0) > (b?.duration || 0) ? f : b), null);
+    const sel = all.filter(inYear), selMine = sel.filter(isMine);
+    $('#stf [data-f="klubb"]').hidden = !all.some((f) => f.ext) && filt !== 'klubb';
+    const pilots = new Set(sel.map((f) => (f.ext ? 'x:' + (f.pilotId || f.pilot?.name) : pilotKey(f)))).size;
+    const longest = longestOf(sel);
+    const longestT = sel.reduce((b, f) => ((f.duration || 0) > (b?.duration || 0) ? f : b), null);
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)).filter((y) => y > '0000'))].sort();
-    $('#stkpis').innerHTML = `${kpi('Turer', num(all.length), `${num(mine.length)} av dem dine`)}
-      ${kpi('Flytid', hours(all.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
+    $('#stkpis').innerHTML = `${kpi('Turer', num(sel.length), `${num(selMine.length)} av dem dine`)}
+      ${kpi('Flytid', hours(sel.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
       ${kpi('Lengste XC', longest && flightKm(longest) ? num(flightKm(longest), 1) + ' km' : '–', longest && flightKm(longest) ? esc(pilotName(longest)) + ', ' + dateOf(longest) : '')}
-      ${kpi('Lengste tur', longestT ? fmtDur(longestT.duration) : '–', years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : '')}`;
-    // Kort linje nederst på Info med de viktigste tallene, som går til Statistikk
-    const last = all.find((f) => f.date > '0000');
-    $('#stsum').innerHTML = all.length ? `<button type="button" class="card st-sum" id="stsumgo"><span><strong>${num(all.length)}</strong> ${all.length === 1 ? 'tur' : 'turer'} herfra</span>${longest && flightKm(longest) ? `<span>Lengste <strong>${num(flightKm(longest), 1)} km</strong></span>` : ''}${last ? `<span>Siste <strong>${esc(dateOf(last))}</strong></span>` : ''}<span class="st-sum-go">Statistikk →</span></button>` : '';
+      ${kpi('Lengste tur', longestT?.duration ? fmtDur(longestT.duration) : '–', year || (years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : ''))}`;
+    // Årsvelgeren: årene med turer, og året i adressen selv om det ikke har turer
+    const opts = [...new Set([...years, ...(year ? [year] : [])])].sort().reverse();
+    const ys = $('#styr');
+    ys.innerHTML = '<option value="">Alle år</option>' + opts.map((y) => `<option value="${esc(y)}" ${y === year ? 'selected' : ''}>${esc(y)}</option>`).join('');
+    ys.disabled = !opts.length;
+    // Kort linje nederst på Info med de viktigste tallene for alle år, som går til Statistikk
+    const allLong = longestOf(all), last = all.find((f) => f.date > '0000');
+    $('#stsum').innerHTML = all.length ? `<button type="button" class="card st-sum" id="stsumgo"><span><strong>${num(all.length)}</strong> ${all.length === 1 ? 'tur' : 'turer'} herfra</span>${allLong && flightKm(allLong) ? `<span>Lengste <strong>${num(flightKm(allLong), 1)} km</strong></span>` : ''}${last ? `<span>Siste <strong>${esc(dateOf(last))}</strong></span>` : ''}<span class="st-sum-go">Statistikk →</span></button>` : '';
     const go = $('#stsumgo'); if (go) go.onclick = () => { $('#sttabs [data-tab="stat"]')?.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-    $('#stmonths').innerHTML = Charts.bars(MONTHS.map((x, i) => ({ label: x, value: all.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0, name: 'Turer per måned' });
+    // Turer per år for alle år (høyst de siste 15), og per måned for året som er valgt
+    const span = years.length ? years.slice(-15) : [];
+    const yList = span.length ? Array.from({ length: +span[span.length - 1] - +span[0] + 1 }, (_, i) => String(+span[0] + i)) : [];
+    $('#styears').innerHTML = yList.length ? Charts.bars(yList.map((y) => ({ label: yList.length > 8 ? "'" + y.slice(2) : y, value: all.filter((f) => pick(f) && f.date.startsWith(y + '-')).length })), { unit: 'turer', decimals: 0, name: 'Turer per år' }) : '<p class="muted">Ingen turer ennå.</p>';
+    $('#stmonthsh').textContent = year ? `Turer per måned i ${year}` : 'Turer per måned';
+    const whoTxt = filt === 'mine' ? 'Mine turer herfra' : filt === 'klubb' ? 'Klubbturer herfra' : 'Alle turer herfra';
+    $('#strowsh').textContent = year ? `${whoTxt} i ${year}` : whoTxt;
+    // Klubbsporene gjelder ikke dine egne turer
+    const xs = $('#xsite'); if (xs) xs.hidden = filt === 'mine';
+    $('#stmonths').innerHTML = Charts.bars(MONTHS.map((x, i) => ({ label: x, value: sel.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0, name: year ? `Turer per måned i ${year}` : 'Turer per måned' });
     drawRows();
   };
   drawStat();
@@ -215,6 +240,7 @@ async function pageSite(id) {
     $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat';
     // Hoppene gjelder delene på Info, så de står bare der
     $('#stjump')?.classList.toggle('off', tab !== 'info');
+    $('#stpick').hidden = tab !== 'stat';
     if (tab === 'info') setTimeout(() => { if (!$('#stmap')) return; map.invalidateSize(); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }, 0);
   };
   // Fanen står i adressen (?fane=info eller ?fane=statistikk), så den kan deles og står igjen etter tilbake
@@ -225,7 +251,16 @@ async function pageSite(id) {
     history.replaceState(history.state, '', path + '?' + sp);
   });
   showTab(new URLSearchParams(location.hash.split('?')[1] || '').get('fane') === 'info' ? 'info' : 'stat');
-  $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; shown = 100; drawRows(); });
+  // Valget av hvem og år står i adressen (?vis=mine&ar=2025) sammen med fanen
+  const setQs = () => {
+    const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
+    if (year) sp.set('ar', year); else sp.delete('ar');
+    if (filt) sp.set('vis', filt); else sp.delete('vis');
+    history.replaceState(history.state, '', path + '?' + sp);
+  };
+  $('#styr').onchange = (e) => { year = /^\d{4}$/.test(e.target.value) ? e.target.value : ''; setQs(); shown = 100; drawStat(); showXs(); };
+  press($$('#stf button'), (x) => x.dataset.f === filt);
+  $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; setQs(); shown = 100; drawStat(); });
   const map = L.map('stmap');
   topoLayer().addTo(map);
   mapFullscreen($('#stmap'), map);
@@ -249,14 +284,23 @@ async function pageSite(id) {
   siteText(m.custom ? null : id, map, pageToken(), [...flIds, m.extStartId].filter(Boolean), m);
   // Fra klubbsporene: på Statistikk, med eget kart for termikkstedene. Startretningen vises også på Info under
   // «Start og landing», ved siden av retningene i registeret.
+  // Kortet tegnes på nytt for året som er valgt; startretningen på Info gjelder alltid alle år.
   stFlown = null;
-  ExtSite.show($('#stxanchor'), flIds, { alive: () => !!$('#stmap'), map: () => {
-    const el = $('#xsmap'); if (!el) return null;
-    const xm = L.map(el, { scrollWheelZoom: false }); topoLayer().addTo(xm); xm.setView([m.lat, m.lon], 13);
-    const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
-    ro.observe(el); cleanup.push(() => { ro.disconnect(); xm.remove(); });
-    return xm;
-  } }).then((s) => { stFlown = s; drawFlown(); });
+  let xsDrop = () => {}, xsReq = 0;
+  const showXs = () => {
+    const req = ++xsReq, y = year;
+    xsDrop(); xsDrop = () => {}; $('#xsite')?.remove();
+    return ExtSite.show($('#stxanchor'), flIds, { year: y, alive: () => !!$('#stmap') && req === xsReq, map: () => {
+      const el = $('#xsmap'); if (!el) return null;
+      const xm = L.map(el, { scrollWheelZoom: false }); topoLayer().addTo(xm); xm.setView([m.lat, m.lon], 13);
+      const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
+      ro.observe(el); xsDrop = () => { ro.disconnect(); xm.remove(); };
+      return xm;
+    } }).then((s) => { const xs = $('#xsite'); if (xs) xs.hidden = filt === 'mine'; if (!y && s) { stFlown = s; drawFlown(); } return s; });
+  };
+  cleanup.push(() => xsDrop());
+  showXs();
+  if (year && flIds.length) Store.ext.siteTrackStats(flIds.slice(0, 20)).then((s) => { if ($('#stmap')) { stFlown = s; drawFlown(); } }).catch(() => {});
   // Klubbturene fra startstedene hos kilden som er koblet til flystedet: alle piloter, lagt inn i statistikken og lista
   if (flIds.length) {
     const stale = pageToken();

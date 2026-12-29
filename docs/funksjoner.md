@@ -618,8 +618,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Analysene brukes til: flytid der kilden mangler den (`SEC_SQL` i `src/quality.js`, i summene, turlistene og
   flystedene, og `durationFrom: 'spor'` i `GET /api/ext/flights`), kvalitetsflagg når kilden og sporet er uenige, avgangen
   som posisjon for været og for startsteder uten koordinater (`/api/ext/sites/estimate`, før første punkt i sporet), og
-  startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>`, høyst 20 startsteder
-  og de siste 2000 sporene, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
+  startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>&ar=<år>`, høyst 20 startsteder
+  og de siste 2000 sporene, `ar` valgfritt, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
   (`js/extsite.js`) på fanen Statistikk for startstedene hos kilden som er koblet til flystedet: tallene på én linje,
   rosene for startretning og vind side om side, og termikkstedene i en smal tabell ved siden av et eget kart med de
   samme numrene. På Info står startretningsrosen også under «Start og landing» («Slik starter pilotene»), ved siden av
@@ -1089,7 +1089,12 @@ det vurderes på nytt mot beslutning 0004.
 - Hvert startsted har en egen side (`#/flysted/<id>`) med kart over start og landinger, tall og alle turer derfra: dine
   og de som er delt med deg. Startstedet er en lenke på turen, i turlista og i flystedslista.
 - Stedssiden har to faner: «Info» og «Statistikk». Fra Flysteder og søket åpnes Info (`#/flysted/<id>?fane=info`),
-  fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
+  fra turer, klubb og piloter Statistikk (tall, turer per år og per måned, og turene herfra).
+- Øverst på Statistikk, på samme linje som fanene, står ett felles valg som styrer alt på fanen: «Alle / Klubb / Mine»
+  og år («Alle år» eller ett år). Tallene, turer per måned, kortet «Fra klubbsporene» (henter sporene for året på nytt)
+  og turlista følger valget; «Turer per år» viser alle år (høyst de siste 15) for valget av hvem. «Klubb» vises bare
+  når det finnes klubbturer, og kortet med klubbsporene er skjult under «Mine». Valget står i adressen
+  (`?fane=statistikk&vis=mine&ar=2025`). Info viser alltid alle turer og alle år.
 - Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk
@@ -1141,7 +1146,7 @@ det vurderes på nytt mot beslutning 0004.
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
-  dine. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen.
+  dine, og «Klubb» bare klubbturene. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen.
   Høyst de 5 000 nyeste klubbturene hentes. Blir lista kortet ned (`limited` i svaret), sier merknaden over statistikken
   at eldre klubbturer ikke er med i tallene. Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
   (`#/flysted/fl-<start-id>`) med de samme turene. Tallene øverst der (turer, piloter, flytid og lengste tur) gjelder

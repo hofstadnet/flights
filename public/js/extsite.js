@@ -71,10 +71,10 @@
    * Henter tallene og setter inn kortet etter `after`. map: et kart der termikkstedene vises med numrene fra tabellen.
    * alive(): om siden fortsatt er åpen. Gir tallene tilbake (eller null), så siden kan bruke dem andre steder.
    */
-  async function show(after, startIds, { map = null, alive = () => true } = {}) {
+  async function show(after, startIds, { map = null, alive = () => true, year = '' } = {}) {
     if (!after || !startIds.length) return null;
     let s;
-    try { s = await root.Store.ext.siteTrackStats(startIds.slice(0, 20)); } catch { return null; }
+    try { s = await root.Store.ext.siteTrackStats(startIds.slice(0, 20), year); } catch { return null; }
     const out = html(s);
     if (!out || !alive()) return null;
     after.insertAdjacentHTML('afterend', out);

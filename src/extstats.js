@@ -84,17 +84,21 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     return h.json({ done: a.n, tracks: b.n });
   }
   // Startretning, termikk og flytid fra sporene fra noen startsteder hos kilden (?start=1,2,3), for flystedsiden.
-  // Følger indeksen på startsted (ext_flights_site). Skjulte piloter og kopier er ikke med.
+  // Følger indeksen på startsted (ext_flights_site). Skjulte piloter og kopier er ikke med. ?ar=2025 gir bare det året.
   if (path === '/ext/track-stats/site' && m === 'GET') {
     const ids = [...new Set(String(url.searchParams.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)))];
     if (!ids.length || ids.length > MAX_SITES) return h.err(400, 'Mangler startsted');
+    const yr = url.searchParams.get('ar') || '';
+    if (yr && !/^(19|20)\d{2}$/.test(yr)) return h.err(400, 'Ugyldig år');
+    const args = [me.id, JSON.stringify(ids), MAX_SITE_ROWS];
+    const inYear = yr ? (args.push(yr + '-', +yr + 1 + '-'), ' AND f.date >= ?4 AND f.date < ?5') : '';
     const { results } = await db.prepare(`SELECT json_extract(s.data, '$.to') AS "to", json_extract(s.data, '$.dur') AS dur,
         json_extract(s.data, '$.th') AS th, json_extract(s.data, '$.wind') AS wind
       FROM json_each(?2) n CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = n.value
       JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
       JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
-      WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL${viewSeen(me)}
-      ORDER BY f.date DESC LIMIT ?3`).bind(me.id, JSON.stringify(ids), MAX_SITE_ROWS).all();
+      WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL${inYear}${viewSeen(me)}
+      ORDER BY f.date DESC LIMIT ?3`).bind(...args).all();
     return h.json({ ...siteSummary(results), limit: results.length >= MAX_SITE_ROWS ? MAX_SITE_ROWS : null });
   }
   if (path === '/ext/track-stats' && m === 'PUT') {
