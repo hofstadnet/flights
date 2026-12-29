@@ -40,7 +40,7 @@ async function extFlight(tripId) {
   const x = ((await Store.ext.flights({ trip: tripId, hidden: '1', all: '1' })).flights || [])[0];
   if (!x) return {};
   const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false, club: x.club }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
-    date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || 'Ukjent startsted', landingName: '',
+    date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || '', landingName: '',
     gliderInFile: x.glider, visibility: 'privat', flDate: x.flDate, dateFrom: x.dateFrom, distanceKm: x.distanceKm, hasTrack: x.hasTrack,
     track: x.trackSaved ? { format: 'KML', device: `${EXT_NAME}` } : null };
   let tr = null;
@@ -51,7 +51,7 @@ function extInfoCard(f) {
   return `<section class="card"><h2>Fra ${EXT_NAME}</h2><dl class="facts">
     <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
     <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd id="xwing">${esc(f.gliderInFile || '–')}</dd>
-    <dt>Startsted</dt><dd>${nameLink(extStartHref(f.startId), esc(startLabel(f.launchName)))}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}</dd>
+    <dt>Startsted</dt><dd>${f.launchName ? nameLink(extStartHref(f.startId), esc(startLabel(f.launchName))) : '<span class="muted">Startsted ikke oppgitt</span>'}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}${f.starts > 1 ? ` <span class="muted">samlet for ${f.starts} starter${f.hasTrack ? '' : ', ført uten spor'}</span>` : ''}</dd>
     ${f.distanceKm ? `<dt>Distanse hos ${EXT_NAME}</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
     ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. ${EXT_NAME} har ${esc(f.flDate)}.</dd>` : ''}
     <dt>Spor</dt><dd>${f.track ? 'lagret' : f.hasTrack ? 'ikke hentet ennå' : 'ingen'}</dd></dl>
