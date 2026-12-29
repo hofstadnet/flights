@@ -58,8 +58,9 @@ export function parseList(html, fmt) {
   return out;
 }
 function decode(s) {
-  return String(s).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&([aou])uml;/gi, (_, c) => ({ a: 'ä', o: 'ö', u: 'ü', A: 'Ä', O: 'Ö', U: 'Ü' })[c]).replace(/&szlig;/g, 'ß').replace(/&nbsp;/g, ' ');
+  // Én gang over teksten, så «&amp;lt;» blir «&lt;» og ikke «<»
+  const named = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', szlig: 'ß', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü' };
+  return String(s).replace(/<[^>]*>/g, ' ').replace(/&(#\d{1,5}|[a-zA-Z]{2,6});/g, (m, k) => (k[0] === '#' ? String.fromCharCode(+k.slice(1)) : named[k] ?? m));
 }
 function isoDate(s) {
   const m = String(s).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);

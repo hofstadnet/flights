@@ -68,6 +68,8 @@ test('testlista leses med formatet fra oppsettet', () => {
   const html = listPage([row('Vinge', 'Ozone Zeolite 2 MS', 'Testfabrikk AS', 'TEST-1', '02.03.2026'), '<li class="rad"><i>uten navn</i></li>']);
   assert.deepEqual(parseList(html, SOURCES.server.market.format), [{ name: 'Ozone Zeolite 2 MS', maker: 'Testfabrikk AS', test: 'TEST-1', date: '2026-03-02' }]);
   assert.deepEqual(parseList(html, null), []);
+  // Tegn i navnet leses én gang: &amp;lt; blir &lt;, ikke <
+  assert.equal(parseList(listPage([row('Vinge', 'Pr&uuml;fe &amp;lt;1&amp;gt; &#39;X&#39;', 'A', 'T', '01.01.2026')]), SOURCES.server.market.format)[0].name, "Prüfe &lt;1&gt; 'X'");
 });
 
 test('første gang er seler og nødskjermer kjent fra før, mens vinger som mangler i registeret, alltid er nye', () => {
