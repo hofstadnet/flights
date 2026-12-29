@@ -161,6 +161,14 @@ export const PATTERNS = {
     { t: 'box', z: 2, a: [0.965, 1.01], v: [-0.01, 1.01], s: 'tb' },
     { t: 'box', z: 1, a: [0, 0.965], v: [0.16, 0.2], s: 'b' },
   ],
+  // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
+  // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
+  // grensen, og en smal linje i farge 2 langs bakkanten. Speilet.
+  vivo2: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 1.01], [0.95, 1.01], [0.87, 0.45], [0.8, 0.12], [0.7, 0.08], [0.6, 0.16], [0.53, 0.42], [0.46, 0.52], [-0.01, 0.52]] },
+    { t: 'seg', z: 2, w: 0.06, p: [[-0.01, 0.52], [0.46, 0.52], [0.53, 0.42], [0.6, 0.16], [0.7, 0.08], [0.8, 0.12], [0.87, 0.45], [0.95, 1.01]] },
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [0.965, 1.01] },
+  ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
@@ -241,6 +249,15 @@ export const SHAPES = {
       { n: 'oransje', c: ['#F07A1E', '#5B1E6E', '#F5D21C'], u: '#F6F6F6' },
       { n: 'lilla', c: ['#6E1E66', '#C5E01C', '#3CC6C6'], u: '#F6F6F6' },
       { n: 'rød', c: ['#D81E3C', '#D9A314', '#B6DC1E'], u: '#F6F6F6' },
+    ],
+  },
+  'airdesign.vivo-2': {
+    cells: 49, def: 'M', design: 'vivo2', src: 'https://flybubble.com/airdesign-vivo-2 (mål fra AirDesign, fargetegningene Apple, Kiwi og Tropic, 29.12.2026)',
+    sizes: { XXS: [19.33, 10.2, 8.1], XS: [21.94, 10.87, 8.63], S: [24.47, 11.48, 9.11], M: [26.72, 11.99, 9.52], L: [28.66, 12.42, 9.86], XL: [30.63, 12.84, 10.19] },
+    colors: [
+      { n: 'Kiwi', c: ['#0A5C99', '#B8D43C', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Tropic', c: ['#F0862C', '#E0168C', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Apple', c: ['#B8D43C', '#E3242B', '#F4F4F4'], u: '#F4F4F4' },
     ],
   },
   'phi.maestro-2': {
