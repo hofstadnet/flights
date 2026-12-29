@@ -155,6 +155,7 @@ async function pageSite(id) {
     <div id="st-info" role="tabpanel">
     <div id="stlead"></div>
     <div id="stnow"></div>
+    <div id="stfit"></div>
     <div class="st-two"><div id="sthaz"></div><div id="stair"></div></div>
     <section class="card flush st-mapcard" id="stmapcard"><div id="stmap" class="cmap st-bigmap"></div><div id="stlegend" class="st-legend"></div></section>
     <div class="st-two"><div id="ststart"></div><div id="staccess"></div></div>
@@ -241,6 +242,8 @@ async function pageSite(id) {
   if (pts.length > 1) { map.stBounds = L.latLngBounds(pts); map.fitBounds(map.stBounds, { padding: [30, 30], maxZoom: 13 }); } else map.setView(pts[0] || [m.lat, m.lon], 12);
   siteAirspace(m, pageToken());
   siteNow(m, pageToken());
+  stFit = null;
+  if (!m.custom) siteFit(id, pageToken());
   // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
   const flIds = [...new Set([...Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k), ...(place?.starts || []).map((s) => s.startId)])];
   placeDirs(place, pageToken());
@@ -256,7 +259,7 @@ async function pageSite(id) {
     const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
     ro.observe(el); cleanup.push(() => { ro.disconnect(); xm.remove(); });
     return xm;
-  } }).then((s) => { stFlown = s; drawFlown(); });
+  } }).then((s) => { stFlown = s; drawFlown(); drawFit(); });
   // Klubbturene fra startstedene hos kilden som er koblet til flystedet: alle piloter, lagt inn i statistikken og lista
   if (flIds.length) {
     const stale = pageToken();
@@ -308,7 +311,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     if (Object.keys(q).length) $('#strose').innerHTML = bigRose(q);
   }
   // Hopp til delene, som på flystedssiden: knapper, fordi adressen brukes av sidevalget
-  const parts = [['stnow', 'Nå'], ['sthaz', 'Før du starter'], ['stmapcard', 'Kart'], ['ststart', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder']];
+  const parts = [['stnow', 'Nå'], ['stfit', 'Kan det passe'], ['sthaz', 'Før du starter'], ['stmapcard', 'Kart'], ['ststart', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder']];
   const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
@@ -450,6 +453,22 @@ async function siteNow(m, stale) {
     ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
   // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
   $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
+}
+
+// «Kan det passe nå?»: varselet de neste to døgnene mot startretningene, fra Været (src/sitewx.js, js/sitefit.js).
+// Startretningen fra klubbsporene (stFlown) legges til når den kommer, for dem som ser klubbsporene.
+let stFit = null;
+async function siteFit(id, stale) {
+  let r = null;
+  try { const x = await fetch('api/sitewx/fit?' + new URLSearchParams({ site: id }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten vurdering */ }
+  if (stale() || !r?.fit) return;
+  stFit = r.fit;
+  drawFit();
+}
+function drawFit() {
+  const el = $('#stfit');
+  if (!el || !stFit) return;
+  el.innerHTML = SiteFit.html(stFit, { dirs: stFlown?.dirs || null, wxHref: WX_BASE + 'flyvaer.html', wxTarget: WX_TGT });
 }
 
 // Luftrommet over starten som en høydeprofil: start, landing og grensen for nærmeste luftrom over, fra den felles

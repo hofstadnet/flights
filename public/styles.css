@@ -1470,6 +1470,26 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-now-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-now-list a > .muted { white-space: nowrap; text-align: right; }
 .st-now-val { white-space: nowrap; }
+/* «Kan det passe nå?» (js/sitefit.js): nøytrale farger, som Flyvær, så stripa ikke leses som et klarsignal */
+.st-fit { padding-top: 12px; padding-bottom: 12px; }
+.st-fit-verdict { display: flex; align-items: center; gap: 8px; margin: 2px 0 2px; font-size: 1.05em; }
+.st-fit-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ice); flex: none; }
+.st-fit-is-yes .st-fit-dot { background: var(--ice); }
+.st-fit-is-maybe .st-fit-dot { background: color-mix(in srgb, var(--ice) 40%, transparent); }
+.st-fit-text { margin: 0 0 8px; }
+.st-fit-strip { display: grid; gap: 4px; margin: 6px 0 4px; }
+.st-fit-day { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; }
+.st-fit-dn { font-size: 12px; color: var(--soft); }
+.st-fit-hours { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; flex-wrap: wrap; }
+.st-fit-h { position: relative; min-width: 26px; height: 24px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--ice); }
+.st-fit-yes { background: var(--ice); color: var(--marine); }
+.st-fit-maybe { background: color-mix(in srgb, var(--ice) 35%, transparent); }
+.st-fit-no { background: transparent; border-color: var(--rule); color: var(--soft); }
+.st-fit-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0; }
+.st-fit-ki { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.st-fit-k { display: inline-block; width: 14px; height: 10px; border-radius: 2px; border: 1px solid var(--ice); }
+.st-fit-hist { margin: 6px 0; }
+@media (max-width: 560px) { .st-fit-day { grid-template-columns: 1fr; gap: 2px; } }
 .st-now-arrow { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
 .st-now-cams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 720px; }
 .st-now-cams figure { margin: 0; min-width: 0; }

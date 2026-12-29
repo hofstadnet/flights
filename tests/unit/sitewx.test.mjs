@@ -1,7 +1,7 @@
 // Været nå på stedssiden (src/sitewx.js), med oppdiktede stasjoner og kameraer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trimNow, siteWxRoutes } from '../../src/sitewx.js';
+import { trimNow, siteWxRoutes, trimFit } from '../../src/sitewx.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const iso = (minAgo) => new Date(NOW - minAgo * 60e3).toISOString();
@@ -75,4 +75,36 @@ test('startstedene ved en stasjon: hovedstarten innen 500 m og 150 m i høyde, n
   assert.equal(launchesNear(sites, 61.0, 10.0, 15).length, 2);
   assert.throws(() => launchesNear(sites, 61, 10, 50), RangeError);
   assert.throws(() => launchesNear(sites, 'x', 10), RangeError);
+});
+
+// «Kan det passe nå?» (GET /api/sitewx/fit): bare id-en til stedet går til Været, og bare kjente koder og tall kommer tilbake
+const FIT = { v: 1, takeoff: 'provetoppen', generated: '2026-07-01T04:00:00Z', issued: '2026-07-01T03:30:00Z', elevation_m: 500, sectors: [],
+  limits: { WIND_MAX: 6, GUST_MAX: 8, GUST_HARD: 10, RAIN_MM: 0.2, BASE_MARGIN: 200, X: 1 }, day_hours: [10, 18], span_h: 48,
+  hours: [{ valid: '2026-07-01T09:00:00Z', state: 'yes', share: 1, models: 2, wind_ms: 3, gust_ms: 6, dir_deg: 230, why: null },
+    { valid: '2026-07-01T10:00:00Z', state: 'maybe', share: 0.5, models: 2, wind_ms: 3, gust_ms: 9, dir_deg: 230, why: '<b>gust</b>' },
+    { valid: 'i morgen', state: 'yes' }],
+  verdict: { state: 'yes', from: '2026-07-01T08:00:00Z', to: '2026-07-01T11:00:00Z', reason: null, windows: [{ from: '2026-07-01T08:00:00Z', to: '2026-07-01T11:00:00Z', state: 'yes' }, { from: 'x', to: 'y', state: 'yes' }] } };
+
+test('svaret fra Været kontrolleres: ukjente koder, tider og felt faller bort', () => {
+  const r = trimFit(FIT);
+  assert.equal(r.hours.length, 2);
+  assert.equal(r.hours[1].why, null, 'ukjent grunn');
+  assert.equal(r.verdict.windows.length, 1);
+  assert.deepEqual(Object.keys(r.limits).sort(), ['BASE_MARGIN', 'GUST_HARD', 'GUST_MAX', 'RAIN_MM', 'WIND_MAX']);
+  assert.equal(trimFit(null), null);
+  assert.equal(trimFit({ ...FIT, verdict: { state: 'trygt' } }), null);
+});
+
+test('API-et sender bare stedet til Været og sier fra når det ikke svarer', async () => {
+  const asked = [];
+  const env = { WX: { takeoffFit: async (id) => { asked.push(id); return FIT; } } };
+  const url = (q) => new URL('https://x.example.invalid/api/sitewx/fit?' + q);
+  const r = await siteWxRoutes(env, '/sitewx/fit', url('site=provetoppen'), h);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).fit.verdict.state, 'yes');
+  assert.deepEqual(asked, ['provetoppen']);
+  assert.equal((await siteWxRoutes(env, '/sitewx/fit', url('site=../x'), h)).status, 400);
+  assert.deepEqual(await (await siteWxRoutes({ WX: { takeoffFit: async () => { throw new Error('nede'); } } }, '/sitewx/fit', url('site=a'), h)).json(), { down: true });
+  assert.deepEqual(await (await siteWxRoutes({}, '/sitewx/fit', url('site=a'), h)).json(), { down: true });
+  assert.deepEqual(await (await siteWxRoutes({ WX: { takeoffFit: async () => null } }, '/sitewx/fit', url('site=a'), h)).json(), { fit: null });
 });

@@ -1123,6 +1123,13 @@ det vurderes på nytt mot beslutning 0004.
   ser der. `GET /api/sitewx?lat=&lon=` gir `{ stations, cameras }`, og `GET /api/sitewx/cam/<id>` bildet gjennom
   Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner. Stasjonene står i to grupper: «På starten»
   (samme regel som under, startens egne målinger) og «I nærheten» (med avstand og høyde).
+- «Kan det passe nå?» under «Nå» på Info: varselet de neste to døgnene mot startretningene, time for time i dagslys
+  mellom 10 og 18. Været vurderer med samme regel som Flyvær (RPC `takeoffFit`, beslutning 0020 i wx), og bare id-en
+  til stedet sendes dit (`GET /api/sitewx/fit?site=<id>`, `src/sitewx.js`, som bare slipper gjennom kjente koder og
+  tall). Siden viser «Kan passe», «Kan være vanskelig» eller «Passer trolig ikke» med tidsrom, vind og grunnen, en
+  timestripe og hvordan regelen vurderer (`public/js/sitefit.js`). Har brukeren klubbsporene for stedet (minst 20 starter),
+  står det hvor stor andel av startene som gikk mot retningen i varselet; startretningen sendes aldri til Været. Aldri
+  «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne steder får ikke kortet.
 - Veien andre veien: Været viser startstedet øverst på stasjonssiden med lenke til Info på stedssiden. Regelen er felles:
   en stasjon hører til et startsted når hovedstarten ligger innen 500 m i luftlinje og høyden skiller høyst 150 m (når
   begge er kjent). Været spør over bindingen (RPC `FlightsAccess.launchesNear(lat, lon, km, ele)`, `src/sitewx.js`) og

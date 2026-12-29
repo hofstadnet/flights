@@ -41,11 +41,44 @@ export function trimNow(list, now = Date.now()) {
   return { stations, cameras };
 }
 
+// «Kan det passe nå?» fra Været (RPC takeoffFit, beslutning 0020 i wx): varselet de neste to døgnene mot retningene på
+// stedet, med samme regel som Flyvær. Bare id-en til stedet sendes dit. Flylogg kontrollerer svaret og sender bare
+// tallene og kodene videre, aldri tekst fra Været.
+const STATES = new Set(['yes', 'maybe', 'no']);
+const REASONS = new Set(['dir', 'wind', 'gust', 'rain', 'base', 'unknown', 'dark']);
+const SITE = /^[a-z0-9-]{1,64}$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const t = (x) => (typeof x === 'string' && TIME.test(x) ? x : null);
+const why = (x) => (REASONS.has(x) ? x : null);
+
+/** Svaret fra Været til det siden trenger, eller null når det ikke er gyldig. */
+export function trimFit(r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.hours) || !r.verdict || !STATES.has(r.verdict.state)) return null;
+  const hours = r.hours.slice(0, 60).filter((h) => t(h?.valid) && STATES.has(h.state)).map((h) => ({ valid: h.valid, state: h.state,
+    share: num(h.share), models: Number.isInteger(h.models) ? h.models : null, wind_ms: num(h.wind_ms), gust_ms: num(h.gust_ms), dir_deg: num(h.dir_deg), why: why(h.why) }));
+  const v = r.verdict;
+  const windows = (Array.isArray(v.windows) ? v.windows : []).slice(0, 10).filter((w) => t(w?.from) && t(w?.to) && (w.state === 'yes' || w.state === 'maybe'))
+    .map((w) => ({ from: w.from, to: w.to, state: w.state }));
+  const lim = r.limits && typeof r.limits === 'object' ? Object.fromEntries(['WIND_MAX', 'GUST_MAX', 'GUST_HARD', 'RAIN_MM', 'BASE_MARGIN'].map((k) => [k, num(r.limits[k])])) : {};
+  return { generated: t(r.generated), issued: t(r.issued), limits: lim, hours,
+    verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows } };
+}
+
 /**
+ * GET /api/sitewx/fit?site=<flysted>: «Kan det passe nå?» ({ fit } eller { fit: null }), { down: true } når Været
+ * ikke svarer.
  * GET /api/sitewx?lat=&lon=: { stations, cameras } rundt punktet, eller { down: true } når værtjenesten ikke svarer.
  * GET /api/sitewx/cam/<id>: siste bilde fra kameraet gjennom Workeren (samme opprinnelse, så CSP-en holder).
  */
 export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
+  if (path === '/sitewx/fit') {
+    const site = url.searchParams.get('site') || '';
+    if (!SITE.test(site)) return h.err(400, 'Mangler flysted');
+    if (!env.WX || typeof env.WX.takeoffFit !== 'function') return h.json({ down: true });
+    let r;
+    try { r = await env.WX.takeoffFit(site); } catch { return h.json({ down: true }); }
+    return h.json({ fit: trimFit(r) }, 200, { 'Cache-Control': 'private, max-age=600' });
+  }
   if (path === '/sitewx') {
     const q = url.searchParams, lat = +q.get('lat'), lon = +q.get('lon');
     if (!q.get('lat') || !q.get('lon') || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return h.err(400, 'Mangler posisjon');
