@@ -3,6 +3,7 @@
 // Struktur: pilot (fl-<user_id>, navn) → turer (fl-<trip_id>) → spor (R2 x/<owner>/<trip_id>).
 // Kommentarene fra turene lagres ikke. linked_user er satt av til den dagen piloten lager konto og tar over turene.
 // Klubben til en pilot er klubben hos kilden (fl_club → ext_clubs), knyttet til klubben i klubbregisteret ut fra navnet.
+import { noteOverload, pace, recentOverload } from './brake.js';
 import { viewSeen } from './extview.js';
 import { clubStats } from './clubstats.js';
 import { addColumn, int } from './db.js';
@@ -139,8 +140,10 @@ export async function markAllCopies(db, pause = 500, kv = db) {
 const STALE = 'UPDATE ext_pilots SET stale = 1 WHERE owner = ?1 AND sums IS NOT NULL AND stale IS NOT 1';
 const staleSums = (db, owner, id) => db.prepare('UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND id = ?2').bind(owner, id);
 // D1 stopper alle oppslag («overloaded») når den får for mye arbeid på ti sekunder. Mange piloter regnes derfor ut i små
-// bolker, med en pause like lang som bolken tok, og en overbelastet database får noen sekunder før neste forsøk. Hver
-// bolk er lagret for seg, så et avbrudd fortsetter der det slapp.
+// bolker. Pilotene uten summer (som en side venter på) får en pause like lang som bolken tok. Omregningene som kan vente
+// (gamle summer, måneder, kvalitet, vinger) venter tre ganger så lenge og stopper helt når databasen har vært overbelastet
+// (src/brake.js). Hver bolk er lagret for seg, så et avbrudd fortsetter der det slapp. Lasttesten i tests/load/ måler
+// bolkene mot like mye oppdiktet data som i drift.
 // Bolkene måles i turer, ikke bare i piloter: 25 piloter kan ha 100 turer eller 50 000. De største var de som ble
 // regnet ut oftest, og stoppet databasen for alle andre.
 const SUM_BATCH = 25, SUM_FLIGHTS = 3000;
@@ -168,7 +171,8 @@ export const wait = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 export const overloaded = (e) => /overloaded|too many requests queued|exceeded timeout|storage operation exceeded/i.test(String(e && e.message));
 export async function patient(fn, pause = 3000) {
   for (let i = 0; ; i++) {
-    try { return await fn(); } catch (e) { if (i >= 3 || !overloaded(e)) throw e; await wait(pause * (i + 1)); }
+    // Bremsen i minnet (src/brake.js): omregningene i samme kjøring stopper før neste bolk
+    try { return await fn(); } catch (e) { if (!overloaded(e)) throw e; noteOverload(null); if (i >= 3) throw e; await wait(pause * (i + 1)); }
   }
 }
 // Når en utregning sist gjorde noe, per eier. Samtidige oppslag venter så lenge den er i gang, og tar over hvis den er
@@ -177,7 +181,8 @@ export async function patient(fn, pause = 3000) {
 // bare så lenge det er tid igjen (budget, ms): resten tar cron, som ikke har noen grense, og de gamle summene vises så lenge.
 // Bare når noen mangler summer, venter oppslaget på en utregning som er i gang. id: bare den ene piloten.
 const working = new Map();
-export async function refreshSums(db, owner, { id = null, budget = Infinity } = {}) {
+// cron: fra de faste jobbene. Pilotene med gamle summer regnes da ut i rolig tempo, og ikke mens bremsen er på.
+export async function refreshSums(db, owner, { id = null, budget = Infinity, cron = false } = {}) {
   const start = Date.now();
   const { results } = await patient(() => db.prepare(`SELECT id, sums IS NULL AS none FROM ext_pilots WHERE owner = ?1 AND (?2 IS NULL OR id = ?2)
     AND (sums IS NULL OR stale = 1) ORDER BY none DESC`).bind(owner, id).all());
@@ -189,13 +194,14 @@ export async function refreshSums(db, owner, { id = null, budget = Infinity } = 
     try { await doRefresh(db, owner, none); } finally { working.delete(owner); }
   }
   const old = results.filter((x) => !x.none);
-  if (old.length && Date.now() - start < budget) await doRefresh(db, owner, old, start + budget);
+  if (old.length && Date.now() - start < budget) await doRefresh(db, owner, old, start + budget, cron);
 }
-async function doRefresh(db, owner, results, until = Infinity) {
+// calm: pilotene med gamle summer fra cron, som kan vente. De regnes ut i rolig tempo (pace) og ikke mens bremsen er på.
+async function doRefresh(db, owner, results, until = Infinity, calm = false) {
   let rest = 0;
   // stale: to sider som åpnes samtidig, regner ellers ut de samme pilotene hver for seg
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id), { stale: true })) {
-    if (Date.now() + rest >= until) break;
+    if (Date.now() + rest >= until || (calm && recentOverload())) break;
     if (rest) await wait(rest);
     const t = Date.now();
     working.set(owner, t);
@@ -216,7 +222,7 @@ async function doRefresh(db, owner, results, until = Infinity) {
         WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids),
       qualityOf(db, owner, ids),
     ]));
-    rest = Math.min(2000, Date.now() - t);
+    rest = calm ? pace(Date.now() - t) : Math.min(2000, Date.now() - t);
   }
 }
 // Turene til pilotene (ids) talt opp per startsted, i ext_pilot_sites. Startsteder piloten ikke lenger har turer fra, slettes,
@@ -265,7 +271,7 @@ export async function wingFixes(main) {
 // sums.gv = G_VERSION når alle feltene er med; eldre summer fylles i bolker fra cron (fillGliders). Teksten er originalen fra kilden. Koblingen til
 // en modell i vingeregisteret gjøres når den leses (src/wings.js), så turene skrives aldri om, og en bedre kobling gjelder
 // med en gang.
-const G_VERSION = 6;
+export const G_VERSION = 6;
 // Så mange piloter med vinger som ikke er talt opp, regnes ut når vingesiden åpnes
 const WINGS_ON_PAGE = 20;
 // Flytiden på turen f med analysen t (LEFT JOIN): som SEC_SQL i src/quality.js, men uten en egen delspørring per tur
@@ -296,11 +302,12 @@ const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = js
     LEFT JOIN (SELECT yg, json_group_object(y, json_array(yn, ysec)) AS yj FROM (SELECT ${GL('f3')} AS yg, substr(f3.date, 1, 4) AS y, COUNT(*) AS yn,
       SUM(COALESCE(${SEC_T('f3', 't3')}, 0)) AS ysec FROM ${PILOT_FLIGHTS('f3', 't3')} AND f3.date NOT LIKE '0000%' GROUP BY yg, y) GROUP BY yg) yy ON yy.yg = a.g
     LEFT JOIN (SELECT hg, json_group_object(b, bsec) AS hj FROM (SELECT ${GL('f7')} AS hg, CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
-      CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS bsec FROM ext_flights f7 JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
+      CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS bsec FROM ext_flights f7 INDEXED BY ext_flights_pilot_date CROSS JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
       WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND ${TRACK_OK('t7')} GROUP BY hg, b) GROUP BY hg) hh ON hh.hg = a.g), '{}')))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
 // Piloter som har summer fra før vingene var med: telles i bolker fra cron, høyst `max` piloter per kjøring
-// Tregere enn de andre: vingene er den tyngste delen av summene, så den venter tre ganger så lenge som spørringen tok.
+// Som de andre omregningene fra cron venter den tre ganger så lenge som spørringen tok (pace i src/brake.js), og stopper
+// når databasen er overbelastet.
 // only: bare pilotene til én eier (fra vingesiden, høyst noen få om gangen).
 export async function fillGliders(db, max = 400, only = null) {
   const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL
@@ -308,9 +315,10 @@ export async function fillGliders(db, max = 400, only = null) {
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
+      if (!only && recentOverload()) return results.length;
       const t = Date.now();
       await patient(() => gliderOf(db, owner, ids).run());
-      if (!only) await wait(Math.min(6000, 3 * (Date.now() - t)));
+      if (!only) await wait(pace(Date.now() - t));
     }
   }
   return results.length;
@@ -323,22 +331,25 @@ async function fillQuality(db, max = 2000) {
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
+      if (recentOverload()) return results.length;
       const t = Date.now();
       await patient(() => qualityOf(db, owner, ids).run());
-      await wait(Math.min(2000, Date.now() - t));
+      await wait(pace(Date.now() - t));
     }
   }
   return results.length;
 }
 // Piloter som har summer fra før månedene fantes. club: bare pilotene i én klubb, ellers alle.
-async function fillMonths(db, owner, club = null) {
+// cron: fra timesjobben, i rolig tempo og ikke mens bremsen er på. En side som venter på tallene, regner dem alltid ut.
+async function fillMonths(db, owner, club = null, cron = false) {
   const { results } = await patient(() => db.prepare('SELECT id FROM ext_pilots WHERE owner = ?1 AND months IS NULL AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ' + IN_CLUB(2) + ')').bind(owner, club).all());
   let rest = 0;
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id))) {
+    if (cron && recentOverload()) return;
     if (rest) await wait(rest);
     const t = Date.now();
     await patient(() => db.prepare(`UPDATE ext_pilots SET months = ${MONTHS} WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids).run());
-    rest = Math.min(2000, Date.now() - t);
+    rest = cron ? pace(Date.now() - t) : Math.min(2000, Date.now() - t);
   }
 }
 // Hvert minutt etter analysen av sporene (src/worker.js): pilotene med gamle summer, høyst `budget` ms. Analysen og
@@ -346,14 +357,14 @@ async function fillMonths(db, owner, club = null) {
 export async function refreshStale(db, budget = 20e3) {
   const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());
   const until = Date.now() + budget;
-  for (const x of results) if (Date.now() < until) await refreshSums(db, x.owner, { budget: until - Date.now() });
+  for (const x of results) if (Date.now() < until) await refreshSums(db, x.owner, { budget: until - Date.now(), cron: true });
 }
 // Fra cron, så summene oftest er klare før noen åpner sidene
 export async function refreshAllSums(db) {
   const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());
-  for (const x of results) await refreshSums(db, x.owner);
+  for (const x of results) await refreshSums(db, x.owner, { cron: true });
   const { results: old } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE months IS NULL AND merged_into IS NULL AND scope IS NULL').all());
-  for (const x of old) await fillMonths(db, x.owner);
+  for (const x of old) await fillMonths(db, x.owner, null, true);
   await fillQuality(db);
   await fillGliders(db);
 }

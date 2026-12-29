@@ -53,6 +53,20 @@ Databasen kjører én spørring om gangen, så én tung spørring stopper alle a
   samme for `flights-ext`). Se etter mange leste rader.
 - Rett den med en indeks eller mindre bolker, og ta den med i testen av spørreplanene i `tests/unit/`.
 
+Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
+
+- Når et oppslag eller en jobb møter en overbelastet database, står de tunge jobbene mot klubbdatabasen over i 15
+  minutter: analysen av sporene og summene hvert minutt, og summer, kopier, klasser og sammendragene i timesjobben. Status
+  viser dem som «venter: klubbdatabasen var overbelastet …». Tidspunktet ligger i `app_kv` `ext:brake` i `flights`.
+- Omregningene som kan vente (gamle summer, måneder, kvalitet og vinger) venter tre ganger så lenge som hver bolk tok.
+- Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
+  går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
+
+Før en endring i utregningene for klubbdataene slås sammen, kjører CI lasttesten (`npm run test:load`, tests/load/):
+summene og vingene regnes ut for like mye oppdiktet data som i drift (5 885 piloter, 760 000 turer), og ingen bolk kan
+ta mer enn en femdel av en hel opptelling av alle turene. Testen av planene (`tests/unit/plans.test.mjs`) stopper
+setninger som leser alle turene eller analysene til eieren for å finne én pilot sine.
+
 ## Siden er nede
 
 - [Gå tilbake til forrige versjon](#gå-tilbake-til-forrige-versjon), og angre endringen med en pull request.

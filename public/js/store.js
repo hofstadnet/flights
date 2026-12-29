@@ -74,7 +74,8 @@
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       const code = r.status >= 500 ? (/^[0-9a-f]{8}$/.test(j.code || '') ? j.code : tp.slice(3, 11)) : null;
-      throw Object.assign(new Error((j.error || 'Serveren svarte ' + r.status) + (code ? ` (feilkode ${code})` : '')), { status: r.status, body: j, code });
+      // retryAfter: sekundene serveren ber om, når databasen er overbelastet (bokmerket venter så lenge)
+      throw Object.assign(new Error((j.error || 'Serveren svarte ' + r.status) + (code ? ` (feilkode ${code})` : '')), { status: r.status, body: j, code, retryAfter: Number(r.headers.get('Retry-After')) || 0 });
     }
     return j;
   }

@@ -7,7 +7,8 @@
     "dev": "node scripts/vendor.mjs && wrangler dev --assets public --persist-to .state",
     "test:unit": "node --import ./tests/support/register.mjs --test \"tests/unit/*.test.mjs\"",
     "check": "node scripts/check-csp.mjs && node scripts/check-docs.mjs && node scripts/check-security-txt.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:load": "node --import ./tests/support/register.mjs --test --test-concurrency=1 \"tests/load/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
