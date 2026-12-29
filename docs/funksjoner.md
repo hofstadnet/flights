@@ -1021,6 +1021,9 @@ det vurderes på nytt mot beslutning 0004.
   (`ext_pilots.months`). De regnes ut sammen med summene, så alle turene er med uansett hvor mange klubben har.
 - Klubbpiloter har søk i pilotlista (også navnene på sammenslåtte kontoer) og en lenke til flystedene på kartet.
   Pilotsiden viser de mest brukte startstedene til piloten og lenker til kartet.
+- Er klubbpiloten samme person som en bruker i Flylogg (koblet av eieren, eller din egen konto hos kilden), er det én
+  pilotside med fanene «I Flylogg» (`#/piloter/<bruker>`) og «Alle turene» (`#/klubbpiloter/fl-<id>`), i stedet for to
+  sider med en knapp mellom (29.12.2026). Fanene vises bare når koblingen finnes og du kan se begge.
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».

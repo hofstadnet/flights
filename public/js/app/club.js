@@ -7,7 +7,7 @@ import { wingById } from './wings.js';
 import { mapFullscreen, topoLayer } from './layers.js';
 import { EXT_NAME, IN_APP, REG_CLUBS, REG_CLUBS_URL, kontoLink, ownOnly } from './links.js';
 import { cleanup, keepFocus, pageToken, route } from './router.js';
-import { catBadge, clubTabs, extPilotOf, flightKm, flightTitle, hasExtPilots, isMine, nameLink, pilotHrefOf, siteHrefOf, sortFlights, totals, tripLink, usersTable } from './common.js';
+import { catBadge, clubTabs, extPilotOf, flightKm, flightTitle, hasExtPilots, isMine, pilotTabs, nameLink, pilotHrefOf, siteHrefOf, sortFlights, totals, tripLink, usersTable } from './common.js';
 import { EXT_CLS, extDate, flSiteMap, sortClick, sortHead } from './source.js';
 import { avatarHtml, ratingsLine, shrinkImage } from './settings.js';
 
@@ -205,7 +205,7 @@ async function pagePilot(id) {
   const rat = ratingsLine(p.ratings);
   view.innerHTML = `
     <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
-      <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div><div class="actions" id="pext"></div></header>
+      <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div></header>
     ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
     <section class="kpis">
       ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
@@ -220,13 +220,13 @@ async function pagePilot(id) {
   $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
     ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
   $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${nameLink(siteHrefOf(x.siteId), esc(startLabel(x.name)))}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
-  // Er brukeren koblet til en klubbpilot du har hentet, lenker profilen dit (samme person, alle turene fra kilden)
+  // Er brukeren koblet til en klubbpilot du har hentet, er det samme person: fanen «Alle turene» viser turene fra kilden
   const stale = pageToken();
   const xclubs = await Store.ext.clubs().catch(() => []);
   if (!hasExtPilots(xclubs) || stale()) return;
   const [xp, sync] = await Promise.all([Store.ext.pilots('').then((r) => r.pilots).catch(() => []), p.me ? Store.ext.sync().catch(() => null) : null]);
   const x = extPilotOf(p.id, xp, sync, p.me);
-  if (x && !stale() && $('#pext')) $('#pext').innerHTML = `<a class="btn" href="#/klubbpiloter/${esc(x.id)}">Alle turene fra ${EXT_NAME} →</a>`;
+  if (x && !stale()) view.insertAdjacentHTML('afterbegin', pilotTabs(p.id, x.id, 'bruker', EXT_NAME));
 }
 
 // Medlemmer som viser profilen for klubben, og (for den som driver siden) navn, kortnavn og logo

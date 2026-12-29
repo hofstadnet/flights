@@ -832,13 +832,14 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
     await Store.ext.setSync({ selfId: '97109' });
   });
   await go('#/klubbpiloter/fl-97109');
-  const prof = page.locator('#puser a', { hasText: 'Profilen i Flylogg' });
-  await expect(prof).toBeVisible();
-  await prof.click();
-  await expect(page.locator('#pext a')).toHaveAttribute('href', '#/klubbpiloter/fl-97109');
+  // Samme person er én pilotside med to faner, ikke to sider med en knapp mellom
+  await expect(page.locator('.pilottabs .tab.active')).toContainText('Alle turene');
+  await page.locator('.pilottabs a', { hasText: 'I Flylogg' }).click();
+  await expect(page.locator('.pilottabs .tab.active')).toHaveText('I Flylogg');
+  await expect(page.locator('.pilottabs a', { hasText: 'Alle turene' })).toHaveAttribute('href', '#/klubbpiloter/fl-97109');
   await go('#/klubbpiloter/fl-97101');
   await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toBeVisible();
-  await expect(page.locator('#puser a')).toHaveCount(0);
+  await expect(page.locator('.pilottabs')).toHaveCount(0);
   await page.evaluate((id) => Store.ext.remove(id), 'fl-97109');
   await go('#/klubbpiloter/fl-97102');
   await expect(page.locator('#view .kpi', { hasText: 'Flytid' })).toContainText('1,5');

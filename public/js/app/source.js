@@ -8,7 +8,7 @@ import { applyOwnedWings, ensureWing, wings } from './wings.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
-import { bindFolds, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, usersTable } from './common.js';
+import { bindFolds, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, pilotTabs, usersTable } from './common.js';
 import { mHide } from './overview.js';
 import { LIST_FIRST, drawRest } from './flights.js';
 import { markShared, shareKey } from './pgapp.js';
@@ -403,7 +403,7 @@ async function pageClubPilot(pid, yearArg) {
   view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/klubbpiloter${p?.club?.id ? '?klubb=' + esc(p.club.id) : ''}">Piloter</a></div>
       <h1>${esc(name)}${clubShort ? ` <span class="badge"${p?.club?.name ? ` title="${esc(p.club.name)}"` : ''}>${esc(clubShort)}</span>` : ''}</h1>
       <p class="pclubs muted">${clubsLine}</p></div>
-      <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}<span id="puser"></span></div></header>
+      <div class="actions">${yearSel}${clsSel}${p ? `<button class="btn sm" id="prefetch">Hent turlista på nytt</button> <a class="btn sm" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}</div></header>
     <p class="muted small">Fra ${EXT_NAME}, bare synlig for deg. Tallene gjelder ${esc(what)}.</p>
     <section class="kpis">
       ${kpi('Turer', num(T.n), `${num(T.starts)} starter · ${num(T.dates.size)} flydager`)}
@@ -432,10 +432,10 @@ async function pageClubPilot(pid, yearArg) {
         ${Store.me?.owner && IN_APP ? `<p class="muted">Turene gis til en bruker på Flyloggs egen adresse. ${ownOnly(location.hash, 'Åpne der', 'small')}</p>` : Store.me?.owner ? `<p><label>Gi turene til brukeren <select id="plink"><option value="">Ingen</option></select></label></p>
         <p class="muted">Når piloten har fått tilgang under Innstillinger › Brukere, kan du gi turene du har hentet, til den brukeren, også før første innlogging.
           Det er en kopi: du beholder dine. Turene importeres i loggen til piloten første gang piloten åpner Flylogg, med spor, vinge og startsted, men uten kommentarer.</p>` : ''}</div></section>` : ''}`;
-  // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, lenker siden til profilen i Flylogg
+  // Er klubbpiloten koblet til en bruker som viser statistikken sin for deg, er det samme person: fanen «I Flylogg»
   if (p) Promise.all([Store.members.pilots().then((r) => r.pilots).catch(() => []), Store.ext.sync().catch(() => null)]).then(([users, sync]) => {
     const u = users.find((x) => extPilotOf(x.id, [p], sync, x.me));
-    if (u && !stale() && $('#puser')) $('#puser').innerHTML = ` <a class="btn sm" href="#/piloter/${encodeURIComponent(u.id)}">Profilen i Flylogg →</a>`;
+    if (u && !stale() && !$('.pilottabs')) view.insertAdjacentHTML('afterbegin', pilotTabs(u.id, p.id, 'kilde', EXT_NAME));
   });
   // Startsteder, år og vinger, sortert på kolonnen du klikker på. Lange lister viser de første og en knapp for resten.
   const gval = (k) => ({ k: ([key]) => key, days: ([, x]) => x.dates.size, last: ([, x]) => x.last || '' }[k] || (([, x]) => x[k] || 0));
