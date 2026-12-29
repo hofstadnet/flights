@@ -193,7 +193,9 @@ T: Freedom, Freedom 2
 AirDesign = air design, airdesign gliders
 A: Vita, Vita 2, Vita 3
 M: Ufo, Ufo 2
-?: Rise, Rise 2-5, Volt, Volt 2-5, Vivo, Vivo 2, Soar, Pure, Pure 2-4
+B: Rise 4, Rise 5, Vivo, Vivo 2
+C: Volt 4, Volt 5
+?: Rise, Rise 2-3, Volt, Volt 2-3, Soar, Pure, Pure 2-4
 
 Freex = free x
 ?: Flair, Arcane, Arcane 2, Spot, Moon, Lift, Duster, Frontier
