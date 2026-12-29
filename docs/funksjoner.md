@@ -718,6 +718,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
   valgene i linja som før, på flere linjer om nødvendig. Gjelder tursiden og Dagsvisning.
+- Hver pilot i lufta står i pilotlista med høyde, høyde over bakken, stig og fart (km/t), også min egen rad.
 - Tallboksen og pilotlista står i én kolonne øverst til høyre, så lista alltid begynner under boksen, også i fullskjerm
   uten menyer. En lang liste ruller i stedet for å gå ned i avspilleren. En pilot som ikke er i lufta ved klokka, står
   med «starter 12:14» (med «gjør seg klar» det siste kvarteret før start) eller «landet 12:51», ut fra pilotens eget spor.

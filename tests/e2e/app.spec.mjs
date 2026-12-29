@@ -286,6 +286,8 @@ test('fullskjerm på iPad: pilotlista dekker ikke tallboksen, og menylinja får 
     const rows = [...document.querySelectorAll('#liveo .lo')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0);
     return { rows: rows.length, hit: rows.some((b) => b.top < live.bottom - 1 && b.bottom > live.top && b.left < live.right && b.right > live.left),
       scroll: getComputedStyle(tabs).display === 'none' ? 0 : tabs.scrollWidth - tabs.clientWidth,
+      // Feil i drift: farten manglet på min egen rad. Alle i lufta har fart, også jeg.
+      noSpeed: [...document.querySelectorAll('#liveo .lo')].filter((e) => !e.querySelector('.muted') && !/\d km\/t/.test(e.textContent)).map((e) => e.querySelector('b').textContent),
       ground: [...document.querySelectorAll('#liveo .lo .muted')].map((e) => e.textContent).filter((x) => !/^(gjør seg klar · )?starter \d\d:\d\d$|^landet \d\d:\d\d$/.test(x)) };
   });
   for (const [width, height] of [[1180, 820], [1366, 1024], [820, 1180], [844, 390], [1000, 700]]) {
@@ -299,6 +301,7 @@ test('fullskjerm på iPad: pilotlista dekker ikke tallboksen, og menylinja får 
       expect(r.rows, `${width}×${height}: pilotlista vises`).toBeGreaterThan(1);
       expect(r.hit, `${width}×${height}${bare ? ' uten menyer' : ''}: pilotlista dekker ikke tallboksen`).toBe(false);
       expect(r.scroll, `${width}×${height}: menylinja må ikke dras sidelengs`).toBeLessThanOrEqual(1);
+      expect(r.noSpeed, 'alle i lufta har fart i lista').toEqual([]);
       expect(r.ground, 'piloter som ikke er i lufta, står med når de starter eller landet').toEqual([]);
       await page.screenshot({ path: `test-results/fullskjerm-${width}x${height}${bare ? '-bare' : ''}.png` });
     }

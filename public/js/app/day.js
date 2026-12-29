@@ -8,7 +8,7 @@ import { wing3d, wingById, wings3d } from './wings.js';
 import { AS_NOTE, SAT_LABEL, TOPO_LABEL, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, fullscreenButton, keepInView, satLayer, topoLayer } from './layers.js';
 import { cleanup, pageToken } from './router.js';
 import { cbx, flightKm, flightTitle, isMine, nameLink, pilotHrefOf, press, siteHrefOf, sortFlights } from './common.js';
-import { COMP_COLORS, EXT_BATCH, LITE3D, aglSpan, atTime, breathe, compass, firstIdxAt, groundState, liveOthersHtml, mapPool, ready3d, signed } from './flight.js';
+import { COMP_COLORS, EXT_BATCH, LITE3D, aglSpan, kmh, atTime, breathe, compass, firstIdxAt, groundState, liveOthersHtml, mapPool, ready3d, signed } from './flight.js';
 import { flightSiteHref } from './club.js';
 
 // ---------- Dagsvisning: alle turer på en dag, spilt av med felles klokke ----------
@@ -301,7 +301,7 @@ async function pageDay(date, site, mode = {}) {
     const fw = $('#follow').value;
     if (map && fw) { const r = rows.find((x) => x.c.f.id === fw); if (r && r.q) keepInView(map, [r.q.lat, r.q.lon]); }
     $('#liveo').innerHTML = liveOthersHtml([...air, ...rows.filter((r) => !r.q)].map(({ c, q }) => ({ c, q,
-      info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span><span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
+      info: q ? `<span>${num(q.alt)} m</span>${aglSpan(v3d, q)}<span class="${q.vario > 0 ? 'up' : 'dn'}">${q.vario != null ? signed(q.vario, 1) + ' m/s' : ''}</span>${kmh(q)}<span class="far">${km(Analysis.dist(c.points[0], q))} fra start</span>` : `<span class="muted">${state(c)}</span>` })), fw, t);
     if (gd) debriefAt(t);
   }
   let buildAc = null;
