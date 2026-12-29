@@ -11,17 +11,17 @@
 // Nye modeller legges til her. Tester: tests/unit/wings.test.mjs.
 export const REGISTER = `
 Ozone = ozon, osone, ozone paragliders
-A: Mojo, Mojo 2-6, Element 3, Atom, Atom 3, Moxie, Electron, Ultralite 5
+A: Mojo, Mojo 2-6, Element 3, Atom, Atom 3, Moxie, Electron, Ultralite 5, Jomo, Jomo 2, Alta GT
 B: Element, Element 2, Atom 2, Ultralite, Ultralite 3, Buzz, Buzz Z, Buzz Z3 / Buzz 3, Buzz Z4 / Buzz 4, Buzz Z5 / Buzz 5, Buzz Z6 / Buzz 6, Buzz Z7 / Buzz 7, Rush, Rush 2-6, Swift, Swift 2-6, Geo, Geo 2-7, Vibe, Vibe GT
-C: Alpina, Alpina 2-5, Delta, Delta 2-4, Photon, Vulcan, Octane, Octane 2, Proton GT, Addict, Addict 2, Swift 2
+C: Alpina, Alpina 2-5, Alpina 4 GT, Delta, Delta 2-5, Lyght, Photon, Vulcan, Octane, Octane 2, Proton GT, Addict, Addict 2, Swift 2
 D: Zeno, Zeno 2, Zeolite / Zeolight, Zeolite 2 / Zeolight 2, Zeolite GT / Zeolight GT, Zeolite 2 GT / Zeolight 2 GT, Mantra, Mantra M3, Mantra M4 / M4 / Mantra 4, Mantra M6 / M6 / Mantra 6, Mantra M7 / M7 / Mantra 7, LM4, LM5, LM6, LM7, Z-Alps, Enzo
 CCC: Enzo 2, Enzo 3, R10 / Mantra R10, R10.2 / Mantra R10.2, R11 / Mantra R11, R12 / Mantra R12
-T: Magnum, Magnum 2-4, Mag2lite, Swiftmax, Swiftmax 2
+T: Magnum, Magnum 2-4, Mag2lite, Swiftmax / Swift Max, Swiftmax 2, Wisp, Wisp 2
 S: Rapido, Rapido 2-4, Rapi-Dos, Fazer, Fazer 2, Fazer 3, Litespeed, Firefly, Firefly 2, Firefly 3
 M: XXLite, XXLite 2
 X: Addict R, Trickster, Trickster 2
 P: Viper, Viper 2-6, Spyder, Spyder 2, Spyder 3, Roadster, Roadster 2-4, Speedster, Speedster 2, Speedster 3, Slalom, Mojo PWR
-?: Proton, Ultralite 4, Mantra 2, Mantra 3
+?: Proton, Ultralite 4, Mantra 2 / Mantra M2, Mantra 3
 
 Advance = advanced
 A: Alpha / Alfa, Alpha 2 / Alfa 2, Alpha 3 / Alfa 3, Alpha 4 / Alfa 4, Alpha 5 / Alfa 5, Alpha 6 / Alfa 6, Alpha 7 / Alfa 7, Alpha 8 / Alfa 8, Pi, Pi 2, Pi 3
@@ -246,6 +246,10 @@ Perche = perché
 // Format: «Produsent (hvor og når): modell, modell …». Tester: tests/unit/wings.test.mjs.
 export const CHECKED = `
 Ozone (modellsidene hos produsenten, 26.12.2026): Alpina, Alpina 2, Alpina 3, Alpina 4, Alpina 5, Atom 2, Atom 3, Buzz, Buzz Z, Buzz Z3, Buzz Z4, Buzz Z5, Buzz Z6, Buzz Z7, Delta, Delta 2, Delta 3, Delta 4, Element, Element 2, Element 3, Enzo, Enzo 2, Enzo 3, Geo, Geo 4, Geo 5, Geo 6, Geo 7, LM4, LM5, LM6, LM7, Mag2lite, Magnum 2, Magnum 3, Magnum 4, Mantra, Mantra M3, Mantra M4, Mantra M6, Mantra M7, Mojo, Mojo 2, Mojo 3, Mojo 4, Mojo 5, Mojo 6, Moxie, Photon, Rush, Rush 2, Rush 4, Rush 5, Rush 6, Swift, Swift 4, Swift 5, Swift 6, Swiftmax 2, Ultralite, Ultralite 3, Ultralite 5, Vibe, Vibe GT, Zeno, Zeno 2, Zeolite, Zeolite 2, Zeolite GT, Zeolite 2 GT, Z-Alps, Octane, Octane 2, Proton GT, Addict, Addict 2
+Ozone (modellsidene hos produsenten, 29.12.2026): Alpina 4 GT, Delta 5, Lyght, Jomo, Jomo 2, Alta GT, Wisp, Wisp 2
+Niviuk (modellsidene hos produsenten, 29.12.2026): Ikuma 3, Koyot 6
+Phi (modellsidene hos produsenten, 29.12.2026): Allegro, Maestro, Maestro 2, Maestro 2 Light, Maestro 3, Maestro 3 Light, Symphonia, Symphonia 2
+Skywalk (modellsidene hos produsenten, 29.12.2026): Chili 6, Poison 4, Tequila 6
 Gin (produsentens liste over nåværende og tidligere vinger, 26.12.2026): Bolero 4, Bolero 5, Bolero 6, Bolero 7, Bolero 8, Yeti 4, Yeti 5, Yeti 6, Elise, Atlas, Atlas 2, Atlas X-Alps, Calypso, Calypso 2, Sprint, Sprint 3, Sprint EVO, Sprint X-Alps, Carrera, Carrera Plus, Explorer, Explorer 2, Explorer 3, Bonanza 2, Evora, Bandit 2, Avid, Camino, Camino 2, Bonanza 3, GTO 3, Rebel Race, Tribe, Gangster, Gangster 2, GTO 2, Leopard, Puma, Boomerang 11, Boomerang 12, Fuse 2, Fuse 3, Fuse 4, Osprey, Safari, Yeti Tandem, Yeti Tandem 3
 Nova (modellsidene hos produsenten, 26.12.2026): Prion, Prion 2, Prion 3, Prion 4, Prion 5, Prion 6, Aonic, Aonic 2, Aonic Light, Nivo, Ibex 4, Doubleskin, Doubleskin 2, Susi, Ion, Ion 2, Ion 3, Ion 4, Ion 5, Ion 6, Ion 7, Ion Light, Ion 2 Light, Ion 3 Light, Ion 5 Light, Ion 6 Light, Ion 7 Light, Mentor 2, Mentor 3, Mentor 4, Mentor 5, Mentor 6, Mentor 7, Mentor 3 Light, Mentor 4 Light, Mentor 5 Light, Mentor 6 Light, Mentor 7 Light, Flux, Nexo, Phantom, Oryx, Factor, Factor 2, Triton 2, Triton 2 Light, Codex, Vortex, Sector, Xenon, Ibex 2, Bantam, Bion, Bion 2, Bion 3
 Advance (modellsidene hos produsenten, 26.12.2026): Epsilon DLS, Iota DLS

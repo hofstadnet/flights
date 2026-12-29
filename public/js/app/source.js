@@ -5,6 +5,7 @@ import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
 import { applyOwnedWings, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { fillWingFacts } from './wingfacts.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
@@ -193,6 +194,7 @@ async function pageWing(id, tabs, stale) {
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}</section>
+    <div id="wfacts"></div>
     <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
       <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
       <p class="muted small">Forenklet modell etter målene og fargevalgene fra produsenten. Dra for å se den fra andre kanter.</p></section>
@@ -202,6 +204,7 @@ async function pageWing(id, tabs, stale) {
       <span class="muted small">fra ${EXT_NAME} · bare synlig for deg</span></div>
       <div id="wpilots"></div>
       <p class="muted small pad">Tallene gjelder turene der vingen er ført hos ${EXT_NAME}, med alle skrivemåtene av vingen. Turer registrert flere ganger er telt én gang. Klikk på en kolonne for å sortere.</p></section>`;
+  fillWingFacts(id, stale);
   const prev = wingPreview(id, w, ps, mine, stale);
   // Pilotlista kan sorteres på hver kolonne og filtreres på klubb. Fargen i 3D (under) legges inn på nytt hver gang.
   const COLS = [['name', 'Pilot'], ['club', 'Klubb'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['km', 'Km', 'r'], ['maxKm', 'Lengste', 'r'], ['first', 'Første'], ['last', 'Siste'], ['size', 'Størrelse']];
