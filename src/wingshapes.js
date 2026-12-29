@@ -130,12 +130,14 @@ export const PATTERNS = {
     { t: 'seg', z: 2, w: 0.1, p: [[0.35, 0.3], [0.6, 0.42], [1.01, 0.48]] },
     { t: 'seg', z: 3, w: 0.1, p: [[0.42, 0.42], [0.62, 0.58], [1.01, 0.64]] },
   ],
-  // Nova Bantam: mest petrol, med en hvit skrå stripe på hver halvdel (fra framkanten midt ut mot bakkanten nær tuppen),
-  // hvite tupper og et limebånd på tvers over hele korden nær hver tupp, oppe og under. Etter produktbildet hos Nova.
+  // Nova Bantam: hvit framkant og bakkant og et bredt petrolfelt midt i korden over hele spennet. Det hvite foran blir
+  // bredere ut mot tuppene og det hvite bak smalere, så petrolfeltet ligger på skrå. Et limebånd går på tvers over hele
+  // korden et stykke fra hver tupp, bredere innover der petrolen er, oppe og under. Undersiden er petrol. Etter produktbildet hos Nova: framkanten er den
+  // indre kanten av buen der.
   bands: [
-    { t: 'box', z: 1, a: [0, 0.84], v: [-0.01, 1.01], s: 'tb' },
-    { t: 'seg', z: 0, w: 0.28, p: [[0.28, -0.02], [0.6, 1.02]], s: 'tb' },
-    { t: 'box', z: 2, a: [0.7, 0.79], v: [-0.01, 1.01], s: 'tb' },
+    { t: 'poly', z: 1, p: [[-0.01, 0.21], [0.5, 0.23], [1.01, 0.28], [1.01, 0.83], [0.5, 0.78], [-0.01, 0.74]] },
+    { t: 'box', z: 2, a: [0.72, 0.83], v: [-0.01, 1.01], s: 'tb' },
+    { t: 'box', z: 2, a: [0.67, 0.73], v: [0.26, 0.8], s: 'tb' },
   ],
   // Phi Sola UL: hvit, med ett smalt skrått felt på hver halvdel fra framkanten ut mot bakkanten nær tuppen, delt i tre
   // farger. Speilet. Etter fargetegningen fra Phi.
