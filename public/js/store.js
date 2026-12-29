@@ -264,6 +264,8 @@
     wingMarket: () => call('GET', '/wings/market'),
     wingMarketSeen: (key, seen = true) => call('POST', '/wings/market/seen', { key, seen }),
     setWingColor: (pilot, model, pick) => call('PUT', '/wings/colors', { pilot, model, pick }),
+    wingFigures: () => call('GET', '/wings/figures').then((x) => x.figures),
+    setWingFigure: (pilot, figure) => call('PUT', '/wings/figures', { pilot, figure }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {

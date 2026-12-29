@@ -96,3 +96,10 @@ test('seletøyet i 3D: eget valg går foran, ellers etter klassen', () => {
   assert.equal(harnessFor('A'), 'open');
   assert.equal(harnessFor(''), 'pod');
 });
+
+test('figuren i 3D: bare nøytral, kvinne eller mann', () => {
+  assert.equal(shapeFor('Nova Bantam 14').figure, '');
+  assert.equal(shapeFor('Nova Bantam 14', { figure: 'f' }).figure, 'f');
+  assert.equal(shapeFor('Ukjent vinge', { figure: 'm' }).figure, 'm');
+  assert.equal(shapeFor('Nova Bantam 14', { figure: 'x' }).figure, '');
+});

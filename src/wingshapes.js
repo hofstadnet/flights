@@ -898,7 +898,15 @@ export function harnessFor(cls, pick = null, area = null) {
   if (cls === 'S' || cls === 'M' || (area && area <= 18)) return 'light';
   return cls === 'A' ? 'open' : 'pod';
 }
-export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null, harness = null } = {}) {
+// Figuren i 3D: '' nøytral, 'f' kvinne, 'm' mann. Bare et valg av figur, ikke opplysninger om personen.
+export const FIGURES = ['', 'f', 'm'];
+export const cleanFigure = (x) => (FIGURES.includes(x) ? x : '');
+/** Figurene eieren har valgt for klubbpilotene (app_kv «pilots:figure3d»: { pilot: 'f' | 'm' }). */
+export async function pilotFigures(main) {
+  const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'pilots:figure3d'").first().catch(() => null);
+  try { return r ? JSON.parse(r.value) : {}; } catch { return {}; }
+}
+export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null, harness = null, figure = '' } = {}) {
   const g0 = matchGlider(text, fix), g = pickSize ? { ...g0, size: String(pickSize) } : g0;
   // Valgt modell fra Utstyr går foran koblingen av teksten. Størrelsen leses fortsatt av teksten.
   const m = mid && modelById(mid) ? { id: mid, size: g.size || null } : g;
@@ -907,7 +915,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null, siz
   const name = model ? `${model.brand} ${model.model}` : '';
   if (!s) {
     const [dims, cells] = (model && CLASS_SHAPE[model.cls]) || DEFAULT;
-    return { id: m.id || null, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, dims[0]), size: m.size || null, known: false, dims, cells, minChord: null, pattern: [], colors: [NEUTRAL], color: own(pick) || NEUTRAL, colorSrc: own(pick) ? 'egen' : 'ingen' };
+    return { id: m.id || null, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, dims[0]), figure: cleanFigure(figure), size: m.size || null, known: false, dims, cells, minChord: null, pattern: [], colors: [NEUTRAL], color: own(pick) || NEUTRAL, colorSrc: own(pick) ? 'egen' : 'ingen' };
   }
   const keys = Object.keys(s.sizes || {});
   const size = keys.find((k) => norm(k) === norm(m.size)) || s.def;
@@ -917,7 +925,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null, siz
   const named = (s.colors || []).find((c) => raw.includes(c.n.toLowerCase()));
   const picked = typeof pick === 'string' ? (s.colors || []).find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
-    id: m.id, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, d[0]), size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
+    id: m.id, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, d[0]), figure: cleanFigure(figure), size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
     pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors?.length ? s.colors : [NEUTRAL], color: picked || named || s.colors?.[0] || NEUTRAL, src: s.src,
     colorSrc: picked ? 'egen' : named ? 'navn' : s.colors?.length ? 'standard' : 'ingen',
   };

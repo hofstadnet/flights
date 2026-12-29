@@ -349,6 +349,9 @@ async function pageGear() {
       ${other.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>` : ''}
       <p class="muted small pad">Vinger du har fløyet, men ikke eid (lånt, demo o.l.). De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
     ${gearCard(today)}
+    <section class="card"><div class="card-head"><h2>Figuren i 3D</h2></div>
+      <label class="inline">Du vises som<select id="fig3d"><option value="">Nøytral</option><option value="f">Kvinne</option><option value="m">Mann</option></select></label>
+      <p class="muted small">Figuren under vingen i 3D-avspillingen. Valget brukes bare der.</p></section>
     <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
       <h2 class="wide" id="wft">Ny vinge</h2>
       <label class="wide">Modell i vingeregisteret<input name="wmodel" list="wmodels" placeholder="Skriv merke eller modell, f.eks. Ozone Rush 6" autocomplete="off"><span class="muted small" id="wmhint">Velg fra lista, så fylles klassen inn. Finnes ikke vingen, skriver du navnet under.</span></label>
@@ -429,6 +432,9 @@ async function pageGear() {
     syncOwn(); loadCol3(v.colors3d || '', v.size3d || ''); $('#dlg').showModal();
   };
   $('#add').onclick = () => openWing(null);
+  const fig = $('#fig3d');
+  fig.value = Store.LS.get('prefs', {}).figure3d || '';
+  fig.onchange = () => Store.LS.save('prefs', { ...Store.LS.get('prefs', {}), figure3d: fig.value }).then(() => toast('Figuren er lagret')).catch((e) => toast(e.message));
   $$('[data-lwgo]').forEach((b) => b.onclick = async () => {
     const g = looseList[+b.dataset.lwgo], v = $(`[data-lw="${b.dataset.lwgo}"]`).value;
     let target;
