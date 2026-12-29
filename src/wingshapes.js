@@ -23,6 +23,7 @@
 //
 // Nye modeller: legg dem inn her, med kilde. Tester: tests/unit/wingshapes.test.mjs.
 import { matchGlider, modelById } from './wings.js';
+import { figureFromName } from './firstnames.js';
 
 // Mønstre som flere modeller deler
 export const PATTERNS = {
@@ -875,9 +876,12 @@ export function harnessFor(cls, pick = null, area = null) {
   if (cls === 'S' || cls === 'M' || (area && area <= 18)) return 'light';
   return cls === 'A' ? 'open' : 'pod';
 }
-// Figuren i 3D: '' nøytral, 'f' kvinne, 'm' mann. Bare et valg av figur, ikke opplysninger om personen.
+// Figuren i 3D: '' nøytral, 'f' kvinne, 'm' mann. Bare et valg av figur, ikke opplysninger om personen. Valget lagres
+// som 'f', 'm' eller 'n' (nøytral med vilje); uten valg foreslås figuren ut fra fornavnet (figureFor).
 export const FIGURES = ['', 'f', 'm'];
 export const cleanFigure = (x) => (FIGURES.includes(x) ? x : '');
+export const cleanFigureChoice = (x) => (['f', 'm', 'n'].includes(x) ? x : '');
+export const figureFor = (choice, name) => (choice === 'n' ? '' : cleanFigure(choice) || figureFromName(name));
 /** Figurene eieren har valgt for klubbpilotene (app_kv «pilots:figure3d»: { pilot: 'f' | 'm' }). */
 export async function pilotFigures(main) {
   const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'pilots:figure3d'").first().catch(() => null);

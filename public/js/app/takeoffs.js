@@ -350,8 +350,8 @@ async function pageGear() {
       <p class="muted small pad">Vinger du har fløyet, men ikke eid (lånt, demo o.l.). De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
     ${gearCard(today)}
     <section class="card"><div class="card-head"><h2>Figuren i 3D</h2></div>
-      <label class="inline">Du vises som<select id="fig3d"><option value="">Nøytral</option><option value="f">Kvinne</option><option value="m">Mann</option></select></label>
-      <p class="muted small">Figuren under vingen i 3D-avspillingen. Valget brukes bare der.</p></section>
+      <label class="inline">Du vises som<select id="fig3d"><option value="">Etter navnet</option><option value="f">Kvinne</option><option value="m">Mann</option><option value="n">Nøytral</option></select></label>
+      <p class="muted small">Figuren under vingen i 3D-avspillingen. «Etter navnet» foreslår ut fra fornavnet, ellers nøytral. Valget brukes bare der.</p></section>
     <dialog id="dlg"><form method="dialog" class="fgrid" id="wf">
       <h2 class="wide" id="wft">Ny vinge</h2>
       <label class="wide">Modell i vingeregisteret<input name="wmodel" list="wmodels" placeholder="Skriv merke eller modell, f.eks. Ozone Rush 6" autocomplete="off"><span class="muted small" id="wmhint">Velg fra lista, så fylles klassen inn. Finnes ikke vingen, skriver du navnet under.</span></label>

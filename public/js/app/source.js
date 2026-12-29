@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
-import { applyOwnedWings, figure3d, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { applyOwnedWings, figure3d, myName, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { fillWingFacts } from './wingfacts.js';
 import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
@@ -125,7 +125,7 @@ const byVal = (v, dir) => (a, b) => { const x = v(a), y = v(b); return (typeof x
 // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
 const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
 // Figuren piloten vises som i 3D (bare et valg av figur)
-const FIG_OPTS = [['', 'Nøytral'], ['f', 'Kvinne'], ['m', 'Mann']];
+const FIG_OPTS = [['', 'Etter navnet'], ['f', 'Kvinne'], ['m', 'Mann'], ['n', 'Nøytral']];
 // Klassen er bare sikker når den er kontrollert mot produsenten (checked). Ellers vises den med spørsmålstegn.
 const UNCHECKED = 'Klassen er ikke kontrollert mot produsentens side eller sertifikatet';
 const wingCls = (w) => (!w.cls ? '' : w.checked ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : `<span class="badge muted" title="${UNCHECKED}">${esc(w.clsName || w.cls)}?</span>`);
@@ -278,7 +278,7 @@ function yearsCard(years) {
 async function wingPreview(id, w, ps, mine, stale) {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const pilot = ps.find((p) => p.id === q.get('pilot')) || null, own = mine.find((x) => x.id === q.get('vinge')) || null;
-  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own), figure: figure3d() } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
+  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own), figure: figure3d(), name: myName() } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, name: pilot.name || '', size: (pilot.sizes || [])[0] || null } : {}) };
   const [shape] = await Promise.all([Store.wingShapes([item]).then((x) => x && x[0]).catch(() => null), load3D().catch(() => null)]);
   const card = $('#wprev');
   if (stale() || !shape || !window.View3D || !card) return null;

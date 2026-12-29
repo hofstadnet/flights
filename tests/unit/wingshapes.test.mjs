@@ -103,3 +103,17 @@ test('figuren i 3D: bare nøytral, kvinne eller mann', () => {
   assert.equal(shapeFor('Ukjent vinge', { figure: 'm' }).figure, 'm');
   assert.equal(shapeFor('Nova Bantam 14', { figure: 'x' }).figure, '');
 });
+
+test('figuren foreslås ut fra fornavnet når ingen er valgt', async () => {
+  const { figureFromName } = await import('../../src/firstnames.js');
+  const { figureFor } = await import('../../src/wingshapes.js');
+  assert.equal(figureFromName('Kari Nordmann'), 'f');
+  assert.equal(figureFromName('Ola Nordmann'), 'm');
+  assert.equal(figureFromName('Bjørn-Tore Prøve'), 'm');
+  assert.equal(figureFromName('Kari-Anne Prøve'), 'f');
+  assert.equal(figureFromName('Robin Prøve'), '');
+  assert.equal(figureFromName(''), '');
+  assert.equal(figureFor('', 'Kari Nordmann'), 'f');
+  assert.equal(figureFor('m', 'Kari Nordmann'), 'm');
+  assert.equal(figureFor('n', 'Kari Nordmann'), '');
+});

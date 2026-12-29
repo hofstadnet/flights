@@ -34,14 +34,17 @@ async function matchGliders(names) {
 // Vingen i 3D: teksten gir målene (View3D.wingShape), fargene fra egen vinge under Utstyr når de er valgt
 // Vingen til 3D-avspillingen: teksten, pilotens eget fargevalg (egne vinger) og klubbpiloten (fargen eieren har satt)
 const wing3d = (f) => {
-  if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null };
-  const w = isMine(f) ? wingById(f.wingId) : null;
-  return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null, size: (w && w.size3d) || null, harness: harness3d(w), figure: figure3d() };
+  // name: bare for forslaget til figur ut fra fornavnet (src/firstnames.js), når ingen figur er valgt
+  if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null, name: f.pilot?.name || '' };
+  const mine = isMine(f), w = mine ? wingById(f.wingId) : null;
+  return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null, size: (w && w.size3d) || null, harness: harness3d(w),
+    figure: mine ? figure3d() : '', name: mine ? myName() : f.pilot?.name || '' };
 };
 // Seletøyet i 3D for en egen vinge: valget under Utstyr, ellers lett seletøy på miniwing (resten etter klassen)
 const harness3d = (w) => (w && (w.harness3d || (w.type === 'mini' ? 'light' : null))) || null;
 // Figuren i 3D for brukeren selv (Utstyr): '' nøytral, 'f' kvinne, 'm' mann
 const figure3d = () => Store.LS.get('prefs', {}).figure3d || '';
+const myName = () => { const s = Store.LS.get('session', {}); return s.fullName || s.name || ''; };
 // Henter formene for vingene og gir { shape, color } til View3D. Ukjente modeller uten egen farge får sporfargen (fallback).
 async function wings3d(list) {
   const shapes = await Store.wingShapes(list.map((x) => x.wing)).catch(() => null);
@@ -122,4 +125,4 @@ function wingFromFiles(g) {
   return w;
 }
 
-export { figure3d, harness3d, wingLink, wingModelHref, matchGliders, wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };
+export { figure3d, myName, harness3d, wingLink, wingModelHref, matchGliders, wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };

@@ -21,7 +21,7 @@ import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
-import { shapeFor, cleanPick, colorKey, wingColors, pilotFigures, cleanFigure } from './wingshapes.js';
+import { shapeFor, cleanPick, colorKey, wingColors, pilotFigures, cleanFigureChoice, figureFor } from './wingshapes.js';
 import { wingInfo } from './wingspecs.js';
 import { marketRoutes, marketJob } from './market.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
@@ -449,8 +449,10 @@ async function api(req, env, url) {
       const id = model || matchGlider(text, fix).id;
       const set = x && typeof x.pilot === 'string' && id ? colors[colorKey(x.pilot, id)] : null;
       const size = x && typeof x.size === 'string' ? x.size.slice(0, 12) : null;
-      const figure = x && typeof x.pilot === 'string' ? figures[x.pilot] : x && x.figure;
-      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model, size, harness: x && typeof x.harness === 'string' ? x.harness : null, figure: cleanFigure(figure) });
+      // Figuren: valget (eierens for klubbpiloten, ellers pilotens eget), ellers forslag ut fra fornavnet
+      const choice = x && typeof x.pilot === 'string' ? figures[x.pilot] : x && x.figure;
+      const name = x && typeof x.name === 'string' ? x.name.slice(0, 80) : '';
+      return shapeFor(text, { fix, pick: set || cleanPick(x && x.pick), model, size, harness: x && typeof x.harness === 'string' ? x.harness : null, figure: figureFor(choice, name) });
     }) }, 200, { 'Cache-Control': 'private, no-store' });
   }
   // Fargene eieren har satt for klubbpilotene med én modell (?model=): { pilot: fargevalg }
@@ -471,7 +473,7 @@ async function api(req, env, url) {
     const b = await readBody(req, 500);
     const pilot = typeof b.pilot === 'string' && /^[\w.:-]{1,40}$/.test(b.pilot) ? b.pilot : '';
     if (!pilot) return err(400, 'Mangler pilot');
-    const figure = cleanFigure(b.figure), all = await pilotFigures(env.DB);
+    const figure = cleanFigureChoice(b.figure), all = await pilotFigures(env.DB);
     if (figure) all[pilot] = figure; else delete all[pilot];
     if (Object.keys(all).length > 10000) return err(400, 'For mange figurer');
     await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('pilots:figure3d', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(all)).run();

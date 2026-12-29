@@ -750,8 +750,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   modell der armene er slått sammen med kroppen, så andre piloter fortsatt er 4 tegnekall.
   Figuren kan være nøytral (standard), kvinne (smalere skuldre, litt bredere hofter, hestehale under hjelmen) eller
   mann (bredere skuldre). Brukeren velger sin under Utstyr (prefs `figure3d`), og eieren velger for klubbpilotene på
-  Klubb › Vinger › modellen (app_kv «pilots:figure3d», `GET/PUT /api/wings/figures`, bare eieren). Det lagres bare
-  som valget av figur og brukes bare i 3D.
+  Klubb › Vinger › modellen (app_kv «pilots:figure3d», `GET/PUT /api/wings/figures`, bare eieren). Valget er «Etter
+  navnet» (standard), kvinne, mann eller nøytral med vilje. Etter navnet slår Workeren opp fornavnet i en lokal liste
+  over vanlige norske fornavn (`src/firstnames.js`, `figureFromName`): navn som nesten bare brukes om én av dem, gir
+  den figuren, andre og ukjente gir nøytral. Ingenting om navnet lagres, og det sendes ikke til andre tjenester.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
