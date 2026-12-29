@@ -143,6 +143,14 @@ export const PATTERNS = {
     { t: 'poly', z: 1, p: [[0.67, 0.16], [0.8, 0.16], [0.77, 0.34], [0.74, 0.56], [0.66, 0.56]] },
     { t: 'poly', z: 1, p: [[0.83, 0.22], [0.93, 0.22], [0.89, 0.42], [0.87, 0.64], [0.81, 0.64]] },
   ],
+  // Nova Sector: hovedfargen på oversiden, et bånd (farge 2) langs hele framkanten med en smal hvit stripe bak, og små
+  // tupper i farge 3. Undersiden er hvit med en smal stripe i båndfargen langs spennet. Speilet. Etter bildene fra Nova.
+  sector: [
+    { t: 'box', z: 1, a: [0, 1.01], v: [-0.01, 0.12] },
+    { t: 'box', z: 'u', a: [0, 1.01], v: [0.12, 0.155] },
+    { t: 'box', z: 2, a: [0.965, 1.01], v: [-0.01, 1.01], s: 'tb' },
+    { t: 'box', z: 1, a: [0, 0.965], v: [0.16, 0.2], s: 'b' },
+  ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
@@ -202,6 +210,17 @@ export const SHAPES = {
       { n: 'orange/black', c: ['#FF6A00', '#111111'], u: '#FF6A00' },
       { n: 'purple/lime', c: ['#841C9C', '#C3E36A'], u: '#841C9C' },
       { n: 'lime/black', c: ['#C3E36A', '#111111'], u: '#C3E36A' },
+    ],
+  },
+  'nova.sector': {
+    cells: 67, def: 'M', design: 'sector', src: 'https://www.nova.eu/en/gliders/sector/ (mål; fargene fra bildene fra Nova, 29.12.2026)',
+    sizes: { XS: [22.69, 11.59, 9.19, 2.41, 6.72, 0.38], S: [25.03, 12.17, 9.65, 2.53, 7.06, 0.4], M: [27.39, 12.73, 10.09, 2.65, 7.39, 0.42],
+      L: [29.75, 13.27, 10.52, 2.76, 7.7, 0.44] },
+    colors: [
+      { n: 'grønn', c: ['#8CC21E', '#C9970E', '#FF7A2A'], u: '#F6F6F6' },
+      { n: 'oransje', c: ['#F07A1E', '#5B1E6E', '#F5D21C'], u: '#F6F6F6' },
+      { n: 'lilla', c: ['#6E1E66', '#C5E01C', '#3CC6C6'], u: '#F6F6F6' },
+      { n: 'rød', c: ['#D81E3C', '#D9A314', '#B6DC1E'], u: '#F6F6F6' },
     ],
   },
   'phi.maestro-2': {
