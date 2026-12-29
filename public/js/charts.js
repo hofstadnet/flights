@@ -25,8 +25,9 @@
    * panel: { key, label, height, series: [{ get(p,i) | at(t), color, width, fill, dash }], zero, unit, phases, ground, minZero }
    * En serie med at(t) tegnes etter klokka fra start til tEnd(), også etter at turen har landet.
    * tEnd(): klokka aksen skal gå til, når andre piloter er i lufta etter landingen. onHover(i, t) får da t etter landingen.
+   * fmtT(ms): teksten under tidsaksen. Standard er klokka; sammenligningen av turer viser tid siden avgang.
    */
-  function panels(canvas, an, defs, { onHover, tEnd } = {}) {
+  function panels(canvas, an, defs, { onHover, tEnd, fmtT } = {}) {
     const pts = an.points, a = an.takeoffIdx, b = an.landingIdx;
     const ctx = canvas.getContext('2d');
     const pad = { l: 50, r: 12 };
@@ -133,7 +134,7 @@
         for (let s = Math.ceil(t0 / 1000 / stepT) * stepT; s * 1000 <= T1; s += stepT) {
           const x = xT(s * 1000, w);
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h - 18); ctx.stroke();
-          ctx.fillText(App.fmtClock(s * 1000), Math.min(x - 14, w - 30), h - 5);
+          ctx.fillText((fmtT || App.fmtClock)(s * 1000), Math.min(x - 14, w - 30), h - 5);
         }
       }
       // Landingen markeres når aksen går forbi den

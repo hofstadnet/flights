@@ -238,6 +238,14 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .live-others .dn { color: #1f5fb4; }
 .maplbl { font-size: 11px; padding: 1px 5px; }
 .daytbl .sw { vertical-align: middle; }
+/* Sammenlign turer (#/sammenlign): velgeren og det beste i hver kolonne */
+.cmp-choose summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.cmp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 10px 0; max-height: 340px; overflow-y: auto; }
+.cmp-pick { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; cursor: pointer; flex-wrap: wrap; }
+.cmp-pick input:disabled + span { opacity: .5; }
+.cmptbl .cmp-best { color: var(--accent, inherit); }
+.cmptbl .cmp-wind { min-width: 150px; }
+.cmptbl .cmp-wind > span { display: block; }
 .pad2 { padding: 0 14px 10px; margin: 0; }
 
 /* Statistikk, runde 2 */
