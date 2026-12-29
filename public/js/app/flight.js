@@ -55,7 +55,7 @@ function extInfoCard(f) {
     ${f.distanceKm ? `<dt>Distanse hos ${EXT_NAME}</dt><dd>${num(f.distanceKm, 1)} km</dd>` : ''}
     ${f.dateFrom === 'spor' ? `<dt>Dato</dt><dd>Hentet fra sporet. ${EXT_NAME} har ${esc(f.flDate)}.</dd>` : ''}
     <dt>Spor</dt><dd>${f.track ? 'lagret' : f.hasTrack ? 'ikke hentet ennå' : 'ingen'}</dd></dl>
-    <p class="muted small">Klubbpilotenes turer er bare synlige for deg. Kommentarer fra ${EXT_NAME} lagres ikke.</p>
+    <p class="muted small">${Store.me?.extRead ? 'Klubbpilotenes turer er hentet av eieren, og du kan bare se dem.' : 'Klubbpilotenes turer er bare synlige for deg og de som har fått klubbturene i Konto.'} Kommentarer fra ${EXT_NAME} lagres ikke.</p>
     <a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener">Åpne på ${EXT_NAME} ↗</a></section>`;
 }
 
@@ -1010,7 +1010,9 @@ function bindCommon(f, tr) {
     route(); // tegn siden på nytt med de nye tallene
   };
   const del = $('#del');
-  if (del) del.onclick = async () => { if (confirm('Slette turen?')) { await Store.deleteFlight(f.id); location.hash = '#/turer'; } };
+  // Turer fra kilden: det eieren har hentet derfra (klubbturene), slettes ikke med turen i loggen din
+  const delAsk = f.extRef?.tripId && !Store.me?.owner ? 'Slette turen fra loggen din? Har eieren hentet turen fra kilden, ligger den kopien fortsatt i klubbturene.' : 'Slette turen?';
+  if (del) del.onclick = async () => { if (confirm(delAsk)) { await Store.deleteFlight(f.id); location.hash = '#/turer'; } };
   const dl = $('#dl'); if (dl) dl.onclick = () => download(tr.name, Parsers.encode(tr.text, tr.enc), 'application/octet-stream');
   const eb = $('#editbtn'), top = $('#logtop');
   if (eb && lb) eb.onclick = () => { if (top) top.open = true; lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };

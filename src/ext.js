@@ -3,6 +3,7 @@
 // Struktur: pilot (fl-<user_id>, navn) → turer (fl-<trip_id>) → spor (R2 x/<owner>/<trip_id>).
 // Kommentarene fra turene lagres ikke. linked_user er satt av til den dagen piloten lager konto og tar over turene.
 // Klubben til en pilot er klubben hos kilden (fl_club → ext_clubs), knyttet til klubben i klubbregisteret ut fra navnet.
+import { viewSeen } from './extview.js';
 import { clubStats } from './clubstats.js';
 import { addColumn, int } from './db.js';
 import { note } from './audit.js';
@@ -559,6 +560,10 @@ const MAX_BATCH = 20;
 // Svaret på endringer mens klubbdataene flyttes til en egen database (src/extdb.js)
 export const MOVING = 'Klubbdataene flyttes til en egen database. Prøv igjen om noen minutter.';
 
+// Turene (id-ene hos kilden) blant ids som den som bare leser (viewSeen i src/extview.js), får se sporet til
+const viewable = async (db, me, ids) => new Set((await db.prepare(`SELECT f.id FROM ext_flights f JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+  WHERE f.owner = ?1 AND f.id IN (SELECT 'fl-' || value FROM json_each(?2))${viewSeen(me)}`).bind(me.id, JSON.stringify(ids)).all()).results.map((x) => x.id.slice(3)));
+
 // Startstedene uten koordinater (fl_nocoord, som ikke finnes i fl_sites) i registeret, og klubbturene derfra
 async function nocoordFlights(db, main, owner) {
   const { results: nc } = await main.prepare(`SELECT n.start_id, n.country_id, n.name, n.lat, n.lon, n.n AS from_tracks FROM fl_nocoord n
@@ -599,7 +604,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     let on = 'f.owner = p.owner AND f.pilot_id = p.id AND f.copy_of IS NULL';
     if (year) on += ` AND f.date >= ${arg(year + '-')} AND f.date < ${arg(+year + 1 + '-')}`;
     if (cls) on += ` AND f.cls = ${arg(cls)}`;
-    const where = (club ? ` AND p.id IN ${IN_CLUB(args.push(club))}` : '') + (ID.test(q.get('id') || '') ? ` AND p.id = ${arg(q.get('id'))}` : ''); // ?id=: bare én pilot
+    const where = (club ? ` AND p.id IN ${IN_CLUB(args.push(club))}` : '') + (ID.test(q.get('id') || '') ? ` AND p.id = ${arg(q.get('id'))}` : '') + viewSeen(me); // ?id=: bare én pilot
     const more = !stats ? '' : `, SUM(f.starts) AS starts, SUM(f.km) AS km,
       MAX(f.sec) AS max_sec, MAX(f.km) AS max_km,
       COUNT(DISTINCT f.takeoff) AS sites, COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS days`;
@@ -617,7 +622,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         SELECT substr(d, 1, 4) AS y FROM y WHERE d IS NOT NULL AND d NOT LIKE '0000%'`).bind(me.id).all().then((x) => x.results.map((r) => r.y)) : null]);
     const al = (await db.prepare('SELECT id, ext_id, name, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(me.id).all()).results;
     const memb = await clubsOfPilots(db, me.id, ID.test(q.get('id') || '') ? q.get('id') : null);
-    return h.json({ ...(years ? { years } : {}), pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: extLink('pilot', { id: a.ext_id }) })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: r.linked_user,
+    return h.json({ ...(years ? { years } : {}), pilots: results.map((r) => ({ aliases: al.filter((a) => a.merged_into === r.id).map((a) => ({ id: a.id, extId: a.ext_id, name: a.name, url: extLink('pilot', { id: a.ext_id }) })), id: r.id, extId: r.ext_id, source: r.source, name: r.name, hidden: !!r.hidden, linkedUser: me.extViewer ? null : r.linked_user,
       n: r.n, tracks: r.tracks || 0, saved: r.saved || 0, first: r.first, last: r.last, sec: r.sec || 0, club: clubOf(clubs, r.fl_club),
       // Alle klubbene til piloten, med klubben piloten ble hentet fra først
       clubs: (memb.get(r.id) || (r.fl_club ? [r.fl_club] : [])).map((id) => clubOf(clubs, id)).filter(Boolean),
@@ -635,7 +640,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const fix = await wingFixes(main);
     const seen = wingMatches(fix), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
     const { results } = await db.prepare(`SELECT id, name, fl_club, scope, json_extract(sums, '$.g') AS g FROM ext_pilots
-      WHERE owner = ?1 AND merged_into IS NULL AND hidden = 0 AND sums IS NOT NULL`).bind(me.id).all();
+      WHERE owner = ?1 AND merged_into IS NULL AND hidden = 0 AND sums IS NOT NULL${viewSeen(me, '')}`).bind(me.id).all();
     const clubs = id ? await clubNames(db, me.id) : null;
     const per = new Map(), unknown = new Map(), pilots = [];
     let waiting = 0, total = 0, linked = 0;
@@ -696,7 +701,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     // Månedene for alle klubbpilotene er for mye å holde i minnet samtidig, så de leses i bolker
     const stats = clubStats(CLS.includes(q.get('cls')) ? q.get('cls') : null);
     for (let after = ''; after != null;) {
-      const { results } = await db.prepare(`SELECT id, hidden, sums, months FROM ext_pilots WHERE owner = ?1 AND id > ?3 AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ${IN_CLUB(2)})
+      const { results } = await db.prepare(`SELECT id, hidden, sums, months FROM ext_pilots WHERE owner = ?1 AND id > ?3 AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ${IN_CLUB(2)})${viewSeen(me, '')}
         ORDER BY id LIMIT 500`).bind(me.id, club, after).all();
       results.forEach(stats.add);
       after = results.length === 500 ? results[499].id : null;
@@ -901,6 +906,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const yr = q.get('year');
     if (/^\d{4}$/.test(yr || '')) { args.push(yr + '-', +yr + 1 + '-'); where += ` AND f.date >= ?${args.length - 1} AND f.date < ?${args.length}`; }
     if (skip.length) { args.push(JSON.stringify(skip)); where += ` AND f.id NOT IN (SELECT value FROM json_each(?${args.length}))`; }
+    where += viewSeen(me);
     // Per tur når året er valgt eller noen turer skal holdes utenfor, ellers fra summene per pilot og startsted
     const byYear = /^\d{4}$/.test(yr || '') || skip.length > 0;
     if (!byYear) await sums();
@@ -969,7 +975,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const { results } = await db.prepare(`SELECT f.id, f.date, f.time, f.sec AS sec, f.takeoff AS takeoff, p.name,
       d.value ->> 1 AS start_id
       FROM json_each(?2) d CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = d.value ->> 1 AND f.date = d.value ->> 0
-      JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id WHERE p.hidden = 0 AND f.copy_of IS NULL`).bind(me.id, JSON.stringify(pairs)).all();
+      JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id WHERE p.hidden = 0 AND f.copy_of IS NULL${viewSeen(me)}`).bind(me.id, JSON.stringify(pairs)).all();
     const sites = {};
     own.forEach((o) => { if (o.sid && pos.has(o.sid)) sites[o.sid] = pos.get(o.sid); });
     return h.json({ times: results.map((x) => { const p = pos.get(x.start_id) || []; return [x.id.slice(3), x.date, x.time || '', x.sec || 0, x.name, x.takeoff || '', x.start_id, p[0] ?? null, p[1] ?? null]; }), sites });
@@ -978,7 +984,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   if (path === '/ext/days' && m === 'GET') {
     // Hele oppslaget gjøres i indeksen ext_flights_saved. Kopiene er få og trekkes fra med sin egen indeks. Den må nevnes ved
     // navn (INDEXED BY): ellers velger databasen datoindeksen på grunn av GROUP BY, og leser alle klubbturene.
-    const seen = 'AND pilot_id NOT IN (SELECT id FROM ext_pilots WHERE owner = ?1 AND hidden = 1) GROUP BY date';
+    const seen = `AND pilot_id NOT IN (SELECT id FROM ext_pilots WHERE owner = ?1 AND (hidden = 1${me.extViewer ? ' OR linked_user IS NOT NULL' : ''})) GROUP BY date`;
     const [all, copies] = (await Promise.all([db.prepare(`SELECT date, COUNT(*) AS n FROM ext_flights WHERE owner = ?1 AND track_saved = 1 AND date NOT LIKE '%-00%' ${seen}`).bind(me.id).all(),
       db.prepare(`SELECT date, COUNT(*) AS n FROM ext_flights INDEXED BY ext_flights_copies WHERE owner = ?1 AND copy_of IS NOT NULL AND track_saved = 1 ${seen}`).bind(me.id).all()])).map((x) => x.results);
     const extra = new Map(copies.map((x) => [x.date, x.n]));
@@ -1002,7 +1008,8 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '')) { args.push(q.get('date')); sql += ` AND f.date = ?${args.length}`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '')) { args.push(q.get('from')); sql += ` AND f.date >= ?${args.length}`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) { args.push(q.get('to')); sql += ` AND f.date <= ?${args.length}`; }
-    if (q.get('hidden') !== '1') sql += ' AND p.hidden = 0';
+    if (q.get('hidden') !== '1' || me.extViewer) sql += ' AND p.hidden = 0';
+    sql += viewSeen(me);
     if (q.get('all') !== '1') sql += ' AND p.scope IS NULL'; // all=1: også piloter utenfor klubben (samtidige turer, åpne en tur)
     // ?totals=1 med ?start=: tallene for alle turene fra startstedene (antall, piloter, flytid og den lengste), ikke bare
     // for de som kommer i lista, så en stor startplass ikke får feil rekord (indeksen ext_flights_site)
@@ -1026,6 +1033,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   if (path === '/ext/tracks' && m === 'GET') {
     const ids = [...new Set((url.searchParams.get('ids') || '').split(','))].filter((x) => /^\d{1,9}$/.test(x));
     if (!ids.length || ids.length > MAX_BATCH) return h.err(400, `Mellom 1 og ${MAX_BATCH} turer`);
+    if (me.extViewer) { const ok = await viewable(db, me, ids); ids.splice(0, ids.length, ...ids.filter((id) => ok.has(id))); }
     const texts = await Promise.all(ids.map(async (id) => { return getText(env.TRACKS, `x/${me.id}/${id}`); }));
     const body = ids.map((id, i) => (texts[i] == null ? '' : `${id}\n${texts[i].replaceAll('\0', '')}\0`)).join('');
     return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
@@ -1038,6 +1046,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     return h.json({ ok: true, empty: !(await saveExtTrack(env, me.id, r[1], b.kml, db)) });
   }
   if (r && m === 'GET') {
+    if (me.extViewer && !(await viewable(db, me, [r[1]])).has(r[1])) return h.err(404, 'Ingen spor');
     const o = await env.TRACKS.get(`x/${me.id}/${r[1]}`);
     if (!o) return h.err(404, 'Ingen spor');
     // Ren tekst: appen tolker KML-en selv, og Cloudflare komprimerer teksten (KML-typen gjør den ikke det med)

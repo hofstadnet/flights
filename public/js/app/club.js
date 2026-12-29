@@ -437,7 +437,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
       </tbody></table></div>` : '<p class="muted pad">Ingen turer med distanse dette året.</p>'}</section>
     <div class="grid2">
       <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
-        <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra ${EXT_NAME}${x === mine ? ', og dine egne fra loggen din' : ''}. Bare du ser dem.</p></section>
+        <p class="muted small">Turene til klubbpilotene i ${esc(clubName)}, hentet fra ${EXT_NAME}${x === mine ? ', og dine egne fra loggen din' : ''}. ${Store.me?.extRead ? 'Hentet av eieren, bare lesing.' : 'Bare du og de som har fått klubbturene i Konto, ser dem.'}</p></section>
       <section class="card flush"><h2 class="pad">Startsteder ${year}</h2><div class="fsmap" id="cmapbox"><div id="cmap" class="cmap"></div></div>
         <table class="tbl small">${used.slice(0, 4).map((u) => `<tr><td>${nameLink(xUsedHref(u), esc(startLabel(u.name) || ''))}</td><td class="r muted">${nOf(u.pilots, 'pilot', 'piloter')}</td><td class="r">${nOf(u.n, 'tur', 'turer')}</td></tr>`).join('')}</table>
         <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>

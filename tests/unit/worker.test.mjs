@@ -76,10 +76,10 @@ const EIER = 'eier@example.com', MEDLEM = 'medlem@example.com', GJEST = 'gjest@e
 
 // Den felles kontoen (binding ACCOUNT), oppdiktet: konto er adressene som har tilgang til Flylogg, med navn, og
 // kontoTokens er hn_-tokenene den kjenner (token → adresse). Tilgang gis og tas bare her (beslutning 0037).
-const konto = new Map(), kontoTokens = new Map();
+const konto = new Map(), kontoTokens = new Map(), kontoRights = new Map();
 const sha = async (s) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).toString('hex');
 const fakeAccount = {
-  access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && konto.has(email), name: konto.get(email) }),
+  access: async (email, site) => ({ ok: true, allowed: site === 'flylogg' && konto.has(email), name: konto.get(email), rights: kontoRights.get(email) || [] }),
   checkToken: async (token, site) => {
     const email = kontoTokens.get(token);
     return email && site === 'flylogg' && konto.has(email) ? { ok: true, allowed: true, token: 'kt-' + token.slice(-6), email_hash: await sha(email) } : { ok: true, allowed: false };
@@ -938,4 +938,45 @@ test('en tur som slettes mens den lagres, lages ikke på nytt', async () => {
       assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM flights WHERE id = ?').get('slettes1').n, 0, 'turen er borte');
     }
   } finally { env.DB.prepare = prep; }
+});
+
+test('klubbturene: med «clubflights» fra Konto leses eierens, uten skjulte og knyttede piloter, og ingenting kan endres', async () => {
+  const VIP = 'vip@example.com';
+  konto.set(VIP, 'Test Vip'); kontoRights.set(VIP, ['clubflights']); clearKontoCache();
+  const pilots = [{ extId: 7301, name: 'Testpilot Synlig', flClub: 9903 }, { extId: 7302, name: 'Testpilot Skjult', flClub: 9903 }, { extId: 7303, name: 'Testpilot Knyttet', flClub: 9903 }];
+  const flights = [7301, 7302, 7303].map((p, i) => ({ tripId: 73001 + i, pilotExtId: p, date: '2025-08-0' + (i + 1), durationSec: 600, distanceKm: 1, takeoff: 'Testheia', cls: 'PG', starts: 1 }));
+  assert.equal((await call(EIER, '/ext/import', { method: 'POST', body: { pilots, flights } })).status, 200);
+  assert.equal((await call(EIER, '/ext/pilots/fl-7302', { method: 'PUT', body: { hidden: true } })).status, 200);
+  const medlem = (await call(MEDLEM, '/me')).json.user.id;
+  assert.equal((await call(EIER, '/ext/pilots/fl-7303/link', { method: 'PUT', body: { user: medlem } })).status, 200);
+  for (const t of [73001, 73002, 73003]) { env.DB.raw.prepare("UPDATE ext_flights SET has_track = 1, track_saved = 1 WHERE owner = 'eier' AND id = ?").run('fl-' + t); await env.TRACKS.put('x/eier/' + t, '<kml/>'); }
+
+  const me = await call(VIP, '/me');
+  assert.equal(me.json.user.extRead, true);
+  assert.equal(me.json.user.owner, false);
+  const ids = (await call(VIP, '/ext/pilots?club=9903')).json.pilots.map((p) => p.extId);
+  assert.deepEqual(ids, ['7301']);
+  const fl = (await call(VIP, '/ext/flights?club=9903&hidden=1')).json.flights.map((f) => f.id);
+  assert.deepEqual(fl, ['fl-73001']);
+  assert.equal((await call(VIP, '/ext/tracks/73001')).status, 200);
+  assert.equal((await call(VIP, '/ext/tracks/73002')).status, 404);
+  assert.equal((await call(VIP, '/ext/tracks/73003')).status, 404);
+  assert.equal((await call(VIP, '/ext/tracks?ids=73001,73002,73003')).text.split('\0').filter(Boolean).length, 1);
+  // Eieren ser fortsatt alle tre
+  assert.equal((await call(EIER, '/ext/flights?club=9903&hidden=1')).json.flights.length, 3);
+
+  // Ingenting endres eller slettes, og jobbene for bokmerket er stengt
+  for (const [method, path, body] of [['PUT', '/ext/pilots/fl-7301', { hidden: true }], ['DELETE', '/ext/pilots/fl-7301'], ['POST', '/ext/import', { pilots: [], flights: [] }],
+    ['PUT', '/ext/pilots/fl-7301/link', { user: null }], ['POST', '/ext/pilots/fl-7301/merge', {}], ['PUT', '/ext/tracks/73001', { kml: '<kml/>' }], ['GET', '/ext/sync'],
+    ['GET', '/ext/issues'], ['PUT', '/ext/wings-fix', { text: 'x' }], ['GET', '/ext/missing-tracks'], ['GET', '/ext/track-stats/todo?v=1']]) {
+    assert.equal((await call(VIP, path, { method, body })).status, 403, method + ' ' + path);
+  }
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM ext_flights WHERE owner = 'eier' AND pilot_id = 'fl-7301'").get().n, 1);
+
+  // Uten rettigheten: bare det personen selv har hentet (ingenting her)
+  assert.deepEqual((await call(MEDLEM, '/ext/pilots?club=9903')).json.pilots, []);
+  assert.equal((await call(MEDLEM, '/me')).json.user.extRead, false);
+  // Aldri i det åpne API-et
+  assert.equal((await call(null, '/v1/ext/pilots')).status === 200, false);
+  kontoRights.delete(VIP); konto.delete(VIP); clearKontoCache();
 });
