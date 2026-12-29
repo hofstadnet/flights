@@ -43,7 +43,7 @@ const bindFolds = () => $$('[data-fold]', view).forEach((d) => d.addEventListene
   const prefs = Store.LS.get('prefs', {}), k = d.dataset.fold;
   if (!!prefs.folds?.[k] !== d.open) Store.LS.set('prefs', { ...prefs, folds: { ...prefs.folds, [k]: d.open } });
 }));
-const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName))}`;
+const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || 'Startsted ikke oppgitt')}`;
 // Hike & fly: valgt på turen, ellers automatisk når sporet viser minst 100 m stigning til fots over 300 m før start
 const isHike = (f) => f.hike === 'ja' ? true : f.hike === 'nei' ? false : !!(f.stats?.hike && f.stats.hike.gain >= 100 && f.stats.hike.d >= 300 && f.stats.hike.sec < 6 * 3600);
 const hikeBadge = (f) => isHike(f) ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : '';

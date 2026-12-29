@@ -97,7 +97,7 @@ async function pageExtStart(startId) {
   const best = totals ? (totals.best && { distanceKm: totals.best.km, pilot: totals.best.pilot })
     : flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
   view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
-      <h1>${esc(name)}${areaHtml}</h1>${rawHtml}<div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. Klubbturene er bare synlige for deg.</div></div>
+      <h1>${esc(name)}${areaHtml}</h1>${rawHtml}<div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. ${Store.me?.extRead ? 'Klubbturene er hentet av eieren.' : 'Klubbturene er bare synlige for deg og de som har fått dem i Konto.'}</div></div>
       <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
     <section class="kpis">${kpi('Turer', num(totals ? totals.flights : flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
       ${kpi('Lengste', best?.distanceKm ? num(best.distanceKm, 1) + ' km' : '–', best?.distanceKm ? esc(best.pilot || '') : '')}</section>

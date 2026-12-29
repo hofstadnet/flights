@@ -52,7 +52,8 @@ gjennom eieren eller Konto som en vanlig innlogging (`accessUser` i `src/access.
   filene er åpne og har ingen brukerdata ([0006](docs/decisions/0006-apen-forside-og-personvern.md)).
 - Streng CSP med Trusted Types, og alle biblioteker fra egen opprinnelse
   ([0003](docs/decisions/0003-streng-csp-og-egne-biblioteker.md)).
-- Data om klubbpiloter bare for brukeren som har hentet dem ([0004](docs/decisions/0004-data-om-klubbpiloter.md)).
+- Data om klubbpiloter bare for brukeren som har hentet dem ([0004](docs/decisions/0004-data-om-klubbpiloter.md)), og eierens
+  for dem som har `clubflights` i Konto, bare lesing ([0041](docs/decisions/0041-klubbturene-for-vip.md)).
 - Ingen åpen registrering: bare eieren og de som har Flylogg i den felles kontoen
   ([hofstadnet/account](https://github.com/hofstadnet/account), binding `ACCOUNT`, `src/konto.js`) slipper inn. Konto
   vises under `/konto/`, og nivåmerket ved navnet i sidemenyen kommer derfra (`konto/shell/chip.js`, delt med Været og
