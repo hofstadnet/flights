@@ -97,6 +97,21 @@ const markCopies = (db, owner, ids) => db.prepare(`WITH d AS (SELECT pilot_id, d
   j AS MATERIALIZED (SELECT json_group_object(id, first) AS j FROM c WHERE copy_of IS NOT first)
   UPDATE ext_flights SET copy_of = json_extract((SELECT j FROM j), '$."' || id || '"')
   WHERE owner = ?1 AND id IN (SELECT key FROM json_each((SELECT j FROM j)))`).bind(owner, ids);
+// Samme tur kan også være lastet opp på nytt hos kilden med litt andre tall (distanse regnet ut på nytt, annet klokkeslett
+// eller vingenavn). Da er sporet det samme: lik analyse av sporet (ext_track_stats: flytid i sekunder, avgang og landing
+// med posisjon og høyde) hos samme pilot samme dag. To ulike flyturer får ikke samme avgang og landing på desimalen og
+// samme flytid på sekundet. Kjøres rett etter markCopies i samme batch, som har tatt bort merkene den selv ikke kjenner
+// igjen: turen med lagret spor og laveste id beholdes, og en tur som alt er en kopi etter markCopies, velges aldri.
+const markTrackCopies = (db, owner, ids) => db.prepare(`WITH t AS (SELECT f.id, f.pilot_id, f.date, f.copy_of, f.track_saved,
+      s.data ->> '$.dur' AS dur, s.data ->> '$.to' AS t0, s.data ->> '$.ld' AS t1
+    FROM ext_flights f INDEXED BY ext_flights_pilot_date JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+    WHERE f.owner = ?1 AND f.pilot_id IN (SELECT value FROM json_each(?2)) AND f.has_track = 1
+      AND (s.data ->> '$.dur') > 0 AND json_array_length(s.data, '$.to') >= 2 AND json_array_length(s.data, '$.ld') >= 2),
+  g AS (SELECT id, copy_of, FIRST_VALUE(id) OVER (PARTITION BY pilot_id, date, dur, t0, t1
+      ORDER BY copy_of IS NULL DESC, track_saved = 1 DESC, CAST(substr(id, 4) AS INTEGER)) AS first FROM t),
+  j AS MATERIALIZED (SELECT json_group_object(id, first) AS j FROM g WHERE first != id AND copy_of IS NULL)
+  UPDATE ext_flights SET copy_of = json_extract((SELECT j FROM j), '$."' || id || '"')
+  WHERE owner = ?1 AND id IN (SELECT key FROM json_each((SELECT j FROM j)))`).bind(owner, ids);
 // Turene som var lagret før merkingen fantes. Kjøres fra cron til alle pilotene er tatt (app_kv «copies»), i små bolker.
 // kv: databasen med app_kv (DB), når klubbdataene ligger i en egen database
 export async function markAllCopies(db, pause = 500, kv = db) {
@@ -106,7 +121,7 @@ export async function markAllCopies(db, pause = 500, kv = db) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for (let i = 0; i < all.length; i += SUM_BATCH) {
       const ids = JSON.stringify(all.slice(i, i + SUM_BATCH));
-      await patient(() => db.batch([markCopies(db, owner, ids), db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))
+      await patient(() => db.batch([markCopies(db, owner, ids), markTrackCopies(db, owner, ids), db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))
         AND EXISTS (SELECT 1 FROM ext_flights f WHERE f.owner = ?1 AND f.pilot_id = ext_pilots.id AND f.copy_of IS NOT NULL)`).bind(owner, ids)]));
       await wait(pause);
     }
@@ -168,6 +183,7 @@ async function doRefresh(db, owner) {
     working.set(owner, t);
     await patient(() => db.batch([
       markCopies(db, owner, ids),
+      markTrackCopies(db, owner, ids),
       // Bare radene som er endret, skrives (sitesOf). Før ble alle startstedene til pilotene slettet og lagt inn på nytt
       // hver gang, også når bare analysen av ett spor var ny, og det ble rundt en million skrevne rader i døgnet.
       ...sitesOf(db, owner, ids),

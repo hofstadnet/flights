@@ -422,6 +422,31 @@ test('en tur som er registrert flere ganger, telles og vises én gang, uten at n
   await n(); assert.deepEqual(copies(), []);
 });
 
+import { saveStats, extStatsSchema } from '../../src/extstats.js';
+test('samme spor lastet opp på nytt med andre tall hos kilden, er også en kopi, og to ulike spor er det ikke', async () => {
+  const db = memD1(), env = { DB: db, TRACKS: { put: async () => {} } };
+  db.raw.exec('CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT)');
+  await extSchema(db); await syncSchema(db); await flSchema(db); await extStatsSchema(db);
+  const f = (tripId, x = {}) => ({ tripId, pilotExtId: '1', date: '2025-06-01', time: '11:23', durationSec: 16380, distanceKm: 75.8, startId: '10', countryId: '160', takeoff: 'Testheia', cls: 'PG', hasTrack: true, ...x });
+  const copies = () => db.raw.prepare('SELECT id, copy_of FROM ext_flights WHERE copy_of IS NOT NULL ORDER BY id').all().map((x) => [x.id, x.copy_of]);
+  const n = async () => (await extRoutes('/ext/pilots', 'GET', null, env, new URL('https://flylogg.test/api/ext/pilots?stats=1'), me, h)).pilots[0].n;
+  // 100 og 200: samme fil, men ny distanse og et annet klokkeslett hos kilden. 300: en annen tur samme dag, nesten samme spor.
+  await importExt(db, 'eier', [{ extId: '1', name: 'Testpilot' }], [f('100'), f('200', { time: '12:10', distanceKm: 76.1 }), f('300', { time: '12:10', distanceKm: 30 })]);
+  for (const id of ['100', '200', '300']) await saveExtTrack(env, 'eier', id, '<coordinates>16,68,1</coordinates>');
+  const same = { dur: 16301, to: [61.1, 7.2, 900, 90], ld: [61.3, 7.5, 200] };
+  await saveStats(db, 'eier', 1, [{ id: '100', s: same }, { id: '200', s: same }, { id: '300', s: { ...same, dur: 16302, to: [61.10002, 7.2, 900, 90] } }]);
+  assert.equal(await n(), 2);
+  assert.deepEqual(copies(), [['fl-200', 'fl-100']]);
+  // Merket står etter neste utregning også, selv om reglen for like tall hos kilden ikke kjenner det igjen
+  db.raw.exec('UPDATE ext_pilots SET sums = NULL');
+  assert.equal(await n(), 2);
+  assert.deepEqual(copies(), [['fl-200', 'fl-100']]);
+  // Endres analysen av sporet, er de ulike turer igjen
+  await saveStats(db, 'eier', 2, [{ id: '200', s: { ...same, dur: 9000 } }]);
+  assert.equal(await n(), 3);
+  assert.deepEqual(copies(), []);
+});
+
 test('summene tåler at databasen er overbelastet, og fortsetter der de slapp', async () => {
   const db = memD1();
   await extSchema(db); await syncSchema(db);
