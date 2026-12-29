@@ -201,7 +201,7 @@ async function doRefresh(db, owner, results, until = Infinity, calm = false) {
   let rest = 0;
   // stale: to sider som åpnes samtidig, regner ellers ut de samme pilotene hver for seg
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id), { stale: true })) {
-    if (Date.now() + rest >= until || (calm && recentOverload())) break;
+    if (Date.now() + rest >= until || (calm && calmStop())) break;
     if (rest) await wait(rest);
     const t = Date.now();
     working.set(owner, t);
@@ -315,7 +315,7 @@ export async function fillGliders(db, max = 400, only = null) {
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
-      if (!only && recentOverload()) return results.length;
+      if (!only && calmStop()) return results.length;
       const t = Date.now();
       await patient(() => gliderOf(db, owner, ids).run());
       if (!only) await wait(pace(Date.now() - t));
@@ -331,7 +331,7 @@ async function fillQuality(db, max = 2000) {
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
-      if (recentOverload()) return results.length;
+      if (calmStop()) return results.length;
       const t = Date.now();
       await patient(() => qualityOf(db, owner, ids).run());
       await wait(pace(Date.now() - t));
@@ -345,7 +345,7 @@ async function fillMonths(db, owner, club = null, cron = false) {
   const { results } = await patient(() => db.prepare('SELECT id FROM ext_pilots WHERE owner = ?1 AND months IS NULL AND merged_into IS NULL AND scope IS NULL AND (?2 IS NULL OR id IN ' + IN_CLUB(2) + ')').bind(owner, club).all());
   let rest = 0;
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id))) {
-    if (cron && recentOverload()) return;
+    if (cron && calmStop()) return;
     if (rest) await wait(rest);
     const t = Date.now();
     await patient(() => db.prepare(`UPDATE ext_pilots SET months = ${MONTHS} WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids).run());
@@ -360,7 +360,16 @@ export async function refreshStale(db, budget = 20e3) {
   for (const x of results) if (Date.now() < until) await refreshSums(db, x.owner, { budget: until - Date.now(), cron: true });
 }
 // Fra cron, så summene oftest er klare før noen åpner sidene
-export async function refreshAllSums(db) {
+// Timesjobben «sums» har fire minutter (src/status.js). Omregningene som kan vente, starter ingen ny bolk etter SUMS_CRON_MS,
+// så jobben blir ferdig i tide, og resten tas neste time.
+const SUMS_CRON_MS = 200e3;
+let cronUntil = Infinity;
+const calmStop = () => recentOverload() || Date.now() >= cronUntil;
+export async function refreshAllSums(db, { budget = SUMS_CRON_MS } = {}) {
+  cronUntil = Date.now() + budget;
+  try { await allSums(db); } finally { cronUntil = Infinity; }
+}
+async function allSums(db) {
   const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());
   for (const x of results) await refreshSums(db, x.owner, { cron: true });
   const { results: old } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE months IS NULL AND merged_into IS NULL AND scope IS NULL').all());
