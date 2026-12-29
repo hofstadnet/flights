@@ -16,6 +16,28 @@ import { ME_COLOR } from './day.js';
 // turer er i utsnittet. Kartet starter i området rundt klubben, ikke hele landet.
 const KART_TRACKS = 40; // høyst så mange spor i utsnittet, ellers bare startstedene
 const KART_TRACK_ZOOM = 10;
+const KART_DIR_ZOOM = 9; // startretningene vises fra dette zoomnivået, så de ikke ligger oppå hverandre når kartet er zoomet ut
+const DIR_PX = 26; // lengden på sektorene i skjermpunkter, lik ved alle zoomnivåer
+const DIR_COLOR = { good: '#7CC242', marginal: '#F2C230' };
+const DIR_DEG = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+// Startretningene for stedene i registeret (GET /sitetext/sectors), hentet én gang per besøk
+let sectorsP = null;
+const registerSectors = () => (sectorsP ||= Store.siteSectors().then((r) => new Map((r.sites || []).map((x) => [x.id, x.sectors]))).catch(() => { sectorsP = null; return new Map(); }));
+/** Retningene fra kilden (['N', 'SW', …]) som sektorer på 45° rundt hver retning. */
+const dirSectors = (dirs) => (dirs || []).filter((d) => d in DIR_DEG).map((d) => ({ from: (DIR_DEG[d] - 22.5 + 360) % 360, to: (DIR_DEG[d] + 22.5) % 360, quality: 'good' }));
+/** Sektorene som vifte rundt startstedet, pekende mot der vinden kommer fra, med fast lengde på skjermen. */
+function sectorPolys(lat, lon, sectors, z, renderer) {
+  const m = (DIR_PX * 156543.034 * Math.cos((lat * Math.PI) / 180)) / 2 ** z, cl = Math.cos((lat * Math.PI) / 180);
+  return sectors.map((x) => {
+    const span = ((x.to - x.from + 360) % 360) || 360, pts = [[lat, lon]];
+    for (let a = 0; a <= span + 1e-9; a += Math.min(7.5, span)) {
+      const r = ((x.from + a) * Math.PI) / 180;
+      pts.push([lat + (m * Math.cos(r)) / 111320, lon + (m * Math.sin(r)) / (111320 * cl)]);
+    }
+    const c = DIR_COLOR[x.quality] || DIR_COLOR.good;
+    return L.polygon(pts, { renderer, color: c, weight: 1, opacity: 0.95, fillColor: c, fillOpacity: 0.55, interactive: false });
+  });
+}
 const NORGE = [[57.8, 4.5], [71.3, 31.2]];
 const kartTracks = new Map(); // tur-id → forenklet spor ([lat, lon] …), bare i minnet
 async function kartTrack(f) {
@@ -59,7 +81,7 @@ async function pageMap() {
         <select id="karea" aria-label="Område"><option value="klubb">${club ? 'Klubbens område' : 'Mitt område'}</option><option value="mine">Alle turene</option><option value="norge">Hele Norge</option></select>
       </div></header>
     <section class="card flush kart-card"><div id="kmap" class="kmap"></div></section>
-    <p class="muted small kart-legend"><span class="kl kl-f" aria-hidden="true"></span> Turer, tallet er antall · <span class="kl kl-s" aria-hidden="true"></span> Startsted · <span class="kl kl-c" aria-hidden="true"></span> Flere startsteder, trykk for å zoome inn. Sporene vises når høyst ${KART_TRACKS} turer er i utsnittet.</p>
+    <p class="muted small kart-legend"><span class="kl kl-f" aria-hidden="true"></span> Turer, tallet er antall <span id="kwhat"></span> · <span class="kl kl-s" aria-hidden="true"></span> Startsted · <span class="kl kl-d" aria-hidden="true"></span> Startretning, når kartet er zoomet inn (gul: mulig) · <span class="kl kl-c" aria-hidden="true"></span> Flere startsteder, trykk for å zoome inn. Sporene vises når høyst ${KART_TRACKS} turer er i utsnittet.</p>
     <p class="muted small" id="knote" role="status"></p>
     ${creditsHtml()}`;
   $('#kyear').value = state.year; $('#karea').value = state.area;
@@ -90,10 +112,18 @@ async function pageMap() {
     if (!map.hasLayer(sitesLayer)) return;
     const g = ++siteGen, b = map.getBounds().pad(0.15), z = map.getZoom();
     const box = [Math.max(-90, b.getSouth()), Math.max(-180, b.getWest()), Math.min(90, b.getNorth()), Math.min(180, b.getEast())];
-    let r;
-    try { r = await Store.flSites.box(box, z); } catch (e) { if (g === siteGen && alive) note('Startstedene kunne ikke hentes: ' + e.message); return; }
+    let r, sec = new Map();
+    try { [r, sec] = await Promise.all([Store.flSites.box(box, z), z >= KART_DIR_ZOOM ? registerSectors() : sec]); } catch (e) { if (g === siteGen && alive) note('Startstedene kunne ikke hentes: ' + e.message); return; }
     if (g !== siteGen || !alive) return;
     sitesLayer.clearLayers();
+    // Startretningene først, så merkene ligger over. Bare kjente retninger: steder uten får ingen vifte.
+    let fans = 0;
+    const fan = (lat, lon, list) => { fans++; sectorPolys(lat, lon, list, z, canvas).forEach((p) => p.addTo(sitesLayer)); };
+    if (z >= KART_DIR_ZOOM) {
+      for (const m of known) if (b.contains([m.lat, m.lon]) && sec.get(m.site)?.length) fan(m.lat, m.lon, sec.get(m.site));
+      for (const s of r.sites) if (s.dirs?.length && !nearKnown(s)) fan(s.lat, s.lon, dirSectors(s.dirs));
+    }
+    $('#kmap').dataset.retninger = String(fans); // antall steder med startretning i utsnittet (testene leser det)
     for (const m of known) if (b.contains([m.lat, m.lon])) siteMarker(m.lat, m.lon, m.siteName, '', siteHrefOf(m.site) + '?fane=info').addTo(sitesLayer);
     for (const s of r.sites) {
       if (nearKnown(s)) continue;
@@ -115,6 +145,7 @@ async function pageMap() {
     const u = '#/kart' + (() => { const q = new URLSearchParams(); if (state.vis === 'alle') q.set('vis', 'alle'); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
     if (location.hash !== u) history.replaceState(null, '', u);
     press($$('#kvis button'), (x) => x.dataset.v === state.vis);
+    $('#kwhat').textContent = `(${state.vis === 'alle' ? 'dine og delte turer' : 'dine turer'}, ${state.year || 'alle år'})`;
     // Termikken fra turene i utvalget
     thermalsLayer.clearLayers();
     shown.flatMap(({ f }) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f }))).sort((a, b) => a.avg - b.avg).forEach((t) => {
