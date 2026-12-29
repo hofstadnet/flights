@@ -23,7 +23,11 @@ const trip = (id, pilot, date, glider, sec, km) => ({ tripId: id, pilotExtId: pi
 test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ page }) => {
   const problems = watch(page);
   await login(page, 'kristoffer');
-  await page.evaluate((t) => Store.ext.import([{ extId: 97401, name: 'Prøvepilot Alfa' }, { extId: 97402, name: 'Prøvepilot Beta' }], t), [
+  // To oppdiktede klubber, så pilotlista på vingen kan filtreres på klubb
+  const catalogue = "<table><tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9974'>Prøveklubb Fire</a></td><td bgcolor='white'>1</td></tr>"
+    + "<tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9975'>Prøveklubb Fem</a></td><td bgcolor='white'>1</td></tr></table>";
+  await page.evaluate((html) => Store.ext.page({ kind: 'clubs', countryId: '160', html }), catalogue);
+  await page.evaluate((t) => Store.ext.import([{ extId: 97401, name: 'Prøvepilot Alfa', flClub: 9974 }, { extId: 97402, name: 'Prøvepilot Beta', flClub: 9975 }], t), [
     trip(9740001, 97401, '2025-05-10', 'Ozone Zeolite 2 MS', 3600, 42), trip(9740002, 97401, '2025-06-10', 'zeolite2', 5400, 61),
     trip(9740003, 97402, '2025-06-11', 'ozon zeolite 2 (rød)', 1800, 12), trip(9740004, 97402, '2025-06-12', 'Prøvevinge uten navn', 600, 0),
   ]);
@@ -40,6 +44,35 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await expect(page.locator('#view tbody tr').first()).toContainText('Prøvepilot Alfa');
   await expect(page.locator('#view tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
   await expect(page.locator('#view tbody tr').first().locator('td[data-l="Størrelse"]')).toHaveText('MS');
+  // Begge skrivemåtene hos Alfa er samme vinge: sum km, lengste tur med lenke, og første og siste tur for begge
+  const alfa = page.locator('#wpilots tr', { hasText: 'Prøvepilot Alfa' });
+  await expect(alfa.locator('td[data-l="Km"]')).toHaveText('103');
+  await expect(alfa.locator('td[data-l="Lengste"] a')).toHaveAttribute('href', '#/tur/x-9740002');
+  await expect(alfa.locator('td[data-l="Første"]')).toContainText('2025');
+  await expect(alfa.locator('td[data-l="Første"]')).not.toHaveText(await alfa.locator('td[data-l="Siste"]').innerText());
+  // Tallene for vingen samlet
+  const kpiOf = (label) => page.locator('#view .kpi').filter({ has: page.locator('.kpi-l', { hasText: new RegExp(`^${label}$`) }) });
+  await expect(kpiOf('Distanse')).toContainText('115 km');
+  await expect(kpiOf('Piloter')).toContainText('2 klubber');
+  await expect(kpiOf('Lengste tur').locator('a[href="#/tur/x-9740002"]')).toHaveText('61 km');
+  await expect(kpiOf('Lengste tur').locator('a[href="#/klubbpiloter/fl-97401"]')).toHaveCount(1);
+  // Sortering på pilot og klubb, og filter på klubb
+  await page.locator('#wpilots [data-ws="name"]').click();
+  await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');
+  await page.locator('#wpilots [data-ws="name"]').click();
+  await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Beta');
+  await page.locator('#wclub').selectOption('9974');
+  await expect(page.locator('#wpilots tbody tr')).toHaveCount(1);
+  await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');
+  await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Klubb"] a')).toHaveAttribute('href', '#/klubb?klubb=9974');
+
+  // Pilotsiden: begge skrivemåtene er én rad, med første og siste tur som lenker
+  await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97401'; });
+  const pw = page.locator('#pwings tbody tr');
+  await expect(pw).toHaveCount(1);
+  await expect(page.locator('#pwings thead th')).toHaveText([/^Vinge/, /^Turer/, /^Timer/, /^Første/, /^Siste/]);
+  await expect(pw.first().locator('a[href="#/tur/x-9740001"]')).toHaveCount(1);
+  await expect(pw.first().locator('a[href="#/tur/x-9740002"]')).toHaveCount(1);
 
   // Eieren kobler teksten som ikke fantes i registeret
   await page.evaluate(() => { location.hash = '#/vinger'; });
@@ -58,9 +91,18 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
 test('en egen vinge velges fra registeret, og vinger med kjent navn kobles av seg selv', async ({ page }) => {
   const problems = watch(page);
   await login(page, 'kristoffer');
-  await page.evaluate(() => Store.saveWings([...Store.wings(), { id: 'w-prove1', name: 'Advance Iota 2', category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]));
+  await page.evaluate(async () => {
+    await Store.saveWings([...Store.wings(), { id: 'w-prove1', name: 'Advance Iota 2', category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]);
+    // To oppdiktede turer med vingen: første og siste tur står under Utstyr med lenke
+    for (const [id, date] of [['vinge-forste', '2024-04-02'], ['vinge-siste', '2025-08-09']]) {
+      await Store.putFlight({ id, date, start: new Date(`${date}T12:00:00`).getTime(), category: 'PG', duration: 1200, starts: 1, wingId: 'w-prove1', visibility: 'privat', createdAt: 1 });
+    }
+  });
   await page.evaluate(() => { location.hash = '#/utstyr'; });
-  await expect(page.locator('#view tr', { hasText: 'Advance Iota 2' }).locator('a[href="#/vinger/advance.iota-2"]')).toBeVisible();
+  const iota = page.locator('#view tr', { hasText: 'Advance Iota 2' });
+  await expect(iota.locator('a[href="#/vinger/advance.iota-2"]')).toBeVisible();
+  await expect(iota.locator('a[href="#/tur/vinge-forste"]')).toHaveCount(1);
+  await expect(iota.locator('a[href="#/tur/vinge-siste"]')).toHaveCount(1);
   await page.click('#add');
   await expect.poll(() => page.locator('#wmodels option').count()).toBeGreaterThan(900);
   await page.fill('input[name="wmodel"]', 'Nova Flux');

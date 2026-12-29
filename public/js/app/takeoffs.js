@@ -297,7 +297,9 @@ async function pageGear() {
   const info = (w) => {
     const l = all.filter((f) => f.wingId === w.id), t = totals(l), d = l.map((f) => f.date).sort();
     const airs = l.map((f) => f.stats?.glide?.air).filter((v) => v > 1 && v < 20).sort((a, b) => a - b);
-    return { t, first: d[0], last: d[d.length - 1], myLd: airs.length >= 3 ? airs[airs.length >> 1] : null,
+    // Første og siste tur med vingen, til lenkene
+    const byWhen = [...l].sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.start || 0) - (b.start || 0));
+    return { t, first: d[0], last: d[d.length - 1], firstF: byWhen[0] || null, lastF: byWhen[byWhen.length - 1] || null, myLd: airs.length >= 3 ? airs[airs.length >> 1] : null,
       since: totals(l.filter((f) => f.date >= (w.lastCheck || '0'))), due: w.lastCheck ? addMonths(w.lastCheck, w.checkMonths || 24) : '' };
   };
   const own = ws.filter((w) => ownOf(w) === 'egen').sort((a, b) => (b.active - a.active) || String(b.since || '').localeCompare(String(a.since || '')));
@@ -319,18 +321,21 @@ async function pageGear() {
   // Modellen i vingeregisteret (w.model): valgt i skjemaet, eller koblet ut fra navnet når koblingen er sikker (linkModels)
   const reg = (Store.LS.get('prefs', {}).wingModelNames || {});
   const regLink = (w) => (w.model ? ` <a class="muted small" href="#/vinger/${encodeURIComponent(w.model)}" title="Alle klubbpilotene som flyr modellen">${esc(reg[w.model] || 'i registeret')}</a>` : '');
+  // Datoen for en tur, med lenke til turen
+  const tripAt = (f) => `<a href="#/tur/${esc(f.id)}">${fmtDate(f.date)}</a>`;
+  const tripSpan = (i) => (i.firstF ? `<div class="muted small">Turer ${tripAt(i.firstF)}${i.lastF !== i.firstF ? ' – ' + tripAt(i.lastF) : ''}</div>` : '');
   const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}${regLink(w)}`;
   const ownRows = own.map((w) => {
     const i = info(w), late = w.active && i.due && i.due < today;
     return `<tr class="${w.active ? '' : 'retired'}"><td>${nameCell(w)}${w.active ? '' : ' <span class="badge">pensjonert</span>'}</td>
-      <td class="nowrap">${w.since ? fmtDate(w.since) : '–'} – ${w.until ? fmtDate(w.until) : w.active ? 'nå' : i.last ? fmtDate(i.last) : '–'}</td>
+      <td class="nowrap">${w.since ? fmtDate(w.since) : '–'} – ${w.until ? fmtDate(w.until) : w.active ? 'nå' : i.last ? fmtDate(i.last) : '–'}${tripSpan(i)}</td>
       <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
       <td class="r nowrap">${w.ld ? num(w.ld, 1) : '–'} / ${i.myLd ? num(i.myLd, 1) : '–'}</td>
       <td class="nowrap ${late ? 'bad' : ''}">${w.active && i.due ? `${fmtDate(i.due)}${late ? ' – forfalt' : ''}<div class="muted small">${hours(i.since.sec)} t siden sist</div>` : '<span class="muted">–</span>'}</td>
       <td class="nowrap r">${w.active ? `<button class="btn sm" data-check="${w.id}" title="Registrer sjekk i dag">Sjekket</button> ` : ''}<button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`;
   }).join('');
   const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td>
-      <td class="nowrap">${i.first ? fmtDate(i.first) + (i.last !== i.first ? ' – ' + fmtDate(i.last) : '') : '–'}</td>
+      <td class="nowrap">${i.firstF ? tripAt(i.firstF) + (i.lastF !== i.firstF ? ' – ' + tripAt(i.lastF) : '') : '–'}</td>
       <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
       <td class="nowrap r"><button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`).join('');
   view.innerHTML = `
