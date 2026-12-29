@@ -59,6 +59,8 @@ Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
   minutter: analysen av sporene og summene hvert minutt, og summer, kopier, klasser og sammendragene i timesjobben. Status
   viser dem som «venter: klubbdatabasen var overbelastet …». Tidspunktet ligger i `app_kv` `ext:brake` i `flights`.
 - Omregningene som kan vente (gamle summer, måneder, kvalitet og vinger) venter tre ganger så lenge som hver bolk tok.
+  I timesjobben `sums` starter de ingen ny bolk etter 200 s, så jobben holder fristen på fire minutter. Resten tas neste time.
+  Sidene regner ikke ut gamle summer mens bremsen er på, de viser de gamle. Piloter uten summer regnes alltid ut.
 - Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
   går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
 

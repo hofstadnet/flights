@@ -67,3 +67,24 @@ test('en tung jobb står over mens bremsen er på, og setter den selv når datab
   await assert.rejects(other(), /noe annet/);
   assert.equal(await braked(env.DB), null);
 });
+
+test('en side regner ikke ut gamle summer mens bremsen er på, men piloter uten summer regnes alltid ut', async (t) => {
+  const { refreshSums } = await import('../../src/ext.js');
+  const { seed, timedD1 } = await import('../support/load-db.mjs');
+  const timer = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => setImmediate(fn);
+  t.after(() => { globalThis.setTimeout = timer; });
+  const db = timedD1();
+  const s = await seed(db, { pilots: 6, flights: 300, tracked: 0.3, maxPerPilot: 100, big: 1 });
+  await refreshSums(db, s.owner);
+  db.raw.exec("UPDATE ext_pilots SET stale = 1 WHERE id IN ('fl-1', 'fl-2')");
+  db.raw.exec("UPDATE ext_pilots SET sums = NULL WHERE id = 'fl-3'");
+  await noteOverload(null);
+  await refreshSums(db, s.owner, { budget: 1500 });
+  const n = (w) => db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE ${w}`).get().n;
+  assert.equal(n('sums IS NULL'), 0);
+  assert.equal(n('stale = 1'), 2);
+  resetBrake();
+  await refreshSums(db, s.owner, { budget: 1500 });
+  assert.equal(n('stale = 1'), 0);
+});

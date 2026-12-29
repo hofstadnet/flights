@@ -36,7 +36,7 @@ test('omregningene av summene og vingene holder hver bolk under grensen ved like
   // Som i drift: de andre har vingene fra før
   db.raw.exec(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION})`);
   db.raw.exec(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', 0) WHERE ${some}`);
-  await refreshAllSums(db);
+  await refreshAllSums(db, { budget: Infinity });
   assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_extract(sums, '$.gv') = 0`).get().n, 0);
   // Bolkene: en batch eller én skrivende setning
   const batches = db.log.filter((x) => x.kind === 'batch' || x.kind === 'run');
