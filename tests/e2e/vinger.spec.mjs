@@ -201,9 +201,13 @@ test('figuren i 3D kan velges for klubbpiloten og for seg selv', async ({ page }
   await expect(sel).toHaveValue('');
   await sel.selectOption('f');
   await expect(page.locator('.toast').last()).toContainText('Figuren er lagret');
-  expect(await page.evaluate(() => Store.wingFigures())).toEqual({ 'fl-97431': 'f' });
+  await expect.poll(() => page.evaluate(() => Store.wingFigures())).toEqual({ 'fl-97431': 'f' });
   const shape = await page.evaluate(() => Store.wingShapes([{ text: 'Ozone Zeolite 2 ML', pilot: 'fl-97431' }]).then((x) => x[0]));
   expect(shape.figure).toBe('f');
+  // Uten valg: forslag ut fra fornavnet, «Nøytral» med vilje går foran
+  expect(await page.evaluate(() => Store.wingShapes([{ text: 'Ozone Zeolite 2 ML', pilot: 'fl-1', name: 'Ola Prøve' }]).then((x) => x[0].figure))).toBe('m');
+  await sel.selectOption('n');
+  await expect.poll(() => page.evaluate(() => Store.wingShapes([{ text: 'Ozone Zeolite 2 ML', pilot: 'fl-97431', name: 'Kari Prøve' }]).then((x) => x[0].figure))).toBe('');
   // Egen figur under Utstyr
   await page.evaluate(() => { location.hash = '#/utstyr'; });
   await page.locator('#fig3d').selectOption('m');
