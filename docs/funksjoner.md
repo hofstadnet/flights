@@ -227,7 +227,13 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   kommer bare fra spor som ser ut som en flytur (`TRACK_OK`, `ALT_SQL` og `FAST_SQL` i `src/quality.js`, samme grenser
   for egne turer): ikke over 35 m/s bakkefart eller 15 m/s stig, minst fem minutter og høyst 8 000 moh. Raskest er
   snittfarten over XC-distansen på turer over 10 km og en halvtime med minst tre termikkbobler, høyst 60 km/t. Turer uten
-  spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 5), så siden regner ikke når den åpnes.
+  spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 6), så siden regner ikke når den åpnes.
+  Modellsiden har kortet **Fart gjennom lufta** (anslag): fordelingen av farten på rette glid mellom termikkene (farten
+  over bakken med vinden fra termikken trukket fra, `airGlides` i `public/js/analysis.js`, `ga` i analysen av klubbsporene,
+  versjon 2), anslått trimfart (toppen i fordelingen), midt 50 % og andelen av glidetiden som trolig er med speed (mer enn
+  8 km/t over trimfarten, `airSpeedSummary` i `src/wings.js`), også per størrelse. Det vises fra fem turer og 30 glid, med
+  hvor mange turer, glid og piloter det bygger på. Vekt og seletøy er ikke kjent. Prøvd 29.12.2026 på 15 spor hver for
+  to modeller: tydelig topp ved trimfarten og en hale med raskere glid.
   Hver vinge (`#/vinger/<id>`) viser tallene for vingen samlet (piloter og klubber, turer og første tur, flytid og
   lengste flytid, km totalt, lengste tur med lenke til turen og piloten, turer og timer per år) og pilotene som flyr den: klubb, turer, timer,
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb. Turene

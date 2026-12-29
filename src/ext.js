@@ -14,7 +14,7 @@ import { suggest, siteStmt } from './flsites.js';
 import { forgetRaw } from './extsync.js';
 import { QUALITY_SQL, QUALITY_COUNTS, TRACK_COUNTS, SEC_SQL, ALT_SQL, FAST_SQL, TRACK_OK, flagsOf, sumQuality } from './quality.js';
 import { fill, loadSources, pick as cfgAt } from './sources.js';
-import { matchGlider, modelById, modelName, CLASSES } from './wings.js';
+import { matchGlider, modelById, modelName, CLASSES, airSpeedSummary } from './wings.js';
 
 // Avvik på turen selv: tomt spor, dato hentet fra sporet eller ukjent klasse
 // Kolonnene i ext_flights som regnes ut fra data (extSchema). Navn, type og uttrykk.
@@ -258,11 +258,13 @@ export async function wingFixes(main) {
 // Turene per vingetekst i summene (sums.g): tekst (små bokstaver, trimmet) → [turer, sekunder, lengste km, siste dato,
 // første dato, sum km, lengste flytid i sekunder, id til den lengste turen (km), { år: [turer, sekunder] }, id til
 // første og siste tur, høyeste punkt (moh.) og turen, beste snittfart over XC-distansen (km/t) og turen, turer med brukbart
-// spor]. De fem siste er fra analysen av sporene (src/quality.js: ALT_SQL, FAST_SQL), så de bare finnes for turer med spor.
+// spor, fart gjennom lufta per glid som { km/t i hele partall: sekunder }, turer med glid, glid]. Det etter turene med
+// brukbart spor er fra analysen av sporene (src/quality.js: ALT_SQL, FAST_SQL, ga i public/js/extstats.js), så det bare
+// finnes for turer med spor.
 // sums.gv = G_VERSION når alle feltene er med; eldre summer fylles i bolker fra cron (fillGliders). Teksten er originalen fra kilden. Koblingen til
 // en modell i vingeregisteret gjøres når den leses (src/wings.js), så turene skrives aldri om, og en bedre kobling gjelder
 // med en gang.
-const G_VERSION = 5;
+const G_VERSION = 6;
 // Turen med høyest verdi av uttrykket for vingeteksten g (alias f6/t6), til rekordene
 const bestTrip = (expr) => `(SELECT f6.id FROM ext_flights f6 JOIN ext_track_stats t6 ON t6.owner = f6.owner AND t6.id = f6.id WHERE f6.owner = ext_pilots.owner
         AND f6.pilot_id = ext_pilots.id AND f6.copy_of IS NULL AND lower(trim(json_extract(f6.data, '$.glider'))) = g AND ${expr('t6')} IS NOT NULL ORDER BY ${expr('t6')} DESC LIMIT 1)`;
@@ -276,11 +278,17 @@ const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = js
         AND lower(trim(json_extract(f4.data, '$.glider'))) = g ORDER BY f4.date, f4.time LIMIT 1),
       (SELECT f5.id FROM ext_flights f5 WHERE f5.owner = ext_pilots.owner AND f5.pilot_id = ext_pilots.id AND f5.copy_of IS NULL AND f5.date NOT LIKE '%-00%'
         AND lower(trim(json_extract(f5.data, '$.glider'))) = g ORDER BY f5.date DESC, f5.time DESC LIMIT 1),
-      alt, CASE WHEN alt IS NOT NULL THEN ${bestTrip(ALT_SQL)} END, fast, CASE WHEN fast IS NOT NULL THEN ${bestTrip(FAST_SQL)} END, ntr))
+      alt, CASE WHEN alt IS NOT NULL THEN ${bestTrip(ALT_SQL)} END, fast, CASE WHEN fast IS NOT NULL THEN ${bestTrip(FAST_SQL)} END, ntr,
+      CASE WHEN nga > 0 THEN json((SELECT json_group_object(b, sec) FROM (SELECT CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
+        CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS sec FROM ext_flights f7 JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
+        WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND lower(trim(json_extract(f7.data, '$.glider'))) = g AND ${TRACK_OK('t7')}
+        GROUP BY b))) END, nfa, nga))
     FROM (SELECT lower(trim(json_extract(f.data, '$.glider'))) AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_SQL}, 0)) AS sec, MAX(f.km) AS km,
       MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first,
       ROUND(SUM(COALESCE(f.km, 0)), 1) AS kmsum, MAX(${SEC_SQL}) AS maxsec,
-      MAX(${ALT_SQL('t')}) AS alt, MAX(${FAST_SQL('t')}) AS fast, SUM(CASE WHEN ${TRACK_OK('t')} THEN 1 ELSE 0 END) AS ntr
+      MAX(${ALT_SQL('t')}) AS alt, MAX(${FAST_SQL('t')}) AS fast, SUM(CASE WHEN ${TRACK_OK('t')} THEN 1 ELSE 0 END) AS ntr,
+      SUM(CASE WHEN ${TRACK_OK('t')} AND json_array_length(t.data, '$.ga') > 0 THEN 1 ELSE 0 END) AS nfa,
+      COALESCE(SUM(CASE WHEN ${TRACK_OK('t')} THEN json_array_length(t.data, '$.ga') END), 0) AS nga
       FROM ext_flights f LEFT JOIN ext_track_stats t ON t.owner = f.owner AND t.id = f.id WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL GROUP BY g HAVING g <> '' ORDER BY n DESC LIMIT 200)), '{}')))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
 // Piloter som har summer fra før vingene var med: telles i bolker fra cron, høyst `max` piloter per kjøring
@@ -653,12 +661,12 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const clubs = id ? await clubNames(db, me.id) : null;
     const per = new Map(), unknown = new Map(), pilots = [];
     let waiting = 0, total = 0, linked = 0;
-    const byYear = {};
+    const byYear = {}, air = {};
     for (const p of results) {
       if (p.g == null) { waiting++; continue; }
       let g; try { g = JSON.parse(p.g); } catch { continue; }
       const mine = new Map();
-      for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years, firstId, lastId, alt, altId, fast, fastId, tracks]] of Object.entries(g)) {
+      for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years, firstId, lastId, alt, altId, fast, fastId, tracks, airHist, airFlights, airGlides]] of Object.entries(g)) {
         total += n;
         const hit = match(text);
         if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); continue; }
@@ -670,6 +678,14 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         if ((alt || 0) > x.alt) { x.alt = alt; x.altTrip = trip(altId); }
         if ((fast || 0) > x.fast) { x.fast = fast; x.fastTrip = trip(fastId); }
         x.tracks += tracks || 0;
+        // Farten gjennom lufta per glid, samlet for modellen og per størrelse (bare på siden for én vinge)
+        if (id && hit.id === id && airHist && typeof airHist === 'object') {
+          for (const key of ['', hit.size || '?']) {
+            const a = air[key] || (air[key] = { hist: {}, flights: 0, glides: 0, pilots: new Set() });
+            for (const [b, sec] of Object.entries(airHist)) if (/^\d{1,3}$/.test(b)) a.hist[b] = (a.hist[b] || 0) + (+sec || 0);
+            a.flights += airFlights || 0; a.glides += airGlides || 0; a.pilots.add(p.id);
+          }
+        }
         if (last && (!x.last || last > x.last)) { x.last = last; x.lastTrip = trip(lastId); }
         // Flere skrivemåter av samme modell slås sammen: første og siste, sum og lengste gjelder alle
         if (first && (!x.first || first < x.first)) { x.first = first; x.firstTrip = trip(firstId); }
@@ -698,7 +714,12 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       }
     }
     const info = (mid) => { const w = modelById(mid); return { id: mid, brand: w.brand, model: w.model, name: modelName(w), cls: w.cls, clsName: CLASSES[w.cls] || '', kind: w.kind, checked: w.checked }; };
-    if (id) return h.json({ wing: info(id), pilots: pilots.sort((a, b) => b.n - a.n), years: byYear, waiting });
+    if (id) {
+      const speeds = air[''] ? { ...airSpeedSummary(air[''].hist, air[''].flights, air[''].glides), pilots: air[''].pilots.size,
+        sizes: Object.entries(air).filter(([k]) => k).map(([size, a]) => ({ size, ...airSpeedSummary(a.hist, a.flights, a.glides), pilots: a.pilots.size }))
+          .filter((x) => x.flights >= 3).sort((a, b) => b.flights - a.flights) } : null;
+      return h.json({ wing: info(id), pilots: pilots.sort((a, b) => b.n - a.n), years: byYear, speeds, waiting });
+    }
     const clubList0 = await clubList(db, me.id).catch(() => []);
     return h.json({ club, clubs: clubList0.filter((c) => c.pilots).map((c) => ({ id: c.id, name: c.name, short: c.short, reg: c.reg, pilots: c.pilots })),
       wings: [...per].map(([mid, t]) => ({ ...info(mid), ...t, km: Math.round(t.km * 10) / 10, alt: t.alt || null, fast: t.fast || null })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),

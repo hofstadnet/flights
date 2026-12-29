@@ -221,15 +221,19 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
   await page.evaluate(async ({ trips, k }) => {
     await Store.ext.import([{ extId: 97601, name: 'Prøvepilot Gamma', flClub: 9976 }, { extId: 97602, name: 'Prøvepilot Delta', flClub: 9977 }], trips);
     for (const x of trips) await Store.ext.putTrack(String(x.tripId), k);
-    const s = (maxAlt, xc, dur, more = {}) => ({ dur, maxAlt, speed: 15, climb: 4, nTh: 6, xc: { km: xc }, ...more });
+    const ga = [...Array(8).fill([36, 120, 1.1]), ...Array(4).fill([46, 90, 1.6])];
+    const s = (maxAlt, xc, dur, more = {}) => ({ dur, maxAlt, speed: 15, climb: 4, nTh: 6, xc: { km: xc }, ga, ...more });
     // Høy versjon, så analysen av det oppdiktede sporet ikke skriver over tallene
     await Store.ext.putStats(99, [
       { id: '9760001', s: s(2100, 50, 5400) }, // Gamma: 33,3 km/t
       { id: '9760002', s: s(9900, 20, 3600) }, // feil i sporet: høyden teller ikke
       { id: '9760003', s: s(2600, 30, 3600) }, // Delta: høyest, 30 km/t
       { id: '9760004', s: s(1500, 80, 3600, { speed: 45 }) }, // bil eller fly: hverken høyde eller fart
+      ...['9760005', '9760006', '9760007'].map((id, i) => ({ id, s: s(1200 + i * 50, 12 + i, 2400 + i * 300) })),
     ]);
-  }, { trips: [t(9760001, 97601, 'Gin Bonanza 3', 5400, 50), t(9760002, 97601, 'Gin Bonanza 3', 3600, 20), t(9760003, 97602, 'Gin Bonanza 3', 3600, 30), t(9760004, 97602, 'Gin Bonanza 3', 3600, 80)],
+  }, { trips: [t(9760001, 97601, 'Gin Bonanza 3', 5400, 50), t(9760002, 97601, 'Gin Bonanza 3', 3600, 20), t(9760003, 97602, 'Gin Bonanza 3', 3600, 30), t(9760004, 97602, 'Gin Bonanza 3', 3600, 80),
+    { ...t(9760005, 97601, 'Gin Bonanza 3', 2400, 12), date: '2025-07-02' }, { ...t(9760006, 97601, 'Gin Bonanza 3', 2700, 13), date: '2025-07-03' },
+    { ...t(9760007, 97601, 'Gin Bonanza 3', 3000, 14), date: '2025-07-04' }],
     k: kml(track({ minutes: 5, seed: 7 })) });
   await page.evaluate(() => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { scope: '' } }); location.hash = '#/vinger'; });
   const row = page.locator('#wl tr', { hasText: 'Gin Bonanza 3' });
@@ -250,6 +254,12 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
   // Pilotlista på vingen har høyest og raskest
   await page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('a.rowlink').click();
   await expect(page.locator('#wpilots tr', { hasText: 'Prøvepilot Delta' }).locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760003');
+  // Fart gjennom lufta (anslag) fra glidene i sporene: seks brukbare spor med tolv glid hver
+  const speed = page.locator('#view .wspeed');
+  await expect(speed).toContainText('anslag');
+  await expect(speed).toContainText('ca. 36 km/t');
+  await expect(speed).toContainText('6 turer');
+  await expect(speed.locator('svg.bars')).toBeVisible();
   // Mine vinger: tomt uten egne turer, men siden virker
   await page.evaluate(() => { location.hash = '#/vinger'; });
   await page.locator('#wscope').selectOption('mine');
