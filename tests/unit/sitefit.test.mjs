@@ -54,5 +54,5 @@ test('startene i klubbsporene mot retningen i varselet, bare med nok starter', (
 
 test('tekst fra svaret escapes', () => {
   const out = html(fit([hour(10, 'no', { why: '<img src=x>' })], { state: 'no', reason: '<script>' }), { now: NOW });
-  assert.doesNotMatch(out, /<script>|<img src=x>/);
+  assert.ok(!out.toLowerCase().includes("<script") && !out.toLowerCase().includes("<img"), "ingen HTML fra svaret");
 });
