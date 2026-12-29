@@ -98,12 +98,12 @@ before(async () => {
 });
 after(() => { globalThis.fetch = realFetch; });
 
-test('meny: Debrief bare for Admin (eieren eller Admin i Konto), og /me sier hvem som er Admin', async () => {
+test('meny: Debrief er ikke et eget punkt (fane i Dagsvisning), og /me sier hvem som er Admin', async () => {
   const ids = async (who) => (await call(who, '/produkt/v1/meny')).json.items.map((x) => x.id);
   for (const who of [EIER, ADMIN]) {
     const l = await ids(who);
-    assert.ok(l.includes('debrief'), who);
-    assert.ok(l.indexOf('debrief') === l.indexOf('dag') + 1, 'etter Dagsvisning');
+    assert.ok(!l.includes('debrief'), who);
+    assert.ok(l.includes('dag'), who);
     assert.equal((await call(who, '/me')).json.user.admin, true, who);
   }
   for (const who of [MEDLEM, GJEST]) {

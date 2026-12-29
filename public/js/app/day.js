@@ -164,7 +164,7 @@ async function pageDay(date, site, mode = {}) {
   // Øverst: forrige dag, kalenderen og neste dag på én linje. Utvalget (flysted, område, klubb, pilot, dato og samlinger)
   // står i «Utvalg», som er åpent på PC og lukket på mobil, med antall valg som er i bruk.
   const used = [site, omr && omr !== 'alle', klubb, pilot].filter(Boolean).length;
-  const nav = deb ? '<div class="daynav"><a class="btn" href="#/debrief">← Alle dager</a></div>' : `<div class="daynav">
+  const nav = deb ? '<div class="daynav"><a class="btn" href="#/debrief" title="Dager der flere fløy fra samme sted">← Felles dager</a></div>' : `<div class="daynav">
       ${prev ? `<a class="btn" href="${dayHref(prev)}" title="Forrige dag med turer: ${fmtDate(prev)}" aria-label="Forrige dag med turer, ${fmtDate(prev)}">← <span class="dlong">${fmtDate(prev)}</span><span class="dshort">Forrige</span></a>` : ''}
       <span class="calwrap"><button class="btn" id="dcal" title="Kalender med dagene det er fløyet" aria-expanded="false" aria-controls="dcalpop">📅 Kalender</button><div class="calpop card" id="dcalpop" hidden></div></span>
       ${next ? `<a class="btn" href="${dayHref(next)}" title="Neste dag med turer: ${fmtDate(next)}" aria-label="Neste dag med turer, ${fmtDate(next)}"><span class="dlong">${fmtDate(next)}</span><span class="dshort">Neste</span> →</a>` : ''}</div>`;
@@ -174,10 +174,13 @@ async function pageDay(date, site, mode = {}) {
       ${clubs.length ? `<select id="dclub" aria-label="Klubb">${opt('', 'Alle klubber', klubb)}${clubs.map((c) => opt(c, c, klubb)).join('')}</select>` : ''}
       ${areas.length || clubs.length ? `<select id="dpilot" aria-label="Pilot">${opt('', 'Alle piloter', pilot)}${names.map((n) => opt(n, n, pilot)).join('')}</select>` : ''}
       ${deb ? '' : `<input type="date" id="ddate" value="${date}" max="${new Date().toISOString().slice(0, 10)}" title="Gå til dato" aria-label="Gå til dato">
-      ${Store.me?.admin ? `<a class="btn" href="#/debrief/${date}${omr && omr !== 'alle' ? '?omr=' + encodeURIComponent(omr) : ''}" title="Gjennomgang av dagen for hele gruppa, steg for steg">Debrief</a>` : ''}
+      ${Store.me?.admin ? '<a class="btn" href="#/debrief" title="Dager der minst to piloter fløy fra samme sted">Felles dager</a>' : ''}
       <a class="btn" href="#/samlinger?fra=${date}" title="Flere dager og piloter samlet, for eksempel en camp">Samlinger</a>`}</div></details>`;
   const place = omr !== 'alle' ? areas.find((a) => a.id === omr)?.name : '';
-  const title = cmp ? cmp.head : `<header class="page-head"><div><div class="crumbs">${deb ? '<a href="#/debrief">Debrief</a>' : 'Dagsvisning'}</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : deb && place ? ' · ' + esc(place) : ''}</h1></div>${nav}</header>${filters}`;
+  // Debrief er en fane på dagen (bare Admin), ikke en egen side i menyen: samme dag, kart og 3D, med stegene under
+  const omrQ = omr && omr !== 'alle' ? '?omr=' + encodeURIComponent(omr) : '';
+  const tabs = Store.me?.admin && !cmp ? `<nav class="tabs daytabs" aria-label="Visning av dagen"><a class="tab${deb ? '' : ' active'}" href="#/dag/${date}${omrQ}"${deb ? '' : ' aria-current="page"'}>Dagen</a><a class="tab${deb ? ' active' : ''}" href="#/debrief/${date}${omrQ}"${deb ? ' aria-current="page"' : ''} title="Gjennomgang av dagen for hele gruppa, steg for steg">Debrief</a></nav>` : '';
+  const title = cmp ? cmp.head : `<header class="page-head"><div><div class="crumbs">${deb ? '<a href="#/dag">Dagsvisning</a>' : 'Dagsvisning'}</div><h1>${fmtDate(date)}${site ? ' · ' + esc(siteName(site)) : deb && place ? ' · ' + esc(place) : ''}</h1></div>${nav}</header>${tabs}${filters}`;
   // Nytt utvalg: område nullstiller flysted og pilot, klubb nullstiller pilot
   const bindFilters = () => {
     const go = (o) => {

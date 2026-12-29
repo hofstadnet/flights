@@ -33,10 +33,10 @@ const pageOf = (hash) => (hash || '#/oversikt').split('?')[0].split('/')[1] || '
 // alltid til siden for kilden.
 if (/[?&]fl=/.test(location.search) && pageOf(location.hash) !== 'kilde') history.replaceState(null, '', location.pathname + location.search + '#/kilde');
 // Undersidene markerer hovedsiden de hører til
-const NAV_PARENT = { samlinger: 'dag', samling: 'dag', tur: 'turer', sammenlign: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
+const NAV_PARENT = { debrief: 'dag', samlinger: 'dag', samling: 'dag', tur: 'turer', sammenlign: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
 function markNav(page) {
-  // Samlinger ligger under Debrief for Admin, ellers under Dagsvisning
-  const at = /^samling/.test(page) && Store.me?.admin ? 'debrief' : NAV_PARENT[page] || page;
+  // Debrief og samlinger ligger under Dagsvisning
+  const at = NAV_PARENT[page] || page;
   $$('[data-nav]').forEach((a) => {
     const on = a.dataset.nav === at;
     a.classList.toggle('active', on);

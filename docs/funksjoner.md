@@ -906,17 +906,19 @@ En samling er debriefen for flere dager med flere piloter: en camp, en tur med k
 
 ## Debrief for gruppa
 
-`#/debrief` i menyen (gruppen Fellesskap) er bare for Admin: eieren eller den som har nivået Admin i Konto. Serveren
-setter `admin` i `/api/v1/me` og i menyen fra Konto, og menypunktet og siden vises ikke for andre. Debriefen bruker
+Debrief er bare for Admin: eieren eller den som har nivået Admin i Konto. Den er ikke et eget menypunkt, men en fane på
+dagen i Dagsvisning («Dagen» og «Debrief», `#/dag/<dato>` og `#/debrief/<dato>`), og lista over dager der flere fløy
+sammen heter «Felles dager» under Utvalg i Dagsvisning (`#/debrief`). Slik er det én inngang til dagene (29.12.2026).
+Serveren setter `admin` i `/api/v1/me`, og fanen og lista vises ikke for andre. Debriefen bruker
 bare spor Admin allerede kan se, og spør ikke pilotene om lov (Kristoffer 28.12.2026). Skal den åpnes for flere, må
 det vurderes på nytt mot beslutning 0004.
 
-- Lista viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
+- Felles dager viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
   år (`?aar=`) og søk på sted (`?q=`). Samlinger ligger nederst på samme side, så det er én inngang.
 - En dag (`#/debrief/<dato>[/<område>]`) er dagsvisningen med kart, 3D og avspilling, pluss en gjennomgang steg for
   steg: start, hver felles termikk, glid mellom dem og landing. Et klikk på et steg flytter avspillingen til tiden,
   kartet og 3D til stedet, og markerer termikken som en søyle i 3D. Under avspillingen markeres steget man er ved.
-  Turen og dagsvisningen lenker hit («Debrief for gruppa», «Debrief»).
+  Turen lenker hit («Debrief for gruppa»), og dagen har fanen «Debrief».
 - Felles termikk: termikkene til ulike piloter som overlapper minst 20 s med median avstand under 500 m
   (`js/groupdebrief.js`). For hver: hvem som kom først, retningen bobla svingte (den første pilotens retning), hvem
   som svingte motsatt av flertallet av dem som var der før (nærmere enn 350 m og 150 m i høyden), om flertallet byttet
