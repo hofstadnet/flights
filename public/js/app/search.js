@@ -430,6 +430,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
       L.circleMarker(r.line[0], { radius: 4, color: '#12354A', weight: 2, fillColor: col, fillOpacity: 1, interactive: false }),
     ]).addTo(map);
   });
+  bindProfiles(routes, map);
   $$('#staccess .st-rbtn').forEach((b) => b.onclick = () => {
     const g = rLayers[+b.dataset.route]; if (!g) return;
     $('#stmapcard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -569,6 +570,52 @@ function drawFlown() {
 // Fargene på gangrutene, i samme rekkefølge på kartet og i lista (klassene st-n-g0.. og st-prof-g0..)
 const ROUTE_COLORS = ['#FF8A3D', '#3DD6FF', '#E05BFF'];
 // Høydeprofilen for én gangrute: lengden bortover og høyden opp, med høyden der ruten begynner og slutter
+// Dra (eller piltaster) langs høydeprofilen: avstand, høyde og stigning der, og et merke på samme sted på kartet
+function bindProfiles(routes, map) {
+  let mk = null;
+  const ll2 = (a, b) => { const k = Math.cos(a[0] * Math.PI / 180); return Math.hypot(b[0] - a[0], (b[1] - a[1]) * k) * 111195; };
+  $$('#staccess svg.st-prof[data-route]').forEach((svg) => {
+    const r = routes[+svg.dataset.route], p = r?.prof, line = r?.line || [];
+    if (!p || p.length < 2) return;
+    const W = 300, H = 64, top = 12, bot = H - 12, len = p[p.length - 1][0] || 1;
+    const lo = Math.min(...p.map((x) => x[1])), span = Math.max(Math.max(...p.map((x) => x[1])) - lo, 20);
+    const cum = [0]; for (let k = 1; k < line.length; k++) cum.push(cum[k - 1] + ll2(line[k - 1], line[k]));
+    const tot = cum[cum.length - 1] || 1;
+    const cur = svg.querySelector('.st-prof-cur'), dot = svg.querySelector('.st-prof-dot'), read = svg.nextElementSibling;
+    let fr = 0;
+    const show = () => {
+      const d = fr * len, j = Math.max(1, p.findIndex((x) => x[0] >= d));
+      const a = p[j - 1], b = p[Math.min(j, p.length - 1)], t = b[0] > a[0] ? (d - a[0]) / (b[0] - a[0]) : 0, e = a[1] + (b[1] - a[1]) * t;
+      // Stigningen over ca. 30 m rundt punktet, så den ikke hopper for hvert punkt
+      const i0 = Math.max(0, j - 2), i1 = Math.min(p.length - 1, j + 1), g = (p[i1][1] - p[i0][1]) / Math.max(p[i1][0] - p[i0][0], 1);
+      const x = (fr * W).toFixed(1), y = (bot - (e - lo) / span * (bot - top)).toFixed(1);
+      cur.setAttribute('x1', x); cur.setAttribute('x2', x); dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+      cur.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible');
+      svg.setAttribute('aria-valuenow', String(Math.round(d)));
+      read.textContent = `${num(d / 1000, 2)} km · ${num(e)} moh · ${g >= 0 ? '' : '−'}${num(Math.abs(g) * 100)} % ${g >= 0 ? 'opp' : 'ned'}`;
+      if (!line.length || !map) return;
+      const want = fr * tot, k = Math.max(1, cum.findIndex((c) => c >= want)), q = Math.min(k, line.length - 1);
+      const u = cum[q] > cum[k - 1] ? (want - cum[k - 1]) / (cum[q] - cum[k - 1]) : 0;
+      const at = [line[k - 1][0] + (line[q][0] - line[k - 1][0]) * u, line[k - 1][1] + (line[q][1] - line[k - 1][1]) * u];
+      if (mk) mk.setLatLng(at);
+      else mk = L.circleMarker(at, { radius: 7, color: '#12354A', weight: 2, fillColor: '#FFFFFF', fillOpacity: 1, interactive: false, className: 'st-prof-mk' }).addTo(map);
+    };
+    const hide = () => { cur.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); read.textContent = ''; if (mk) { mk.remove(); mk = null; } };
+    const fromEv = (ev) => { const bx = svg.getBoundingClientRect(); fr = Math.min(1, Math.max(0, (ev.clientX - bx.left) / Math.max(1, bx.width))); show(); };
+    svg.addEventListener('pointerdown', (ev) => { try { svg.setPointerCapture(ev.pointerId); } catch {} fromEv(ev); });
+    svg.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' || ev.buttons) fromEv(ev); });
+    svg.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') hide(); });
+    svg.addEventListener('keydown', (ev) => {
+      const step = { ArrowRight: 0.02, ArrowUp: 0.02, ArrowLeft: -0.02, ArrowDown: -0.02, PageUp: 0.1, PageDown: -0.1 }[ev.key];
+      if (ev.key === 'Home' || ev.key === 'End') fr = ev.key === 'Home' ? 0 : 1;
+      else if (step) fr = Math.min(1, Math.max(0, fr + step));
+      else if (ev.key === 'Escape') { hide(); return; } else return;
+      ev.preventDefault(); show();
+    });
+    svg.addEventListener('blur', hide);
+  });
+}
+
 function routeProfile(r, i) {
   const p = r.prof || [];
   if (p.length < 2) return '';
@@ -579,9 +626,10 @@ function routeProfile(r, i) {
   const steep = xy.slice(1).map((q, k) => ((p[k + 1][1] - p[k][1]) / Math.max(p[k + 1][0] - p[k][0], 1) > 0.25 ? `M${xy[k].join(',')} L${q.join(',')}` : '')).filter(Boolean).join(' ');
   const steepM = p.slice(1).reduce((n, q, k) => n + ((q[1] - p[k][1]) / Math.max(q[0] - p[k][0], 1) > 0.25 ? q[0] - p[k][0] : 0), 0);
   const title = `Høydeprofil: fra ${num(p[0][1])} til ${num(p[p.length - 1][1])} moh over ${num(len / 1000, 1)} km${steepM >= 50 ? `, ca. ${num(Math.round(steepM / 10) * 10)} m brattere enn 25 %` : ''}`;
-  return `<svg class="st-prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}"><polygon class="st-prof-fill st-prof-g${i}" points="0,${H} ${xy.map((x) => x.join(',')).join(' ')} ${W},${H}"/>
+  return `<svg class="st-prof" viewBox="0 0 ${W} ${H}" role="slider" tabindex="0" data-route="${i}" aria-valuemin="0" aria-valuemax="${Math.round(len)}" aria-valuenow="0" aria-label="${esc(title + '. Dra eller bruk piltastene for å se høyde og stigning langs ruta.')}"><polygon class="st-prof-fill st-prof-g${i}" points="0,${H} ${xy.map((x) => x.join(',')).join(' ')} ${W},${H}"/>
     <polyline class="st-prof-line st-prof-g${i}" points="${xy.map((x) => x.join(',')).join(' ')}"/>${steep ? `<path class="st-prof-steep" d="${steep}"/>` : ''}
-    <text x="2" y="${H - 2}" class="st-prof-t">${num(p[0][1])} moh</text><text x="${W - 2}" y="10" text-anchor="end" class="st-prof-t">${num(p[p.length - 1][1])} moh</text></svg>${steepM >= 50 ? `<span class="muted small">Rødt: brattere enn 25 %, ca. ${num(Math.round(steepM / 10) * 10)} m av ruten</span>` : ''}`;
+    <text x="2" y="${H - 2}" class="st-prof-t">${num(p[0][1])} moh</text><text x="${W - 2}" y="10" text-anchor="end" class="st-prof-t">${num(p[p.length - 1][1])} moh</text>
+    <line class="st-prof-cur" x1="0" x2="0" y1="0" y2="${H}" visibility="hidden"/><circle class="st-prof-dot" r="3.5" visibility="hidden"/></svg><span class="st-prof-read small" aria-live="polite"></span>${steepM >= 50 ? `<span class="muted small">Rødt: brattere enn 25 %, ca. ${num(Math.round(steepM / 10) * 10)} m av ruten</span>` : ''}`;
 }
 // Stor vindrose for hele stedet, som på flystedssiden: beste retninger mørk, mulige lys, resten tomme. q: retning → p/m/n
 const bigRose = (q) => {

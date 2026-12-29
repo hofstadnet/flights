@@ -1414,6 +1414,11 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-prof-line.st-prof-g2 { stroke: #E05BFF; }
 .st-prof-fill.st-prof-g2 { fill: #E05BFF; }
 .st-prof-t { font-size: 10px; fill: var(--soft); }
+.st-prof[data-route] { cursor: crosshair; touch-action: pan-y; }
+.st-prof:focus-visible { outline: 2px solid var(--lime, #C8F238); outline-offset: 2px; border-radius: 4px; }
+.st-prof-cur { stroke: var(--text, #fff); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.8; }
+.st-prof-dot { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
+.st-prof-read { display: block; min-height: 1.3em; font-variant-numeric: tabular-nums; }
 .st-no { color: var(--soft); }
 .st-more { font-size: 14px; margin: 2px 0; }
 .st-more summary { cursor: pointer; color: var(--soft); }

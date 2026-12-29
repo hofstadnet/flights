@@ -1117,7 +1117,7 @@ det vurderes på nytt mot beslutning 0004.
      farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
   5. «Start og landing»: hver start med en liten vindrose, kategoriene og teksten, glidet til landing og landingene.
      Resten av teksten om start og landing ligger bak et trykk.
-  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (bratte biter
+  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (dra langs den, eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter
      over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på
      navnet på en rute viser den på kartet.
   7. Alle bildene fra registeret (høyst 8), som åpnes store over siden ved et trykk, og datoene for beskrivelsen.
