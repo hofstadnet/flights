@@ -9,6 +9,8 @@ const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ 
     line: [[61.091, 10.121], [61.1, 10.1]], profile: [[0, 300, 61.091, 10.121, 5], [10, 305, 61.095, 10.111, 5], [20, 712, 61.1, 10.1, 5]] }] };
 const page = (extra = {}) => `<!doctype html><html><body>
 <script type="application/json" id="site-data">${JSON.stringify({ ...data, ...extra.data })}</script>
+<section class="hero"><img class="hero__img" src="/img/t-o-2400-a.jpeg" srcset="/img/t-o-800-a.webp 800w, /img/t-o-1200-a.webp 1200w" alt="">
+<div class="hero__text"><span class="hero__eyebrow">Prøvekommune</span><h1>Testheia</h1><ul class="hero__chips"><li class="hero__status"><a href="#vaer">Vinden nå</a></li> <li>712 moh</li> <li>400 m ned</li> <li>PG</li></ul></div></section>
 ${extra.noLead ? '' : '<div class="lead"><p>Et rolig sted for &laquo;skliturer&raquo; &amp; termikk.</p></div>'}
 <section class="block block--notice"><h2 id="h-hazards">Før du starter</h2>
 <div class="hazard"><strong>Kabel</strong><span>Strømkabel over dalen. <script>alert(1)</script></span></div></section>
@@ -52,6 +54,7 @@ test('leser det nødvendige fra en side', () => {
   assert.deepEqual(r.routes, [{ name: 'fra veien', km: 1.23, up: 412, from: 300, to: 712, walkMin: 40, gpx: '/flysteder/testheia/testheia-route.gpx',
     line: [[61.091, 10.121], [61.095, 10.111], [61.1, 10.1]], prof: [[0, 300], [10, 305], [20, 712]] }]);
   assert.equal(r.landingEle, 120);
+  assert.deepEqual(r.hero, { area: 'Prøvekommune', chips: ['712 moh', '400 m ned', 'PG'], img: '/img/t-o-1200-a.webp' });
   assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, q: null, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, q: 'n', text: 'Ikke egnet.' }]);
   assert.ok(!JSON.stringify(r).includes('<'));
 });

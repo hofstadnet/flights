@@ -17,7 +17,7 @@ import { loadSources, pick } from './sources.js';
 const UA = 'flights.hofstad.net stedsside (+https://flights.hofstad.net/personvern)';
 export const PER_RUN = 20;
 const MAX_AGE = 20 * 3600e3;
-const MAX_PHOTOS = 3;
+const MAX_PHOTOS = 8;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export function siteTextSchema(db) {
@@ -166,14 +166,25 @@ export function parseSitePage(html) {
     .map((x) => ({ label: cut(plain(x[1], 40), 40), text: cut(plain(x[2], 600), 600) })).filter((x) => x.label && x.text).slice(0, 6);
   const gpx = /href="((?:\/[A-Za-z0-9_-]+)*\/?[A-Za-z0-9_-]+\.gpx)"/.exec(html)?.[1] || null;
 
-  const photos = (block(html, 'image-grid')?.html.match(/<a\b[^>]*class="lightbox-link"[^>]*>/gi) || []).map((a) => {
+  // Alle bildene på siden, også de som bare vises i lysboksen der, i samme rekkefølge som der
+  const photos = [...new Set(html.match(/<a\b[^>]*class="lightbox-link"[^>]*>/gi) || [])].sort((a, b) => (+attr(a, 'data-lightbox-index') || 0) - (+attr(b, 'data-lightbox-index') || 0)).map((a) => {
     const set = attr(a, 'data-srcset-webp') || '';
     const src = (set.split(',').map((x) => x.trim().split(/\s+/)).find(([, w]) => w === '800w') || [])[0];
     return { src: /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(src || '') ? src : null, caption: cut(attr(a, 'data-caption'), 80), alt: cut(attr(a, 'data-alt'), 160),
       credit: cut(attr(a, 'data-credit'), 80), license: cut(attr(a, 'data-license'), 40) };
-  }).filter((x) => x.src);
+  }).filter((x, i, l) => x.src && l.findIndex((y) => y.src === x.src) === i);
 
   const routes = parseRoutes(d.routes, html);
+
+  // Toppen av siden: området, nøkkelfaktaene (høyde, høydeforskjell, kategorier, sesong) og oversiktsbildet
+  const heroB = block(html, 'hero');
+  const heroSet = heroB ? attr((/<img\b[^>]*class="hero__img"[^>]*>/.exec(heroB.html) || [''])[0], 'srcset') || '' : '';
+  const heroSrc = (heroSet.split(',').map((x) => x.trim().split(/\s+/)).find(([, w]) => w === '1200w') || [])[0];
+  const hero = heroB ? {
+    area: cut(plain(block(heroB.html, 'hero__eyebrow')?.html, 60), 60),
+    chips: (block(heroB.html, 'hero__chips')?.html.match(/<li>[\s\S]*?<\/li>/gi) || []).map((x) => cut(plain(x, 30), 30)).filter(Boolean).slice(0, 6),
+    img: /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(heroSrc || '') ? heroSrc : null,
+  } : null;
 
   const meta = Object.fromEntries([...html.matchAll(/<dt>(Sist endret|Gjennomgått)<\/dt>\s*<dd>([^<]*)<\/dd>/g)].map((x) => [x[1] === 'Sist endret' ? 'updated' : 'reviewed', (/\d{2}\.\d{2}\.\d{4}/.exec(x[2]) || [])[0] || null]));
   const startIds = [...new Set([...html.matchAll(/start_id=(\d{1,9})/g)].map((x) => x[1]))].slice(0, 10);
@@ -195,6 +206,7 @@ export function parseSitePage(html) {
       route: routes[0]?.line || [],
     },
     routes,
+    hero,
     photos: photos.slice(0, MAX_PHOTOS),
     photosTotal: Math.max(photos.length, +(/Se alle (\d{1,3}) bilder/.exec(html)?.[1] || 0)),
     updated: meta.updated || null,
@@ -272,6 +284,7 @@ export async function siteTextRoutes(path, m, env, url, { json, err }) {
     (text.routes || []).forEach((r, i) => { r.gpx = r.gpx ? 'api/sitetext/gpx?' + new URLSearchParams({ site, n: String(i) }) : null; });
     delete text.access?.gpx;
     text.photos = (text.photos || []).map((p) => ({ ...p, src: 'api/sitetext/img/' + p.src.slice(5) }));
+    if (text.hero?.img) text.hero.img = 'api/sitetext/img/' + text.hero.img.slice(5);
     return json({ text, url: row.url, fetchedAt: row.ok_at }, 200, { 'Cache-Control': 'private, max-age=300' });
   }
   if (path === '/sitetext/gpx') {
