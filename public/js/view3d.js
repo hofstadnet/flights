@@ -1155,7 +1155,7 @@
     };
   }
 
-  // Vingen alene, til modellsiden i vingeregisteret: dreier sakte rundt (ikke ved redusert bevegelse), kan dras rundt
+  // Vingen alene, til modellsiden i vingeregisteret: svinger sakte fram og tilbake (ikke ved redusert bevegelse), kan dras rundt
   // med finger eller mus, og tegnes bare mens den er på skjermen. set() bytter farger uten å lage vingen på nytt.
   function wingPreview(box, wing) {
     const W = () => Math.max(200, box.clientWidth || 320), H = () => Math.round(W() * 0.55);
@@ -1172,14 +1172,15 @@
     const sun = new THREE.DirectionalLight('#ffffff', 0.75); sun.position.set(-1, 2, 1); scene.add(sun);
     const cam = new THREE.PerspectiveCamera(24, W() / H(), 0.1, 100);
     const cache = new Map();
-    let model = null, yaw = 0.7, pitch = 0.42, drag = null, last = 0, raf = 0, seen = true;
+    let model = null, yaw = 0.35, pitch = 0.32, drag = null, last = 0, raf = 0, seen = true, t0 = 0;
+    let base = yaw;
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const build = (w) => {
       if (model) { scene.remove(model); model.traverse((o) => { if (o.material) for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } }); }
       model = gliderModel(1, w, cache); scene.add(model);
     };
     const draw = () => {
-      const r = 3.6, ty = 0.5;
+      const r = 2.75, ty = 0.56;
       cam.position.set(Math.sin(yaw) * Math.cos(pitch) * r, ty + Math.sin(pitch) * r, Math.cos(yaw) * Math.cos(pitch) * r);
       cam.lookAt(0, ty, 0);
       renderer.render(scene, cam);
@@ -1187,7 +1188,7 @@
     const tick = (t) => {
       raf = 0;
       if (!seen) return;
-      if (!drag && !still) yaw += Math.min(50, t - (last || t)) * 0.00025;
+      if (!drag && !still) { t0 += Math.min(50, t - (last || t)); yaw = base + 0.55 * Math.sin(t0 * 0.0005); }
       last = t; draw();
       if (!still || drag) raf = requestAnimationFrame(tick);
     };
@@ -1200,7 +1201,7 @@
       pitch = Math.max(-0.2, Math.min(1.45, drag.pitch + (e.clientY - drag.y) * 0.008));
       if (still) draw();
     });
-    const up = () => { drag = null; last = 0; go(); };
+    const up = () => { if (drag) base = yaw - 0.55 * Math.sin(t0 * 0.0005); drag = null; last = 0; go(); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     const io = new IntersectionObserver((es) => { seen = es.some((x) => x.isIntersecting); if (seen) go(); });
     io.observe(cv);

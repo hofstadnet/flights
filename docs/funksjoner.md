@@ -213,6 +213,9 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
 - **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
   Hver vinge (`#/vinger/<id>`) viser pilotene som flyr den, med størrelse og lenke til pilotsiden. Samme innsyn som
   Klubbpiloter: bare for den som hentet dataene, uten skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
+  Øverst står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
+  (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
+  ved redusert bevegelse), kan dras rundt og tegnes bare mens den er på skjermen. 3D-koden hentes først der.
 - **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
   merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
   med teksten med en gang.
@@ -1047,7 +1050,7 @@ det vurderes på nytt mot beslutning 0004.
 - Vingen kan åpnes der den står (Turer, turen, pilotsiden, Utstyr): navnet lenker til modellen i vingeregisteret
   (`#/vinger/<id>`, Klubb › Vinger), som startsteder og piloter. Egne vinger har modellen fra Utstyr; vingeteksten fra
   kilden kobles på serveren (`GET /api/wings/models?name=`, høyst 50 om gangen, `matchGliders` i `js/app/wings.js`).
-  En tekst som ikke kan kobles, står uten lenke.
+  En tekst som ikke kan kobles, står uten lenke. Lenken har med piloten eller den egne vingen, så modellsiden viser vingen i fargene til den.
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
