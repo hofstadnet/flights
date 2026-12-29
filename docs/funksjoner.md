@@ -758,6 +758,15 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   piltastene spoler (Shift for lengre hopp). På smale skjermer er dette standard, og valget huskes. Med menyene
   synlige går menylinja i én rad, med valgene bak «Visning» når de ikke får plass. Kartet går helt ned til kanten
   i fullskjerm uten menyer på iPhone og iPad.
+- **Turen som film.** «🎬 Film» ved 3D på turen, dagsvisningen, debriefen og Sammenlign turer lager en film av
+  avspillingen (`public/js/app/film.js`). Man velger hvem kameraet følger (turen og de andre som vises i 3D, ikke
+  flere), lengden (30 s til 5 min, fra avgang til landing), formatet (liggende 1920 × 1080, stående 1080 × 1920 for
+  mobil, eller 1280 × 720), om de andre i lufta skal være med (`setSolo` i `view3d.js`) og om navnene skal vises. Bildet
+  tegnes i filmens størrelse uansett skjerm (`startCapture`), med dato og sted øverst, pilot, klokke, høyde og stig
+  nederst til venstre, og krediteringen for kartlaget, terrenget og stedsnavnene fra oppsettet for kildene nederst til
+  høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
+  og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
+  deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
 - **Meny på smal skjerm** (1000 px og smalere): en fast linje nederst har Oversikt, Turer, Logg tur, Dag og «Mer», som
   åpner resten av sidene. Linja skjules når et kart eller 3D fyller skjermen. Øverst står Innstillinger og Logg ut
   alltid ytterst til høyre. Tema, design og personvern ligger under Innstillinger › Konto.
@@ -1403,6 +1412,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `links.js` | Navnene på kildene fra oppsettet, `IN_APP` og lenkene til Været, Konto og kart. |
 | `sites.js`, `wings.js` | Startstedene (registeret og egne) og vingene (eierskap, kobling av vingetekst, 3D). |
 | `layers.js` | Termikkfarger, fullskjerm, luftrom og kartlagene. |
+| `film.js` | Film av avspillingen i 3D til nedlasting. |
 | `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
 | `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
 | `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |

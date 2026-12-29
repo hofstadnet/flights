@@ -10,6 +10,7 @@ import { cleanup, pageToken } from './router.js';
 import { cbx, flightKm, flightTitle, isMine, nameLink, pilotHrefOf, press, siteHrefOf, sortFlights } from './common.js';
 import { COMP_COLORS, EXT_BATCH, LITE3D, aglSpan, kmh, atTime, breathe, compass, firstIdxAt, groundState, liveOthersHtml, mapPool, ready3d, signed } from './flight.js';
 import { flightSiteHref } from './club.js';
+import { filmButton } from './film.js';
 
 // ---------- Dagsvisning: alle turer på en dag, spilt av med felles klokke ----------
 const ME_COLOR = '#9BD11E';
@@ -388,6 +389,23 @@ async function pageDay(date, site, mode = {}) {
     pos: () => cur / Math.max(1, clockPts.length - 1),
     label: () => clkShort(clockPts[cur].t),
     seek: (fr) => setIdx(fr * (clockPts.length - 1)),
+  }));
+  // Film av avspillingen (js/app/film.js): bare pilotene som er valgt i lista
+  const trackOf = (id) => tracks.find((c) => c.on && c.f.id === id)?.points || null;
+  $('.viz .viz-tabs').append(filmButton($('.viz'), {
+    v3d: () => v3d,
+    pilots: () => on().map((c) => ({ id: c.f.id, name: c.me ? Store.me?.name || c.name : c.name })),
+    current: () => $('#follow').value,
+    follow: (id) => followPilot(id),
+    range: (id) => { const p = trackOf(id); return p && p.length ? [p[0].t, p[p.length - 1].t] : null; },
+    seek: (T) => setIdx(firstIdxAt(clockPts, T)),
+    at: (id, T) => atTime(trackOf(id) || [], T),
+    clock: (T) => clk(T),
+    title: () => (cmp ? 'Sammenlign turer' : [fmtDate(date), site ? siteName(site) : ''].filter(Boolean).join(' · ')),
+    names: () => $('#names3')?.checked ?? true,
+    get others() { return on().length > 1; },
+    pause: () => { if (playing) $('#play').click(); },
+    restore: () => { if (v3d && $('#names3')) v3d.setLabels($('#names3').checked); setIdx(cur); },
   }));
   $('#liveo').addEventListener('click', (e) => {
     const d = e.target.closest('[data-follow]'); if (!d) return;
