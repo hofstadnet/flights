@@ -8,6 +8,7 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 |---|---|
 | `npm ci` | Etter kloning og etter endringer i `package-lock.json` |
 | `npm run test:unit` | Etter endringer i `src/` eller `scripts/` |
+| `npm run test:load` | Etter endringer i utregningene for klubbdataene (`src/ext.js`, `src/quality.js` m.fl.): like mye oppdiktet data som i drift, tar 5–8 min. CI kjører den på pull requests som endrer dem |
 | `npm run build && npm run check` | Etter endringer i `public/`, før hver pull request |
 | `npm run build && npm run test:e2e` | Nettlesertestene. Etter endringer i `public/` eller `src/`. CI kjører dem på pull requests som endrer `public/`, `src/`, `tests/e2e/` eller bygget, og publiseringen venter på dem. Første gang: `npx playwright install chromium` |
 | `npm run dev` | For å teste lokalt på http://localhost:4341/ |
@@ -50,6 +51,9 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 - Nye tabeller og kolonner legges i skjemafunksjonene (`addColumn`). Steg som skal kjøres én gang eller leser hele
   tabeller (nye indekser på klubbturene), legges sist i `src/migrate.js` og endres aldri etter at de er kjørt i drift.
   Nye klubbtabeller føres opp i `EXT_TABLES` i både `src/extdb.js` (flyttingen) og `src/backup.js` (sikkerhetskopien).
+- Faste jobber mot klubbdatabasen står over mens bremsen er på (`braking` i `src/worker.js`, `src/brake.js`), og
+  omregninger som kan vente, venter `pace()` mellom bolkene. Nye omregninger tas med i lasttesten (`tests/load/`) og
+  testen av planene (`tests/unit/plans.test.mjs`).
 - Valg som binder siden for lengre tid, får et beslutningsnotat i [docs/decisions/](docs/decisions/README.md). Ta
   nummeret rett før pull requesten lages (høyeste på `main` + 1), fordi flere kan skrive notater samtidig.
   `npm run check` stopper to notater med samme nummer, også i køen.

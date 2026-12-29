@@ -27,6 +27,7 @@ import { marketRoutes, marketJob } from './market.js';
 import { askRoutes, askSchema, askConf, askAllowed, askTrialJob } from './ask.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
+import { braked, noteOverload } from './brake.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
 import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
@@ -640,6 +641,8 @@ async function api(req, env, url) {
   return err(404, 'Ukjent adresse');
 }
 
+// Sekundene bokmerket venter før neste spor når databasen er overbelastet (public/js/app/source.js)
+const RETRY_S = 15;
 async function answer(req, env, url) {
   try { return await api(req, env, url); } catch (e) {
     if (e.status) return err(e.status, e.message);
@@ -648,12 +651,20 @@ async function answer(req, env, url) {
     // Sporings-ID-en fra nettleseren (src/trace.js), så feilkoden på siden kan slås opp i loggene fra statussiden
     const trace = traceFrom(req.headers.get('traceparent'));
     const log = (message, name, status) => logError(message, { 'event.name': name, 'http.route': route, 'http.response.status_code': status, 'error.type': e?.name, 'exception.message': String(e?.message || '').slice(0, 200), ...traceFields(trace) });
-    const withCode = (status, message) => json({ error: message, trace_id: trace.trace_id, code: shortId(trace.trace_id) }, status);
-    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); return withCode(503, 'Databasen er opptatt. Prøv igjen om litt.'); }
+    const withCode = (status, message, headers) => json({ error: message, trace_id: trace.trace_id, code: shortId(trace.trace_id) }, status, headers);
+    // Bremsen (src/brake.js): de tunge jobbene står over en stund, så sidene og bokmerket får databasen
+    if (overloaded(e)) { log('Databasen er opptatt', 'db.overloaded', 503); await noteOverload(env.DB); return withCode(503, 'Databasen er opptatt. Prøv igjen om litt.', { 'Retry-After': String(RETRY_S) }); }
     log('Feil i API', 'api.failed', 500); // ingen innhold fra forespørselen i loggen
     return withCode(500, 'Noe gikk galt');
   }
 }
+
+// En tung jobb mot klubbdatabasen (src/brake.js): står over når databasen nylig var overbelastet, og setter bremsen
+// selv når den møter en overbelastet database
+export const braking = (env, run) => async () => {
+  const wait = await braked(env.DB); if (wait) return wait;
+  try { return await run(); } catch (e) { if (overloaded(e)) await noteOverload(env.DB); throw e; }
+};
 
 const HOURLY = '47 * * * *'; // den andre i wrangler.jsonc går hver sjette time
 const MINUTE = '* * * * *';
@@ -700,14 +711,16 @@ export default {
       else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
       // Ellers: noen klubbspor analyseres (src/trackstats.js), til alle er analysert, og så summene til piloter som har
       // fått nye spor eller analyser (høyst 20 s, src/ext.js refreshStale), så sidene ikke regner dem ut selv
-      else ctx.waitUntil(runJob(env.DB, 'trackstats', async () => {
+      // Begge står over mens bremsen er på (src/brake.js)
+      else ctx.waitUntil(runJob(env.DB, 'trackstats', braking(env, async () => {
         const x = await extDb(env); if (x.moving) return 'venter på flyttingen';
         const r = await trackStatsJob(env, x.db); await refreshStale(x.db); return r;
-      }));
+      })));
       return;
     }
     // Jobbene for klubbdata venter til flyttingen er ferdig, så kopien blir lik
-    const later = (run) => async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : run(x.db); };
+    // og står over mens bremsen er på (src/brake.js)
+    const later = (run) => braking(env, async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : run(x.db); });
     const jobs = [['migrate', () => migrateAll(env)], ['copies', later((db) => markAllCopies(db, 500, env.DB))], ['sums', later((db) => refreshAllSums(db))], ['classes', later((db) => fixClasses(db, 500, env.DB))], ['gzip', () => compressOld(env)], ['raw', () => scrubRaw(env)],
       ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],
       ['forecast', () => forecastJob(env)],

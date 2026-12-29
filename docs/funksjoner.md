@@ -231,7 +231,8 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   Vingene telles opp av `fillGliders` i timesjobben (høyst 400 piloter, venter tre ganger spørretiden mellom bolkene), ikke
   hver gang summene til en pilot regnes ut på nytt (da står de gamle til de er talt opp, `gv` 0). Vingesiden teller opp
   høyst 20 piloter selv når den åpnes. Opptellingen går gjennom turene til piloten én gang (29.12.2026: delspørringene per
-  vingetekst overbelastet klubbdatabasen).
+  vingetekst overbelastet klubbdatabasen). Glidefarten slår opp turene til piloten først og analysene etterpå, ikke alle
+  analysene til eieren (`tests/unit/plans.test.mjs`). Timesjobben stopper når databasen er overbelastet (`src/brake.js`).
   Modellsiden har kortet **Fart gjennom lufta** (anslag): fordelingen av farten på rette glid mellom termikkene (farten
   over bakken med vinden fra termikken trukket fra, `airGlides` i `public/js/analysis.js`, `ga` i analysen av klubbsporene,
   versjon 2), anslått trimfart (toppen i fordelingen), midt 50 % og andelen av glidetiden som trolig er med speed (mer enn

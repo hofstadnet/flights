@@ -1,6 +1,7 @@
 // Flylogg: kilden: klubbpiloter, vingeregisteret og flystedene der.
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
+import { pacer } from '../pace.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
@@ -910,7 +911,7 @@ async function pageSource() {
   let list = [], plan = null;
   const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p>${flRunning() ? '<p class="muted small">La dette vinduet stå på denne siden til hentingen er ferdig. Andre sider åpnes i en ny fane så lenge.</p>' : ''}</section>`; };
   if (!window.opener) { sharedFromOthers(); return; }
-  let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
+  let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], tracksPace = pacer(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
   let clubSites = new Map(), sitesOk = 0, sitesNo = 0, detailsSaved = 0, detailsLeft = 0;
   const clubsDone = [], clubsPrev = [];
   // Gjennomgangen av egne turer er vist (bokmerket sier fra når egne turer er hentet, før klubbene)
@@ -1026,18 +1027,18 @@ async function pageSource() {
       clubQ = clubQ.then(() => put().catch(() => new Promise((r) => setTimeout(r, 5000)).then(put)).then((r) => { if (r.coords) sitesOk++; else sitesNo++; }).catch(() => {}));
       if ((sitesOk + sitesNo) % 10 === 0) show(`Startstedene til klubbene: ${num(sitesOk + sitesNo)} av ${num(clubSites.size)} slått opp${sitesNo ? `, ${num(sitesNo)} uten koordinater` : ''} …`);
     } else if (d.type === 'flylogg-club-track' && /^\d+$/.test(String(d.tripId)) && typeof d.kml === 'string' && d.kml.length < 15e6) {
-      // Fire spor lagres om gangen. Prøver igjen etter en pause hvis serveren ikke svarer (f.eks. omstart). Det som
-      // ikke lagres, hentes ved neste kjøring. Bokmerket får kvittering for hvert spor, og venter når det ligger for
-      // langt foran. Er innloggingen utløpt, stoppes hentingen med beskjed om det.
+      // Opptil fire spor lagres om gangen, og bare ett med lengre pauser når databasen er overbelastet (public/js/pace.js).
+      // Det som ikke lagres, hentes ved neste kjøring. Bokmerket får kvittering for hvert spor, og venter når det ligger
+      // for langt foran. Er innloggingen utløpt, stoppes hentingen med beskjed om det.
       const put = () => Store.ext.putTrack(String(d.tripId), d.kml);
       const p = (async () => {
-        while (clubActive >= 4) await new Promise((r) => clubWait.push(r));
+        while (clubActive >= tracksPace.limit) await new Promise((r) => clubWait.push(r));
         clubActive++;
-        try { await put().catch((e) => { if (e.status === 401) throw e; return new Promise((r) => setTimeout(r, 5000)).then(put); }); clubSaved++; }
+        try { await tracksPace.run(put); clubSaved++; }
         catch (e) {
           clubFail++;
           if (e.status === 401) window.opener?.postMessage({ type: 'flylogg-error', message: 'Innloggingen i flyloggen er utløpt. Last flyloggen på nytt, logg inn og kjør bokmerket igjen.' }, FL);
-        } finally { clubActive--; clubWait.shift()?.(); }
+        } finally { clubActive--; for (let i = clubActive; i < tracksPace.limit && clubWait.length; i++) clubWait.shift()(); }
         window.opener?.postMessage({ type: 'flylogg-club-saved', n: clubSaved + clubFail }, FL);
       })();
       clubP.add(p); p.finally(() => clubP.delete(p));
