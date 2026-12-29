@@ -1511,3 +1511,9 @@ details.hn-fold { overflow-x: auto; }
 .wcol[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; font-weight: 600; }
 .wsw { display: inline-flex; border-radius: 4px; overflow: hidden; border: 1px solid rgba(0,0,0,.15); }
 .wsw i { display: block; width: 9px; height: 14px; }
+
+/* Spør om turene (Søk, public/js/app/search.js) og turene fra svaret på Kart (#/kart?t=…) */
+.ask .ask-form { display: flex; gap: 8px; margin: 8px 0; }
+.ask .ask-form input { flex: 1; min-width: 0; }
+.ask .ask-text { font-size: 1.05em; margin: 12px 0 4px; }
+.kart-pinned { margin: 8px 0; }

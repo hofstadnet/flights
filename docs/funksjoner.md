@@ -421,6 +421,35 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
   Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `search_sites`, `get_track`.
 - Ikke ennå: OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
 
+## Spør om turene
+
+`src/ask.js`, [beslutning 0042](decisions/0042-sporsmal-om-turene.md). En prøve, bare for eieren: et felt øverst på Søk
+(`#/sok`) der piloten spør i vanlig tekst, f.eks. «lengste tur med speedvinge» eller «turene fra A til B».
+
+- En språkmodell tolker spørsmålet og velger mellom faste, lesende oppslag (`find_place`, `find_flights`, `flight_stats`)
+  med parametere, aldri SQL. Den avslutter med `answer` (tekst, hvilket oppslag som skal vises, og om kartet er ønsket).
+  Høyst fem runder per spørsmål.
+- Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`) og hva som er brukt (filtre og sortering) kommer fra
+  oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers står det
+  «Fant N turer. Se tabellen.». Teksten er merket som skrevet av KI.
+- «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt. «Fra A til B» er startsted A og
+  innom B: sporet har vært innen 1 km av B, også når turen landet der. Det sjekkes bare på egne turer med spor, høyst
+  80 spor per spørsmål, og bare de som kunne ha nådd stedet (lengste avstand fra start). Turer uten spor teller i
+  antall og flytid, men har ingen distanse og er ikke med når det sorteres på den.
+- Turene er de samme som piloten ellers ser: egne (standard), eller med «alle» også delte turer og klubbturene for
+  eieren og dem med `clubflights`. Modellen får dato, sted, landing, vinge, gren og tall, aldri notater eller navn på
+  andre piloter (de heter P1, P2 …, og navnene settes inn av koden etterpå).
+- «Vis sporene på kartet» åpner Kart med bare turene fra svaret (`#/kart?t=<id>,…`, høyst 60 egne turer med spor), med
+  sporene uansett zoom.
+- Oppsett i `app_kv` `ask` (valgfritt, JSON): `models` (første brukes, standard `claude-haiku-5-5`, så
+  `claude-sonnet-5-6`), `effort` (standard `low`), `max_month` (tak for spørsmål i måneden, standard 300), `audience`
+  (`off`, `owner` standard, `all`) og `nok_per_usd` (for anslaget, standard 11). Nøkkelen er hemmeligheten `ASK_KEY`.
+  Uten den er feltet borte.
+- Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`. Under
+  hvert svar står modellen, tokens og et anslag i øre. Selve spørsmålene lagres og logges ikke.
+- Prøve uten siden: legg `{ "questions": [...], "models": [...] }` i `app_kv` `ask_trial`. Jobben `ask` (hvert femte
+  minutt, bare med nøkkelen) stiller dem som eieren, sletter raden og legger svarene i `ask_trial_result`.
+
 ## Flystedsdatabase fra kilden
 
 Bokmerket for kilden kan også hente alle startstedene i de landene du har fløyet i (og Norge), eller i alle land.
@@ -1028,6 +1057,8 @@ det vurderes på nytt mot beslutning 0004.
   ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
   rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
   (`?vis=mine&ar=2026&omrade=norge`, bare det som avviker fra standard).
+- Med `?t=<id>,…` (fra «Spør om turene», høyst 60) viser Kart bare de turene, med sporene uansett zoom, og valgene er
+  låst til «Vis alle turer» tas.
 - Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per
   tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
   og luftrom er lag som kan slås på.

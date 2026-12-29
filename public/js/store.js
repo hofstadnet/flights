@@ -317,6 +317,8 @@
         return out;
       },
     },
+    // «Spør om turene» (src/ask.js): ett spørsmål, svaret med treffene fra databasen
+    ask: (q) => call('POST', '/ask', { q }),
     // Startretningene per sted i registeret (GET /sitetext/sectors): [{ id, sectors: [{ from, to, quality }] }]
     siteSectors: () => call('GET', '/sitetext/sectors'),
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
