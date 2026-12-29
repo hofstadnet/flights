@@ -1358,7 +1358,8 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 body > [data-hn-top]:empty, .shell > [data-hn-nav]:empty { display: none; }
 /* Forsiden med det felles toppfeltet: det gamle toppfeltet skjules, og innholdet får ikke plass til en sidemeny.
    Forsiden bruker klassene fra fellespakken (hn-pub, hn-hero, hn-feature …). Stilene for .pub* over står i :where(), så
-   pakken vinner når den er lastet, og de er reserven når Konto ikke svarer. */
+   pakken vinner når den er lastet, og de er reserven når Konto ikke svarer. Innloggingskortet (hn-login med hn-sso og
+   hn-login-note) og kortene under helten styles av pakken, så de er like på alle delene. */
 body.hn-shell .pub-top { display: none; }
 /* Toppfeltet tar høyde, så bunnlinja på forsiden skal fortsatt komme innen skjermen */
 body.hn-shell .pub { min-height: calc(100vh - var(--hn-top-h, 56px)); }
