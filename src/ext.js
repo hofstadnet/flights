@@ -349,13 +349,14 @@ function cleanFlight(f) {
   };
 }
 
+const years = (t) => { try { const a = JSON.parse(t || '[]'); return Array.isArray(a) ? a.filter((y) => Number.isInteger(y)) : []; } catch { return []; } };
 // Klubbene eieren kjenner fra kilden: id → navn, klubben i klubbregisteret og kortnavn
 export async function clubNames(db, owner) {
-  const { results } = await db.prepare('SELECT id, country_id, name, members, harvest, last_run, prev_run FROM ext_clubs WHERE owner = ?').bind(owner).all();
+  const { results } = await db.prepare('SELECT id, country_id, name, members, harvest, last_run, prev_run, years_done FROM ext_clubs WHERE owner = ?').bind(owner).all();
   const names = results.map((r) => r.name || '');
   return new Map(results.map((r) => {
     const reg = r.name ? regMatch(r.name, names) : null;
-    return [r.id, { id: r.id, countryId: r.country_id, name: r.name, members: r.members, harvest: !!r.harvest, lastRun: r.last_run, prevRun: r.prev_run ?? null,
+    return [r.id, { id: r.id, countryId: r.country_id, name: r.name, members: r.members, harvest: !!r.harvest, lastRun: r.last_run, prevRun: r.prev_run ?? null, yearsDone: years(r.years_done),
       reg: reg ? reg.id : null, short: reg ? regShort(reg) : shortFor(r.name || 'Klubb') }];
   }));
 }

@@ -104,7 +104,7 @@ async function fakeSource(route) {
   if (a === '25') return html(CATALOGUE);
   if (a === '26' && CLUBS[q.get('club_id')]) return html(clubPage(q.get('club_id')));
   if (a === '28' && PILOTS.includes(q.get('user_id'))) return html(pilotPage(q.get('user_id'), PILOTS.indexOf(q.get('user_id'))));
-  if (a === '43' && LISTS[`${q.get('club_id')}:${q.get('year')}`]) return html(list(`Turkilde - ${CLUBS[q.get('club_id')][0]}`, LISTS[`${q.get('club_id')}:${q.get('year')}`]));
+  if (a === '43' && CLUBS[q.get('club_id')]) return html(list(`Turkilde - ${CLUBS[q.get('club_id')][0]}`, LISTS[`${q.get('club_id')}:${q.get('year')}`] || []));
   if (a === '42' && q.get('start_id') === '5001') return html(START_PAGE);
   return route.fulfill({ status: 404, body: '' });
 }
@@ -183,8 +183,10 @@ test('bokmerket henter turer, klubber, startsteder og spor, med høyst tre fores
   // Hver pilot hentes én gang, også den som er med i begge klubbene, og min egen turliste hentes aldri
   for (const u of PILOTS) expect(count(new RegExp(`a=28&user_id=${u}(&|$)`)), `pilot ${u}`).toBe(1);
   expect(count(new RegExp(`user_id=${ME}&a=28|a=28&user_id=${ME}`))).toBe(0);
-  // Første gang: turlistene for i år og i fjor for begge klubbene, og startstedssiden for dagen min
-  expect(count(/a=43&year=/)).toBe(4);
+  // Første gang: turlistene for i år og i fjor for begge klubbene, de 14 årene før det (hentes på nytt én gang, så startsteder
+  // som bare er tekst kommer med), og startstedssiden for dagen min
+  await expect.poll(() => count(/a=43&year=/), { timeout: 60_000 }).toBe(2 * 16);
+  expect(count(new RegExp(`a=43&year=${YY - 15}(&|$)`))).toBe(2);
   expect(count(/a=42&/)).toBe(1);
   // Alle sporene til klubbene og piloten på startstedet, og sporet mitt
   expect(count(/rqtid=19/)).toBe(TRACKS.size + 1);
@@ -216,6 +218,11 @@ test('neste kjøring henter bare det som er nytt, og skriver ingenting på nytt'
   // Fjorårets turliste hentes hver gang i januar–mars, ellers når den er eldre enn en uke
   expect(count(new RegExp(`a=43&year=${YY}(&|$)`))).toBe(2);
   expect(count(new RegExp(`a=43&year=${YY - 1}(&|$)`))).toBe(new Date().getMonth() < 3 ? 2 : 0);
+  // og de neste 15 eldre årene, mens årene som er hentet på nytt alt, ikke hentes igjen
+  expect(count(new RegExp(`a=43&year=${YY - 2}(&|$)`))).toBe(0);
+  expect(count(new RegExp(`a=43&year=${YY - 16}(&|$)`))).toBe(2);
+  expect(count(new RegExp(`a=43&year=${YY - 30}(&|$)`))).toBe(2);
+  expect(count(/a=43&year=/)).toBe(2 * 16 + (new Date().getMonth() < 3 ? 2 : 0));
   await expect(popup.locator('#toast')).toContainText('0 nye eller endrede turer og 0 spor lagret');
   expect(problems).toEqual([]);
   await popup.close();
