@@ -17,7 +17,7 @@ import { loadSources, pick } from './sources.js';
 const UA = 'flights.hofstad.net stedsside (+https://flights.hofstad.net/personvern)';
 export const PER_RUN = 20;
 const MAX_AGE = 20 * 3600e3;
-const MAX_PHOTOS = 3;
+const MAX_PHOTOS = 8;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export function siteTextSchema(db) {
@@ -79,6 +79,43 @@ function sectionAfter(html, id) {
 }
 const dirsOf = (list) => (Array.isArray(list) ? list.filter((d) => DIRS.includes(d)) : []);
 
+// Jevnt utvalg av høyst max elementer, alltid med det første og det siste
+const thin = (list, max) => (list.length <= max ? list : Array.from({ length: max }, (_, i) => list[Math.round((i * (list.length - 1)) / (max - 1))]));
+const GPX_RE = /^(?:\/[A-Za-z0-9_-]+)*\/[A-Za-z0-9_-]+\.gpx$/;
+/**
+ * Gangrutene fra parkeringen til start (høyst 3). Linjen tas fra høydeprofilen når den har flere punkter enn den
+ * forenklede linjen (profilen har et punkt hver 10. meter, linjen kan være kortet ned til noen få). Lengde, høydemeter
+ * og gangtid kommer fra registeret; høydemeter regnes fra profilen når de mangler.
+ */
+export function parseRoutes(list, html = '') {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 3).map((r) => {
+    if (!r || typeof r !== 'object') return null;
+    const prof = (Array.isArray(r.profile) ? r.profile : []).filter((p) => Array.isArray(p) && num(p[0]) != null && num(p[1]) != null);
+    const fromProf = prof.map((p) => coord({ lat: p[2], lon: p[3] })).filter(Boolean);
+    const fromLine = (Array.isArray(r.line) ? r.line : []).map((p) => Array.isArray(p) && coord({ lat: p[0], lon: p[1] })).filter(Boolean);
+    const line = thin(fromProf.length > fromLine.length ? fromProf : fromLine, 300).map((p) => [p.lat, p.lon]);
+    if (line.length < 2) return null;
+    let up = num(r.elevationGain);
+    if (up == null && prof.length > 1) up = prof.reduce((s, p, i) => s + (i && p[1] > prof[i - 1][1] ? p[1] - prof[i - 1][1] : 0), 0);
+    const round = (v, d = 0) => (v == null ? null : +(+v).toFixed(d));
+    const file = typeof r.url === 'string' && GPX_RE.test(r.url) ? r.url
+      : typeof r.file === 'string' && /^[A-Za-z0-9_-]+\.gpx$/.test(r.file) ? (new RegExp(`href="((?:\\/[A-Za-z0-9_-]+)*\\/${r.file.replace('.', '\\.')})"`).exec(html)?.[1] || null) : null;
+    return {
+      name: cut(r.name, 60),
+      km: round(num(r.lengthKm), 2),
+      up: round(up),
+      from: round(num(r.fromMasl)),
+      to: round(num(r.toMasl)),
+      walkMin: num(r.walkTimeMin) > 0 && num(r.walkTimeMin) < 600 ? Math.round(num(r.walkTimeMin)) : null,
+      gpx: file,
+      line,
+      // Høydeprofilen: [meter fra start, moh], høyst 120 punkter
+      prof: thin(prof, 120).map((p) => [Math.round(p[0]), round(p[1])]),
+    };
+  }).filter(Boolean);
+}
+
 /**
  * Det mest nødvendige fra én side i registeret, eller { error } når oppbygningen ikke er som ventet.
  * Kaster aldri. Bare tekst og tall, ingen HTML.
@@ -129,12 +166,25 @@ export function parseSitePage(html) {
     .map((x) => ({ label: cut(plain(x[1], 40), 40), text: cut(plain(x[2], 600), 600) })).filter((x) => x.label && x.text).slice(0, 6);
   const gpx = /href="((?:\/[A-Za-z0-9_-]+)*\/?[A-Za-z0-9_-]+\.gpx)"/.exec(html)?.[1] || null;
 
-  const photos = (block(html, 'image-grid')?.html.match(/<a\b[^>]*class="lightbox-link"[^>]*>/gi) || []).map((a) => {
+  // Alle bildene på siden, også de som bare vises i lysboksen der, i samme rekkefølge som der
+  const photos = [...new Set(html.match(/<a\b[^>]*class="lightbox-link"[^>]*>/gi) || [])].sort((a, b) => (+attr(a, 'data-lightbox-index') || 0) - (+attr(b, 'data-lightbox-index') || 0)).map((a) => {
     const set = attr(a, 'data-srcset-webp') || '';
     const src = (set.split(',').map((x) => x.trim().split(/\s+/)).find(([, w]) => w === '800w') || [])[0];
     return { src: /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(src || '') ? src : null, caption: cut(attr(a, 'data-caption'), 80), alt: cut(attr(a, 'data-alt'), 160),
       credit: cut(attr(a, 'data-credit'), 80), license: cut(attr(a, 'data-license'), 40) };
-  }).filter((x) => x.src);
+  }).filter((x, i, l) => x.src && l.findIndex((y) => y.src === x.src) === i);
+
+  const routes = parseRoutes(d.routes, html);
+
+  // Toppen av siden: området, nøkkelfaktaene (høyde, høydeforskjell, kategorier, sesong) og oversiktsbildet
+  const heroB = block(html, 'hero');
+  const heroSet = heroB ? attr((/<img\b[^>]*class="hero__img"[^>]*>/.exec(heroB.html) || [''])[0], 'srcset') || '' : '';
+  const heroSrc = (heroSet.split(',').map((x) => x.trim().split(/\s+/)).find(([, w]) => w === '1200w') || [])[0];
+  const hero = heroB ? {
+    area: cut(plain(block(heroB.html, 'hero__eyebrow')?.html, 60), 60),
+    chips: (block(heroB.html, 'hero__chips')?.html.match(/<li>[\s\S]*?<\/li>/gi) || []).map((x) => cut(plain(x, 30), 30)).filter(Boolean).slice(0, 6),
+    img: /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(heroSrc || '') ? heroSrc : null,
+  } : null;
 
   const meta = Object.fromEntries([...html.matchAll(/<dt>(Sist endret|Gjennomgått)<\/dt>\s*<dd>([^<]*)<\/dd>/g)].map((x) => [x[1] === 'Sist endret' ? 'updated' : 'reviewed', (/\d{2}\.\d{2}\.\d{4}/.exec(x[2]) || [])[0] || null]));
   const startIds = [...new Set([...html.matchAll(/start_id=(\d{1,9})/g)].map((x) => x[1]))].slice(0, 10);
@@ -152,8 +202,11 @@ export function parseSitePage(html) {
         ok: !unfit.has(dirsOf(l.directions).join(' ')), q: quality.get(dirsOf(l.directions).join(' ')) || null, text: cut(l.text, 800) })).filter((x) => x.dirs.length).slice(0, 12),
       landings: (d.landings || []).map((l) => ({ ...coord(l), name: cut(l.name, 60), main: !!l.primary })).filter((x) => x.lat).slice(0, 8),
       parking: (d.parking || []).map((l) => ({ ...coord(l), name: cut(l.name, 60) })).filter((x) => x.lat).slice(0, 4),
-      route: (d.routes || [])[0]?.line?.map((p) => coord({ lat: p[0], lon: p[1] })).filter(Boolean).map((p) => [p.lat, p.lon]).slice(0, 400) || [],
+      // Den første gangruten som linje, for sider som er lagret før routes kom (bruk routes)
+      route: routes[0]?.line || [],
     },
+    routes,
+    hero,
     photos: photos.slice(0, MAX_PHOTOS),
     photosTotal: Math.max(photos.length, +(/Se alle (\d{1,3}) bilder/.exec(html)?.[1] || 0)),
     updated: meta.updated || null,
@@ -227,8 +280,23 @@ export async function siteTextRoutes(path, m, env, url, { json, err }) {
     if (!row || !row.data) return json({ text: null }, 200, { 'Cache-Control': 'private, max-age=300' });
     const text = JSON.parse(row.data);
     if (text.access?.gpx) text.access.gpx = new URL(text.access.gpx, row.url).href;
+    // GPX-filene lastes ned gjennom Workeren, så siden ikke lenker ut til registeret
+    (text.routes || []).forEach((r, i) => { r.gpx = r.gpx ? 'api/sitetext/gpx?' + new URLSearchParams({ site, n: String(i) }) : null; });
+    delete text.access?.gpx;
     text.photos = (text.photos || []).map((p) => ({ ...p, src: 'api/sitetext/img/' + p.src.slice(5) }));
+    if (text.hero?.img) text.hero.img = 'api/sitetext/img/' + text.hero.img.slice(5);
     return json({ text, url: row.url, fetchedAt: row.ok_at }, 200, { 'Cache-Control': 'private, max-age=300' });
+  }
+  if (path === '/sitetext/gpx') {
+    const site = String(url.searchParams.get('site') || '').slice(0, 80), n = +url.searchParams.get('n') || 0;
+    const row = site ? await env.DB.prepare('SELECT url, data FROM site_texts WHERE site = ?1').bind(site).first().catch(() => null) : null;
+    const file = row?.data ? JSON.parse(row.data).routes?.[n]?.gpx : null;
+    if (!file || !GPX_RE.test(file)) return err(404, 'Ukjent gangrute');
+    const r = await fetchOut(new URL(file, row.url).href, { headers: { 'User-Agent': UA, Accept: 'application/gpx+xml' } }, { ms: 10e3 });
+    const body = r.ok ? await r.text() : '';
+    if (!/^\s*(<\?xml[^>]*>\s*)?<gpx\b/.test(body) || body.length > 2e6) return err(404, 'Ukjent gangrute');
+    const name = (site + (n ? '-' + (n + 1) : '') + '-gangrute.gpx').replace(/[^A-Za-z0-9_.-]/g, '');
+    return new Response(body, { headers: { 'Content-Type': 'application/gpx+xml', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
   }
   const im = /^\/sitetext\/img\/([A-Za-z0-9_-]{1,120}\.webp)$/.exec(path);
   if (im) {

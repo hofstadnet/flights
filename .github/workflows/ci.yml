@@ -322,9 +322,11 @@ jobs:
           OWNER_ID: ${{ secrets.OWNER_ID }}
           OWNER_NAME: ${{ secrets.OWNER_NAME }}
           TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          # Nøkkelen til «Spør om turene» (src/ask.js). Valgfri: uten den er spørsmålene av.
+          ASK_KEY: ${{ secrets.ASK_KEY }}
         run: |
           set -o pipefail
-          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY}))' \
+          node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY,...(e.ASK_KEY?{ASK_KEY:e.ASK_KEY}:{})}))' \
             | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin --tag "$(node scripts/rollback-check.mjs --tag)"
 
       # Når utløper publiseringstokenet? Bare antall dager går videre til jobben token. Tokenet sendes til curl på stdin,

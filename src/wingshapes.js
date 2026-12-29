@@ -23,6 +23,7 @@
 //
 // Nye modeller: legg dem inn her, med kilde. Tester: tests/unit/wingshapes.test.mjs.
 import { matchGlider, modelById } from './wings.js';
+import { figureFromName } from './firstnames.js';
 
 // Mønstre som flere modeller deler
 export const PATTERNS = {
@@ -196,11 +197,17 @@ export const PATTERNS = {
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [0.965, 1.01] },
   ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
-  flags: [
+  // Maestro 3 Light: som flags, og en strek i aksentfargen langs bakre del av undersiden
+  flags3: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
     { t: 'poly', z: 1, p: [[0.66, 0], [0.74, 0], [0.74, 0.16], [0.71, 0.24], [0.66, 0.3]] },
     { t: 'poly', z: 1, p: [[0.81, 0], [0.88, 0], [0.88, 0.16], [0.85, 0.24], [0.81, 0.3]] },
+    { t: 'box', s: 'b', z: 1, a: [-0.01, 1.01], v: [0.86, 0.92] },
   ],
+  flags: [
+    { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
+    { t: 'poly', z: 1, p: [[0.66, 0], [0.74, 0], [0.74, 0.16], [0.71, 0.24], [0.66, 0.3]] },
+    { t: 'poly', z: 1, p: [[0.81, 0], [0.88, 0], [0.88, 0.16], [0.85, 0.24], [0.81, 0.3]] },  ],
 };
 
 const OZ = 'https://flyozone.com/paragliders/products/gliders/';
@@ -236,7 +243,7 @@ export const SHAPES = {
     colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'phi.maestro-3-light': {
-    cells: 76, def: '21', design: 'flags', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
+    cells: 76, def: '21', design: 'flags3', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
     sizes: { 17: [19.51, 10.5, 8.38, 2.32, 6.44, 0.48], 18: [20.57, 10.78, 8.6, 2.4, 6.61, 0.54], 19: [21.75, 11.08, 8.77, 2.45, 6.56, 0.51],
       21: [24.12, 11.67, 9.24, 2.58, 6.91, 0.53], 22: [25.29, 11.95, 9.46, 2.65, 7.08, 0.55], 23: [26.4, 12.21, 9.67, 2.7, 7.23, 0.56],
       24: [27.94, 12.56, 9.95, 2.78, 7.44, 0.58], 25: [29.53, 12.91, 10.22, 2.86, 7.64, 0.59] },
@@ -244,7 +251,7 @@ export const SHAPES = {
       { n: 'petrol/orange', c: ['#1494DC', '#FF6A00'], u: '#FF6A00' },
       { n: 'orange/petrol', c: ['#FF6A00', '#1494DC'], u: '#1494DC' },
       { n: 'lilak/petrol', c: ['#C716A8', '#FFFFFF'], u: '#1494DC' },
-      { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#C716A8' },
+      { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#F4F4F4' },
     ],
   },
   'phi.sola-ul': {
@@ -1001,7 +1008,18 @@ export function harnessFor(cls, pick = null, area = null) {
   if (cls === 'S' || cls === 'M' || (area && area <= 18)) return 'light';
   return cls === 'A' ? 'open' : 'pod';
 }
-export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null, harness = null } = {}) {
+// Figuren i 3D: '' nøytral, 'f' kvinne, 'm' mann. Bare et valg av figur, ikke opplysninger om personen. Valget lagres
+// som 'f', 'm' eller 'n' (nøytral med vilje); uten valg foreslås figuren ut fra fornavnet (figureFor).
+export const FIGURES = ['', 'f', 'm'];
+export const cleanFigure = (x) => (FIGURES.includes(x) ? x : '');
+export const cleanFigureChoice = (x) => (['f', 'm', 'n'].includes(x) ? x : '');
+export const figureFor = (choice, name) => (choice === 'n' ? '' : cleanFigure(choice) || figureFromName(name));
+/** Figurene eieren har valgt for klubbpilotene (app_kv «pilots:figure3d»: { pilot: 'f' | 'm' }). */
+export async function pilotFigures(main) {
+  const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'pilots:figure3d'").first().catch(() => null);
+  try { return r ? JSON.parse(r.value) : {}; } catch { return {}; }
+}
+export function shapeFor(text, { fix = null, pick = null, model: mid = null, size: pickSize = null, harness = null, figure = '' } = {}) {
   const g0 = matchGlider(text, fix), g = pickSize ? { ...g0, size: String(pickSize) } : g0;
   // Valgt modell fra Utstyr går foran koblingen av teksten. Størrelsen leses fortsatt av teksten.
   const m = mid && modelById(mid) ? { id: mid, size: g.size || null } : g;
@@ -1010,7 +1028,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null, siz
   const name = model ? `${model.brand} ${model.model}` : '';
   if (!s) {
     const [dims, cells] = (model && CLASS_SHAPE[model.cls]) || DEFAULT;
-    return { id: m.id || null, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, dims[0]), size: m.size || null, known: false, dims, cells, minChord: null, pattern: [], colors: [NEUTRAL], color: own(pick) || NEUTRAL, colorSrc: own(pick) ? 'egen' : 'ingen' };
+    return { id: m.id || null, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, dims[0]), figure: cleanFigure(figure), size: m.size || null, known: false, dims, cells, minChord: null, pattern: [], colors: [NEUTRAL], color: own(pick) || NEUTRAL, colorSrc: own(pick) ? 'egen' : 'ingen' };
   }
   const keys = Object.keys(s.sizes || {});
   const size = keys.find((k) => norm(k) === norm(m.size)) || s.def;
@@ -1020,7 +1038,7 @@ export function shapeFor(text, { fix = null, pick = null, model: mid = null, siz
   const named = (s.colors || []).find((c) => raw.includes(c.n.toLowerCase()));
   const picked = typeof pick === 'string' ? (s.colors || []).find((c) => c.n.toLowerCase() === pick.toLowerCase()) : own(pick);
   return {
-    id: m.id, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, d[0]), size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
+    id: m.id, name, cls: model?.cls || '', harness: harnessFor(model?.cls, harness, d[0]), figure: cleanFigure(figure), size: keys.length ? size : m.size || null, sizes: keys, known: !!(s.sizes || {})[size], dims: [d[0], d[1], d[2] ?? null, d[3] ?? null, d[4] ?? null], cells: s.cells || ((model && CLASS_SHAPE[model.cls]) || DEFAULT)[1], minChord: d[5] ?? null,
     pattern: s.pattern || PATTERNS[s.design] || [], colors: s.colors?.length ? s.colors : [NEUTRAL], color: picked || named || s.colors?.[0] || NEUTRAL, src: s.src,
     colorSrc: picked ? 'egen' : named ? 'navn' : s.colors?.length ? 'standard' : 'ingen',
   };

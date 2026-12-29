@@ -1,13 +1,16 @@
 // Teksten om flystedene fra startstedsregisteret (src/sitetext.js). Oppdiktede steder og adresser på example.invalid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, PER_RUN } from '../../src/sitetext.js';
+import { parseRoutes, parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, PER_RUN } from '../../src/sitetext.js';
 
 const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], categories: ['PG'], text: 'Fra toppen.', lat: 61.10012, lon: 10.10034 }, { directions: ['N'], categories: null, text: 'Ikke egnet.' }],
   landings: [{ name: 'Jordet', lat: 61.09, lon: 10.12, primary: true }], parking: [{ name: 'Parkering', lat: 61.091, lon: 10.121 }],
-  routes: [{ line: [[61.091, 10.121], [61.1, 10.1]] }] };
+  routes: [{ file: 'testheia-route.gpx', name: 'fra veien', lengthKm: 1.234, elevationGain: 412.4, fromMasl: 300, toMasl: 712, walkTimeMin: 40,
+    line: [[61.091, 10.121], [61.1, 10.1]], profile: [[0, 300, 61.091, 10.121, 5], [10, 305, 61.095, 10.111, 5], [20, 712, 61.1, 10.1, 5]] }] };
 const page = (extra = {}) => `<!doctype html><html><body>
 <script type="application/json" id="site-data">${JSON.stringify({ ...data, ...extra.data })}</script>
+<section class="hero"><img class="hero__img" src="/img/t-o-2400-a.jpeg" srcset="/img/t-o-800-a.webp 800w, /img/t-o-1200-a.webp 1200w" alt="">
+<div class="hero__text"><span class="hero__eyebrow">Prøvekommune</span><h1>Testheia</h1><ul class="hero__chips"><li class="hero__status"><a href="#vaer">Vinden nå</a></li> <li>712 moh</li> <li>400 m ned</li> <li>PG</li></ul></div></section>
 ${extra.noLead ? '' : '<div class="lead"><p>Et rolig sted for &laquo;skliturer&raquo; &amp; termikk.</p></div>'}
 <section class="block block--notice"><h2 id="h-hazards">Før du starter</h2>
 <div class="hazard"><strong>Kabel</strong><span>Strømkabel over dalen. <script>alert(1)</script></span></div></section>
@@ -47,8 +50,11 @@ test('leser det nødvendige fra en side', () => {
   assert.equal(r.updated, '01.02.2026');
   assert.equal(r.reviewed, '03.01.2026');
   assert.deepEqual(r.startIds, ['4242']);
-  assert.equal(r.points.route.length, 2);
+  assert.equal(r.points.route.length, 3);
+  assert.deepEqual(r.routes, [{ name: 'fra veien', km: 1.23, up: 412, from: 300, to: 712, walkMin: 40, gpx: '/flysteder/testheia/testheia-route.gpx',
+    line: [[61.091, 10.121], [61.095, 10.111], [61.1, 10.1]], prof: [[0, 300], [10, 305], [20, 712]] }]);
   assert.equal(r.landingEle, 120);
+  assert.deepEqual(r.hero, { area: 'Prøvekommune', chips: ['712 moh', '400 m ned', 'PG'], img: '/img/t-o-1200-a.webp' });
   assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, q: null, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, q: 'n', text: 'Ikke egnet.' }]);
   assert.ok(!JSON.stringify(r).includes('<'));
 });
@@ -105,7 +111,20 @@ test('jobben henter rolig, beholder siste gode tekst og feiler når oppbygningen
   assert.equal(DB.rows.get('s0').error, 'stedsdataene mangler');
 });
 
-test('API-et gir teksten med bildene gjennom Workeren og GPX som full adresse', async () => {
+test('gangrutene: linjen fra profilen når den er lengre, høyst 3 ruter og 300 punkter, høydemeter fra profilen', () => {
+  const long = Array.from({ length: 1000 }, (_, i) => [i * 10, 100 + (i % 2 ? 1 : 0) + i * 0.5, 61 + i * 1e-4, 10]);
+  const r = parseRoutes([{ line: [[61, 10], [61.1, 10]], profile: long, url: '/flysteder/x/x-route.gpx' }, { line: [[61, 10]] }, null, { line: [[1, 2], [3, 4]] }, { line: [[5, 6], [7, 8]] }]);
+  assert.equal(r.length, 1); // en rute med ett punkt og null blir borte; bare de tre første ses på
+  assert.equal(r[0].line.length, 300);
+  assert.deepEqual(r[0].line.at(-1), [61.0999, 10]);
+  assert.equal(r[0].prof.length, 120);
+  assert.equal(r[0].up, 750); // annenhvert steg går 1,5 m opp, de andre 0,5 m ned
+  assert.equal(r[0].gpx, '/flysteder/x/x-route.gpx');
+  assert.equal(parseRoutes([{ line: [[61, 10], [62, 10]], url: 'https://annet.example.invalid/x.gpx' }])[0].gpx, null);
+  assert.deepEqual(parseRoutes('x'), []);
+});
+
+test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () => {
   const DB = fakeDb(), env = { DB, SOURCES: cfg(1) };
   await siteTextJob(env, { now: 1e12, fetcher: async () => new Response(page()) });
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status });
@@ -113,7 +132,22 @@ test('API-et gir teksten med bildene gjennom Workeren og GPX som full adresse', 
   const res = await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=s0'), { json, err });
   const j = await res.json();
   assert.equal(j.text.photos[0].src, 'api/sitetext/img/t-1-800-a.webp');
-  assert.equal(j.text.access.gpx, 'https://reg.example.invalid/flysteder/testheia/testheia-route.gpx');
+  assert.equal(j.text.access.gpx, undefined);
+  assert.equal(j.text.routes[0].gpx, 'api/sitetext/gpx?site=s0&n=0');
+  assert.ok(!JSON.stringify(j.text).includes('reg.example.invalid'));
+  // GPX-filen hentes fra registeret og sendes videre som nedlasting, bare når den er en GPX-fil
+  const real = globalThis.fetch, asked = [];
+  try {
+    globalThis.fetch = async (u) => { asked.push(String(u)); return new Response('<?xml version="1.0"?><gpx version="1.1"><trk/></gpx>'); };
+    const g = await siteTextRoutes('/sitetext/gpx', 'GET', env, new URL('https://x.example.invalid/api/sitetext/gpx?site=s0&n=0'), { json, err });
+    assert.equal(g.status, 200);
+    assert.equal(g.headers.get('Content-Type'), 'application/gpx+xml');
+    assert.match(g.headers.get('Content-Disposition'), /filename="s0-gangrute\.gpx"/);
+    assert.deepEqual(asked, ['https://reg.example.invalid/flysteder/testheia/testheia-route.gpx']);
+    globalThis.fetch = async () => new Response('<html>ikke gpx</html>');
+    assert.equal((await siteTextRoutes('/sitetext/gpx', 'GET', env, new URL('https://x.example.invalid/api/sitetext/gpx?site=s0&n=0'), { json, err })).status, 404);
+    assert.equal((await siteTextRoutes('/sitetext/gpx', 'GET', env, new URL('https://x.example.invalid/api/sitetext/gpx?site=s0&n=2'), { json, err })).status, 404);
+  } finally { globalThis.fetch = real; }
   const none = await (await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=zz'), { json, err })).json();
   assert.equal(none.text, null);
   assert.equal(await siteTextRoutes('/sitetext/img/../x.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err }), null);

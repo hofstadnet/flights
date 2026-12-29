@@ -141,6 +141,7 @@
     const okGlides = glides.filter((g) => g.dist >= 300 && g.duration >= 30 && g.delta < -10);
     const loss = okGlides.reduce((x, g) => x - g.delta, 0);
     let air = null, airSpeed = null;
+    const airGlides = [];
     if (wind && okGlides.length) {
       const wr = rad((wind.from + 180) % 360); // vinden blåser mot
       let ad = 0, at = 0;
@@ -148,6 +149,10 @@
         const a = f[g.s], b = f[g.e], br = rad(bearing(a, b));
         const ex = Math.sin(br) * g.dist - Math.sin(wr) * wind.speed * g.duration, ny = Math.cos(br) * g.dist - Math.cos(wr) * wind.speed * g.duration;
         ad += Math.hypot(ex, ny); at += g.duration;
+        // Farten gjennom lufta for hvert glid for seg, til anslaget av trimfart og fart med speed per vinge. Bare glid
+        // på minst ett minutt og 500 m, der glidet går nokså rett (rett linje minst 85 % av sporet), og farten er rimelig.
+        const v = g.duration ? Math.hypot(ex, ny) / g.duration : null;
+        if (g.duration >= 60 && g.dist >= 500 && g.track > 0 && g.dist / g.track >= 0.85 && v >= 4 && v <= 25) airGlides.push({ v, sec: g.duration, sink: -g.delta / g.duration });
       });
       air = loss > 0 ? ad / loss : null; airSpeed = at ? ad / at : null;
     }
@@ -184,7 +189,7 @@
       bestThermal: thermals.filter((t) => t.gain >= 150).reduce((b, t) => (!b || t.avg > b.avg ? t : b), null),
       avgGlideRatio: median(glides.filter((g) => g.ratio && g.dist > 1000).map((g) => g.ratio)),
       glideKm: glides.reduce((s, g) => s + g.dist, 0) / 1000,
-      wind, glideStats, sled,
+      wind, glideStats, airGlides, sled,
       score: opts.light ? null : scoreXC(f),
     };
     res.insights = insights(res);

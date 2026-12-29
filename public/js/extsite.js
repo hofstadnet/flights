@@ -46,39 +46,50 @@
     const th = (s.th || []).slice(0, 8);
     const rows = th.map((x, i) => {
       const d = s.to ? from(s.to, [x.lat, x.lon]) : null;
-      return `<tr><td class="r">${i + 1}</td><td>${d ? `${num(d.m >= 1000 ? d.m / 1000 : d.m, d.m >= 1000 ? 1 : 0)} ${d.m >= 1000 ? 'km' : 'm'} ${esc(d.dir)}` : '–'}</td>
+      return `<tr><td class="r"><span class="xs-n">${i + 1}</span></td><td>${d ? `${num(d.m >= 1000 ? d.m / 1000 : d.m, d.m >= 1000 ? 1 : 0)} ${d.m >= 1000 ? 'km' : 'm'} ${esc(d.dir)}` : '–'}</td>
         <td class="r">${num(x.n)}</td><td class="r">${num(x.climb, 1)} m/s</td><td class="r">${x.top != null ? num(x.top) + ' m' : '–'}</td></tr>`;
     }).join('');
+    // Tallene på én linje, rosene ved siden av hverandre, og termikkstedene i en smal tabell ved siden av et kart med de
+    // samme numrene (kartet lages av siden, js/app/search.js)
     return `<section class="card" id="xsite"><h2>Fra klubbsporene <span class="muted">(${num(s.n)} spor)</span></h2>
-      <div class="kpis">
-        <div class="kpi"><div class="kpi-l">Flytid, median</div><div class="kpi-v">${fmtDur(s.sec)}</div><div class="kpi-s">${s.maxSec ? 'lengste ' + fmtDur(s.maxSec) : ''}</div></div>
-        <div class="kpi"><div class="kpi-l">Startretning</div><div class="kpi-v">${t ? esc(t.dir) : '–'}</div><div class="kpi-s">${t ? `${num(t.share * 100)} % av ${num(t.n)} starter` : ''}</div></div>
-        <div class="kpi"><div class="kpi-l">Termikksteder</div><div class="kpi-v">${num((s.th || []).length)}</div><div class="kpi-s">med minst to turer</div></div>
+      <div class="xs-facts">
+        <div><span class="kpi-l">Flytid, median</span><strong>${fmtDur(s.sec)}</strong><span class="muted small">${s.maxSec ? 'lengste ' + fmtDur(s.maxSec) : ''}</span></div>
+        <div><span class="kpi-l">Startretning</span><strong>${t ? esc(t.dir) : '–'}</strong><span class="muted small">${t ? `${num(t.share * 100)} % av ${num(t.n)} starter` : ''}</span></div>
+        <div><span class="kpi-l">Termikksteder</span><strong>${num((s.th || []).length)}</strong><span class="muted small">med minst to turer</span></div>
       </div>
-      <div class="grid2">${rose(s.dirs || [], 'Startretning')}${rose(s.wind || [], 'Vind i lufta')}</div>
-      ${rows ? `<div class="hscroll"><table class="tbl small"><caption class="muted small">De vanligste termikkstedene, fra avgangen</caption>
-        <thead><tr><th class="r">#</th><th>Hvor</th><th class="r">Turer</th><th class="r">Stig</th><th class="r">Topp</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+      <div class="xs-grid${rows ? '' : ' xs-one'}">
+        <div class="xs-left"><div class="xs-roses">${rose(s.dirs || [], 'Startretning')}${rose(s.wind || [], 'Vind i lufta')}</div>
+        ${rows ? `<table class="tbl small xs-tbl"><caption class="muted small">De vanligste termikkstedene, fra avgangen</caption>
+          <thead><tr><th class="r">#</th><th>Hvor</th><th class="r">Turer</th><th class="r">Stig</th><th class="r">Topp</th></tr></thead><tbody>${rows}</tbody></table>` : ''}</div>
+        ${rows ? '<div class="xs-mapbox"><div id="xsmap" class="xs-map" role="img" aria-label="Termikkstedene på kart, med samme numre som tabellen"></div></div>' : ''}
+      </div>
       <p class="muted small">Regnet ut fra de analyserte sporene til klubbpilotene fra startstedene hos kilden som hører til flystedet${s.limit ? `, de siste ${num(s.limit)}` : ''}.
         Startretningen er kursen like etter avgang, og vinden er anslått fra avdriften i termikken.</p></section>`;
   }
 
   /**
-   * Henter tallene og setter inn kortet etter `after`. map: kartet på siden, der termikkstedene vises. alive(): om
-   * siden fortsatt er åpen.
+   * Henter tallene og setter inn kortet etter `after`. map: et kart der termikkstedene vises med numrene fra tabellen.
+   * alive(): om siden fortsatt er åpen. Gir tallene tilbake (eller null), så siden kan bruke dem andre steder.
    */
-  async function show(after, startIds, { map = null, alive = () => true } = {}) {
-    if (!after || !startIds.length) return;
+  async function show(after, startIds, { map = null, alive = () => true, year = '' } = {}) {
+    if (!after || !startIds.length) return null;
     let s;
-    try { s = await root.Store.ext.siteTrackStats(startIds.slice(0, 20)); } catch { return; }
+    try { s = await root.Store.ext.siteTrackStats(startIds.slice(0, 20), year); } catch { return null; }
     const out = html(s);
-    if (!out || !alive()) return;
+    if (!out || !alive()) return null;
     after.insertAdjacentHTML('afterend', out);
+    if (typeof map === 'function') map = map();
     if (map && root.L) {
-      for (const x of s.th || []) {
-        root.L.circleMarker([x.lat, x.lon], { radius: 4 + Math.min(8, x.n), color: '#B3541E', weight: 1.5, fillColor: '#F2A23A', fillOpacity: 0.6 })
-          .bindTooltip(`Termikk: ${num(x.n)} turer, ${num(x.climb, 1)} m/s`).addTo(map);
-      }
+      (s.th || []).slice(0, 8).forEach((x, i) => {
+        root.L.circleMarker([x.lat, x.lon], { radius: 5 + Math.min(8, x.n / 2), color: '#B3541E', weight: 1.5, fillColor: '#F2A23A', fillOpacity: 0.7 })
+          .bindTooltip(String(i + 1), { permanent: true, direction: 'center', className: 'xs-maplabel' })
+          .bindPopup(`Termikk ${i + 1}: ${num(x.n)} turer, ${num(x.climb, 1)} m/s${x.top != null ? ', topp ' + num(x.top) + ' m' : ''}`).addTo(map);
+      });
+      if (s.to) root.L.circleMarker([s.to[0], s.to[1]], { radius: 7, color: '#12354A', weight: 2, fillColor: '#C8F238', fillOpacity: 1 }).bindTooltip('Avgang').addTo(map);
+      const pts = (s.th || []).slice(0, 8).map((x) => [x.lat, x.lon]).concat(s.to ? [[s.to[0], s.to[1]]] : []);
+      if (pts.length) { map.xsBounds = root.L.latLngBounds(pts); map.fitBounds(map.xsBounds, { padding: [30, 30], maxZoom: 14 }); }
     }
+    return s;
   }
 
   root.ExtSite = { html, rose, top, from, show };

@@ -4,13 +4,13 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
-import { applyOwnedWings, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { applyOwnedWings, figure3d, myName, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { fillWingFacts } from './wingfacts.js';
 import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
-import { bindFolds, catBadge, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, pilotTabs, usersTable } from './common.js';
+import { bindFolds, catBadge, cbx, defaultVis, extPilotOf, firstVisChoice, flightKm, foldCard, isMine, myFlights, pageTabs, pilotTabs, usersTable } from './common.js';
 import { mHide, airTogether, togetherCell } from './overview.js';
 import { LIST_FIRST, drawRest } from './flights.js';
 import { markShared, shareKey } from './pgapp.js';
@@ -124,54 +124,131 @@ const byVal = (v, dir) => (a, b) => { const x = v(a), y = v(b); return (typeof x
 // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js). Vingeteksten fra kilden er fritekst; koblingen
 // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
 const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
+// Figuren piloten vises som i 3D (bare et valg av figur)
+const FIG_OPTS = [['', 'Etter navnet'], ['f', 'Kvinne'], ['m', 'Mann'], ['n', 'Nøytral']];
 // Klassen er bare sikker når den er kontrollert mot produsenten (checked). Ellers vises den med spørsmålstegn.
 const UNCHECKED = 'Klassen er ikke kontrollert mot produsentens side eller sertifikatet';
 const wingCls = (w) => (!w.cls ? '' : w.checked ? `<span class="badge">${esc(w.clsName || w.cls)}</span>` : `<span class="badge muted" title="${UNCHECKED}">${esc(w.clsName || w.cls)}?</span>`);
+// Valgene på vingesiden (gren, hvem, sortering), lagret sammen i prefs.wingList
+const saveWingList = (x) => { const p = Store.LS.get('prefs', {}); Store.LS.set('prefs', { ...p, wingList: { ...(p.wingList || {}), ...x } }); };
+// Grenen til en egen vinge, som på klubbvingene
+const OWN_KIND = { PG: 'PG', SPG: 'SPG', TANDEM: 'TANDEM', HG: 'HG' };
+// Et eget spor som ser ut som en flytur: samme grenser som for klubbsporene (TRACK_OK i src/quality.js)
+const okTrack = (f) => !!f.stats && (f.duration || 0) >= 300 && (f.stats.maxSpeed ?? 0) <= 35 && (f.stats.maxClimb ?? 0) <= 15;
+const ownAlt = (f) => (okTrack(f) && f.stats.maxAlt >= 1 && f.stats.maxAlt <= 8000 ? Math.round(f.stats.maxAlt) : null);
+const ownFast = (f) => {
+  const km = f.stats?.score?.km || 0;
+  if (!okTrack(f) || km < 10 || (f.duration || 0) < 1800 || (f.stats.thermals || 0) < 3) return null;
+  const v = (km * 3600) / f.duration;
+  return v <= 60 ? Math.round(v * 10) / 10 : null;
+};
+// Tallene per egen vinge (Utstyr) fra turene dine, i samme form som klubbvingene fra serveren
+async function ownWingStats() {
+  const all = await myFlights();
+  return wings().map((w) => {
+    const l = all.filter((f) => f.wingId === w.id);
+    if (!l.length) return null;
+    const best = (fn) => l.reduce((b, f) => { const v = fn(f); return v != null && v > 0 && (!b || v > b.v) ? { v, f } : b; }, null);
+    const km = best(flightKm), alt = best(ownAlt), fast = best(ownFast);
+    return { id: w.id, own: true, name: w.name, kind: OWN_KIND[w.category] || 'PG', cls: w.cls || '', clsName: w.cls || '', checked: true,
+      n: l.length, sec: l.reduce((x, f) => x + (f.duration || 0), 0), maxKm: km ? km.v : 0, longest: km ? km.f.id : null,
+      alt: alt ? alt.v : null, altTrip: alt ? alt.f.id : null, fast: fast ? fast.v : null, fastTrip: fast ? fast.f.id : null,
+      tracks: l.filter(okTrack).length, last: l.map((f) => f.date).sort().pop() || null };
+  }).filter(Boolean);
+}
+// Rekordene blant vingene i lista: flest turer, timer og piloter, og lengste, høyeste og raskeste tur med piloten.
+// Hver flis lenker til turen (eller vingen), uten lenker inni.
+function wingRecords(list, club, tripHref) {
+  const top = (k) => list.reduce((b, w) => ((w[k] || 0) > (b ? b[k] || 0 : 0) ? w : b), null);
+  const who = (w, k) => (club && w.holders && w.holders[k] ? ` · ${esc(w.holders[k].name || '')}` : '');
+  const wingHref = (w) => (w.own ? '#/turer/vinge/' : '#/vinger/') + encodeURIComponent(w.id);
+  const tile = (label, k, fmt, trip, hk) => {
+    const w = top(k);
+    if (!w) return '';
+    const href = trip && w[trip] ? tripHref(w, w[trip]) : wingHref(w);
+    return `<a class="rec" href="${esc(href)}"><span>${label}</span><b>${fmt(w[k])}</b><em>${esc(w.name)}${hk ? who(w, hk) : ''}</em></a>`;
+  };
+  return [
+    tile('Flest turer', 'n', (v) => num(v)),
+    tile('Flest timer', 'sec', (v) => hours(v) + ' t'),
+    club ? tile('Flest piloter', 'pilots', (v) => num(v)) : '',
+    tile('Lengste tur', 'maxKm', (v) => num(v, 0) + ' km', 'longest', 'km'),
+    tile('Høyest', 'alt', (v) => num(v) + ' moh', 'altTrip', 'alt'),
+    tile('Raskest snitt', 'fast', (v) => num(v, 1) + ' km/t', 'fastTrip', 'fast'),
+  ].filter(Boolean).join('') || '<p class="muted">Ingen turer ennå.</p>';
+}
 async function pageWings(id) {
   const stale = pageToken();
   const tabs = pageTabs('klubb', 'vinger', ['piloter']);
   view.innerHTML = tabs + '<section class="card"><p class="muted">Henter vingene …</p></section>';
   if (id) return pageWing(decodeURIComponent(id), tabs, stale);
-  const d = await Store.ext.wings().catch((e) => ({ error: e.message }));
+  // Hvem tallene gjelder: alle pilotene, pilotene i én klubb (klubb-id) eller egne vinger ('mine'). Huskes som valget av gren.
+  const st = { q: '', kind: 'PG', scope: '', sort: 'pilots', dir: -1, ...(Store.LS.get('prefs', {}).wingList || {}) };
+  const club = st.scope && st.scope !== 'mine' ? st.scope : '';
+  const [d, own] = await Promise.all([Store.ext.wings(club).catch((e) => ({ error: e.message })), st.scope === 'mine' ? ownWingStats() : null]);
   // Vingeregisteret rettes bare på Flyloggs egen adresse (src/appguard.js)
   const ownerInApp = !!d.canFix && IN_APP;
   if (ownerInApp) d.canFix = false;
   if (stale()) return;
   if (d.error) { view.innerHTML = tabs + `<section class="card"><p class="bad">Kunne ikke hente vingene: ${esc(d.error)}</p></section>`; return; }
-  const st = { q: '', kind: 'PG', ...(Store.LS.get('prefs', {}).wingList || {}) };
+  // Klubben finnes ikke lenger blant klubbene: tilbake til alle
+  if (club && !(d.clubs || []).some((c) => c.id === club)) { saveWingList({ scope: '' }); return pageWings(); }
   const head = `${tabs}<header class="page-head"><h1>Vinger</h1><span class="muted">klubbpilotene fra ${EXT_NAME} · bare synlig for deg</span></header>`;
-  if (!d.wings.length && !d.unknown.length) {
+  if (!d.wings.length && !d.unknown.length && !own) {
     view.innerHTML = head + `<section class="card"><p class="muted">Ingen vinger ennå. ${d.waiting ? `Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp nå, prøv igjen om noen minutter.` : 'Vingene kommer fra turene til klubbpilotene. Hent klubbpiloter først.'}</p></section>`;
     return;
   }
   const share = d.total ? Math.round((d.linked / d.total) * 100) : 0;
+  const rows = own || d.wings;
+  const scopeName = st.scope === 'mine' ? 'dine egne turer' : club ? (d.clubs.find((c) => c.id === club) || {}).short || 'klubben' : 'alle klubbpilotene';
+  // Kolonnene kan sorteres. Piloter står ikke for egne vinger.
+  const COLS = [['name', 'Vinge'], ['cls', 'Klasse'], ...(own ? [] : [['pilots', 'Piloter', 'r']]), ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['maxKm', 'Lengste', 'r', 'Lengste tur (XC-distanse)'],
+    ['alt', 'Høyest', 'r', 'Høyeste punkt i et spor (moh.)'], ['fast', 'Raskest', 'r', 'Beste snittfart over XC-distansen på en tur med spor (km/t)'], ['last', 'Sist']];
+  if (!COLS.some(([k]) => k === st.sort)) { st.sort = 'n'; st.dir = -1; }
+  const val = { name: (w) => w.name, cls: (w) => w.cls || '', last: (w) => w.last || '' };
+  const wingHref = (w) => (w.own ? '#/turer/vinge/' : '#/vinger/') + encodeURIComponent(w.id);
+  const tripHref = (w, t) => (t ? (w.own ? '#/tur/' : '#/tur/x-') + encodeURIComponent(t) : '');
+  const cell = (w, v, t, txt) => (v ? (t ? `<a href="${esc(tripHref(w, t))}">${txt}</a>` : txt) : '–');
   const draw = () => {
     const q = st.q.trim().toLowerCase();
-    const list = d.wings.filter((w) => (st.kind === 'alle' || w.kind === st.kind) && (!q || w.name.toLowerCase().includes(q)));
-    $('#wl').innerHTML = list.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Vinge</th><th>Klasse</th><th class="r">Piloter</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">Lengste</th><th>Sist</th></tr></thead><tbody>
-      ${list.slice(0, 400).map((w) => `<tr data-href="#/vinger/${encodeURIComponent(w.id)}"><td data-l="Vinge"><a class="rowlink" href="#/vinger/${encodeURIComponent(w.id)}"><b>${esc(w.name)}</b></a></td>
-        <td data-l="Klasse">${wingCls(w) || '<span class="muted">–</span>'}</td><td class="r" data-l="Piloter">${num(w.pilots)}</td><td class="r" data-l="Turer">${num(w.n)}</td>
-        <td class="r" data-l="Timer">${hours(w.sec)}</td><td class="r" data-l="Lengste">${w.maxKm ? num(w.maxKm, 0) + ' km' : '–'}</td><td class="nowrap" data-l="Sist">${extDate(w.last)}</td></tr>`).join('')}
+    const get = val[st.sort] || ((w) => w[st.sort] || 0), cmp = byVal(get, st.dir);
+    const list = rows.filter((w) => (st.kind === 'alle' || w.kind === st.kind) && (!q || w.name.toLowerCase().includes(q))).sort((a, b) => cmp(a, b) || b.n - a.n);
+    $('#wrec').innerHTML = wingRecords(list, !own, tripHref);
+    $('#wl').innerHTML = list.length ? `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'wls')}</tr></thead><tbody>
+      ${list.slice(0, 400).map((w) => `<tr data-href="${esc(wingHref(w))}"><td data-l="Vinge"><a class="rowlink" href="${esc(wingHref(w))}"><b>${esc(w.name)}</b></a></td>
+        <td data-l="Klasse">${wingCls(w) || '<span class="muted">–</span>'}</td>${own ? '' : `<td class="r" data-l="Piloter">${num(w.pilots)}</td>`}<td class="r" data-l="Turer">${num(w.n)}</td>
+        <td class="r" data-l="Timer">${hours(w.sec)}</td><td class="r" data-l="Lengste">${cell(w, w.maxKm, w.longest, num(w.maxKm, 0) + ' km')}</td>
+        <td class="r" data-l="Høyest">${cell(w, w.alt, w.altTrip, num(w.alt) + ' moh')}</td><td class="r" data-l="Raskest">${cell(w, w.fast, w.fastTrip, num(w.fast, 1) + ' km/t')}</td>
+        <td class="nowrap" data-l="Sist">${own ? (w.last ? fmtDate(w.last) : '–') : extDate(w.last)}</td></tr>`).join('')}
       </tbody></table></div>${list.length > 400 ? `<p class="muted small pad">Viser 400 av ${num(list.length)}. Søk for å finne flere.</p>` : ''}` : '<p class="muted pad">Ingen vinger med det navnet.</p>';
     $$('#wl tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = tr.dataset.href; });
+    $$('#wl [data-wls]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wl')); sortClick(st, b.dataset.wls, ['name', 'cls']); saveWingList({ sort: st.sort, dir: st.dir }); draw(); focus(); });
   };
+  const scopes = [['', 'Alle klubbpilotene'], ...(d.clubs || []).map((c) => [c.id, c.short || c.name]), ['mine', 'Mine vinger']];
+  const tracks = rows.reduce((x, w) => x + (w.tracks || 0), 0);
   view.innerHTML = head + `
     <section class="card flush"><div class="card-head pad"><h2>Vingene som flys</h2><span class="sp"></span>
       <input id="wq" type="search" placeholder="Søk etter merke eller modell" aria-label="Søk etter vinge" value="${esc(st.q)}">
+      <select id="wscope" aria-label="Hvem">${scopes.map(([k, v]) => `<option value="${esc(k)}" ${st.scope === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
       <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="pad"><h3 class="wrec-h">Rekorder blant ${esc(scopeName)}</h3><section class="records" id="wrec"></section></div>
       <div id="wl"></div>
-      <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor. Klasse med spørsmålstegn er ikke kontrollert mot produsentens side eller sertifikatet.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
+      <p class="muted small pad">${own ? 'Vingene under Utstyr, med turene dine.' : `${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor.`}
+        Høyest og raskest bygger bare på turer med spor (${num(tracks)} spor): spor med fart som bil eller fly, urimelig stig eller høyde over 8 000 moh. er holdt utenfor.
+        Raskest er snittfarten over XC-distansen på turer over 10 km og en halvtime med termikk, og sier ingenting om vind, vekt eller seletøy. Turer uten spor teller bare i turer og timer.
+        Klikk på en kolonne for å sortere.${own ? '' : ' Klasse med spørsmålstegn er ikke kontrollert mot produsentens side eller sertifikatet.'}${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
     ${d.canFix || ownerInApp ? '<div id="wmarket"></div>' : ''}
-    ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
+    ${d.unknown.length && !own && !club ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
       ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
         <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>
         ${d.canFix ? `<td data-l="Koble til"><input list="wmodels" data-wfix="${i}" aria-label="Vinge for ${esc(u.text)}" placeholder="Merke og modell"> <button class="btn sm" data-wnone="${i}" title="Teksten er ikke en vinge (sele, skolevinge o.l.)">Ikke en vinge</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div><datalist id="wmodels"></datalist>`) : ''}`;
   $('#wq').oninput = (e) => { st.q = e.target.value; draw(); };
-  $('#wk').onchange = (e) => { st.kind = e.target.value; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { kind: st.kind } }); draw(); };
+  $('#wk').onchange = (e) => { st.kind = e.target.value; saveWingList({ kind: st.kind }); draw(); };
+  $('#wscope').onchange = (e) => { saveWingList({ scope: e.target.value }); pageWings(); };
   draw(); bindFolds();
   if (d.canFix || ownerInApp) fillMarket(stale, d.canFix);
-  if (d.canFix && d.unknown.length) {
+  if (d.canFix && $('#wmodels')) {
     const reg = await Store.wingModels().catch(() => ({ models: [] }));
     if (stale()) return;
     const byName = new Map(reg.models.map((m) => [`${m.brand} ${m.model}`.toLowerCase(), m.id]));
@@ -197,9 +274,15 @@ async function pageWing(id, tabs, stale) {
   // Turene lenker til turen, og bare pilotnavnet til pilotsiden (Kristoffer 29.12.2026)
   const tripAt = (d, trip) => (trip ? `<a href="#/tur/x-${esc(trip)}">${extDate(d)}</a>` : extDate(d));
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
+  const tripVal = (trip, txt) => (trip ? `<a href="#/tur/x-${esc(trip)}">${txt}</a>` : txt);
+  // Høyest og raskest med vingen, fra sporene (src/quality.js)
+  const topBy = (k) => ps.reduce((b, p) => ((p[k] || 0) > (b ? b[k] || 0 : 0) ? p : b), null);
+  const high = topBy('alt'), fast = topBy('fast');
+  const holder = (p) => (p ? `<a href="#/klubbpiloter/${esc(p.id)}">${esc(p.name || '')}</a>` : '');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
-    <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}</section>
+    <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}${kpi('Høyest', high ? tripVal(high.altTrip, num(high.alt) + ' moh') : '–', holder(high))}${kpi('Raskest snitt', fast ? tripVal(fast.fastTrip, num(fast.fast, 1) + ' km/t') : '–', fast ? holder(fast) : 'XC over 10 km med spor')}</section>
     ${yearsCard(d.years)}
+    ${speedCard(d.speeds)}
     <div id="wfacts"></div>
     <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
       <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
@@ -213,19 +296,20 @@ async function pageWing(id, tabs, stale) {
   fillWingFacts(id, stale);
   const prev = wingPreview(id, w, ps, mine, stale);
   // Pilotlista kan sorteres på hver kolonne og filtreres på klubb. Fargen i 3D (under) legges inn på nytt hver gang.
-  const COLS = [['name', 'Pilot'], ['club', 'Klubb'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['km', 'Km', 'r'], ['maxKm', 'Lengste', 'r'], ['first', 'Første'], ['last', 'Siste'], ['size', 'Størrelse']];
+  const COLS = [['name', 'Pilot'], ['club', 'Klubb'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['km', 'Km', 'r'], ['maxKm', 'Lengste', 'r'], ['alt', 'Høyest', 'r', 'Høyeste punkt i et spor (moh.)'], ['fast', 'Raskest', 'r', 'Beste snittfart over XC-distansen på en tur med spor (km/t)'], ['first', 'Første'], ['last', 'Siste'], ['size', 'Størrelse']];
   const val = { name: (p) => p.name || '', club: (p) => (p.club ? p.club.short || p.club.name || '' : ''), size: (p) => (p.sizes || []).join(', '), first: (p) => p.first || '', last: (p) => p.last || '' };
   const st = { sort: 'n', dir: -1, club: '' };
   let paint = null;
   const draw = () => {
     const get = val[st.sort] || ((p) => p[st.sort] || 0), cmp = byVal(get, st.dir);
     const list = ps.filter((p) => !st.club || p.club?.id === st.club).sort((a, b) => cmp(a, b) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
-    $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th></tr></thead><tbody>
+    $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th><th class="col3"${paint ? '' : ' hidden'}>Figur i 3D</th></tr></thead><tbody>
       ${list.map((p) => `<tr><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
         <td data-l="Klubb">${p.club ? `<a href="#/klubb?klubb=${encodeURIComponent(p.club.id)}" title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</a>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
         <td class="r" data-l="Km">${p.km ? num(p.km, 0) : '–'}</td><td class="r" data-l="Lengste">${p.maxKm ? kmLink(p) : '–'}</td>
+        <td class="r" data-l="Høyest">${p.alt ? tripVal(p.altTrip, num(p.alt) + ' moh') : '–'}</td><td class="r" data-l="Raskest">${p.fast ? tripVal(p.fastTrip, num(p.fast, 1) + ' km/t') : '–'}</td>
         <td class="nowrap" data-l="Første">${p.first ? tripAt(p.first, p.firstTrip) : '–'}</td><td class="nowrap" data-l="Siste">${p.last ? tripAt(p.last, p.lastTrip) : '–'}</td>
-        <td data-l="Størrelse">${esc((p.sizes || []).join(', ')) || '<span class="muted">–</span>'}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}"${paint ? '' : ' hidden'}></td></tr>`).join('')}
+        <td data-l="Størrelse">${esc((p.sizes || []).join(', ')) || '<span class="muted">–</span>'}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}"${paint ? '' : ' hidden'}></td><td class="col3" data-l="Figur i 3D" data-f3="${esc(p.id)}"${paint ? '' : ' hidden'}></td></tr>`).join('')}
       </tbody></table></div>`;
     $$('#wpilots [data-ws]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wpilots')); sortClick(st, b.dataset.ws, ['name', 'club', 'first', 'size']); draw(); focus(); });
     if (paint) paint();
@@ -233,7 +317,7 @@ async function pageWing(id, tabs, stale) {
   draw();
   if ($('#wclub')) $('#wclub').onchange = (e) => { st.club = e.target.value; draw(); };
   // Fargen i 3D per pilot (bare eieren): produsentens fargevalg for modellen. Ukjent farge = produsentens standard.
-  const [colors, shape] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null)]);
+  const [colors, shape, figures] = await Promise.all([Store.wingColors(id).catch(() => null), Store.wingShapes([{ text: w.name, model: id }]).then((x) => x[0]).catch(() => null), Store.wingFigures().catch(() => ({}))]);
   if (stale() || !colors || !shape || shape.colorSrc === 'ingen') return;
   const names = shape.colors.map((c) => c.n);
   paint = () => {
@@ -247,8 +331,36 @@ async function pageWing(id, tabs, stale) {
       sel.onchange = () => { if (sel.value === '__own') return; Store.setWingColor(td.dataset.c3, id, sel.value || null).then(() => { colors[td.dataset.c3] = sel.value || null; toast('Fargen er lagret'); prev.then((pv) => pv && pv.pick(sel.value || names[0])); }).catch((e) => toast(e.message)); };
       td.append(sel);
     });
+    // Figuren i 3D per pilot: bare et valg av figur, ikke vist andre steder
+    $$('#wpilots [data-f3]').forEach((td) => {
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', 'Figur i 3D');
+      sel.append(...FIG_OPTS.map(([v, n]) => new Option(n, v)));
+      sel.value = figures[td.dataset.f3] || '';
+      sel.onchange = () => Store.setWingFigure(td.dataset.f3, sel.value).then(() => { figures[td.dataset.f3] = sel.value; toast('Figuren er lagret'); }).catch((e) => toast(e.message));
+      td.append(sel);
+    });
   };
   paint();
+}
+
+// Fart gjennom lufta for vingen (anslag): fordelingen av farten på rette glid, med anslått trimfart og andelen av
+// glidetiden som trolig er med speed (src/wings.js, airSpeedSummary). Vises først når det er nok turer å bygge på.
+const SPEED_MIN_FLIGHTS = 5, SPEED_MIN_GLIDES = 30;
+function speedCard(sp) {
+  if (!sp || sp.flights < SPEED_MIN_FLIGHTS || sp.glides < SPEED_MIN_GLIDES || !sp.trim) return '';
+  const ks = Object.keys(sp.hist).map(Number).sort((a, b) => a - b);
+  const span = []; for (let k = ks[0]; k <= ks[ks.length - 1]; k += 2) span.push(k);
+  const chart = Charts.bars(span.map((k) => ({ label: k % 4 === 0 ? String(k) : '', title: `${k} km/t`, value: (sp.hist[k] || 0) / 60 })), { unit: 'min', name: 'Glidetid per fart gjennom lufta' });
+  const sizes = (sp.sizes || []).filter((x) => x.trim && x.size !== '?');
+  return `<section class="card wspeed"><div class="card-head"><h2>Fart gjennom lufta</h2><span class="badge muted" title="Regnet ut fra sporene, ikke målt">anslag</span><span class="sp"></span>
+      <span class="muted small">${nOf(sp.flights, 'tur', 'turer')} · ${nOf(sp.glides, 'glid', 'glid')} · ${nOf(sp.pilots, 'pilot', 'piloter')}</span></div>
+    <div class="kpis">${kpi('Trimfart', `ca. ${num(sp.trim)} km/t`, 'toppen i fordelingen')}${kpi('Midt 50 %', `${num(sp.p25)}–${num(sp.p75)} km/t`, 'spredning på glidene')}${kpi('Trolig med speed', `${num(sp.speedShare)} %`, sp.speedAvg ? `av glidetiden, snitt ${num(sp.speedAvg)} km/t` : 'av glidetiden')}</div>
+    ${chart}
+    ${sizes.length > 1 ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Størrelse</th><th class="r">Turer</th><th class="r">Trimfart</th><th class="r">Midt 50 %</th><th class="r">Trolig speed</th></tr></thead><tbody>
+      ${sizes.map((x) => `<tr><td data-l="Størrelse">${esc(x.size)}</td><td class="r" data-l="Turer">${num(x.flights)}</td><td class="r" data-l="Trimfart">${num(x.trim)} km/t</td><td class="r" data-l="Midt 50 %">${num(x.p25)}–${num(x.p75)} km/t</td><td class="r" data-l="Trolig speed">${num(x.speedShare)} %</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    <p class="muted small">Farten gjennom lufta på rette glid mellom termikkene: farten over bakken med vinden målt i termikken trukket fra. Sporene sier ikke når speeden er brukt, så trimfarten er der de fleste glidene ligger, og glid mer enn 8 km/t raskere er regnet som trolig med speed. Vekt, seletøy og om lufta stiger eller synker under glidet er ikke kjent og gir spredning.${sizes.length > 1 ? ' Størrelsen er den som står i vingeteksten.' : ''}</p></section>`;
 }
 
 // Turer og timer per år for en vinge, fra summene (sums.g). Tomt før summene for pilotene er fylt.
@@ -267,7 +379,7 @@ function yearsCard(years) {
 async function wingPreview(id, w, ps, mine, stale) {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const pilot = ps.find((p) => p.id === q.get('pilot')) || null, own = mine.find((x) => x.id === q.get('vinge')) || null;
-  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own) } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
+  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own), figure: figure3d(), name: myName() } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, name: pilot.name || '', size: (pilot.sizes || [])[0] || null } : {}) };
   const [shape] = await Promise.all([Store.wingShapes([item]).then((x) => x && x[0]).catch(() => null), load3D().catch(() => null)]);
   const card = $('#wprev');
   if (stale() || !shape || !window.View3D || !card) return null;

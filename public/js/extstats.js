@@ -4,7 +4,8 @@
 // Bare tall og posisjoner lagres: avgang, landing, høyder, stig, termikk, XC-poeng og vind. Ingen navn eller fritekst.
 (function () {
   'use strict';
-  const V = 1, BATCH = 20, TODO = 60;
+  // 2: farten gjennom lufta per glid (ga), til anslaget av trimfart og fart med speed per vinge
+  const V = 2, BATCH = 20, TODO = 60;
   const fix = (x, d = 0) => (Number.isFinite(x) ? +(+x).toFixed(d) : null);
   const pos = (p) => (p ? [fix(p.lat, 5), fix(p.lon, 5), fix(p.alt)] : null);
 
@@ -27,6 +28,8 @@
       xc: best ? { type: best.type, km: fix(best.km, 2), p: fix(best.points, 1), leo: fix(an.score.rules?.leonardo?.best?.points, 1) } : null,
       wind: an.wind ? { from: fix(an.wind.from), speed: fix(an.wind.speed, 1) } : null,
       time: !!an.hasTime,
+      // Glid med fart gjennom lufta: [km/t, sekunder, synk m/s], høyst 60, bare når vinden er målt i termikken
+      ga: (an.airGlides || []).slice(0, 60).map((g) => [fix(g.v * 3.6, 1), fix(g.sec), fix(g.sink, 2)]),
     };
   }
 

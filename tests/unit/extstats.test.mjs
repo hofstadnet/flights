@@ -81,6 +81,12 @@ test('startretning, vind, flytid og termikk per startsted, uten skjulte piloter'
   assert.equal(s.th[0].climb, 2);
   assert.equal((await route('/ext/track-stats/site?start=7,8')).n, 4);
   assert.equal((await route('/ext/track-stats/site?start=x')).status, 400);
+  // Ett år (?ar=): bare turene det året
+  add('fl-16', 900, { date: '2024-07-02' }); stats('fl-16', { to: [61.1, 10.1, 900, 90], dur: 900 });
+  assert.equal((await route('/ext/track-stats/site?start=7&ar=2024')).n, 1);
+  assert.equal((await route('/ext/track-stats/site?start=7&ar=2026')).n, 3);
+  assert.equal((await route('/ext/track-stats/site?start=7&ar=2025')).n, 0);
+  assert.equal((await route('/ext/track-stats/site?start=7&ar=24')).status, 400);
   assert.equal((await route('/ext/track-stats/site?start=' + Array.from({ length: 21 }, (_, i) => i + 1).join(','))).status, 400);
   assert.deepEqual(siteSummary([]), { n: 0, tracks: 0, sec: null, maxSec: null, dirs: new Array(16).fill(0), wind: new Array(16).fill(0), to: null, th: [] });
 });
