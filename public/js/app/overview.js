@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, $$, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { siteMain } from './sites.js';
-import { wingById, wings } from './wings.js';
+import { wingById, wingLink, wings } from './wings.js';
 import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
 import { VIS_TEXT, bindFolds, catBadge, defaultVis, flightTitle, foldCard, hikeBadge, isMine, missingLog, myFlights, pageTabs, saveDefaultVis, sortFlights, totals, tripLink, visBadge, visOpts } from './common.js';
@@ -263,7 +263,7 @@ const flightRow = (together, sort) => (f) => { const mh = mHide(sort?.key), th2 
       <td data-go class="fdate">${tripLink(f.id, `<span class="nowrap">${fmtDate(f.date)}</span>${f.start ? ` <span class="muted nowrap">${fmtClock(f.start)}</span>` : ''}`)}</td>
       <td>${catBadge(f.category)}${hikeBadge(f)}</td>
       <td data-m="a">${f.siteId ? siteLink(f.siteId) : flightTitle(f)}</td>
-      <td class="fwing${(wingById(f.wingId) || {}).name || f.gliderInFile ? '' : ' m-hide'}" title="${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '')}">${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–')}</td>
+      <td class="fwing${(wingById(f.wingId) || {}).name || f.gliderInFile ? '' : ' m-hide'}" title="${esc((wingById(f.wingId) || {}).name || f.gliderInFile || '')}">${wingLink(esc((wingById(f.wingId) || {}).name || f.gliderInFile || '–'), (wingById(f.wingId) || {}).model)}</td>
       <td class="r" data-m="b">${fmtDur(f.duration)}</td><td class="r${mh('starts')}${th2('starts')}" data-l="Starter">${f.starts || 1}</td>
       ${f.stats && f.stats.score ? `<td class="r" data-l="XC">${num(f.stats.score.km, 1)} km</td>` : '<td class="r m-hide">–</td>'}
       <td class="r${mh('alt')}" data-l="Maks">${f.stats ? num(f.stats.maxAlt) + ' m' : '–'}</td>

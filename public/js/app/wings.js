@@ -6,6 +6,25 @@ import { isMine } from './common.js';
 // ---------- Vinger ----------
 const wings = () => Store.wings();
 const wingById = (id) => wings().find((w) => w.id === id);
+// Vingen kan åpnes overalt der den står: lenke til modellen i vingeregisteret (Klubb › Vinger, #/vinger/<id>), som
+// startsteder og piloter. html er alt escapet. Uten modell står bare teksten.
+const esc0 = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wingModelHref = (id) => (id ? '#/vinger/' + encodeURIComponent(id) : '');
+const wingLink = (html, id) => (id ? `<a class="inlink" href="${esc0(wingModelHref(id))}" title="Vingen i vingeregisteret">${html}</a>` : html);
+// Vingetekster (fritekst fra kilden eller fila) koblet til modellen i registeret på serveren, høyst 50 om gangen.
+// Svarene huskes mens siden er åpen. Gir et Map fra tekst til modell-id (eller null).
+const glideMatch = new Map();
+async function matchGliders(names) {
+  const want = [...new Set(names.filter((n) => n && !glideMatch.has(n)))].slice(0, 200);
+  for (let i = 0; i < want.length; i += 50) {
+    const part = want.slice(i, i + 50);
+    try {
+      const r = await Store.wingModels(part);
+      for (const x of r.match || []) glideMatch.set(x.name, x.id || null);
+    } catch { /* uten lenker */ }
+  }
+  return new Map(names.map((n) => [n, glideMatch.get(n) || null]));
+}
 // Vingen i 3D: teksten gir målene (View3D.wingShape), fargene fra egen vinge under Utstyr når de er valgt
 // Vingen til 3D-avspillingen: teksten, pilotens eget fargevalg (egne vinger) og klubbpiloten (fargen eieren har satt)
 const wing3d = (f) => {
@@ -93,4 +112,4 @@ function wingFromFiles(g) {
   return w;
 }
 
-export { wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };
+export { wingLink, wingModelHref, matchGliders, wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };

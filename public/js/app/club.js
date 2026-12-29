@@ -210,12 +210,12 @@ async function pagePilot(id) {
     <section class="kpis">
       ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
       ${kpi('Flytid', hours(s.sec) + ' t', '')}
-      ${kpi('XC totalt', num(s.km, 0) + ' km', '')}
+      ${kpi('Distanse', num(s.km, 0) + ' km', s.sites?.length ? `${num(s.sites.length)} startsteder` : '')}
       ${kpi('Lengste tur', s.best ? num(s.best, 1) + ' km' : '–', '')}
     </section>
     <div class="grid2">
       <section class="card flush"><h2 class="pad">Per år</h2><div id="pyears"></div></section>
-      <section class="card flush"><h2 class="pad">Mest brukte startsteder</h2><div id="psites"></div></section>
+      <section class="card flush"><h2 class="pad">Startsteder</h2><div id="psites"></div></section>
     </div>`;
   $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
     ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;

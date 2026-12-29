@@ -777,7 +777,7 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   await expect(page.locator('#view .rec', { hasText: 'Lengste distanse' })).toContainText('12,0 km');
   await expect(page.locator('#view h2', { hasText: 'Flytimer per år' })).toBeVisible();
   // Turene har samme oppsett som Turer i menyen: samme kolonner, gren som merke, og hele raden går til turen
-  await expect(page.locator('#ptrips thead th')).toHaveText([/^Dato/, 'Gren', 'Flysted', 'Vinge', 'Tid', 'Starter', 'Km', 'Spor']);
+  await expect(page.locator('#ptrips thead th')).toHaveText([/^Dato/, 'Gren', 'Flysted', 'Vinge', 'Tid', 'Starter', 'XC', 'Spor']);
   await expect(page.locator('#ptrips tbody tr').first()).toHaveAttribute('data-href', /^#\/tur\/x-\d+$/);
   await expect(page.locator('#ptrips tbody tr').first().locator('.badge[class*="cat-"]')).toHaveCount(1);
   // Turene sorteres på tid med en knapp i overskriften

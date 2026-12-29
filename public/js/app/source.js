@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
-import { applyOwnedWings, ensureWing, wings } from './wings.js';
+import { applyOwnedWings, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
@@ -347,6 +347,10 @@ async function pageClubPilot(pid, yearArg) {
   const [{ pilots }, { flights }] = await Promise.all([Store.ext.pilots('', { id: pid }), Store.ext.flights({ hidden: '1', all: '1', limit: 20000, pilot: pid })]);
   if (stale()) return;
   const p = pilots.find((x) => x.id === pid);
+  // Vingene lenker til modellen i registeret: de mest brukte tekstene kobles på serveren før siden tegnes
+  const gcount = new Map(); for (const f of flights) if (f.glider) gcount.set(f.glider, (gcount.get(f.glider) || 0) + 1);
+  const wingOf = await matchGliders([...gcount].sort((a, b) => b[1] - a[1]).map(([g]) => g));
+  if (stale()) return;
   const name = p?.name || flights[0]?.pilot || 'Ukjent pilot', clubShort = p?.club?.short || flights[0]?.club || '';
   // Klubbene piloten er medlem av, med lenke til klubbsiden. Mangler de, er de ikke hentet ennå.
   const pClubs = p?.clubs?.length ? p.clubs : p?.club ? [p.club] : [];
@@ -409,18 +413,18 @@ async function pageClubPilot(pid, yearArg) {
     <section class="kpis">
       ${kpi('Turer', num(T.n), `${num(T.starts)} starter · ${num(T.dates.size)} flydager`)}
       ${kpi('Flytid', hours(T.sec) + ' t', T.n ? 'snitt ' + fmtDur(T.sec / T.n) : '')}
-      ${kpi('Distanse', num(T.km, 0) + ' km', T.maxKm ? 'lengste ' + num(T.maxKm, 1) + ' km' : '')}
-      ${kpi('Startsteder', num(sites.length), sites[0] ? 'mest ' + esc(sites[0][0]) : '')}
+      ${kpi('Distanse', num(T.km, 0) + ' km', `${num(sites.length)} startsteder`)}
+      ${kpi('Lengste tur', T.maxKm ? num(T.maxKm, 1) + ' km' : '–', T.maxSec ? 'lengst i tid ' + fmtDur(T.maxSec) : '')}
     </section>
     ${records ? `<section class="records">${records}</section>` : ''}
     <div class="grid2">
-      <section class="card"><h2>Flytimer ${year ? 'per måned, ' + esc(year) : 'per år'}</h2>${chart}${outside ? `<p class="muted small">${num(outside)} ${outside === 1 ? 'tur' : 'turer'} uten ${year ? 'måned' : 'år'} er ikke med.</p>` : ''}</section>
+      <section class="card flush"><h2 class="pad">Per år${cls ? ', ' + esc(EXT_CLS[cls]) : ''}</h2>
+        <div id="pyears"></div></section>
       <section class="card flush"><div class="card-head pad"><h2>Startsteder</h2><span class="sp"></span><a class="small" href="#/flysteder?pilot=${esc(pid)}">Se på kartet →</a></div>
         <div id="psites"></div></section>
     </div>
     <div class="grid2">
-      <section class="card flush"><h2 class="pad">Per år${cls ? ', ' + esc(EXT_CLS[cls]) : ''}</h2>
-        <div id="pyears"></div></section>
+      <section class="card"><h2>Flytimer ${year ? 'per måned, ' + esc(year) : 'per år'}</h2>${chart}${outside ? `<p class="muted small">${num(outside)} ${outside === 1 ? 'tur' : 'turer'} uten ${year ? 'måned' : 'år'} er ikke med.</p>` : ''}</section>
       <section class="card flush"><h2 class="pad">Vinger</h2>
         <div id="pwings"></div>
         <p class="small pad"><b>Klasser:</b> ${byCls.map(([k, x]) => `${esc(EXT_CLS[k] || k)} <span class="muted">${num(x.n)}</span>`).join(' · ') || '–'}<br>
@@ -458,11 +462,11 @@ async function pageClubPilot(pid, yearArg) {
     ([y, x]) => `<tr class="${y === year ? 'mine' : ''}"><td><a href="${esc(to(y, cls))}">${esc(y)}</a></td><td class="r">${num(x.n)}</td><td class="r">${num(x.dates.size)}</td><td class="r">${hours(x.sec)}</td><td class="r">${x.km ? num(x.km, 0) : ''}</td><td class="r">${x.maxSec ? fmtDur(x.maxSec) : ''}</td></tr>`,
     { foot: sum(TC, 'Alle år', year ? to('', cls) : '') });
   if (wings.length) sortTable('#pwings', [['k', 'Vinge'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['last', 'Siste']], wings, { sort: 'sec', dir: -1 },
-    ([k, x]) => `<tr><td>${esc(k)}</td><td class="r">${num(x.n)}</td><td class="r">${hours(x.sec)}</td><td class="nowrap">${extDate(x.last)}</td></tr>`, { limit: 8 });
+    ([k, x]) => `<tr><td>${wingLink(esc(k), wingOf.get(k))}</td><td class="r">${num(x.n)}</td><td class="r">${hours(x.sec)}</td><td class="nowrap">${extDate(x.last)}</td></tr>`, { limit: 8 });
   // Turene i utvalget, sortert på kolonnen du klikker på. De første 100 vises, og flere kan hentes fram.
   // Samme oppsett som Turer i menyen (flightTable i overview.js): dato og klokkeslett, gren, flysted, vinge, tid, starter
   // og km, og hele raden går til turen. Det som bare gjelder egne turer (synlighet, redigering, hull), er ikke med.
-  const FCOLS = [['date', 'Dato'], ['cls', '<span class="sr">Gren</span>'], ['takeoff', 'Flysted'], ['glider', 'Vinge'], ['sec', 'Tid', 'r'], ['starts', 'Starter', 'r'], ['km', 'Km', 'r']];
+  const FCOLS = [['date', 'Dato'], ['cls', '<span class="sr">Gren</span>'], ['takeoff', 'Flysted'], ['glider', 'Vinge'], ['sec', 'Tid', 'r'], ['starts', 'Starter', 'r'], ['km', 'XC', 'r']];
   const fval = { date: (f) => `${f.date || ''} ${f.time || ''}`, cls: (f) => EXT_CLS[f.cls] || f.cls || '', takeoff: (f) => f.takeoff || '', glider: (f) => f.glider || '',
     starts: (f) => f.starts || 1, sec: (f) => f.durationSec || 0, km: (f) => f.distanceKm || 0 };
   const fs = { sort: 'date', dir: -1, shown: 100 };
@@ -475,9 +479,9 @@ async function pageClubPilot(pid, yearArg) {
       ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
         <td>${f.cls ? catBadge(f.cls) : ''}</td>
         <td data-m="a">${siteCell(f)}</td>
-        <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${esc(f.glider || '–')}</td>
+        <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${wingLink(esc(f.glider || '–'), wingOf.get(f.glider))}</td>
         <td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r${mh('starts')}" data-l="Starter">${num(f.starts || 1)}</td>
-        <td class="r" data-l="Km">${f.distanceKm ? num(f.distanceKm, 1) + ' km' : '–'}</td>
+        <td class="r" data-l="XC">${f.distanceKm ? num(f.distanceKm, 1) + ' km' : '–'}</td>
         <td data-m="end">${f.trackSaved ? '<span class="badge src">spor</span>' : f.hasTrack ? '<span class="muted">spor mangler</span>' : '<span class="muted">uten spor</span>'} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Turen hos ${EXT_NAME}">↗</a></td></tr>`).join('')}
       </tbody></table></div>${rows.length > fs.shown ? `<p class="pad2"><button class="btn sm" id="pmore">Vis ${num(Math.min(200, rows.length - fs.shown))} til</button> <span class="muted small">${num(fs.shown)} av ${num(rows.length)} vises</span></p>` : ''}`;
     $$('#ptrips [data-fs]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#ptrips')); sortClick(fs, b.dataset.fs, ['cls', 'takeoff', 'glider']); renderTrips(); focus(); });
