@@ -1074,15 +1074,18 @@ det vurderes på nytt mot beslutning 0004.
   fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
 - Info for flysteder fra startstedsregisteret (`register`): ingressen og «Før du starter» øverst (teksten til hver fare
   bak et trykk), kartet, og «Om stedet» med elementene på stedet: hver start (S1, S2 …) med en liten vindrose for
-  retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og veien til start med gangruten (GPX).
+  retningene, kategoriene og teksten, landingene (L1 …), parkeringen (P) og gangrutene til start (G, G1 …): hver med navn, lengde, høydemeter, gangtid,
+  høydeprofil og GPX til nedlasting. Gangrutene står hele på kartet i hver sin farge med mørk kant, og et trykk på
+  navnet viser ruten på kartet.
   Merkene er de samme på kartet, og hver start har vindretningene som sektorer rundt seg (grønn best, gul mulig, grå ikke
   egnet, etter lista i registeret). Resten av teksten om start og landing ligger bak «Mer». Under kartet står luftrommet
   over starten som en tegning sett fra siden, som på flystedssiden: luftrommet som et bånd øverst med navn, klasse og
   grense, terrenget med start og landing, og en pil fra starten opp til grensen med avstanden (fra den felles
-  luftromstjenesten). Så kommer opptil tre bilder. Bildene og webkamerabildene i «Nå» åpnes store over siden ved et trykk. Lenke til hele siden og til «Meld fra om endring» der. Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
+  luftromstjenesten). Så kommer opptil tre bilder. Bildene og webkamerabildene i «Nå» åpnes store over siden ved et trykk. Siden lenker ikke til registeret og nevner det ikke (eieren har laget begge). Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
-  `GET /api/sitetext/img/<fil>.webp` bildene, gjennom Workeren fordi siden bare viser bilder fra egen opprinnelse.
+  `GET /api/sitetext/img/<fil>.webp` bildene og `GET /api/sitetext/gpx?site=<id>&n=<nr>` GPX-filene, gjennom Workeren
+  fordi siden bare viser bilder fra egen opprinnelse og ikke lenker ut til registeret.
   Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
   Starter som ikke er egnet (bare de lista i registeret merker slik), står grå og har ikke merke på kartet. Merker som
   ville ligget oppå hverandre på kartet, flyttes ut i en ring med en strek tilbake til punktet.
