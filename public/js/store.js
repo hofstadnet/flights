@@ -278,7 +278,7 @@
       estimateSites: () => (forget(), call('POST', '/ext/sites/estimate', {})),
       clubStats: (q = {}) => call('GET', '/ext/club-stats?' + new URLSearchParams(q)),
       // Vingene klubbpilotene flyr (vingeregisteret), pilotene på én vinge, og retting av koblingen for en tekst
-      wings: () => call('GET', '/ext/wings'), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
+      wings: (club) => call('GET', '/ext/wings' + (club ? '?club=' + encodeURIComponent(club) : '')), wing: (id) => call('GET', '/ext/wings/' + encodeURIComponent(id)),
       fixWing: (text, id) => call('PUT', '/ext/wings-fix', { text, id }),
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       // Det samme uten turene som alt er i Flylogg (exclude: tur-ID-ene hos kilden), til Kart

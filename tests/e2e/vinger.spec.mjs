@@ -2,6 +2,7 @@
 // av modell fra registeret for en egen vinge under Utstyr. Oppdiktede piloter og turer.
 import { test, expect } from '@playwright/test';
 import { resetData, setKv } from './reset.mjs';
+import { track, kml } from './fixtures.mjs';
 
 test.beforeAll(() => resetData());
 
@@ -39,7 +40,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await expect(row.locator('td[data-l="Klasse"]')).toHaveText('EN-D');
   await page.fill('#wq', 'zeol');
   await expect(page.locator('#wl tbody tr')).toHaveCount(1);
-  await row.locator('a').click();
+  await row.locator('a.rowlink').click();
   await expect(page.locator('#view h1')).toContainText('Ozone Zeolite 2');
   await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');
   await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
@@ -207,5 +208,53 @@ test('figuren i 3D kan velges for klubbpiloten og for seg selv', async ({ page }
   await page.evaluate(() => { location.hash = '#/utstyr'; });
   await page.locator('#fig3d').selectOption('m');
   await expect.poll(() => page.evaluate(() => Store.LS.get('prefs', {}).figure3d)).toBe('m');
+  expect(problems).toEqual([]);
+});
+
+test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle, én klubb og mine vinger', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  const catalogue = "<table><tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9976'>Prøveklubb Seks</a></td><td bgcolor='white'>1</td></tr>"
+    + "<tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9977'>Prøveklubb Sju</a></td><td bgcolor='white'>1</td></tr></table>";
+  await page.evaluate((html) => Store.ext.page({ kind: 'clubs', countryId: '160', html }), catalogue);
+  const t = (id, pilot, glider, sec, km) => ({ ...trip(id, pilot, '2025-07-01', glider, sec, km), hasTrack: true });
+  await page.evaluate(async ({ trips, k }) => {
+    await Store.ext.import([{ extId: 97601, name: 'Prøvepilot Gamma', flClub: 9976 }, { extId: 97602, name: 'Prøvepilot Delta', flClub: 9977 }], trips);
+    for (const x of trips) await Store.ext.putTrack(String(x.tripId), k);
+    const s = (maxAlt, xc, dur, more = {}) => ({ dur, maxAlt, speed: 15, climb: 4, nTh: 6, xc: { km: xc }, ...more });
+    // Høy versjon, så analysen av det oppdiktede sporet ikke skriver over tallene
+    await Store.ext.putStats(99, [
+      { id: '9760001', s: s(2100, 50, 5400) }, // Gamma: 33,3 km/t
+      { id: '9760002', s: s(9900, 20, 3600) }, // feil i sporet: høyden teller ikke
+      { id: '9760003', s: s(2600, 30, 3600) }, // Delta: høyest, 30 km/t
+      { id: '9760004', s: s(1500, 80, 3600, { speed: 45 }) }, // bil eller fly: hverken høyde eller fart
+    ]);
+  }, { trips: [t(9760001, 97601, 'Gin Bonanza 3', 5400, 50), t(9760002, 97601, 'Gin Bonanza 3', 3600, 20), t(9760003, 97602, 'Gin Bonanza 3', 3600, 30), t(9760004, 97602, 'Gin Bonanza 3', 3600, 80)],
+    k: kml(track({ minutes: 5, seed: 7 })) });
+  await page.evaluate(() => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { scope: '' } }); location.hash = '#/vinger'; });
+  const row = page.locator('#wl tr', { hasText: 'Gin Bonanza 3' });
+  await expect(row.locator('td[data-l="Høyest"]')).toHaveText(/^2\s?600 moh$/);
+  await expect(row.locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760003');
+  await expect(row.locator('td[data-l="Raskest"] a')).toHaveAttribute('href', '#/tur/x-9760001');
+  // Rekordflisene har vingen og piloten
+  const rec = (label) => page.locator('#wrec .rec').filter({ has: page.locator('span', { hasText: new RegExp(`^${label}$`) }) });
+  await expect(rec('Høyest')).toContainText('Prøvepilot Delta');
+  await expect(rec('Raskest snitt')).toContainText('Prøvepilot Gamma');
+  // Sortering på Høyest
+  await page.locator('#wl [data-wls="alt"]').click();
+  await expect(page.locator('#wl thead [aria-sort]')).toContainText('Høyest');
+  // Bare klubben til Gamma: høyest blir Gammas tur
+  await page.locator('#wscope').selectOption('9976');
+  await expect(page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760001');
+  await expect(page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('td[data-l="Piloter"]')).toHaveText('1');
+  // Pilotlista på vingen har høyest og raskest
+  await page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('a.rowlink').click();
+  await expect(page.locator('#wpilots tr', { hasText: 'Prøvepilot Delta' }).locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760003');
+  // Mine vinger: tomt uten egne turer, men siden virker
+  await page.evaluate(() => { location.hash = '#/vinger'; });
+  await page.locator('#wscope').selectOption('mine');
+  await expect(page.locator('#view h3.wrec-h')).toContainText('dine egne turer');
+  await page.locator('#wscope').selectOption('');
+  await expect(page.locator('#view h3.wrec-h')).toContainText('alle klubbpilotene');
   expect(problems).toEqual([]);
 });
