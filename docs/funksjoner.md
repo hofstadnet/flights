@@ -1081,8 +1081,10 @@ det vurderes på nytt mot beslutning 0004.
   fra turer, klubb og piloter Statistikk (tall, turer per måned og turene herfra).
 - Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
-     landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Under fanene står knapper som
-     hopper til delene.
+     landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk
+     står som en bryter til venstre, og på samme linje, etter en delestrek, lenker som hopper til delene på Info (de
+     ruller sidelengs på mobil og er borte under Statistikk). Nederst på Info står en kort linje med antall turer,
+     lengste tur og siste tur, som går til Statistikk.
   2. Ingressen og «Nå» (værstasjonene og webkameraene ved stedet).
   3. «Før du starter» med hele teksten for hver fare, ved siden av luftrommet over starten som en tegning sett fra
      siden (luftrommet som et bånd med navn, klasse og grense, terrenget med start og landing, og en pil fra starten
