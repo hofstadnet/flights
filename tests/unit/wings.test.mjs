@@ -103,8 +103,10 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   add('annen', 'fl-4', '2026-07-01', 'Ozone Zeolite 2', 1800, 20);
   await refreshSums(db, 'eier');
   const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g);
-  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01']);
-  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01']);
+  // [turer, sekunder, lengste km, siste, første, sum km, lengste flytid, lengste tur]
+  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100']);
+  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101']);
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 2);
 
   const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
   const env = { DB: db, TRACKS: {} };
@@ -121,6 +123,9 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   const one = await call('/ext/wings/ozone.zeolite-2');
   assert.deepEqual(one.body.pilots.map((p) => [p.id, p.n, p.sec, p.maxKm]), [['fl-1', 2, 10800, 80], ['fl-2', 1, 1800, 20]]);
   assert.deepEqual(one.body.pilots[0].sizes, ['MS']);
+  // Begge skrivemåtene hos fl-1 er samme modell: første og siste, sum og lengste gjelder begge
+  assert.deepEqual([one.body.pilots[0].first, one.body.pilots[0].last, one.body.pilots[0].km, one.body.pilots[0].maxSec, one.body.pilots[0].longest],
+    ['2026-05-01', '2026-06-01', 120, 7200, '101']);
   assert.equal((await call('/ext/wings/finnes.ikke')).status, 404);
 
   // Bare eieren av siden kan rette en kobling, og rettingen gjelder med en gang
