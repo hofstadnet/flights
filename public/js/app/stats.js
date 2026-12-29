@@ -7,7 +7,8 @@ import { wingById } from './wings.js';
 import { BASE, SAT_LABEL, attrOf, tile } from './layers.js';
 import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
-import { catBadge, flightTitle, isHike, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
+import { catBadge, flightTitle, hasExtPilots, isHike, isMine, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
+import { pilotKey } from './club.js';
 
 // ---------- Statistikk ----------
 // Samletall fra den nye analysen: poeng, arbeidsstigning (vektet med tid i termikk) og median glidetall
@@ -56,14 +57,28 @@ const DEV_PERIODS = { '12m': 'Siste 12 måneder', year: 'I år', last: 'I fjor',
 const classLd = (w) => { const m = String(w?.cls || '').toUpperCase().match(/CCC|\b(?:EN|LTF)?[- ]?([ABCD])\b/); return !m ? null : m[0] === 'CCC' ? 11 : { A: 7.5, B: 8.5, C: 9.5, D: 10.5 }[m[1]]; };
 
 const devSelect = (period) => `<select id="devp" aria-label="Periode">${Object.entries(DEV_PERIODS).map(([k, v]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+// Hvem grafene gjelder (?vis=klubb eller ?vis=alle, standard dine egne). Rådene gjelder bare dine.
+const DEV_WHO = { '': 'Mine', klubb: 'Klubb', alle: 'Alle' };
+const devWho = (who) => `<div class="seg" id="devw" role="group" aria-label="Hvem sine turer">${Object.entries(DEV_WHO).map(([k, v]) => `<button type="button" data-w="${k}" class="${k === who ? 'on' : ''}" aria-pressed="${k === who}" ${k === 'klubb' && who !== 'klubb' && !Store.me?.owner && !Store.me?.extRead ? 'hidden' : ''}>${v}</button>`).join('')}</div>`;
+const devHash = (period, who) => '#/utvikling/' + period + (who ? '?vis=' + who : '');
+function bindDevHead(period, who) {
+  $('#devp').onchange = (e) => { location.hash = devHash(e.target.value, who); };
+  $$('#devw [data-w]').forEach((b) => b.onclick = () => { location.hash = devHash(period, b.dataset.w); });
+  // Klubbknappen for den som har hentet klubbpiloter selv
+  const kb = $('#devw [data-w="klubb"]');
+  if (kb?.hidden) Store.ext.clubs().then((c) => { if (hasExtPilots(c)) kb.hidden = false; }).catch(() => {});
+}
+
 async function pageDevelopment(periodArg) {
   const stale = pageToken();
   const period = DEV_PERIODS[periodArg] ? periodArg : '12m';
+  const who = Object.keys(DEV_WHO).includes(new URLSearchParams(location.hash.split('?')[1] || '').get('vis') || '') ? new URLSearchParams(location.hash.split('?')[1] || '').get('vis') || '' : '';
   const all = await myFlights();
   if (stale()) return;
   const today = new Date().toISOString().slice(0, 10), y = +today.slice(0, 4);
   const range = period === '12m' ? [new Date(Date.now() - 364 * 864e5).toISOString().slice(0, 10), today]
     : period === 'year' ? [`${y}-01-01`, `${y}-12-31`] : period === 'last' ? [`${y - 1}-01-01`, `${y - 1}-12-31`] : [null, null];
+  if (who) return devGroup(period, who, range, all, stale);
   const { s, prev, findings } = Coach.report(all, { from: range[0], to: range[1], ld: (f) => wingById(f.wingId)?.ld || classLd(wingById(f.wingId)), ldEst: (f) => !wingById(f.wingId)?.ld,
     wingName: (id) => wingById(id)?.name || null });
   const F = Coach.fmt;
@@ -77,16 +92,16 @@ async function pageDevelopment(periodArg) {
   // Ingen turer i perioden: si det og vis veien videre, i stedet for en side med nuller og streker
   if (!s.flights) {
     view.innerHTML = `${pageTabs('oversikt', 'utvikling')}
-      <header class="page-head"><div><h1>Utvikling</h1><div class="muted">Hva sporene dine viser, og hva du kan prøve neste gang</div></div>${devSelect(period)}</header>
+      <header class="page-head"><div><h1>Utvikling</h1><div class="muted">Hva sporene dine viser, og hva du kan prøve neste gang</div></div><div class="actions">${devWho(who)}${devSelect(period)}</div></header>
       <section class="card">${all.length ? `<p>Ingen turer i perioden «${esc(DEV_PERIODS[period])}». Siste tur var ${fmtDate(sortFlights([...all])[0].date)}.</p><a class="btn primary" href="#/utvikling/all">Vis alle år</a>`
   : '<p>Her ser du stig, glid og distanse over tid når du har turer med spor i loggen.</p><a class="btn primary" href="#/logg">Logg tur</a>'}</section>`;
-    $('#devp').onchange = (e) => { location.hash = '#/utvikling/' + e.target.value; };
+    bindDevHead(period, who);
     return;
   }
   const flightLinks = (ids) => ids && ids.length ? `<div class="small">Eksempler: ${ids.map((id) => { const f = all.find((x) => x.id === id); return f ? `<a href="#/tur/${f.id}">${fmtDate(f.date)} ${esc(flightTitle(f))}</a>` : ''; }).join(' · ')}</div>` : '';
   view.innerHTML = `${pageTabs('oversikt', 'utvikling')}
     <header class="page-head"><div><h1>Utvikling</h1><div class="muted">Hva sporene dine viser, og hva du kan prøve neste gang</div></div>
-      ${devSelect(period)}</header>
+      <div class="actions">${devWho(who)}${devSelect(period)}</div></header>
     <p class="muted">Basert på ${nOf(s.flights, 'tur', 'turer')}${s.tracked !== s.flights ? `, ${s.tracked} av dem med spor` : ''}, ${s.thermals} sirklinger i termikk og ${hours(s.sec)} timer${range[0] ? ` fra ${fmtDate(range[0])} til ${fmtDate(range[1] > today ? today : range[1])}` : ''}.</p>
     <section class="kpis">
       ${tile('Flytid', hours(s.sec) + ' t', delta(s.sec / 3600, prev?.sec / 3600, 1, ' t'))}
@@ -117,7 +132,50 @@ async function pageDevelopment(periodArg) {
       <dt>Glid</dt><dd>${num(tracked.reduce((x, f) => x + (f.stats.glideKm || 0), 0), 0)} km samlet</dd>
       ${prev && prev.flights ? `<dt>Forrige periode</dt><dd>${prev.flights} turer, ${hours(prev.sec)} timer (${fmtDate(prev.from)}–${fmtDate(prev.to)})</dd>` : ''}
     </dl></section>`;
-  $('#devp').onchange = (e) => { location.hash = '#/utvikling/' + e.target.value; };
+  bindDevHead(period, who);
+}
+
+// Utvikling for klubben eller alle: stig i termikk, XC og flytid over tid for turene med spor, med dine tall ved siden av.
+// Klubb = klubbturene med analysert spor (GET /api/ext/track-stats/flights). Alle = dine, de andre har delt med deg, og
+// klubbturene, der en klubbtur som også er en tur i Flylogg, telles én gang. Rådene gjelder bare dine egne turer.
+async function devGroup(period, who, range, mine, stale) {
+  const inRange = (d) => !range[0] || (d >= range[0] && d <= range[1]);
+  view.innerHTML = `${pageTabs('oversikt', 'utvikling')}
+    <header class="page-head"><div><h1>Utvikling</h1><div class="muted">${who === 'klubb' ? 'Klubbturene med spor' : 'Alle turene med spor du kan se'}, med dine tall ved siden av</div></div>
+      <div class="actions">${devWho(who)}${devSelect(period)}</div></header>
+    <div id="devg"><section class="card"><p class="muted">Henter turene …</p></section></div>`;
+  bindDevHead(period, who);
+  const own = (f) => ({ id: f.id, date: f.date, climb: f.stats?.workingClimb ?? null, km: f.stats?.score?.km ?? null, dur: f.duration || null, me: isMine(f), pilot: pilotKey(f) });
+  const [x, flights] = await Promise.all([Store.ext.devStats(range[0], range[1]).catch(() => ({ flights: [] })), who === 'alle' ? Store.allFlights() : []]);
+  if (stale() || !$('#devg')) return;
+  const known = new Set(flights.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
+  const club = (x.flights || []).filter((f) => /^\d{1,9}$/.test(f.trip) && (who === 'klubb' || !known.has(f.trip)))
+    .map((f) => ({ id: 'x-' + f.trip, date: f.date, climb: f.climb, km: f.km, dur: f.dur, me: false, pilot: 'x:' + f.pilot }));
+  const list = [...flights.filter((f) => f.stats && f.date && inRange(f.date)).map(own), ...club].sort((a, b) => a.date.localeCompare(b.date));
+  const mineL = mine.filter((f) => f.stats && f.date && inRange(f.date)).map(own);
+  const med = (l, k) => { const v = l.map((f) => f[k]).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+  const best = (l) => l.reduce((b, f) => ((f.km || 0) > (b?.km || 0) ? f : b), null);
+  if (!list.length) {
+    $('#devg').innerHTML = `<section class="card"><p>Ingen ${who === 'klubb' ? 'klubbturer' : 'turer'} med analysert spor i perioden «${esc(DEV_PERIODS[period])}».</p><a class="btn" href="${esc(devHash('all', who))}">Vis alle år</a></section>`;
+    return;
+  }
+  const pilots = new Set(list.map((f) => f.pilot)).size, b = best(list);
+  const yours = (v, fmt) => (v != null ? `dine: ${fmt(v)}` : 'ingen av dine i perioden');
+  $('#devg').innerHTML = `
+    <p class="muted">Basert på ${nOf(list.length, 'tur', 'turer')} med spor fra ${nOf(pilots, 'pilot', 'piloter')}${range[0] ? ` fra ${fmtDate(range[0])} til ${fmtDate(range[1])}` : ''}${x.limit ? `, de ${num(x.limit)} nyeste klubbturene` : ''}. Hver prikk er en tur, eller snittet for en måned når det er mange.</p>
+    <section class="kpis">
+      ${kpi('Turer med spor', num(list.length), `${num(mineL.length)} av dem dine`)}
+      ${kpi('Flytid', hours(list.reduce((t, f) => t + (f.dur || 0), 0)) + ' t', yours(mineL.length ? mineL.reduce((t, f) => t + (f.dur || 0), 0) : null, (v) => hours(v) + ' t'))}
+      ${kpi('Snittstig i termikk', med(list, 'climb') != null ? num(med(list, 'climb'), 2) + ' m/s' : '–', yours(med(mineL, 'climb'), (v) => num(v, 2) + ' m/s'))}
+      ${kpi('Lengste XC', b?.km ? num(b.km, 1) + ' km' : '–', yours(best(mineL)?.km || null, (v) => num(v, 1) + ' km'))}
+    </section>
+    <section class="card"><h2>Over tid <span class="muted small">${who === 'klubb' ? 'klubbturene' : 'alle turene'} med spor, klikk på et punkt for å åpne turen</span></h2>
+      <div class="trends">
+        <div><h3>Arbeidsstigning</h3>${trend(list, (f) => f.climb, { unit: 'm/s', d: 2, color: '#F28B3D' })}</div>
+        <div><h3>XC-distanse</h3>${trend(list, (f) => f.km, { unit: 'km', d: 1, color: Theme.css('--bar') })}</div>
+      </div>
+      <p class="muted small">Glidetall og tid i termikk regnes bare for dine egne turer. Se «Mine» for dem og for rådene fra sporene.</p>
+    </section>`;
 }
 
 // Rekordene blant turene i lista (et år eller alle år). Tom tekst når ingen turer har spor.
