@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { matchGlider, parseRegister, parseChecked, modelById, tokens } from '../../src/wings.js';
-import { extSchema, refreshSums, extRoutes } from '../../src/ext.js';
+import { extSchema, refreshSums, extRoutes, wingMatches } from '../../src/ext.js';
 import { syncSchema } from '../../src/extsync.js';
 
 const id = (t, fix) => matchGlider(t, fix).id;
@@ -139,4 +139,11 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   const after = await call('/ext/wings');
   assert.equal(after.body.wings.find((w) => w.id === 'ozone.mojo-6').pilots, 1);
   assert.equal((await call('/ext/wings', null)).status, 401);
+});
+
+test('koblingene huskes mellom oppslagene, og glemmes når rettingene endres', () => {
+  const a = wingMatches({});
+  a.set('testvinge 23', { id: null, why: 'ukjent' });
+  assert.equal(wingMatches({}).get('testvinge 23')?.why, 'ukjent');
+  assert.equal(wingMatches({ 'testvinge 23': '' }).has('testvinge 23'), false);
 });
