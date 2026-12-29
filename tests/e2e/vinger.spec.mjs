@@ -49,6 +49,16 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await expect(alfa.locator('td[data-l="Km"]')).toHaveText('103');
   await expect(alfa.locator('td[data-l="Lengste"] a')).toHaveAttribute('href', '#/tur/x-9740002');
   await expect(alfa.locator('td[data-l="Første"]')).toContainText('2025');
+  // Turene lenker til turen, ikke til pilotsiden, og tilbake går til vingen
+  await expect(alfa.locator('td[data-l="Første"] a')).toHaveAttribute('href', '#/tur/x-9740001');
+  await expect(alfa.locator('td[data-l="Siste"] a')).toHaveAttribute('href', '#/tur/x-9740002');
+  const wingHash = await page.evaluate(() => location.hash);
+  await alfa.locator('td[data-l="Lengste"] a').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/tur/x-9740002');
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(wingHash);
+  await alfa.locator('td[data-l="Km"]').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(wingHash);
   await expect(alfa.locator('td[data-l="Første"]')).not.toHaveText(await alfa.locator('td[data-l="Siste"]').innerText());
   // Tallene for vingen samlet
   const kpiOf = (label) => page.locator('#view .kpi').filter({ has: page.locator('.kpi-l', { hasText: new RegExp(`^${label}$`) }) });

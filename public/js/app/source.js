@@ -191,6 +191,8 @@ async function pageWing(id, tabs, stale) {
   const best = ps.reduce((b, p) => ((p.maxKm || 0) > (b ? b.maxKm || 0 : 0) ? p : b), null);
   const clubsOf = new Map(ps.filter((p) => p.club).map((p) => [p.club.id, p.club]));
   const mine = wings().filter((x) => x.model === id);
+  // Turene lenker til turen, og bare pilotnavnet til pilotsiden (Kristoffer 29.12.2026)
+  const tripAt = (d, trip) => (trip ? `<a href="#/tur/x-${esc(trip)}">${extDate(d)}</a>` : extDate(d));
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}</section>
@@ -216,14 +218,13 @@ async function pageWing(id, tabs, stale) {
     const get = val[st.sort] || ((p) => p[st.sort] || 0), cmp = byVal(get, st.dir);
     const list = ps.filter((p) => !st.club || p.club?.id === st.club).sort((a, b) => cmp(a, b) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
     $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th></tr></thead><tbody>
-      ${list.map((p) => `<tr data-href="#/klubbpiloter/${esc(p.id)}"><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
+      ${list.map((p) => `<tr><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
         <td data-l="Klubb">${p.club ? `<a href="#/klubb?klubb=${encodeURIComponent(p.club.id)}" title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</a>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
         <td class="r" data-l="Km">${p.km ? num(p.km, 0) : '–'}</td><td class="r" data-l="Lengste">${p.maxKm ? kmLink(p) : '–'}</td>
-        <td class="nowrap" data-l="Første">${p.first ? extDate(p.first) : '–'}</td><td class="nowrap" data-l="Siste">${extDate(p.last)}</td>
+        <td class="nowrap" data-l="Første">${p.first ? tripAt(p.first, p.firstTrip) : '–'}</td><td class="nowrap" data-l="Siste">${p.last ? tripAt(p.last, p.lastTrip) : '–'}</td>
         <td data-l="Størrelse">${esc((p.sizes || []).join(', ')) || '<span class="muted">–</span>'}</td><td class="col3" data-l="Farge i 3D" data-c3="${esc(p.id)}"${paint ? '' : ' hidden'}></td></tr>`).join('')}
       </tbody></table></div>`;
     $$('#wpilots [data-ws]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wpilots')); sortClick(st, b.dataset.ws, ['name', 'club', 'first', 'size']); draw(); focus(); });
-    $$('#wpilots tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a, select')) location.hash = tr.dataset.href; });
     if (paint) paint();
   };
   draw();

@@ -247,17 +247,22 @@ export async function wingFixes(main) {
   try { return r ? JSON.parse(r.value) : {}; } catch { return {}; }
 }
 // Turene per vingetekst i summene (sums.g): tekst (små bokstaver, trimmet) → [turer, sekunder, lengste km, siste dato,
-// første dato, sum km, lengste flytid i sekunder, id til den lengste turen (km), { år: [turer, sekunder] }].
+// første dato, sum km, lengste flytid i sekunder, id til den lengste turen (km), { år: [turer, sekunder] }, id til
+// første og siste tur].
 // sums.gv = G_VERSION når alle feltene er med; eldre summer fylles i bolker fra cron (fillGliders). Teksten er originalen fra kilden. Koblingen til
 // en modell i vingeregisteret gjøres når den leses (src/wings.js), så turene skrives aldri om, og en bedre kobling gjelder
 // med en gang.
-const G_VERSION = 3;
+const G_VERSION = 4;
 const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last, first, kmsum, maxsec,
       (SELECT f2.id FROM ext_flights f2 WHERE f2.owner = ext_pilots.owner AND f2.pilot_id = ext_pilots.id AND f2.copy_of IS NULL AND f2.km > 0
         AND lower(trim(json_extract(f2.data, '$.glider'))) = g ORDER BY f2.km DESC LIMIT 1),
       json((SELECT json_group_object(y, json_array(yn, ysec)) FROM (SELECT substr(f3.date, 1, 4) AS y, COUNT(*) AS yn, SUM(COALESCE(${SEC_SQL.replaceAll('f.', 'f3.')}, 0)) AS ysec
         FROM ext_flights f3 WHERE f3.owner = ext_pilots.owner AND f3.pilot_id = ext_pilots.id AND f3.copy_of IS NULL AND f3.date NOT LIKE '0000%'
-        AND lower(trim(json_extract(f3.data, '$.glider'))) = g GROUP BY y)))))
+        AND lower(trim(json_extract(f3.data, '$.glider'))) = g GROUP BY y))),
+      (SELECT f4.id FROM ext_flights f4 WHERE f4.owner = ext_pilots.owner AND f4.pilot_id = ext_pilots.id AND f4.copy_of IS NULL AND f4.date NOT LIKE '%-00%'
+        AND lower(trim(json_extract(f4.data, '$.glider'))) = g ORDER BY f4.date, f4.time LIMIT 1),
+      (SELECT f5.id FROM ext_flights f5 WHERE f5.owner = ext_pilots.owner AND f5.pilot_id = ext_pilots.id AND f5.copy_of IS NULL AND f5.date NOT LIKE '%-00%'
+        AND lower(trim(json_extract(f5.data, '$.glider'))) = g ORDER BY f5.date DESC, f5.time DESC LIMIT 1)))
     FROM (SELECT lower(trim(json_extract(f.data, '$.glider'))) AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_SQL}, 0)) AS sec, MAX(f.km) AS km,
       MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first,
       ROUND(SUM(COALESCE(f.km, 0)), 1) AS kmsum, MAX(${SEC_SQL}) AS maxsec
@@ -631,15 +636,17 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       if (p.g == null) { waiting++; continue; }
       let g; try { g = JSON.parse(p.g); } catch { continue; }
       const mine = new Map();
-      for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years]] of Object.entries(g)) {
+      for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years, firstId, lastId]] of Object.entries(g)) {
         total += n;
         const hit = match(text);
         if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); continue; }
         linked += n;
         const x = mine.get(hit.id) || { n: 0, sec: 0, km: 0, last: null, first: null, kmSum: 0, maxSec: 0, longest: null, sizes: new Set(), texts: new Set() };
-        x.n += n; x.sec += sec || 0; if (last && (!x.last || last > x.last)) x.last = last;
+        x.n += n; x.sec += sec || 0;
+        const trip = (v) => (typeof v === 'string' ? v.slice(3) : null);
+        if (last && (!x.last || last > x.last)) { x.last = last; x.lastTrip = trip(lastId); }
         // Flere skrivemåter av samme modell slås sammen: første og siste, sum og lengste gjelder alle
-        if (first && (!x.first || first < x.first)) x.first = first;
+        if (first && (!x.first || first < x.first)) { x.first = first; x.firstTrip = trip(firstId); }
         x.kmSum += kmSum || 0; x.maxSec = Math.max(x.maxSec, maxSec || 0);
         if ((km || 0) > x.km) { x.km = km || 0; x.longest = typeof longId === 'string' ? longId.slice(3) : null; }
         // Turer og timer per år for modellen, summert over pilotene (bare på siden for én vinge)
@@ -650,7 +657,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         mine.set(hit.id, x);
       }
       for (const [mid, x] of mine) {
-        if (id) { if (mid === id) pilots.push({ id: p.id, name: p.name, club: clubOf(clubs, p.fl_club), clubPilot: p.scope == null, n: x.n, sec: x.sec, maxKm: x.km, last: x.last, first: x.first, km: Math.round(x.kmSum * 10) / 10, maxSec: x.maxSec, longest: x.longest, sizes: [...x.sizes], texts: [...x.texts].slice(0, 5) }); continue; }
+        if (id) { if (mid === id) pilots.push({ id: p.id, name: p.name, club: clubOf(clubs, p.fl_club), clubPilot: p.scope == null, n: x.n, sec: x.sec, maxKm: x.km, last: x.last, first: x.first, lastTrip: x.lastTrip || null, firstTrip: x.firstTrip || null, km: Math.round(x.kmSum * 10) / 10, maxSec: x.maxSec, longest: x.longest, sizes: [...x.sizes], texts: [...x.texts].slice(0, 5) }); continue; }
         const t = per.get(mid) || { pilots: 0, n: 0, sec: 0, maxKm: 0, last: null };
         t.pilots++; t.n += x.n; t.sec += x.sec; t.maxKm = Math.max(t.maxKm, x.km); if (x.last && (!t.last || x.last > t.last)) t.last = x.last;
         per.set(mid, t);
