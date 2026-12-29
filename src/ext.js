@@ -205,15 +205,16 @@ async function doRefresh(db, owner, results, until = Infinity) {
       // Bare radene som er endret, skrives (sitesOf). Før ble alle startstedene til pilotene slettet og lagt inn på nytt
       // hver gang, også når bare analysen av ett spor var ny, og det ble rundt en million skrevne rader i døgnet.
       ...sitesOf(db, owner, ids),
-      db.prepare(`UPDATE ext_pilots SET sums = (SELECT json_object('n', COUNT(*), 'tracks', SUM(f.has_track), 'saved', SUM(f.track_saved = 1),
+      // Vingene (sums.g) regnes ikke ut her, men av fillGliders i timesjobben, i rolig tempo: de gamle står til da (gv 0)
+      db.prepare(`UPDATE ext_pilots SET sums = json_set((SELECT json_object('n', COUNT(*), 'tracks', SUM(f.has_track), 'saved', SUM(f.track_saved = 1),
           'first', MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END), 'last', MAX(f.date), 'sec', SUM(${SEC_SQL}),
           'starts', SUM(f.starts), 'km', SUM(f.km),
           'max_sec', MAX(${SEC_SQL}), 'max_km', MAX(f.km),
           'sites', COUNT(DISTINCT f.takeoff), 'days', COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END))
-        FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL), months = ${MONTHS}, stale = NULL
+        FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL),
+          '$.g', json(COALESCE(json_extract(ext_pilots.sums, '$.g'), '{}')), '$.gv', 0), months = ${MONTHS}, stale = NULL
         WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids),
       qualityOf(db, owner, ids),
-      gliderOf(db, owner, ids),
     ]));
     rest = Math.min(2000, Date.now() - t);
   }
@@ -265,42 +266,51 @@ export async function wingFixes(main) {
 // en modell i vingeregisteret gjøres når den leses (src/wings.js), så turene skrives aldri om, og en bedre kobling gjelder
 // med en gang.
 const G_VERSION = 6;
-// Turen med høyest verdi av uttrykket for vingeteksten g (alias f6/t6), til rekordene
-const bestTrip = (expr) => `(SELECT f6.id FROM ext_flights f6 JOIN ext_track_stats t6 ON t6.owner = f6.owner AND t6.id = f6.id WHERE f6.owner = ext_pilots.owner
-        AND f6.pilot_id = ext_pilots.id AND f6.copy_of IS NULL AND lower(trim(json_extract(f6.data, '$.glider'))) = g AND ${expr('t6')} IS NOT NULL ORDER BY ${expr('t6')} DESC LIMIT 1)`;
-const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last, first, kmsum, maxsec,
-      (SELECT f2.id FROM ext_flights f2 WHERE f2.owner = ext_pilots.owner AND f2.pilot_id = ext_pilots.id AND f2.copy_of IS NULL AND f2.km > 0
-        AND lower(trim(json_extract(f2.data, '$.glider'))) = g ORDER BY f2.km DESC LIMIT 1),
-      json((SELECT json_group_object(y, json_array(yn, ysec)) FROM (SELECT substr(f3.date, 1, 4) AS y, COUNT(*) AS yn, SUM(COALESCE(${SEC_SQL.replaceAll('f.', 'f3.')}, 0)) AS ysec
-        FROM ext_flights f3 WHERE f3.owner = ext_pilots.owner AND f3.pilot_id = ext_pilots.id AND f3.copy_of IS NULL AND f3.date NOT LIKE '0000%'
-        AND lower(trim(json_extract(f3.data, '$.glider'))) = g GROUP BY y))),
-      (SELECT f4.id FROM ext_flights f4 WHERE f4.owner = ext_pilots.owner AND f4.pilot_id = ext_pilots.id AND f4.copy_of IS NULL AND f4.date NOT LIKE '%-00%'
-        AND lower(trim(json_extract(f4.data, '$.glider'))) = g ORDER BY f4.date, f4.time LIMIT 1),
-      (SELECT f5.id FROM ext_flights f5 WHERE f5.owner = ext_pilots.owner AND f5.pilot_id = ext_pilots.id AND f5.copy_of IS NULL AND f5.date NOT LIKE '%-00%'
-        AND lower(trim(json_extract(f5.data, '$.glider'))) = g ORDER BY f5.date DESC, f5.time DESC LIMIT 1),
-      alt, CASE WHEN alt IS NOT NULL THEN ${bestTrip(ALT_SQL)} END, fast, CASE WHEN fast IS NOT NULL THEN ${bestTrip(FAST_SQL)} END, ntr,
-      CASE WHEN nga > 0 THEN json((SELECT json_group_object(b, sec) FROM (SELECT CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
-        CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS sec FROM ext_flights f7 JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
-        WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND lower(trim(json_extract(f7.data, '$.glider'))) = g AND ${TRACK_OK('t7')}
-        GROUP BY b))) END, nfa, nga))
-    FROM (SELECT lower(trim(json_extract(f.data, '$.glider'))) AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_SQL}, 0)) AS sec, MAX(f.km) AS km,
+// Så mange piloter med vinger som ikke er talt opp, regnes ut når vingesiden åpnes
+const WINGS_ON_PAGE = 20;
+// Flytiden på turen f med analysen t (LEFT JOIN): som SEC_SQL i src/quality.js, men uten en egen delspørring per tur
+const SEC_T = (f, t) => `COALESCE(NULLIF(${f}.sec, 0), CASE WHEN CAST(json_extract(${t}.data, '$.dur') AS INTEGER) BETWEEN 1 AND 172800 THEN CAST(json_extract(${t}.data, '$.dur') AS INTEGER) END, ${f}.sec)`;
+const GL = (f) => `lower(trim(json_extract(${f}.data, '$.glider')))`;
+// Turene til piloten (ext_pilots i UPDATE) med analysen av sporet, uten kopier
+const PILOT_FLIGHTS = (f, t) => `ext_flights ${f} LEFT JOIN ext_track_stats ${t} ON ${t}.owner = ${f}.owner AND ${t}.id = ${f}.id
+        WHERE ${f}.owner = ext_pilots.owner AND ${f}.pilot_id = ext_pilots.id AND ${f}.copy_of IS NULL`;
+// Summene per vingetekst for hver pilot, med én gjennomgang av turene: turen til hver rekord (lengste, første, siste,
+// høyest, raskest) finnes med MAX/MIN over tekst der verdien står først med fast bredde og tur-id-en sist, i stedet for
+// en egen delspørring per vingetekst (det ble for tungt for databasen i drift 29.12.2026). Årene og fartsfordelingen
+// telles i hver sin gruppering og kobles på teksten.
+const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.g', json(COALESCE((SELECT json_group_object(a.g, json_array(n, sec, km, last, first, kmsum, maxsec,
+      substr(longk, 11), json(COALESCE(yy.yj, '{}')), substr(firstk, 16), substr(lastk, 16), alt, substr(altk, 6), fast, substr(fastk, 7), ntr,
+      CASE WHEN nga > 0 THEN json(hh.hj) END, nfa, nga))
+    FROM (SELECT ${GL('f')} AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_T('f', 't')}, 0)) AS sec, MAX(f.km) AS km,
       MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first,
-      ROUND(SUM(COALESCE(f.km, 0)), 1) AS kmsum, MAX(${SEC_SQL}) AS maxsec,
-      MAX(${ALT_SQL('t')}) AS alt, MAX(${FAST_SQL('t')}) AS fast, SUM(CASE WHEN ${TRACK_OK('t')} THEN 1 ELSE 0 END) AS ntr,
+      ROUND(SUM(COALESCE(f.km, 0)), 1) AS kmsum, MAX(${SEC_T('f', 't')}) AS maxsec,
+      MAX(CASE WHEN f.km > 0 THEN printf('%010.3f', f.km) || f.id END) AS longk,
+      MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN printf('%-10s%-5s', f.date, COALESCE(f.time, '')) || f.id END) AS firstk,
+      MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN printf('%-10s%-5s', f.date, COALESCE(f.time, '')) || f.id END) AS lastk,
+      MAX(${ALT_SQL('t')}) AS alt, MAX(CASE WHEN ${ALT_SQL('t')} IS NOT NULL THEN printf('%05d', ${ALT_SQL('t')}) || f.id END) AS altk,
+      MAX(${FAST_SQL('t')}) AS fast, MAX(CASE WHEN ${FAST_SQL('t')} IS NOT NULL THEN printf('%06.1f', ${FAST_SQL('t')}) || f.id END) AS fastk,
+      SUM(CASE WHEN ${TRACK_OK('t')} THEN 1 ELSE 0 END) AS ntr,
       SUM(CASE WHEN ${TRACK_OK('t')} AND json_array_length(t.data, '$.ga') > 0 THEN 1 ELSE 0 END) AS nfa,
       COALESCE(SUM(CASE WHEN ${TRACK_OK('t')} THEN json_array_length(t.data, '$.ga') END), 0) AS nga
-      FROM ext_flights f LEFT JOIN ext_track_stats t ON t.owner = f.owner AND t.id = f.id WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL GROUP BY g HAVING g <> '' ORDER BY n DESC LIMIT 200)), '{}')))
+      FROM ${PILOT_FLIGHTS('f', 't')} GROUP BY g HAVING g <> '' ORDER BY n DESC LIMIT 200) a
+    LEFT JOIN (SELECT yg, json_group_object(y, json_array(yn, ysec)) AS yj FROM (SELECT ${GL('f3')} AS yg, substr(f3.date, 1, 4) AS y, COUNT(*) AS yn,
+      SUM(COALESCE(${SEC_T('f3', 't3')}, 0)) AS ysec FROM ${PILOT_FLIGHTS('f3', 't3')} AND f3.date NOT LIKE '0000%' GROUP BY yg, y) GROUP BY yg) yy ON yy.yg = a.g
+    LEFT JOIN (SELECT hg, json_group_object(b, bsec) AS hj FROM (SELECT ${GL('f7')} AS hg, CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
+      CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS bsec FROM ext_flights f7 JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
+      WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND ${TRACK_OK('t7')} GROUP BY hg, b) GROUP BY hg) hh ON hh.hg = a.g), '{}')))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
 // Piloter som har summer fra før vingene var med: telles i bolker fra cron, høyst `max` piloter per kjøring
-async function fillGliders(db, max = 2000) {
+// Tregere enn de andre: vingene er den tyngste delen av summene, så den venter tre ganger så lenge som spørringen tok.
+// only: bare pilotene til én eier (fra vingesiden, høyst noen få om gangen).
+export async function fillGliders(db, max = 400, only = null) {
   const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL
-    AND (json_type(sums, '$.g') IS NULL OR COALESCE(json_extract(sums, '$.gv'), 1) < ${G_VERSION}) AND merged_into IS NULL LIMIT ?1`).bind(max).all());
+    AND (json_type(sums, '$.g') IS NULL OR COALESCE(json_extract(sums, '$.gv'), 1) < ${G_VERSION}) AND merged_into IS NULL AND (?2 IS NULL OR owner = ?2) LIMIT ?1`).bind(max, only).all());
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
       const t = Date.now();
       await patient(() => gliderOf(db, owner, ids).run());
-      await wait(Math.min(2000, Date.now() - t));
+      if (!only) await wait(Math.min(6000, 3 * (Date.now() - t)));
     }
   }
   return results.length;
@@ -653,6 +663,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     if (path !== '/ext/wings') { try { id = decodeURIComponent(path.slice(11)); } catch { return h.err(404, 'Ukjent vinge'); } }
     if (id != null && !modelById(id)) return h.err(404, 'Ukjent vinge');
     await sums();
+    // Noen få piloter med vinger som ikke er talt opp, så nye turer kommer med uten å vente på timesjobben. Resten tar
+    // fillGliders i timesjobben i rolig tempo (vingene er den tyngste delen av summene).
+    if (!ext.moving) await fillGliders(db, WINGS_ON_PAGE, me.id);
     const fix = await wingFixes(main);
     const seen = wingMatches(fix), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
     const club = /^\d{1,6}$/.test(url.searchParams.get('club') || '') ? url.searchParams.get('club') : null;
