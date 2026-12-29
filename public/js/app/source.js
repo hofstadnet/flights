@@ -282,6 +282,7 @@ async function pageWing(id, tabs, stale) {
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}${kpi('Høyest', high ? tripVal(high.altTrip, num(high.alt) + ' moh') : '–', holder(high))}${kpi('Raskest snitt', fast ? tripVal(fast.fastTrip, num(fast.fast, 1) + ' km/t') : '–', fast ? holder(fast) : 'XC over 10 km med spor')}</section>
     ${yearsCard(d.years)}
+    ${speedCard(d.speeds)}
     <div id="wfacts"></div>
     <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
       <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
@@ -341,6 +342,25 @@ async function pageWing(id, tabs, stale) {
     });
   };
   paint();
+}
+
+// Fart gjennom lufta for vingen (anslag): fordelingen av farten på rette glid, med anslått trimfart og andelen av
+// glidetiden som trolig er med speed (src/wings.js, airSpeedSummary). Vises først når det er nok turer å bygge på.
+const SPEED_MIN_FLIGHTS = 5, SPEED_MIN_GLIDES = 30;
+function speedCard(sp) {
+  if (!sp || sp.flights < SPEED_MIN_FLIGHTS || sp.glides < SPEED_MIN_GLIDES || !sp.trim) return '';
+  const ks = Object.keys(sp.hist).map(Number).sort((a, b) => a - b);
+  const span = []; for (let k = ks[0]; k <= ks[ks.length - 1]; k += 2) span.push(k);
+  const chart = Charts.bars(span.map((k) => ({ label: k % 4 === 0 ? String(k) : '', title: `${k} km/t`, value: (sp.hist[k] || 0) / 60 })), { unit: 'min', name: 'Glidetid per fart gjennom lufta' });
+  const sizes = (sp.sizes || []).filter((x) => x.trim && x.size !== '?');
+  return `<section class="card wspeed"><div class="card-head"><h2>Fart gjennom lufta</h2><span class="badge muted" title="Regnet ut fra sporene, ikke målt">anslag</span><span class="sp"></span>
+      <span class="muted small">${nOf(sp.flights, 'tur', 'turer')} · ${nOf(sp.glides, 'glid', 'glid')} · ${nOf(sp.pilots, 'pilot', 'piloter')}</span></div>
+    <div class="kpis">${kpi('Trimfart', `ca. ${num(sp.trim)} km/t`, 'toppen i fordelingen')}${kpi('Midt 50 %', `${num(sp.p25)}–${num(sp.p75)} km/t`, 'spredning på glidene')}${kpi('Trolig med speed', `${num(sp.speedShare)} %`, sp.speedAvg ? `av glidetiden, snitt ${num(sp.speedAvg)} km/t` : 'av glidetiden')}</div>
+    ${chart}
+    ${sizes.length > 1 ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Størrelse</th><th class="r">Turer</th><th class="r">Trimfart</th><th class="r">Midt 50 %</th><th class="r">Trolig speed</th></tr></thead><tbody>
+      ${sizes.map((x) => `<tr><td data-l="Størrelse">${esc(x.size)}</td><td class="r" data-l="Turer">${num(x.flights)}</td><td class="r" data-l="Trimfart">${num(x.trim)} km/t</td><td class="r" data-l="Midt 50 %">${num(x.p25)}–${num(x.p75)} km/t</td><td class="r" data-l="Trolig speed">${num(x.speedShare)} %</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    <p class="muted small">Farten gjennom lufta på rette glid mellom termikkene: farten over bakken med vinden målt i termikken trukket fra. Sporene sier ikke når speeden er brukt, så trimfarten er der de fleste glidene ligger, og glid mer enn 8 km/t raskere er regnet som trolig med speed. Vekt, seletøy og om lufta stiger eller synker under glidet er ikke kjent og gir spredning.${sizes.length > 1 ? ' Størrelsen er den som står i vingeteksten.' : ''}</p></section>`;
 }
 
 // Turer og timer per år for en vinge, fra summene (sums.g). Tomt før summene for pilotene er fylt.

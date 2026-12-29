@@ -184,3 +184,26 @@ function sizeOf(t, end) {
 
 /** Visningsnavnet: «Ozone Zeolite 2». */
 export const modelName = (m) => (m ? `${m.brand} ${m.model}` : '');
+
+// Glid mer enn så mange km/t over trimfarten regnes som trolig med speed
+export const SPEED_OVER = 8;
+/**
+ * Anslaget av trimfart og fart med speed for en vinge, fra farten gjennom lufta per glid (hist: { km/t i partall:
+ * sekunder }, fra sporene). Sporene sier ikke når speeden er brukt, så trimfarten er toppen i fordelingen (glattet over
+ * tre søyler, den laveste ved likhet), og glidetiden mer enn SPEED_OVER km/t over den er «trolig med speed». Gir også
+ * kvartilene, så spredningen kan vises. flights og glides er hvor mange turer og glid tallene bygger på.
+ */
+export function airSpeedSummary(hist, flights = 0, glides = 0) {
+  const m = new Map(Object.entries(hist || {}).map(([k, v]) => [Math.round(+k), Math.max(0, +v || 0)]).filter(([k, v]) => k > 0 && k < 200 && v > 0));
+  const bins = [...m].sort((a, b) => a[0] - b[0]);
+  const sec = bins.reduce((x, [, v]) => x + v, 0);
+  const base = { flights, glides, sec, hist: Object.fromEntries(bins) };
+  if (!sec) return { ...base, trim: null, p25: null, p50: null, p75: null, speedShare: null, speedAvg: null };
+  const at = (k) => m.get(k) || 0;
+  let trim = null, best = -1;
+  for (const [k] of bins) { const v = at(k - 2) + 2 * at(k) + at(k + 2); if (v > best) { best = v; trim = k; } }
+  const pct = (p) => { let c = 0; for (const [k, v] of bins) { c += v; if (c >= p * sec) return k; } return bins[bins.length - 1][0]; };
+  const fast = bins.filter(([k]) => k >= trim + SPEED_OVER), fsec = fast.reduce((x, [, v]) => x + v, 0);
+  return { ...base, trim, p25: pct(0.25), p50: pct(0.5), p75: pct(0.75), speedShare: Math.round((fsec / sec) * 100),
+    speedAvg: fsec ? Math.round(fast.reduce((x, [k, v]) => x + k * v, 0) / fsec) : null };
+}
