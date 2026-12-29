@@ -73,6 +73,10 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await expect(page.locator('#xsite')).toBeVisible();
   await page.locator('#stf [data-f=""]').click();
   await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  expect(await page.evaluate(() => location.hash)).not.toContain('vis=');
+  // Én søyle i «Turer per år» fyller ikke hele bredden
+  const w = await page.locator('#styears svg rect').first().getAttribute('width');
+  expect(parseFloat(w)).toBeLessThanOrEqual(12);
   // Året: turer per år for alle år, og et år valgt gir bare turene, tallene og sporene det året, også i adressen
   await expect(page.locator('#styears svg')).toHaveAttribute('aria-label', /Turer per år/);
   await expect(page.locator('#styr option')).toHaveText(['Alle år', '2025']);
