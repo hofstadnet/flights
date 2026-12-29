@@ -54,6 +54,9 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 .daynav { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
 .daynav .dshort { display: none; }
 @media (max-width: 600px) {
+  /* Smal skjerm: rader med knapper og valg brytes, og valg blir aldri bredere enn siden (lange klubb- og pilotnavn) */
+  .card > .actions, .card-head { flex-wrap: wrap; }
+  .page-head select, .card > .actions select, .card > .actions input { max-width: 100%; min-width: 0; }
   .daynav { width: 100%; justify-content: space-between; }
   .daynav .dlong { display: none; }
   .daynav .dshort { display: inline; }
@@ -521,6 +524,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   --rec-a: #24597A; --rec-b: #12354A; --rec-c: #0B2433; --rec-text: #A9BED0;
   --badge-pg: #DCEBF2; --badge-pg-t: #1F5A78; --badge-spg: #FDE6D3; --badge-spg-t: #8A4310;
   --warn-bg: #FFF3E8; --warn-t: #7A3E0E; --demo-bg: #FFF6D6; --demo-t: #8A6700;
+  --fit-yes: #4C7618; --fit-yes-t: #fff; --fit-maybe: #F2B33D; --fit-maybe-t: #3A2405;
   /* Skriftskala */
   --fs-xs: 11.5px; --fs-sm: 12.5px; --fs-base: 14px; --fs-md: 15.5px; --fs-lg: 18px; --fs-xl: 24px; --fs-2xl: 30px;
 }
@@ -534,6 +538,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   --rec-a: #1C3B4F; --rec-b: #142A38; --rec-c: #0E1D27; --rec-text: #91A9BA;
   --badge-pg: #17394B; --badge-pg-t: #9CD3EA; --badge-spg: #44280F; --badge-spg-t: #F5B47E;
   --warn-bg: #2E2114; --warn-t: #F5C69A; --demo-bg: #3A3110; --demo-t: #F2D46B;
+  --fit-yes: #A6D63A; --fit-yes-t: #0B2433; --fit-maybe: #E0A23A; --fit-maybe-t: #2A1A04;
   --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 0 0 1px #1C2A34, 0 8px 24px -12px rgb(0 0 0 / .6);
   --shadow-hi: 0 0 0 1px #2A3C48, 0 18px 40px -14px rgb(0 0 0 / .8);
 }
@@ -1414,6 +1419,12 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-prof-line.st-prof-g2 { stroke: #E05BFF; }
 .st-prof-fill.st-prof-g2 { fill: #E05BFF; }
 .st-prof-t { font-size: 10px; fill: var(--soft); }
+.st-sun { color: var(--soft); }
+.st-prof[data-route] { cursor: crosshair; touch-action: pan-y; }
+.st-prof:focus-visible { outline: 2px solid var(--lime, #C8F238); outline-offset: 2px; border-radius: 4px; }
+.st-prof-cur { stroke: var(--text, #fff); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.8; }
+.st-prof-dot { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
+.st-prof-read { display: block; min-height: 1.3em; font-variant-numeric: tabular-nums; }
 .st-no { color: var(--soft); }
 .st-more { font-size: 14px; margin: 2px 0; }
 .st-more summary { cursor: pointer; color: var(--soft); }
@@ -1476,21 +1487,22 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 /* «Kan det passe nå?» (js/sitefit.js): nøytrale farger, som Flyvær, så stripa ikke leses som et klarsignal */
 .st-fit { padding-top: 12px; padding-bottom: 12px; }
 .st-fit-verdict { display: flex; align-items: center; gap: 8px; margin: 2px 0 2px; font-size: 1.05em; }
-.st-fit-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ice); flex: none; }
-.st-fit-is-yes .st-fit-dot { background: var(--ice); }
-.st-fit-is-maybe .st-fit-dot { background: color-mix(in srgb, var(--ice) 40%, transparent); }
+.st-fit-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--rule); flex: none; }
+.st-fit-is-yes .st-fit-dot { background: var(--fit-yes); border-color: var(--fit-yes); }
+.st-fit-is-maybe .st-fit-dot { background: var(--fit-maybe); border-color: var(--fit-maybe); }
 .st-fit-text { margin: 0 0 8px; }
 .st-fit-strip { display: grid; gap: 4px; margin: 6px 0 4px; }
 .st-fit-day { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; }
 .st-fit-dn { font-size: 12px; color: var(--soft); }
 .st-fit-hours { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; flex-wrap: wrap; }
-.st-fit-h { position: relative; min-width: 26px; height: 24px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--ice); }
-.st-fit-yes { background: var(--ice); color: var(--marine); }
-.st-fit-maybe { background: color-mix(in srgb, var(--ice) 35%, transparent); }
-.st-fit-no { background: transparent; border-color: var(--rule); color: var(--soft); }
+.st-fit-h { position: relative; min-width: 26px; height: 24px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--rule); }
+/* Tre tydelig ulike tilstander, også i sollys: grønn fylt, gul fylt med stiplet kant, tom */
+.st-fit-yes { background: var(--fit-yes); border-color: var(--fit-yes); color: var(--fit-yes-t); }
+.st-fit-maybe { background: var(--fit-maybe); border: 1px dashed var(--fit-maybe-t); color: var(--fit-maybe-t); }
+.st-fit-no { background: transparent; color: var(--soft); }
 .st-fit-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0; }
 .st-fit-ki { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.st-fit-k { display: inline-block; width: 14px; height: 10px; border-radius: 2px; border: 1px solid var(--ice); }
+.st-fit-k { display: inline-block; width: 14px; height: 10px; border-radius: 2px; border: 1px solid var(--rule); }
 .st-fit-hist { margin: 6px 0; }
 @media (max-width: 560px) { .st-fit-day { grid-template-columns: 1fr; gap: 2px; } }
 .st-now-arrow { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
@@ -1538,7 +1550,7 @@ td .place-area, li .place-area { font-size: inherit; }
 .gstep-t { flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 2px; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gstep .btn { flex: 0 0 auto; min-width: 40px; }
 .viz:fullscreen .gstep, .viz.pseudo-fs .gstep { flex: 0 0 auto; padding: 4px 10px; }
-.gsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .gst { border: 1px solid var(--line); border-left: 4px solid var(--ice); border-radius: 0 8px 8px 0; padding: 8px 12px; background: var(--surface); }
 .gst.gst-termikk { border-left-color: var(--lime); }
 .gst.warn { border-left-color: var(--orange); }

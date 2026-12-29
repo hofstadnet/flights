@@ -94,6 +94,16 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
   await page.locator('.viz-tabs [data-v="map"]').click();
   const mark = page.locator('#map .leaflet-tooltip.gmark', { hasText: /^2$/ });
   await expect(mark).toBeVisible();
+  // Feil sett i gjennomgangen av appen: på smal mobil ble stegene og valget av år bredere enn skjermen
+  await page.locator('.viz-tabs [data-v="3d"]').click();
+  await th.locator('.gst-h').click();
+  await expect(th.locator('table')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  const wider = () => page.evaluate(() => [...document.querySelectorAll('#gdeb .gst, #dby, #dbn')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+  await expect.poll(wider).toBe(0);
+  await page.evaluate(() => { location.hash = '#/debrief?aar=2025'; });
+  await expect(page.locator('#dby')).toBeVisible();
+  await expect.poll(wider).toBe(0);
   expect(problems).toEqual([]);
   await page.close();
 });

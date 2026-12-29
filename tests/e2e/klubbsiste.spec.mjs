@@ -139,3 +139,22 @@ test('alle år: tallene fra summene, turer per år, og årsvalget i adressen', a
   await expect(page.locator('svg[aria-label^="Turer per år"]')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test('pilotsiden: turer per år og årsvalget styrer tallene, også i adressen', async () => {
+  await page.setViewportSize(WIDE);
+  const me = await page.evaluate(async () => {
+    await Store.putFlight({ id: 'pilotaar-1', date: '2024-05-02', duration: 1800, starts: 1, category: 'PG', visibility: 'klubb', createdAt: Date.now() });
+    await Store.putFlight({ id: 'pilotaar-2', date: '2025-05-02', duration: 3600, starts: 1, category: 'PG', visibility: 'klubb', createdAt: Date.now() });
+    return Store.me.id;
+  });
+  await page.evaluate((h) => { location.hash = h; }, '#/piloter/' + encodeURIComponent(me));
+  await expect(page.locator('#pychart svg')).toHaveAttribute('aria-label', /Turer per år.*2024: 1 turer.*2025: 1 turer/);
+  await expect(page.locator('#pyear')).toHaveValue('');
+  await page.locator('#pyear').selectOption('2024');
+  await expect(page.locator('#pkpis .kpi').first()).toContainText('i 2024');
+  await expect(page.locator('#pkpis .kpi-v').first()).toHaveText('1');
+  expect(await page.evaluate(() => location.hash)).toContain('?ar=2024');
+  await expect(page.locator('#pyears tr.mine')).toHaveAttribute('data-y', '2024');
+  await page.evaluate(() => Promise.all([Store.deleteFlight('pilotaar-1'), Store.deleteFlight('pilotaar-2')]));
+  expect(problems).toEqual([]);
+});

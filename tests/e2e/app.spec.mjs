@@ -391,6 +391,9 @@ test('statistikken er fordelt på oversikten, turlista og utviklingen', async ()
   await expect(page.locator('#ovp')).toHaveValue('2025');
   await expect(page.locator('#recs .rec').first()).toBeVisible();
   await expect(page.locator('#dist svg')).toBeVisible();
+  // Veien videre til det samme for klubben og alle, for samme år
+  await expect(page.locator('#ovmore a[href="#/klubb/2025"]')).toBeVisible();
+  await expect(page.locator('#ovmore a[href="#/utvikling/all?vis=alle"]')).toBeVisible();
   // Rekordene vises på én rad til de foldes ut
   const before = await page.locator('#recs').evaluate((e) => e.offsetHeight);
   await page.locator('#recall').click();

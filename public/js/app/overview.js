@@ -146,6 +146,8 @@ async function pageOverview(periodArg) {
       ${kpi('XC, ' + label, num(t.km, 1) + ' km', isAll ? `${num(t.pts, 1)} poeng totalt` : `${num(sum6(list, 'points'), 1)} p, 6 beste`)}
       ${kpi('Siste 90 dager', nOf(last90.length, 'tur', 'turer'), daysSince != null ? daysSince < 1 ? 'Sist fløyet i dag' : `Sist fløyet for ${nOf(daysSince, 'dag', 'dager')} siden` : '')}
     </section>
+    <p class="muted small ov-more" id="ovmore">Dette er dine turer. Det samme for klubben og alle:
+      <a href="#/klubb/${isAll ? 'alle' : esc(period)}">Klubb, ${esc(label)}</a> · <a href="#/utvikling/${isAll ? 'all' : period === nowY ? 'year' : 'all'}?vis=alle">Utvikling for alle</a> · <a href="#/flysteder">Flysteder</a></p>
     ${warn.length ? `<div class="alert">⚠ ${warn.map((x) => `<b>${esc(x.w.name)}</b>: sjekk var forfalt ${fmtDate(x.due)}`).join(' · ')} <a href="#/utstyr">Utstyr</a></div>` : ''}
     ${gaps.total ? `<p class="gaptodo"><span aria-hidden="true">⚠</span> ${nOf(gaps.total, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}har hull i loggen (${gapText}). <a href="#/turer/hull${isAll ? '' : '/' + period}">Rett hullene</a></p>` : ''}
     ${milestonesHtml(all)}

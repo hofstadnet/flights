@@ -1005,6 +1005,13 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   viser, og et klikk på en rad filtrerer lista på den gruppen. `#/turer/aar/<år>` viser turene i ett år. Valget av
   synlighet er foldet inn under «Hvem ser turene?».
 - **Utvikling** har grafene over tid (arbeidsstigning, glidetall, XC og tid i termikk) og termikktallene, se under.
+  Valget «Mine / Klubb / Alle» ved siden av perioden (`#/utvikling/<periode>?vis=klubb|alle`, standard Mine) viser
+  arbeidsstigning og XC over tid, turer, flytid, snittstig og lengste XC for klubbturene med analysert spor
+  (`GET /api/ext/track-stats/flights?from=&to=`, høyst de 5 000 nyeste, uten skjulte piloter og kopier, bare tall)
+  eller for alle turene du kan se, med dine tall ved siden av. Rådene, glidetallet og tid i termikk gjelder bare dine.
+  «Klubb» vises for eieren, den som har klubbturene i Konto, og den som har hentet klubbpiloter selv.
+- Oversikt viser dine turer, med en linje under tallene som går videre til det samme for klubben (samme år) og
+  Utvikling for alle.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -1113,9 +1120,11 @@ det vurderes på nytt mot beslutning 0004.
   4. Et stort kart med forklaring under: startene (S1, S2 …) med vindretningene som sektorer (grønn best, gul mulig,
      grå ikke egnet, etter lista i registeret), landingene (L1 …), parkeringene (P) og gangrutene, hele og i hver sin
      farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
-  5. «Start og landing»: hver start med en liten vindrose, kategoriene og teksten, glidet til landing og landingene.
+  5. «Start og landing»: hver start med en liten vindrose, kategoriene, når sola står på starten i dag (norsk tid,
+     `js/sun.js`: en skråning på ca. 25° mot startretningen, uten fjell rundt; i mørketida én linje over startene) og
+     teksten, glidet til landing og landingene.
      Resten av teksten om start og landing ligger bak et trykk.
-  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (bratte biter
+  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (dra langs den, eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter
      over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på
      navnet på en rute viser den på kartet.
   7. Alle bildene fra registeret (høyst 8), som åpnes store over siden ved et trykk, og datoene for beskrivelsen.
@@ -1140,6 +1149,9 @@ det vurderes på nytt mot beslutning 0004.
   timestripe og hvordan regelen vurderer (`public/js/sitefit.js`). Har brukeren klubbsporene for stedet (minst 20 starter),
   står det hvor stor andel av startene som gikk mot retningen i varselet; startretningen sendes aldri til Været. Aldri
   «trygt»: vind i høyden, byger, turbulens og ising er ikke med, og det står på kortet. Egne steder får ikke kortet.
+  Under «Slik vurderes det» står hvor ofte svaret kvelden før har truffet til nå, summert for alle flystedene: dager med
+  «kan passe» og hvor mange av dem som hadde målt sterk vind, og hvor mange flydager som fikk «passer trolig ikke».
+  Fasiten er antall piloter per flysted og dag, sendt én gang i døgnet (`fitDaysJob`, beslutning 0030).
 - Veien andre veien: Været viser startstedet øverst på stasjonssiden med lenke til Info på stedssiden. Regelen er felles:
   en stasjon hører til et startsted når hovedstarten ligger innen 500 m i luftlinje og høyden skiller høyst 150 m (når
   begge er kjent). Været spør over bindingen (RPC `FlightsAccess.launchesNear(lat, lon, km, ele)`, `src/sitewx.js`) og
@@ -1498,6 +1510,8 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   Tida er samlet når en føring har flere starter («3 t 30 min / 10 starter», også på turen), og en tur uten startsted
   sier «Startsted ikke oppgitt». Startsteder som bare er tekst i klubblista hos kilden (uten lenke til registeret der,
   vanlig i utlandet), får navnet uten startsted-ID (`plainStart` i `src/extsync.js`), og raden tas med i rådataene.
+- Pilotsiden for en bruker (`#/piloter/<bruker>`) har «Turer per år» og et årsvalg (`?ar=<år>`, standard alle år) som
+  styrer tallene øverst og markerer året i tabellen per år. Startstedene gjelder alle år.
 - Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
   klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
   medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til

@@ -88,6 +88,18 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await page.locator('#styr').selectOption('');
   await expect(page.locator('#strows tbody tr')).toHaveCount(3);
   expect(await page.evaluate(() => location.hash)).not.toContain('ar=');
+  // Utvikling for klubben: turene med spor fra klubbpilotene, med dine tall ved siden av. Mine er standard.
+  await page.goto('/#/utvikling/all');
+  await expect(page.locator('#devw [data-w=""]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#devw [data-w="alle"]').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/utvikling/all?vis=alle');
+  await expect(page.locator('#devg .kpi').first()).toContainText('3');
+  await page.goto('/#/utvikling/all?vis=klubb');
+  await expect(page.locator('#devw [data-w="klubb"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#devg .kpi').first()).toContainText('3');
+  await expect(page.locator('#devg .trends')).toBeVisible();
+  await page.locator('#devp').selectOption('12m');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/utvikling/12m?vis=klubb');
   // Adressen til startstedet hos kilden går til flystedet det er koblet til
   await page.evaluate(() => Store.LS.save('prefs', Store.LS.get('prefs', {})));
   await page.goto('/#/flysted/fl-870099');

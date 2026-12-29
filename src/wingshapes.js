@@ -91,8 +91,18 @@ export const PATTERNS = {
   // Bakre halvdel i aksentfargen (UP Kantega XC), eller fremre del (UP Trango X-Race)
   rearhalf: [{ t: 'box', z: 1, a: [0, 1], v: [0.5, 1.01] }],
   fronthalf: [{ t: 'box', z: 1, a: [0, 1], v: [-0.01, 0.4] }, { t: 'box', z: 2, a: [0, 1], v: [0.4, 0.43] }],
-  // Et bredt bånd langs hele framkanten (Independence Pioneer, Swing Mistral 4, BGD Base)
-  lefront: [{ t: 'poly', z: 1, p: [[0, -0.01], [0, 0.35], [0.5, 0.33], [1.01, 0.25], [1.01, -0.01]] }],
+  // Independence Pioneer: bånd langs framkanten (farge 2), med en farget stripe og en mørk linje bak båndet
+  pioneer: [
+    { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.35], [0.5, 0.33], [1.01, 0.25], [1.01, -0.01]] },
+    { t: 'seg', z: 2, w: 0.1, p: [[0, 0.37], [0.5, 0.35], [1.01, 0.27]] },
+    { t: 'seg', z: 3, w: 0.04, p: [[0, 0.395], [0.5, 0.375], [1.01, 0.295]] },
+  ],
+  // Swing Mistral 4: fremre halvdel i hovedfargen, bakre halvdel i farge 2, med en hvit stripe og en mørk linje mellom
+  mistral4: [
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [0.5, 1.01] },
+    { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.44, 0.475] },
+    { t: 'box', z: 3, a: [-0.01, 1.01], v: [0.475, 0.5] },
+  ],
   // Lys framkant med sagtenner bakover (Swing Mistral 7)
   lesaw: [
     { t: 'poly', z: 1, p: [[0, -0.01], [0, 0.42], [0.1, 0.32], [0.2, 0.42], [0.3, 0.32], [0.4, 0.42], [0.5, 0.32], [0.6, 0.42], [0.7, 0.32], [0.8, 0.42], [0.9, 0.32], [1.01, 0.42], [1.01, -0.01]] },
@@ -173,6 +183,12 @@ export const PATTERNS = {
   adleband: [
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.17] },
     { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.17, 0.22] },
+  ],
+  // AirDesign UFO (enkel duk): hvit, med et skrått limebånd fra bakkanten nær midten ut mot framkanten ved tuppene,
+  // og en lilla linje langs bandet
+  ufo: [
+    { t: 'seg', z: 1, w: 0.22, p: [[0.25, 1.01], [0.55, 0.6], [0.8, 0.25], [1.01, 0.05]] },
+    { t: 'seg', z: 2, w: 0.06, p: [[0.33, 1.01], [0.62, 0.62], [0.86, 0.3], [1.01, 0.15]] },
   ],
   // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
   // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
@@ -311,6 +327,37 @@ export const SHAPES = {
     colors: [
       { n: 'Cherry', c: ['#F4F4F4', '#E0168C', '#C8E01C'], u: '#F4F4F4' },
       { n: 'Jay', c: ['#F4F4F4', '#1E5FA8', '#C8E01C'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.soar': {
+    cells: 53, def: 'M', design: 'adsweep', src: 'https://flybubble.com/airdesign-soar (mål og fargetegningen Cloud og Sky i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { XXS: [18.77, 10.54, 8.47], XS: [21.34, 11.24, 9.03], S: [23.83, 11.88, 9.54], M: [25.91, 12.39, 9.95], L: [28.08, 12.89, 10.35] },
+    colors: [
+      { n: 'Sky', c: ['#1E78C8', '#E4242B', '#F4F4F4'], u: '#1E78C8' },
+      { n: 'Cloud', c: ['#F4F4F4', '#A8CC1C', '#F4F4F4'], u: '#1E2A6E' },
+    ],
+  },
+  'airdesign.vita': {
+    cells: 43, def: 'M', design: 'adleband', src: 'https://ad-gliders.com (mål og fargevalgene Jungle, Fire og Ocean i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { XS: [23, 11.1, 8.68], S: [25.79, 11.76, 9.2], M: [28.2, 12.31, 9.63], L: [30.42, 12.78, 10] },
+    colors: [
+      { n: 'Jungle', c: ['#F4F4F4', '#3C9A3C', '#E4242B'], u: '#F4F4F4' },
+      { n: 'Fire', c: ['#F4F4F4', '#F2C81C', '#E4242B'], u: '#F4F4F4' },
+      { n: 'Ocean', c: ['#F4F4F4', '#1E78C8', '#E4242B'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.ufo': {
+    cells: 35, def: '16', design: 'ufo', src: 'https://ad-gliders.com (mål og standardfargen i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { 14: [14.5, 7.86, 6.08], 16: [15.99, 8.25, 6.38] },
+    colors: [{ n: 'Standard', c: ['#F4F4F4', '#B4D21E', '#6A2C9A'], u: '#F4F4F4' }],
+  },
+  'airdesign.ufo-2': {
+    cells: 27, def: '16', design: 'ufo', src: 'https://flybubble.com/airdesign-ufo-2 (mål, 29.12.2026)',
+    sizes: { 13: [13, 8.04, 6.35], 14: [14.58, 8.51, 6.72], 16: [16.06, 8.94, 7.06], 18: [17.74, 9.39, 7.41], 20: [19.44, 9.83, 7.76] },
+    colors: [
+      { n: 'Yoda Green', c: ['#F4F4F4', '#8CC21E', '#2A2A2A'], u: '#F4F4F4' },
+      { n: 'R2-D Blue', c: ['#F4F4F4', '#1E78C8', '#2A2A2A'], u: '#F4F4F4' },
+      { n: 'Flash Red', c: ['#F4F4F4', '#E4242B', '#2A2A2A'], u: '#F4F4F4' },
     ],
   },
   'airdesign.vivo-2': {
@@ -605,12 +652,12 @@ export const SHAPES = {
     colors: [],
   },
   'independence.pioneer': {
-    cells: 46, def: 'M', design: 'lefront', src: 'https://www.independence.aero/gleitschirme/vorgaengermodelle/pioneer/ (28.12.2026)',
+    cells: 46, def: 'M', design: 'pioneer', src: 'https://www.independence.aero/gleitschirme/vorgaengermodelle/pioneer/ (28.12.2026)',
     sizes: { XS: [23, 10.84, null, null, null, null], S: [25, 11.29, null, null, null, null], M: [27, 11.74, null, null, null, null], L: [29, 12.16, null, null, null, null], XL: [31, 12.57, null, null, null, null] },
     colors: [
-      { n: 'Gold', c: ['#FFC90D', '#0313A7', '#EC1E22'], u: '#FFC90D' },
-      { n: 'Lime', c: ['#B5E51D', '#0E24FF', '#FBFFFF'], u: '#B5E51D' },
-      { n: 'Red', c: ['#ED1B24', '#B5E51D', '#FCCC0A'], u: '#ED1B24' },
+      { n: 'Gold', c: ['#FFC90D', '#0313A7', '#EC1E22', '#1A1A1A'], u: '#FFC90D' },
+      { n: 'Lime', c: ['#B5E51D', '#0E24FF', '#FBFFFF', '#1A1A1A'], u: '#B5E51D' },
+      { n: 'Red', c: ['#ED1B24', '#B5E51D', '#FCCC0A', '#1A1A1A'], u: '#ED1B24' },
     ],
   },
   'bgd.epic': {
@@ -675,17 +722,17 @@ export const SHAPES = {
     ],
   },
   'swing.mistral-4': {
-    cells: 51, def: '26', design: 'lefront', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/mistral/mistral-4/downloads/mistral4_pros-english.pdf (Swing brochure on swing.de, 28.12.2026)',
+    cells: 51, def: '26', design: 'mistral4', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/mistral/mistral-4/downloads/mistral4_pros-english.pdf (Swing brochure on swing.de, 28.12.2026)',
     sizes: { '22': [25.4, 11.7, 9.3, null, null, null], '24': [26.9, 12, 9.5, null, null, null], '26': [28.9, 12.5, 9.82, null, null, null], '28': [30.4, 12.8, 10.1, null, null, null], '30': [32.5, 13.2, 10.4, null, null, null] },
     colors: [
-      { n: 'white / red', c: ['#F0F0EE', '#FD0505', '#111111'], u: '#FD0505' },
-      { n: 'black / red', c: ['#080100', '#F90303', '#FEFEFE'], u: '#F90303' },
-      { n: 'black / orange', c: ['#000307', '#FF6B00', '#FEFEFE'], u: '#FF6B00' },
-      { n: 'blue / yellow', c: ['#0001F5', '#FFFD01', '#FFFFFD'], u: '#FFFD01' },
-      { n: 'blue / turquoise', c: ['#000BFB', '#00FEFA', '#FFFFFF'], u: '#00FEFA' },
-      { n: 'blue / orange', c: ['#0400FC', '#FB7001', '#FFFFFF'], u: '#FB7001' },
-      { n: 'red / orange', c: ['#FD0006', '#F86C00', '#FFFFFF'], u: '#F86C00' },
-      { n: 'orange / yellow', c: ['#FB7501', '#FCFF02', '#FFFFFF'], u: '#FCFF02' },
+      { n: 'white / red', c: ['#F0F0EE', '#FD0505', '#F0F0EE', '#111111'], u: '#FD0505' },
+      { n: 'black / red', c: ['#080100', '#F90303', '#FEFEFE', '#3A3A3A'], u: '#F90303' },
+      { n: 'black / orange', c: ['#000307', '#FF6B00', '#FEFEFE', '#3A3A3A'], u: '#FF6B00' },
+      { n: 'blue / yellow', c: ['#0001F5', '#FFFD01', '#FFFFFD', '#3A3A3A'], u: '#FFFD01' },
+      { n: 'blue / turquoise', c: ['#000BFB', '#00FEFA', '#FFFFFF', '#3A3A3A'], u: '#00FEFA' },
+      { n: 'blue / orange', c: ['#0400FC', '#FB7001', '#FFFFFF', '#3A3A3A'], u: '#FB7001' },
+      { n: 'red / orange', c: ['#FD0006', '#F86C00', '#FFFFFF', '#3A3A3A'], u: '#F86C00' },
+      { n: 'orange / yellow', c: ['#FB7501', '#FCFF02', '#FFFFFF', '#3A3A3A'], u: '#FCFF02' },
     ],
   },
   'swing.mistral-7': {

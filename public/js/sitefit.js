@@ -121,8 +121,22 @@
       <p class="st-fit-key small muted">${["yes", "maybe", "no"].map((k) => `<span class="st-fit-ki"><span class="st-fit-k st-fit-${k}"></span>${STATE[k]}</span>`).join("")}</p>` : ''}
       ${h ? `<p class="st-fit-hist">${esc(h)}</p>` : ''}
       <details class="st-more small"><summary>Slik vurderes det</summary><p>Varselet fra flere værmodeller, time for time i dagslys mellom 10 og 18, mot startretningene for stedet: vind fra en retning det startes i (mulig retning teller halvt), høyst ${one(l.WIND_MAX ?? 6)} m/s, kast høyst ${one(l.GUST_MAX ?? 8)} m/s (opp til ${one(l.GUST_HARD ?? 10)} teller halvt) og høyst ${one(l.GUST_SPREAD ?? 6)} over snittet, ikke nedbør og skybase minst ${num(l.BASE_MARGIN ?? 200)} m over starten. Samme regel som Flyvær i Været. Prøvd mot 674 gamle dager ved to startsteder med værstasjon: ingen av de 18 dagene det ble fløyet der, fikk «passer trolig ikke», og 4 av 110 dager som kunne passe, hadde målt vind over 8 m/s.</p>
+      <p>${esc(trackText(fit.track))}</p>
       <p>Et grunnlag for egen vurdering, ikke et klarsignal. Vind i høyden, byger, turbulens og ising er ikke med.</p></details></section>`;
   }
 
-  root.SiteFit = { html, summary, strip, history, historyText, span, dayName, mainDir, WHY, STATE };
+  /** Hvor ofte svaret kvelden før har truffet til nå, for alle flystedene, som én setning. */
+  function trackText(tr) {
+    const l = tr?.leads?.['1'];
+    const sum = (f) => (l ? ['yes', 'maybe', 'no'].reduce((a, k) => a + (l[k]?.[f] || 0), 0) : 0);
+    if (!l || !sum('days')) return 'Svarene lagres kvelden før og samme morgen, og sammenlignes etter hvert med målt vind og dagene det ble fløyet.';
+    const y = l.yes, flown = sum('flown');
+    const parts = [`Til nå, for alle flystedene: kvelden før sa det «kan passe» ${y.days} ${y.days === 1 ? 'dag' : 'dager'}`];
+    if (y.measured) parts.push(`og ${y.windy} av ${y.measured} med måling hadde målt vind over ${one(tr.windy_ms ?? 8)} m/s eller kast over ${one(tr.gusty_ms ?? 12)} m/s`);
+    let s = parts.join(', ') + '.';
+    if (flown) s += ` Av ${flown} ${flown === 1 ? 'dag' : 'dager'} det ble fløyet, fikk ${l.no.flown} «passer trolig ikke».`;
+    return s;
+  }
+
+  root.SiteFit = { html, trackText, summary, strip, history, historyText, span, dayName, mainDir, WHY, STATE };
 })(typeof window !== 'undefined' ? window : globalThis);

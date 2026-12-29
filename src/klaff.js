@@ -44,3 +44,45 @@ export async function klaffJob(env, ext, { now = Date.now(), sites = KLAFF_SITES
   await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('klaff:day', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(day).run();
   return `${r?.sites ?? out.length} steder og ${r?.days ?? 0} dager sendt`;
 }
+
+// ---------- Fasit for «Kan det passe nå?» (wx beslutning 0020) ----------
+// Antall piloter per flysted og dag de siste FIT_DAYS dagene, for flystedene med startsted hos kilden (site_texts
+// startIds). Bare tallet per sted og dag: ingen navn, pilot-id, tur-id, tider eller spor. Én gang i døgnet.
+
+export const FIT_DAYS = 30;
+const FIT_SQL = (n) => `SELECT f.date AS date, COUNT(DISTINCT f.pilot_id) AS pilots FROM ext_flights f
+  WHERE f.owner IN (SELECT owner FROM ext_sync) AND f.start_id IN (${Array.from({ length: n }, (_, i) => '?' + (i + 2)).join(',')})
+    AND f.date >= ?1 AND f.date NOT LIKE '%-00%' AND f.copy_of IS NULL
+  GROUP BY f.date ORDER BY f.date`;
+
+/** Dagene for flystedene: [{ takeoff, days: [{ date, pilots }] }]. Bruker indeksen på (owner, start_id, date). */
+export async function fitDays(db, ext, { now = Date.now() } = {}) {
+  const from = new Date(now - FIT_DAYS * 864e5).toISOString().slice(0, 10);
+  const { results } = await db.prepare('SELECT site, data FROM site_texts WHERE data IS NOT NULL').all();
+  const out = [];
+  for (const r of results) {
+    let ids = [];
+    try { ids = (JSON.parse(r.data).startIds || []).map(String).filter((x) => /^\d{1,9}$/.test(x)).slice(0, 10); } catch { /* ugyldig */ }
+    if (!ids.length || !/^[a-z0-9-]{1,64}$/.test(r.site)) continue;
+    const { results: d } = await ext.prepare(FIT_SQL(ids.length)).bind(from, ...ids).all();
+    out.push({ takeoff: r.site, days: d.map((x) => ({ date: x.date, pilots: x.pilots })) });
+  }
+  return out;
+}
+
+/** Den faste jobben: én gang i døgnet (UTC). Mangler metoden hos værtjenesten ennå, venter den uten å feile. */
+export async function fitDaysJob(env, ext, { now = Date.now() } = {}) {
+  if (!env.WX || !ext) return 'værtjenesten mangler';
+  const day = new Date(now).toISOString().slice(0, 10);
+  const done = await env.DB.prepare("SELECT value FROM app_kv WHERE key = 'fitdays:day'").first();
+  if (done?.value === day) return 'allerede sendt i dag';
+  const list = await fitDays(env.DB, ext, { now });
+  if (!list.length) return 'ingen flysteder med startsted';
+  let r;
+  try { r = await env.WX.importFitDays(list); } catch (e) {
+    if (/does not implement|not implement/i.test(String(e?.message))) return 'venter på værtjenesten';
+    throw e;
+  }
+  await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('fitdays:day', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(day).run();
+  return `${r?.sites ?? list.length} steder og ${r?.days ?? 0} dager sendt`;
+}
