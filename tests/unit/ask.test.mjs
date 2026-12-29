@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, TOOLS } from '../../src/ask.js';
+import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, TOOLS, MAX_TOOLS } from '../../src/ask.js';
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -162,4 +162,14 @@ test('taket per måned stopper før modellen spørres', async () => {
   const second = await ask(env, new AskData(env, me), 'Hvor mange turer?', { fetcher, conf });
   assert.equal(second.status, 429); assert.equal(n, 1);
   assert.equal((await ask({ ...env, ASK_KEY: '' }, new AskData(env, me), 'Hei der', { fetcher, conf })).status, 503);
+});
+
+test('høyst MAX_TOOLS oppslag per runde, og hvert kall får et resultat', async () => {
+  const env = await setup();
+  const many = Array.from({ length: MAX_TOOLS + 3 }, (_, i) => ({ type: 'tool_use', id: `t${i}`, name: 'find_flights', input: { scope: 'mine', sort: 'date' } }));
+  const { fetcher, calls } = fakeModel([many, [{ type: 'tool_use', id: 'a', name: 'answer', input: { text: 'Se tabellen.', result: 'q1', map: false } }]]);
+  await ask(env, new AskData(env, me), 'Alle turene?', { fetcher });
+  const res = calls[1].messages.at(-1).content.filter((c) => c.type === 'tool_result');
+  assert.equal(res.length, many.length);
+  assert.equal(res.filter((c) => c.is_error).length, 3);
 });

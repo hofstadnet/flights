@@ -25,6 +25,10 @@ rå tall selv, tar feil ofte, mens den skriver godt når koden alt har funnet og
 - Spørsmålet og treffene sendes til en ekstern KI-tjeneste. Det står på personvernsiden.
 - Kostnaden følges i `ask_usage` og vises under hvert svar.
 - «Innom» sjekkes bare på egne spor, høyst 80 per spørsmål.
+- Høyst fire oppslag per runde (`MAX_TOOLS`) og fem runder per spørsmål. Forbruket (`/api/ask/usage`) ser bare eieren.
+- Spør eieren om alle turene, kan treffene også ha turer andre har delt og klubbturene, uten navn (P1, P2 …). Det
+  står på personvernsiden. Slippes spørsmålene til flere (`audience: all`), trengs et tak per person i tillegg til
+  taket per måned.
 
 ## Alternativer som ble vurdert
 - **Fri SQL fra modellen:** kraftig, men vanskelig å holde innenfor tilgangen og lett å få feil tall.

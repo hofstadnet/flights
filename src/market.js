@@ -193,7 +193,7 @@ export async function marketRoutes(path, m, req, env, isOwner, { json, err, read
     const b = await readBody(req, 2000);
     const key = typeof b.key === 'string' ? b.key.slice(0, 200) : '';
     const w = await loadWatch(env.DB);
-    if (!w.items[key]) return err(404, 'Ukjent funn');
+    if (!Object.hasOwn(w.items, key)) return err(404, 'Ukjent funn');
     w.items[key].state = b.seen === false ? 'new' : 'seen';
     await saveWatch(env.DB, w);
     return json({ ok: true });
