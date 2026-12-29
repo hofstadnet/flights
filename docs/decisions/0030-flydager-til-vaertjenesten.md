@@ -14,7 +14,8 @@ Eieren sa ja til denne dataflyten 25.12.2026.
   termikktopp fra sporanalysen. For startstedet sendes navn, posisjon og høyde fra registeret.
 - Navn, pilot-id, tur-id, tider og spor sendes ikke.
 - Sammendraget sendes aldri i `/api/v1` eller `/api/mcp`. I værtjenesten ser bare eieren det (beslutning 0014 der).
-- Først gjelder det bare Kråbøl (`KLAFF_SITES`). Flere steder legges til når sporanalysen er ferdig.
+- Først gjaldt det bare Kråbøl (`KLAFF_SITES`). Fra 28.12.2026, etter at prøven på Kråbøl var klar (960 dager, seks
+  sesonger), også Sollifjellet, Bjerkvik og fire av de mest brukte startstedene. Flere legges til noen få om gangen.
 
 ## Konsekvenser
 - Værtjenesten kan lære av klubbturene og sjekke poengene sine mot det som ble fløyet dagen etter.

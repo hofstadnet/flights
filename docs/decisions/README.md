@@ -40,3 +40,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0035](0035-felles-utseende-fra-konto.md) | Toppfelt, meny, farger og skrift fra fellespakken i Konto | Vedtatt |
 | [0036](0036-ett-sted-per-fjell.md) | Ett startsted per fjell, med startene under og stedsnavnet som navn | Vedtatt |
 | [0037](0037-konto-avgjor-tilgangen.md) | Konto avgjør tilgangen, og administrasjonen brukes bare på egen adresse | Vedtatt |
+| [0038](0038-vingeformer-i-repoet.md) | Formen og fargene til vingene i 3D ligger i repoet | Vedtatt |

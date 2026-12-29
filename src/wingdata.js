@@ -65,7 +65,7 @@ P: Link, Link 2, Kougar, Kougar 2, Kougar 3, Dobermann, Dobermann 2
 Skywalk = sky walk
 A: Arriba, Arriba 2-5, Mescal, Mescal 2-6
 B: Chili, Chili 2-6, Tequila, Tequila 2-6
-C: Cayenne, Cayenne 2-6, Spice
+C: Cayenne, Cayenne 2-6, Spice, Spice 2
 D: Poison, Poison 2, Poison 3, Poison 4, Poison X-Alps, X-Alps, X-Alps 2-6
 T: Join'T, Join'T 2-4
 ?: Arak, Arak 2, Arak Air, Arak Air 2, Cumeo, Cumeo 2
@@ -125,7 +125,7 @@ X: Freeforce, G-Force, G-Force 360
 
 Phi = phi-air, phi air
 A: Viola, Symphonia, Symphonia 2
-B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light
+B: Sonata, Sonata 2, Maestro, Maestro 2, Maestro 2 Light, Maestro 3, Maestro 3 Light
 C: Tenor, Tenor Light, Allegro
 D: Scala
 ?: Maestro X-Alps, Allegro X-Alps, Beat

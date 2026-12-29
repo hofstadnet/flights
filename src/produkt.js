@@ -9,10 +9,11 @@
 import { loadSources, pick } from './sources.js';
 import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
+import { displayNames } from './startnames.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
-export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80 };
+export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80, steps: 5 };
 
 // Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
 // (konto/shell/v1/icons.js i hofstadnet/account). Et ikon pakken ikke har ennå, vises ikke. group: overskriften i menyen.
@@ -87,7 +88,7 @@ async function myFlightsCard(env, me, sites, today) {
   };
 }
 
-// Klubben i dag: turene fra medlemmene i klubben som brukeren kan se, og klubbturene brukeren selv har hentet. Bare antall
+// Fløyet i dag (id klubben-i-dag): turene fra medlemmene i klubben som brukeren kan se, og klubbturene brukeren selv har hentet. Bare antall
 // piloter og lengste tur per startsted, ingen navn.
 async function clubTodayCard(env, me, sites, today) {
   const by = new Map();
@@ -107,11 +108,22 @@ async function clubTodayCard(env, me, sites, today) {
     }
   } catch { /* uten klubbdata vises bare turene i Flylogg */ }
   if (!me.club && !hasExt) return null;
+  // Navnene hos kilden blir våre navn (src/startnames.js), og startene med samme navn hos oss telles sammen
+  try {
+    const names = await displayNames(env.DB, [...by.keys()]);
+    for (const [raw, x] of [...by]) {
+      const d = names.get(raw);
+      if (!d || d === raw) continue;
+      by.delete(raw);
+      const had = by.get(d);
+      if (had) { x.pilots.forEach((p) => had.pilots.add(p)); had.best = Math.max(had.best, x.best); } else by.set(d, { ...x, site: d });
+    }
+  } catch { /* uten navnene vises navnene hos kilden */ }
   const list = [...by.values()].sort((a, b) => b.pilots.size - a.pilots.size || b.best - a.best);
   const pilots = new Set(list.flatMap((x) => [...x.pilots])).size;
-  if (!list.length) return { id: 'klubben-i-dag', title: 'Klubben i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
+  if (!list.length) return { id: 'klubben-i-dag', title: 'Fløyet i dag', priority: 20, kind: 'status', tone: 'calm', note: 'Ingen turer i klubben i dag ennå.', href: '#/klubb', icon: 'konto' };
   const card = {
-    id: 'klubben-i-dag', title: 'Klubben i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
+    id: 'klubben-i-dag', title: 'Fløyet i dag', priority: pilots >= 3 ? 85 : 65, kind: 'list', href: '#/dag/' + today,
     rows: list.slice(0, LIMITS.rows).map((x) => ({ label: x.site, value: join(nOf(x.pilots.size, 'pilot', 'piloter'), x.best > 0 ? 'lengste ' + km(x.best) : ''), tone: 'ok' })),
   };
   // Mange i lufta: kortet kan bli toppfeltet i «I dag»
@@ -135,10 +147,38 @@ async function tasksCard(env, me) {
   };
 }
 
+// ---------- Kom i gang ----------
+// Stegene for en ny pilot i «Kom i gang» på «I dag» (steps i kontrakten). Bygger bare på det Flylogg alt lagrer: valget
+// for nye turer (kv «prefs».visibility, samme som velkomsten og Innstillinger i Flylogg), om det finnes en egen tur, og
+// klubben eller en forespørsel om å bli med. Standarden «Alle i Flylogg» endres ikke: steget sier bare fra om valget.
+// Hopp over lagres av skallet i Konto (api/konto/prefs/komigang), ikke her.
+export async function steps(env, me) {
+  const prefs = json((await env.DB.prepare(`SELECT value FROM kv WHERE user_id = ?1 AND key = 'prefs'`).bind(me.id).first())?.value) || {};
+  const own = await env.DB.prepare('SELECT 1 FROM flights WHERE owner = ?1 LIMIT 1').bind(me.id).first();
+  const out = [
+    { id: 'synlighet', title: 'Velg hvem som ser turene dine', label: 'Velg synlighet', href: '#/innstillinger', done: !!prefs.visibility,
+      note: 'Nye turer vises for alle som er logget inn i Flylogg til du velger noe annet. Notater vises aldri til andre.' },
+    { id: 'forste-tur', title: 'Logg eller importer den første turen', label: 'Logg tur', href: '#/logg', done: !!own,
+      note: 'Last opp spor fra appen eller instrumentet, eller før inn en tur uten spor.' },
+  ];
+  let clubs = null, asked = null;
+  try {
+    clubs = await env.DB.prepare('SELECT 1 FROM clubs LIMIT 1').first();
+    asked = me.club ? null : await env.DB.prepare('SELECT 1 FROM club_requests WHERE user_id = ?1').bind(me.id).first();
+  } catch { /* uten klubbtabellene: ikke noe klubbsteg */ }
+  if (me.club || clubs) {
+    out.push({ id: 'klubb', title: 'Bli med i klubben', label: asked ? 'Se klubben' : 'Be om å bli med', href: '#/klubb', done: !!me.club || !!asked,
+      note: asked ? 'Forespørselen er sendt.' : 'Da ser du klubbens turer og topplister.' });
+  }
+  return out;
+}
+
 export async function cards(env, me, now = Date.now()) {
   const today = osloDay(now), sites = await sitesFor(env, me);
-  const got = await Promise.allSettled([myFlightsCard(env, me, sites, today), clubTodayCard(env, me, sites, today), tasksCard(env, me)]);
-  return { v: 1, cards: got.filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, LIMITS.cards) };
+  const got = await Promise.allSettled([myFlightsCard(env, me, sites, today), clubTodayCard(env, me, sites, today), tasksCard(env, me), steps(env, me)]);
+  const out = { v: 1, cards: got.slice(0, 3).filter((x) => x.status === 'fulfilled' && x.value).map((x) => x.value).slice(0, LIMITS.cards) };
+  if (got[3].status === 'fulfilled') out.steps = got[3].value.slice(0, LIMITS.steps);
+  return out;
 }
 
 // ---------- Søk ----------
@@ -180,13 +220,15 @@ export async function search(env, me, q) {
   try {
     const words = String(q).trim().slice(0, LIMITS.qMax).split(/[\s,]+/).filter((w) => w.length >= LIMITS.qMin).slice(0, 4);
     if (words.length) {
-      const { results } = await env.DB.prepare(`SELECT start_id, name, ele FROM fl_sites WHERE ${words.map((_, i) => `name LIKE ?${i + 1}`).join(' AND ')} ORDER BY length(name) LIMIT 20`)
+      const { results } = await env.DB.prepare(`SELECT start_id, COALESCE(disp, name) AS name, ele, COALESCE(municipality, locality, region) AS area FROM fl_sites WHERE ${words.map((_, i) => `(name LIKE ?${i + 1} OR disp LIKE ?${i + 1})`).join(' AND ')} ORDER BY length(name) LIMIT 20`)
         .bind(...words.map((w) => `%${w}%`)).all();
       const names = new Set(steder.map((x) => norm(x.label)));
       for (const r of results) {
-        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name)) || placed.has(String(r.start_id))) continue;
-        names.add(norm(r.name));
-        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
+        // Like navn i ulike kommuner er ulike steder («Storlitinden · Harstad»)
+        const key = norm(r.name) + '|' + norm(r.area || '');
+        if (!/^\d{1,9}$/.test(String(r.start_id)) || !r.name || names.has(norm(r.name)) || names.has(key) || placed.has(String(r.start_id))) continue;
+        names.add(key);
+        steder.push({ kind: 'sted', label: text(r.name), sub: join('Flysted', text(r.area || ''), Number.isFinite(r.ele) ? `${Math.round(r.ele)} moh` : ''), href: '#/flysted/fl-' + r.start_id });
       }
     }
   } catch { /* uten registeret */ }

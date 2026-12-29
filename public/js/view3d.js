@@ -87,45 +87,146 @@
   }
   function colorAlt(a, lo, hi) { return new THREE.Color().setHSL(0.33 - 0.33 * Math.max(0, Math.min(1, (a - lo) / Math.max(1, hi - lo))), 0.75, 0.5); }
 
-  // Paraglider: buet kalott med vingeprofil, liner og pilot i sele. Fremover er +z, spennvidden langs x.
-  // Skyggelagt (Lambert), så den ser tredimensjonal ut. animate() gir pendelsving og litt bevegelse i vingen.
-  function gliderModel(size, color) {
-    const g = new THREE.Group(), N = 15, R = size * 0.62, cells = new THREE.Group();
-    const base = new THREE.Color(color);
-    const top = new THREE.MeshLambertMaterial({ color: base, side: THREE.DoubleSide });
-    const alt = new THREE.MeshLambertMaterial({ color: base.clone().lerp(new THREE.Color('#ffffff'), 0.35), side: THREE.DoubleSide });
-    const tip = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.55), side: THREE.DoubleSide });
-    const anchors = [];
-    for (let i = 0; i < N; i++) {
-      const a = -1.05 + (2.1 * (i + 0.5)) / N, w = (2 * R * Math.sin(1.05 / N)) * 1.03;
-      const chord = size * (0.38 - 0.16 * a * a), th = chord * 0.15;
-      // Vingeprofil i snitt: framkant ved +chord/2, tykkest litt bak framkanten, flat underside
-      const sh = new THREE.Shape();
-      sh.moveTo(-chord / 2, 0);
-      for (let k = 1; k <= 12; k++) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, th * Math.sin(Math.PI * Math.pow(u, 0.65))); }
-      for (let k = 11; k >= 1; k--) { const u = k / 12; sh.lineTo(-chord / 2 + chord * u, -th * 0.22 * Math.sin(Math.PI * Math.pow(u, 0.65))); }
-      sh.closePath();
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 1 });
-      geo.rotateY(-Math.PI / 2); geo.translate(w / 2, 0, 0);
-      const cell = new THREE.Mesh(geo, i === 0 || i === N - 1 ? tip : i % 2 ? top : alt);
-      cell.position.set(Math.sin(a) * R, Math.cos(a) * R, 0); cell.rotation.z = -a;
-      cells.add(cell); anchors.push(cell.position.clone().multiplyScalar(0.985));
+  // Vingene: formen og fargene kommer fra vingeregisteret på serveren (src/wingshapes.js, /api/wings/shapes):
+  // { dims: [flatt areal, flat spenn, projisert spenn, rotkorde, linelengde], cells, minChord, pattern } og fargevalget
+  // { c: [hovedfarge, aksenter …], u: underside }. Uten form brukes en vanlig vinge.
+  const WING_DEFAULT = { cells: 45, dims: [24, 11.6, 9.2], pattern: [] };
+  // Avstand fra (x, y) til linjestykket (x0, y0)–(x1, y1)
+  const segDist = (x, y, x0, y0, x1, y1) => {
+    const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
+  };
+  const inPoly = (x, y, p) => {
+    let ins = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [xi, yi] = p[i], [xj, yj] = p[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
     }
+    return ins;
+  };
+  // Fargen på ett punkt av vingen etter mønsteret. u: -1–1 langs spennet, v: 0 (framkant) – 1 (bakkant), up: oversiden.
+  // half: halve flate spennet og croot: rotkorden i meter, så strekbredden w i mønsteret er i meter.
+  function wingPaint(pattern, col, u, v, up, half, croot) {
+    const a = Math.abs(u), c = col.c || [], pick = (z) => (z === 'u' ? col.u || c[0] : c[z] || c[0]);
+    let out = up ? c[0] : col.u || c[0];
+    for (const it of pattern || []) {
+      const side = it.s || 't';
+      if (!side.includes(up ? 't' : 'b')) continue;
+      // sg: mønsteret er ikke speilet, og x går fra −1 (venstre tupp) til 1 (høyre tupp)
+      const x = it.sg ? u : a;
+      let hit = false;
+      if (it.t === 'box') hit = x >= it.a[0] && x <= it.a[1] && v >= it.v[0] && v <= it.v[1];
+      else if (it.t === 'poly') hit = inPoly(x, v, it.p);
+      else if (it.t === 'seg') {
+        for (let i = 0; i + 1 < it.p.length && !hit; i++) {
+          const [p0, p1] = [it.p[i], it.p[i + 1]];
+          hit = segDist(x * half, v * croot, p0[0] * half, p0[1] * croot, p1[0] * half, p1[1] * croot) < (it.w || 0.15);
+        }
+      }
+      if (hit) out = pick(it.z);
+    }
+    return out || '#B8C4CC';
+  }
+
+  // Paraglider ut fra målene: kalotten er en bue der flat spenn er buelengden og projisert spenn er korden, med
+  // vingeprofil, korde som avtar mot tuppene og celler som buler litt mellom ribbene. Hele kalotten er én mesh med
+  // farger per hjørne, så mange piloter på iPad ikke gir mange tegnekall. Fremover er +z, spennvidden langs x, og
+  // piloten står i origo. size: projisert spenn på en vanlig vinge (9,3 m), så vingene beholder størrelsen mot hverandre.
+  // animate() gir pendelsving og litt bevegelse i vingen.
+  function gliderModel(size, wing = {}, cache = new Map()) {
+    const shape = wing.shape || WING_DEFAULT;
+    const col = wing.color || { c: ['#B8C4CC', '#56656F'], u: '#DDE3E7' };
+    const [S, b, bp0, croot0, lines0] = shape.dims || WING_DEFAULT.dims;
+    const bp = bp0 || b * 0.79;
+    const k = size / 9.3;
+    // Halve buevinkelen: sin(θ)/θ = projisert / flat spenn
+    let th = 1;
+    for (let i = 0; i < 30; i++) { const f = Math.sin(th) / th - bp / b, df = (th * Math.cos(th) - Math.sin(th)) / (th * th); th -= f / df; }
+    const R = b / (2 * th);
+    const L = lines0 || bp * 0.78;
+    const tip = 0.22;
+    const croot = croot0 || (S / b) / (tip + (1 - tip) * Math.PI / 4);
+    const cmin = shape.minChord || croot * tip;
+    // lite: de andre pilotene, som er små på skjermen: færre punkter i profilet og ingen bule mellom ribbene
+    const lite = !!wing.lite;
+    const key = JSON.stringify([shape.id, shape.size, shape.dims, shape.cells, size, lite]);
+    let geo = cache.get(key);
+    if (!geo) {
+      const n = shape.cells, K = lite ? 10 : 16, pos = [], uvs = [];
+      // Profilet: tykkelse fra NACA-formelen, 15 % av korden, mest på oversiden, tettere ved framkanten
+      const vs = Array.from({ length: K + 1 }, (_, i) => (1 - Math.cos((Math.PI * i) / K)) / 4 + i / K / 2);
+      const thick = (v) => 5 * 0.15 * (0.2969 * Math.sqrt(v) - 0.126 * v - 0.3516 * v * v + 0.2843 * v ** 3 - 0.1015 * v ** 4);
+      const prof = [...vs.map((v) => [v, thick(v) * 1.5, true]), ...vs.slice(1, -1).reverse().map((v) => [v, -thick(v) * 0.5, false])];
+      // Stasjoner langs spennet: ribbe, midt i cellen (bulen), ribbe ...
+      const st = [];
+      for (let j = 0; j < n; j++) st.push([-1 + (2 * j) / n, 1], ...(lite ? [] : [[-1 + (2 * j + 1) / n, 1.12]]));
+      st.push([1, 1]);
+      const at = (u, bulge, [v, y]) => {
+        const c = cmin + (croot - cmin) * Math.pow(Math.max(0, 1 - u * u), 0.6);
+        const zLE = 0.25 * c - 0.12 * croot * u ** 4;
+        const r = R + y * c * (y > 0 ? bulge : 1), ph = u * th;
+        return [Math.sin(ph) * r * k, (Math.cos(ph) * r + L - R) * k, (zLE - v * c) * k];
+      };
+      // Teksturen: øvre halvdel er oversiden, nedre halvdel undersiden, begge fra framkant til bakkant
+      const uv = (u, v, up) => [(u + 1) / 2, up ? v / 2 : 0.5 + v / 2];
+      for (let s2 = 0; s2 < st.length - 1; s2++) {
+        const [u0, b0] = st[s2], [u1, b1] = st[s2 + 1];
+        for (let q = 0; q < prof.length; q++) {
+          const p0 = prof[q], p1 = prof[(q + 1) % prof.length], up = p0[2] && p1[2];
+          const A = at(u0, b0, p0), B = at(u1, b1, p0), C = at(u1, b1, p1), D = at(u0, b0, p1);
+          pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+          const a = uv(u0, p0[0], up), bq = uv(u1, p0[0], up), cq = uv(u1, p1[0], up), dq = uv(u0, p1[0], up);
+          uvs.push(...a, ...bq, ...cq, ...a, ...cq, ...dq);
+        }
+      }
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      cache.set(key, geo);
+    }
+    // Mønsteret males i en tekstur (512 × 256, halvparten for de andre pilotene), så stripene blir skarpe uten flere trekanter. Annenhver celle er litt mørkere.
+    const tkey = JSON.stringify([shape.pattern, shape.cells, col, croot, lite]);
+    let tex = cache.get(tkey);
+    if (!tex) {
+      const W = lite ? 256 : 512, H = lite ? 128 : 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d'), img = cx.createImageData(W, H), rgb = new Map();
+      // Fargene er alltid #rrggbb (fra oppsettet eller pilotfargen)
+      const rgbOf = (h) => { if (!rgb.has(h)) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h)), x = m ? parseInt(m[1], 16) : 0x999999; rgb.set(h, [x >> 16, (x >> 8) & 255, x & 255]); } return rgb.get(h); };
+      for (let y = 0; y < H; y++) {
+        const up = y < H / 2, v = ((y % (H / 2)) + 0.5) / (H / 2);
+        for (let x = 0; x < W; x++) {
+          const u = ((x + 0.5) / W) * 2 - 1, f = Math.floor(((u + 1) / 2) * shape.cells) % 2 ? 0.93 : 1;
+          const [r, g2, b2] = rgbOf(wingPaint(shape.pattern, col, u, v, up, b / 2, croot)), o = (y * W + x) * 4;
+          img.data[o] = r * f; img.data[o + 1] = g2 * f; img.data[o + 2] = b2 * f; img.data[o + 3] = 255;
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+      cache.set(tkey, tex);
+    }
+    const g = new THREE.Group(), cells = new THREE.Group();
+    cells.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })));
+    // Bulen og pusten skaleres om kalottens midtpunkt
+    const mid = L * k; cells.position.y = mid; cells.children[0].position.y = -mid;
     g.add(cells);
     // Piloten henger i et ledd under vingen, så selen kan svinge som en pendel
-    const pivotY = R * 0.85, hang = new THREE.Group();
+    const pivotY = L * k * 0.9, hang = new THREE.Group();
     hang.position.y = pivotY; g.add(hang);
-    const pilotY = -pivotY - size * 0.05;
-    const lp = [];
-    anchors.forEach((q, i) => { if (i % 2 === 0) lp.push(new THREE.Vector3(0, pilotY + size * 0.06, 0), new THREE.Vector3(q.x, q.y - pivotY, q.z)); });
-    hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.7 })));
+    const pilotY = -pivotY;
+    const lp = [], top = new THREE.Vector3(0, pilotY + size * 0.06, 0);
+    for (let j = 0; j <= shape.cells; j += Math.max(2, Math.round(shape.cells / 12))) {
+      const u = -1 + (2 * j) / shape.cells, ph = u * th, c = cmin + (croot - cmin) * Math.pow(Math.max(0, 1 - u * u), 0.6);
+      for (const v of [0.2, 0.65]) lp.push(top, new THREE.Vector3(Math.sin(ph) * R * k, (Math.cos(ph) * R - R + L) * k - pivotY, (0.25 * c - 0.12 * croot * u ** 4 - v * c) * k));
+    }
+    hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.6 })));
     const pilot = new THREE.Group(); pilot.position.y = pilotY; hang.add(pilot);
-    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 4, 10), new THREE.MeshLambertMaterial({ color: '#12354A' }));
+    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 3, 8), new THREE.MeshLambertMaterial({ color: '#12354A' }));
     harness.rotation.x = Math.PI / 2 - 0.35; pilot.add(harness); // halvt liggende, beina fram
-    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 14, 10), new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.8) }));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 10, 8), new THREE.MeshLambertMaterial({ color: (col.c || [])[1] || '#12354A' }));
     head.position.set(0, size * 0.055, -size * 0.04); pilot.add(head);
     g.rotation.order = 'YZX';
-    g.userData = { cells, hang, phase: Math.random() * 10 };
+    g.userData = { cells, hang, phase: Math.random() * 10, shape };
     return g;
   }
   // Liten bevegelse hele tida: pendelsving i selen og vingen som «puster». Svingen følger krengningen.
@@ -428,7 +529,9 @@
     const span = Math.max(Wm, Hm);
     // Glideren lages i størrelse 1 og skaleres etter avstanden til kameraet (fast størrelse på skjermen)
     const gsize = 1;
-    const marker = gliderModel(gsize, '#C8F238');
+    // Samme vinge med samme farger deler geometrien
+    const wingCache = new Map();
+    const marker = gliderModel(gsize, { shape: opts.wing?.shape, color: opts.wing?.color || { c: ['#C8F238', '#12354A'], u: '#E4F7A8' } }, wingCache);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#12354A', transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     const stickGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -482,7 +585,7 @@
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
         line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: o.color }));
       }
-      const mk = gliderModel(0.8, o.color);
+      const mk = gliderModel(0.8, { lite: true, shape: o.wing?.shape, color: o.wing?.color || { c: [o.color, '#12354A'], u: '#ffffff' } }, wingCache);
       const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
       const st2 = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: o.color, transparent: true, opacity: 0.45 }));
       const lb = label(shortName(o.name), o.color);
@@ -1014,5 +1117,5 @@
     };
   }
 
-  window.View3D = { create, planImagery };
+  window.View3D = { create, planImagery, gliderModel };
 })();

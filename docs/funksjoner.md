@@ -376,7 +376,7 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
   kilden: `start=` ID-er, `q=` navn, `lat`/`lon`/`km`, eller `country=` med `limit`/`offset`). Registeret er
   offentlige data og felles for alle; antall turer fra klubbpilotene er aldri med. Med detaljene fra startstedssiden:
   `region`, `dropM` (skrevet inn for hånd), `directions`, `link`, `photos`, `record` og `fields` (de kjente feltene som tekst).
-  Svaret har `source` og `note`, som sier at tekstene er skrevet av tredjepart. I MCP står merknaden først, som egen tekst.
+  `displayName` er vårt navn på starten (se Steder og stedsnavn), og `name` navnet hos kilden. Svaret har `source` og `note`, som sier at tekstene er skrevet av tredjepart. I MCP står merknaden først, som egen tekst.
 - MCP: JSON-RPC over HTTP uten økter (`initialize`, `ping`, `tools/list`, `tools/call`; varsler gir 202).
   Verktøy: `list_flights`, `get_flight`, `get_stats`, `list_wings`, `search_sites`, `get_track`.
 - Ikke ennå: OAuth (slik at en MCP-klient kan kobles til uten å lime inn token).
@@ -449,6 +449,13 @@ Ett startsted per fjell, med startene under ([beslutning 0036](decisions/0036-et
   fra kursen like etter avgang i de analyserte sporene. Den mest brukte er merket, og turene uten retning telles for seg.
 - Land, landsdel, fylke, kommune og sted kommer fra værtjenesten (`WX.placeOf`, jobben «places», 20 steder per time),
   og slås opp på nytt når stedet flyttes. Søket finner stedene på navn, alias og navnet hos kilden.
+- Alle startene hos kilden får vårt navn uten godkjenning der regelen er sikker (`src/startnames.js`, jobben
+  «startnames»): det som tas bort, er kjent som område (kommune, sted, fylke eller region fra posisjonen, land, eller et
+  område som står først i minst tre navn med starter mer enn 6 km fra hverandre), retning, kategori, høyde, klubb eller
+  merke. Ellers tas bare land sist, høyde og anførselstegn bort, og navnet kan godkjennes i «Stedsnavn». Godkjente steder
+  går foran. Navnet brukes i lister, kort, «I dag», søket og det Været får over bindingen, og navnet hos kilden står på
+  stedssiden («Hos kilden: …») og kan fortsatt søkes på. Stedsnivåene slås opp for startene i Norden, 150 i timen,
+  Norge først. Utenfor Norden, og når oppslaget ikke svarer to ganger med et døgn imellom, brukes regionen hos kilden. `GET /api/places/names` gir navnene for nettleseren (mellomlagres 6 timer).
 - API: `GET /api/places` (`?start=` eller `?id=`) for innloggede, `GET /api/places/suggestions`, `POST /api/places`,
   `POST /api/places/delete` og `GET /api/places/directions?id=` bare for eieren. Tabellene `places` og `place_starts`
   ligger i hoveddatabasen og er med i sikkerhetskopien.
@@ -570,6 +577,15 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   og begge har spor, får kopien `copy_of` og er ikke med i lister, tall, dagsvisning eller «I lufta samtidig». Turen med
   lagret spor beholdes, ellers den eldste. Ingenting slettes, og kopiene står under Klubbpiloter › Avvik. Like turer uten
   spor kan være flere korte turer ført for hånd, og telles alle.
+- En tur kan også være lastet opp på nytt hos kilden med litt andre tall (distansen regnet ut på nytt, et annet
+  klokkeslett eller vingenavn). Har to turer til samme pilot samme dag nøyaktig samme analyse av sporet (flytid på
+  sekundet, avgang og landing med posisjon og høyde), er den ene en kopi på samme måte. Merkingen følger analysen: endres
+  den, regnes det ut på nytt. Samme tur fra to instrumenter (ulike punkter) merkes ikke.
+- Samme flytur kan også ligge både i loggen (en venns fil, importert for hånd) og hos kilden, ofte under ulike navn
+  («Ola Nordmann» og «Ola D. Nordmann»). I «I lufta samtidig», i dagsvisningen og i debriefen vises den bare én gang:
+  to spor er samme tur når de overlapper minst halve den korteste turen og ligger innen 100 m av hverandre i minst
+  90 % av tiden (`Peers.sameTrack` i `public/js/peers.js`). Turen i loggen beholdes, og hovedturen vises aldri som en
+  annen pilot på sin egen side. Ingenting endres i databasen.
 - Klubbpiloter › Avvik viser det som mangler eller er usikkert: spor som ikke er lagret ennå, spor som
   kilden leverte tomme (kan settes til nytt forsøk), turer uten fullstendig dato, datoer hentet fra sporet, ukjent
   klasse, piloter uten hele turlista og piloter uten turer. Neste kjøring av bokmerket henter det som mangler. På hver
@@ -668,6 +684,16 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 
 ## 3D
 
+- **Vingen i 3D.** Hver pilot vises med formen og fargene til vingen sin: flatt areal, spenn, korde og celler for
+  modellen og størrelsen, og et forenklet mønster i produsentens fargevalg. Registeret ligger i `src/wingshapes.js`
+  (mål og fargevalg fra produsentens sider, med kilde), og `POST /api/wings/shapes` gir formen for vingene på turen.
+  Modellen og størrelsen leses av vingeteksten (størrelsen kan også velges under Utstyr, Størrelse i 3D), og et fargevalg som står i teksten («Mirage 2 RS 9.5 (Flash)») brukes.
+  Ellers gjelder pilotens valg under Utstyr (Farge i 3D: et av produsentens fargevalg eller egne farger), og så
+  produsentens første fargevalg. Eieren velger fargen for klubbpilotene på Klubb › Vinger › modellen (app_kv
+  «wings:colors», nøkkel pilot og modell, bare for eieren). Ukjente modeller får en standardform for klassen og
+  sporfargen. Hele vingen er én mesh med tekstur (4 tegnekall per pilot), og andre piloter får en mindre tekstur.
+  Bilder av modellene: `node` med `View3D.gliderModel` i en nettleser, se `tests/unit/wingshapes.test.mjs` for
+  kontrollen av dataene.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står
@@ -1035,7 +1061,7 @@ Beslutning 0023. Koden er i `src/forecast.js`.
 - Dager som kan klaffe (beslutning 0030): én gang i døgnet sender jobben «klaff» et sammendrag per startsted og dag
   fra klubbturene til værtjenesten (`WxApi.importFlyDays`): antall piloter, lengste tur og høyeste termikktopp, uten
   navn eller id. Værtjenesten lærer av det hvordan varselet så ut på gode dager, og viser poeng for de neste dagene
-  til eieren. Først bare Kråbøl (`KLAFF_SITES` i `src/klaff.js`). Mangler metoden hos værtjenesten, venter jobben.
+  til eieren. Stedene står i `KLAFF_SITES` i `src/klaff.js`: Kråbøl, Sollifjellet, Bjerkvik og fire av de mest brukte. Mangler metoden hos værtjenesten, venter jobben.
 - Tursiden viser «Varslet kvelden før» under «Værmodellen ved avgang» når varselet for dagen er lagret: anslått
   termikktopp, vind, kast, vind i 850 hPa, grenselag og CAPE, mot høyeste punkt og øverste termikktopp på turen.
 

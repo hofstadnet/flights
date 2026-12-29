@@ -23,11 +23,20 @@ hverandre, men fortsatt å se hvilken retning som er brukt mest.
 
 ## Konsekvenser
 - Navnene og koblingene ligger i D1, ikke i repoet. Koden er nøytral og kjenner ingen stedsnavn.
-- Startstedene uten godkjent sted vises som før, med navnet fra kilden.
+- Startstedene uten godkjent sted får vårt navn der regelen er sikker (endret 28.12.2026, se under). Ellers vises
+  navnet fra kilden med det åpenbare tatt bort.
 - Tidligere sto det at et felles startstedsregister skulle vente til hentingen var ferdig. Eieren valgte å ta det nå,
   med godkjenning per sted, så feil koblinger kan rettes eller fjernes.
 
+## Endring 28.12.2026: navnene uten godkjenning der regelen er sikker
+Eieren syntes navnene i lister og kort var «litt off» og ville ha våre egne navn overalt, med navnet hos kilden som
+kobling. Regelen (`src/startnames.js`) brukes nå uten godkjenning når alt den tar bort er kjent: område fra posisjonen
+(kommune, sted, fylke, region), land, et område som står først i mange navn med starter langt fra hverandre, retning,
+kategori, høyde, klubb eller merke. Usikre navn får bare det åpenbare fjernet og venter på godkjenning, og det gjør
+sammenslåing av starter også. Stedsnivåene settes for alle startene: fra værtjenesten i Norden, ellers regionen hos
+kilden. Oppslaget i værtjenesten dekker bare Norge, Sverige og Finland, så kommune utenfor Norden mangler foreløpig.
+
 ## Alternativer som ble vurdert
 - Skrive om alle navnene automatisk: en prøve med faste regler bommet på flere store steder, der kommunen ikke ble
-  kjent igjen. Derfor er reglene bare et forslag.
+  kjent igjen. Derfor brukes regelen bare der alt som tas bort er kjent, og resten venter på godkjenning.
 - Ett sted per start-ID med retningen i navnet: gir mange steder per fjell og delte tall, som eieren ikke ønsket.

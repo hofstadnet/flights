@@ -668,6 +668,8 @@ details summary { cursor: pointer; padding: 4px 0; }
 @container (max-width: 1199px) {
   .tbl .badge.vis .vis-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Når kortet er bredt nok, står klokkeslettet på samme linje som datoen, så radene blir én linje høye */
+@container (min-width: 1000px) { .tbl .fdate { white-space: nowrap; } }
 @container (min-width: 600px) and (max-width: 959px) {
   .tbl .t-hide { display: none; }
   .tbl.rows th, .tbl.rows td { padding-left: 8px; padding-right: 8px; }
@@ -685,8 +687,6 @@ details summary { cursor: pointer; padding: 4px 0; }
 .badge.vis-klubb { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--text); }
 .badge.vis-offentlig { background: color-mix(in srgb, #3b82f6 20%, transparent); color: var(--text); }
 
-.visbar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding: 14px 18px; margin-bottom: 14px; }
-.visbar > div:first-child { flex: 1 1 340px; }
 .visctl { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 .visctl label { display: flex; gap: 6px; align-items: center; font-size: var(--fs-sm, 13px); white-space: nowrap; }
 
@@ -789,15 +789,8 @@ img.avatar { object-fit: cover; padding: 0; }
 .gear-tbl td { vertical-align: middle; }
 .gear-tbl tr.retired td { color: var(--soft); }
 .gear-tbl tr.retired b { font-weight: 600; }
-.gear-other > summary, .fold > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; }
-.gear-other > summary::-webkit-details-marker, .fold > summary::-webkit-details-marker { display: none; }
-.gear-other > summary h2, .fold > summary h2 { margin: 0; }
-.gear-other > summary::before, .fold > summary::before { content: '\25B8'; color: var(--soft); }
-.gear-other[open] > summary::before, .fold[open] > summary::before { content: '\25BE'; }
 
-/* Kort som kan foldes sammen på Oversikt, og fanene mellom sider som hører sammen (lenker med utseendet til .tab) */
-.fold { overflow-x: auto; }
-.fold[open] > summary { margin-bottom: 12px; }
+/* Fanene mellom sider som hører sammen (lenker med utseendet til .tab) */
 .grid2.lastrow { align-items: start; }
 .folds { min-width: 0; }
 .pagetabs { display: flex; width: fit-content; max-width: 100%; }
@@ -1002,9 +995,6 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .sumrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 10px; }
 .sumrow .sumline { margin: 0; }
 .sumrow .sp { flex: 1; }
-details.visbar { display: block; padding: 10px 18px; }
-details.visbar[open] { display: flex; }
-details.visbar > summary { flex: 1 1 100%; cursor: pointer; }
 
 /* Konkurranser */
 .compmap { height: 340px; }
@@ -1431,3 +1421,10 @@ td .place-area, li .place-area { font-size: inherit; }
 .gpil .insight { cursor: default; }
 .leaflet-tooltip.gmark { background: none; border: 0; box-shadow: none; color: #fff; font-weight: 700; font-size: 12px; padding: 0; }
 .leaflet-tooltip.gmark::before { display: none; }
+
+/* Bokser som foldes sammen er details.hn-fold fra fellespakken (konto/shell/v1/shell.css). Her står bare det Flylogg
+   legger til, og reserven i :where() når Konto ikke svarer, med de samme verdiene som pakken. */
+details.hn-fold > summary h2 { margin: 0; }
+details.hn-fold { overflow-x: auto; }
+:where(details.hn-fold) { border: 1px solid var(--rule); border-radius: 12px; padding: 0 16px; margin: 10px 0; background: var(--surface); }
+:where(details.hn-fold > summary) { cursor: pointer; padding: 13px 0; font-weight: 600; }

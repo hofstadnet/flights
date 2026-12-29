@@ -205,6 +205,8 @@
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
+    // Den felles utloggingen (shell/v1/local.js) rydder det som er meldt fra om. Her bare det som må skje først.
+    prepareLogout() { leaving = true; dropShared(); window.HnSso?.clear(); },
     async logout() {
       leaving = true; dropShared(); await clearLocal();
       // Hintet om innlogging gjelder alle sidene på domenet (js/sso.js), og fjernes før Access logger ut overalt
@@ -253,6 +255,10 @@
     },
     // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
     wingModels: (names = []) => (names.length ? call('GET', '/wings/models?' + new URLSearchParams(names.map((n) => ['name', n]))) : cached('wingModels', () => call('GET', '/wings/models'))),
+    // Formen og fargene til vingene i 3D (items: [{ text, pick, pilot }]), og fargen eieren setter på en klubbpilots vinge
+    wingShapes: (items) => call('POST', '/wings/shapes', { items }).then((x) => x.shapes),
+    wingColors: (model) => call('GET', '/wings/colors?' + new URLSearchParams({ model })).then((x) => x.colors),
+    setWingColor: (pilot, model, pick) => call('PUT', '/wings/colors', { pilot, model, pick }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
     ext: {
@@ -309,7 +315,7 @@
     // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning
     places: { byStart: (ids) => call('GET', '/places?start=' + ids.join(',')), byId: (id) => call('GET', '/places?id=' + encodeURIComponent(id)), all: () => call('GET', '/places'),
       suggestions: (min = 20) => call('GET', '/places/suggestions?min=' + min), save: (p) => call('POST', '/places', p), remove: (id) => call('POST', '/places/delete', { id }),
-      directions: (id) => call('GET', '/places/directions?id=' + encodeURIComponent(id)) },
+      directions: (id) => call('GET', '/places/directions?id=' + encodeURIComponent(id)), names: () => call('GET', '/places/names') },
     profile: { get: () => call('GET', '/profile'), save: (p) => call('PUT', '/profile', p), avatar: (blob) => upload('/profile/avatar', blob), removeAvatar: () => call('DELETE', '/profile/avatar') },
     club: {
       get: () => call('GET', '/club'), save: (b) => call('PUT', '/club', b), logo: (blob) => upload('/club/logo', blob), removeLogo: () => call('DELETE', '/club/logo'),

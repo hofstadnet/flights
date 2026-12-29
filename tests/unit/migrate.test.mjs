@@ -116,3 +116,23 @@ test('tokener uten utløp får utløp, og uten tabellen skjer ingenting', async 
   assert.deepEqual(db.raw.prepare('SELECT id, expires_at FROM api_tokens ORDER BY id').all().map((r) => ({ ...r })),
     [{ id: 'evig', expires_at: Date.parse('2027-12-27T00:00:00Z') }, { id: 'kort', expires_at: 123 }]);
 });
+
+test('hvert steg som sletter eller gir nytt navn, sier om det bryter med eldre kode, og rollback følger nivået (F19)', async () => {
+  const { MAIN, EXT, SCHEMA_LEVEL } = await import('../../src/migrate.js');
+  const { canRollBack, tagFor } = await import('../../scripts/rollback-check.mjs');
+  for (const s of [...MAIN, ...EXT]) {
+    if (/\b(DROP|RENAME)\b/i.test(String(s.run))) assert.equal(typeof s.breaks, 'boolean', `${s.id} sletter noe og må si breaks: true eller false`);
+  }
+  assert.equal(SCHEMA_LEVEL, [...MAIN, ...EXT].filter((s) => s.breaks === true).length);
+  assert.equal(tagFor(), `schema-${SCHEMA_LEVEL}`);
+  const tagged = (n) => ({ annotations: { 'workers/tag': `schema-${n}` }, metadata: { created_on: '2026-12-29T10:00:00Z' } });
+  assert.equal(canRollBack(tagged(SCHEMA_LEVEL)).ok, true);
+  assert.equal(canRollBack(tagged(SCHEMA_LEVEL - 1)).ok, false, 'en versjon fra før et steg som bryter');
+  assert.equal(canRollBack(tagged(1), { level: 2 }).ok, false, 'et nytt steg som bryter, stenger for eldre versjoner uten at noen dato flyttes');
+  // Eldre versjoner uten tagg: datoen
+  assert.equal(canRollBack({ metadata: { created_on: '2026-12-28T09:58:46.597Z' } }).ok, true);
+  assert.equal(canRollBack({ metadata: { created_on: '2026-12-24T23:53:45.034Z' } }).ok, false);
+  assert.equal(canRollBack({ metadata: {} }).ok, false);
+  // Et nytt steg som bryter, gjør også eldre versjoner uten tagg ubrukelige (de kjenner nivå 0)
+  assert.equal(canRollBack({ metadata: { created_on: '2026-12-28T09:58:46.597Z' } }, { level: 2 }).ok, false);
+});

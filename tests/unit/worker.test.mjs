@@ -426,7 +426,7 @@ test('API-et gir startstedsregisteret, men aldri klubbpilotenes turer', async ()
     ('s9003', '9003', '73', 'Utlandstoppen', 46.1, 7.1, 1800, '')`);
   const get = async (q) => (await call(null, '/v1/sites' + q, { headers: bearer }));
   const one = (await get('?start=9001')).json;
-  assert.deepEqual(one.sites, [{ startId: '9001', countryId: '160', name: 'Testøya, Nordheia', lat: 69.1, lon: 15.8, eleM: 320, description: 'Ring tårnet før flyging',
+  assert.deepEqual(one.sites, [{ startId: '9001', countryId: '160', name: 'Testøya, Nordheia', displayName: 'Testøya, Nordheia', lat: 69.1, lon: 15.8, eleM: 320, description: 'Ring tårnet før flyging',
     url: 'https://kilde.example.invalid/side?l=1&a=22&country_id=160&start_id=9001', region: null, dropM: null, directions: null, link: null, photos: [], record: null, fields: null }]);
   assert.deepEqual((await get('?q=Testøya')).json.sites.map((s) => s.startId).sort(), ['9001', '9002']);
   assert.deepEqual((await get('?lat=69.05&lon=15.75&km=20')).json.sites.map((s) => s.startId).sort(), ['9001', '9002']);
@@ -575,7 +575,7 @@ test('stedsregisteret: bare eieren skriver, og det andre sender inn, blir forsla
   assert.deepEqual([await navn('7001'), await navn('7002')], ['Testtoppen', undefined], 'forslaget står ikke i registeret');
   // Hele registeret, kort, til «Alle» på Flysteder: uten forslagene og uten beskrivelse
   const alle = (await call(GJEST, '/flsites?all=1')).json;
-  assert.deepEqual(alle.cols, ['key', 'startId', 'countryId', 'name', 'lat', 'lon', 'ele']);
+  assert.deepEqual(alle.cols, ['key', 'startId', 'countryId', 'name', 'lat', 'lon', 'ele', 'display']);
   assert.deepEqual(alle.sites.filter((x) => ['7001', '7002'].includes(x[1])).map((x) => x[3]), ['Testtoppen']);
   assert.equal((await call(null, '/flsites?all=1')).status, 401);
   // Uten koordinater, og et startsted som finnes, via oppslaget for klubbturene
