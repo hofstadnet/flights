@@ -193,6 +193,7 @@ async function pageWing(id, tabs, stale) {
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}</section>
+    ${yearsCard(d.years)}
     <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
       <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
       <p class="muted small">Forenklet modell etter målene og fargevalgene fra produsenten. Dra for å se den fra andre kanter.</p></section>
@@ -241,6 +242,16 @@ async function pageWing(id, tabs, stale) {
     });
   };
   paint();
+}
+
+// Turer og timer per år for en vinge, fra summene (sums.g). Tomt før summene for pilotene er fylt.
+function yearsCard(years) {
+  const ys = Object.keys(years || {}).filter((y) => /^\d{4}$/.test(y)).sort();
+  if (!ys.length) return '';
+  const span = []; for (let y = +ys[0]; y <= +ys[ys.length - 1]; y++) span.push(String(y));
+  const bars = (i, name, unit, f) => Charts.bars(span.map((y) => ({ label: `'${y.slice(2)}`, title: y, value: f((years[y] || [0, 0])[i]) })), { unit, name });
+  return `<section class="grid2 wyears"><section class="card"><h2>Turer per år</h2>${bars(0, 'Turer per år', '', (v) => v)}</section>
+    <section class="card"><h2>Timer per år</h2>${bars(1, 'Timer per år', 't', (v) => v / 3600)}</section></section>`;
 }
 
 // Vingen i 3D øverst på modellsiden, med produsentens fargevalg som knapper. Kommer man fra en pilot (?pilot=) eller en
