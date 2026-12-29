@@ -1,5 +1,5 @@
 // Import av gamle logger fra regneark (CSV): papirlogger, Excel og eksport fra andre flylogger uten spor.
-// Bare lesing og tolking. Kobling til startsteder og vinger, gjennomgangen og lagringen ligger i js/app.js (pageLog).
+// Bare lesing og tolking. Kobling til startsteder og vinger, gjennomgangen og lagringen ligger i js/app/log.js (pageLog).
 // Lastes i nettleseren som window.CsvLog, og i enhetstestene (tests/unit/csvlog.test.mjs).
 (function () {
   'use strict';

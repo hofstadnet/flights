@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APP_ENTRY, appFiles, appSum } from './appsum.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist');
@@ -19,6 +20,16 @@ const done = new Map();
 function versioned(path) {
   if (done.has(path)) return done.get(path);
   if (!existsSync(join(out, path))) throw new Error(`${path} finnes ikke`);
+  // Appen og delene den importerer (js/app/), under én sum (scripts/appsum.mjs)
+  if (path === APP_ENTRY) {
+    const sum = appSum(out);
+    for (const p of appFiles(out)) {
+      mkdirSync(dirname(join(out, `/v/${sum}${p}`)), { recursive: true });
+      cpSync(join(out, p), join(out, `/v/${sum}${p}`));
+    }
+    done.set(path, `/v/${sum}${path}`);
+    return done.get(path);
+  }
   let body = readFileSync(join(out, path));
   // Stilarkene flytter seg, så adressene i dem må regnes om. De peker tilbake til mappen siden står i («../» for hvert
   // nivå under /v/<sum>/), ikke til roten, så siden også virker under en sti (docs/grunnsti.md).

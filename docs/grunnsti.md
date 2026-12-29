@@ -16,7 +16,7 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
 - **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
   Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.
-- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app.js`) lenker tokenene (Konto ›
+- **Valg som bare virker på egen adresse:** under `/flylogg/` (`IN_APP` i `public/js/app/links.js`) lenker tokenene (Konto ›
   Tokener), Brukere, Status, Stedsnavn, koblingen til appen og «Gi turene til brukeren» til flights.hofstad.net med ↗, i
   stedet for å feile. Bokmerket lages med Flyloggs egen adresse, driftsprikken i toppfeltet vises ikke (api/v1/health er stoppet), og
   lenkene til Været og Status på forsiden går til `../vaeret/` og `../status/` (`data-app-href`). Stasjonene på turen og

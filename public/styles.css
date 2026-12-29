@@ -953,7 +953,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
   .card.flush .tbl.stick thead th:first-child { background: var(--surface-2); }
 }
 
-/* Rader på to linjer på smal skjerm (.rows, se flightTable i app.js): bare CSS over den samme tabellen.
+/* Rader på to linjer på smal skjerm (.rows, se flightTable i js/app/overview.js): bare CSS over den samme tabellen.
    Overskriftene som sorterer, blir knapper over lista. Resten av overskriftene er bare for skjermlesere. */
 @media (max-width: 600px) {
   .tbl.rows, .tbl.rows thead, .tbl.rows tbody { display: block; }
@@ -1210,7 +1210,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .lognext { margin: -6px 0 16px; }
 /* Oversikt: turer som mangler noe i loggboka */
 .logtodo, .gaptodo { margin: 0 0 16px; padding: 10px 14px; border-radius: var(--R); background: var(--surface-2); color: var(--text); }
-/* Turer › Hull i loggen (app.js gapTable) */
+/* Turer › Hull i loggen (js/app/flights.js gapTable) */
 .gaphead { padding: 12px 14px 6px; }
 .gaphead p { margin: 0 0 10px; }
 .gaprow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
@@ -1230,7 +1230,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .tbl.cards.gaps .gapin input { width: 6.5rem; }
 @media (max-width: 700px) { .tbl.cards.gaps tbody td.cb { grid-row: 1 / span 2; } }
 
-/* Modellværet ved avgang på tursiden (app.js showWxDay) */
+/* Modellværet ved avgang på tursiden (js/app/flight.js showWxDay) */
 .wxday h3 { margin: 12px 0 6px; }
 .wxday dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 6px; }
 .wxday dt { color: var(--muted, #667); }
@@ -1269,7 +1269,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .leaflet-control-attribution a { text-decoration: underline; }
 /* Trykkflater på minst 24 px (WCAG 2.5.8) */
 .theme button, .design button, .sorthead { min-height: 24px; }
-/* NOTAM rundt en oppgave (public/js/app.js notamBox) */
+/* NOTAM rundt en oppgave (public/js/app/tasks.js notamBox) */
 .tnotam { margin: 4px 0 10px; }
 .notam-list summary { cursor: pointer; font-weight: 600; }
 .notam-list ol { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; }
@@ -1285,7 +1285,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .hn-konto-slot{display:flex;margin-top:4px}
 .hn-konto-slot[hidden]{display:none}
 
-/* Teksten om flystedet fra startstedsregisteret og luftrommet over starten (siteText, siteAirspace i js/app.js) */
+/* Teksten om flystedet fra startstedsregisteret og luftrommet over starten (siteText, siteAirspace i js/app/search.js) */
 .st-lead { max-width: 70ch; margin: 0 0 10px; }
 .st-tabs { margin: 0 0 14px; }
 #st-info .grid2 { align-items: start; }

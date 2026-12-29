@@ -477,7 +477,7 @@ async function api(req, env, url) {
     const row = await env.DB.prepare('SELECT f.owner, f.visibility, f.data, f.updated_at, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
     if (m === 'PUT') {
       if (row && row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
-      // En ny tur får bare et spor som brukeren selv har lastet opp (sporet sendes før turen, se saveCandidate i app.js)
+      // En ny tur får bare et spor som brukeren selv har lastet opp (sporet sendes før turen, se saveCandidate i public/js/app/import.js)
       if (!row) { const head = await env.TRACKS.head('t/' + id); if (head && head.customMetadata?.owner !== me.id) return err(403, 'Sporet tilhører en annen bruker'); }
       const f = await readBody(req, MAX_FLIGHT);
       const bad = validFlight(f, id); if (bad) return err(400, bad);

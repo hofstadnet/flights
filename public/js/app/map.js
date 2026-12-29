@@ -1,0 +1,197 @@
+// Flylogg: Kart: startstedene og turene i ett kart.
+// Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
+import './ready.js';
+import { $, $$, esc, fmtDate, fmtDur, hours, nOf, num, view } from './base.js';
+import { LAUNCHES, SITE_IDS, loadSites, siteMain, siteName, startLabel } from './sites.js';
+import { liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
+import { creditsHtml } from './links.js';
+import { cleanup, pageToken } from './router.js';
+import { isMine, press, siteHrefOf } from './common.js';
+import { COMP_COLORS, mapPool } from './flight.js';
+import { ME_COLOR } from './day.js';
+
+// ---------- Kart: startstedene og turene i ett kart (#/kart?vis=mine|alle&ar=ÅÅÅÅ&omrade=klubb|mine|norge) ----------
+// Startstedene hentes for utsnittet (GET /flsites?bbox) og slås sammen i ruter når kartet er zoomet ut. Turene er de du
+// kan se (dine og de andre har delt med klubben eller alle), samlet per startsted, og sporene hentes først når få
+// turer er i utsnittet. Kartet starter i området rundt klubben, ikke hele landet.
+const KART_TRACKS = 40; // høyst så mange spor i utsnittet, ellers bare startstedene
+const KART_TRACK_ZOOM = 10;
+const NORGE = [[57.8, 4.5], [71.3, 31.2]];
+const kartTracks = new Map(); // tur-id → forenklet spor ([lat, lon] …), bare i minnet
+async function kartTrack(f) {
+  if (kartTracks.has(f.id)) return kartTracks.get(f.id);
+  const p = Store.getTrack(f.id).then((tr) => {
+    if (!tr) return null;
+    const pts = Parsers.parse(tr.name, tr.text).points.filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon));
+    const step = Math.max(1, Math.ceil(pts.length / 300));
+    return pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((q) => [q.lat, q.lon]);
+  }).catch(() => null);
+  kartTracks.set(f.id, p);
+  const r = await p; if (!r) kartTracks.delete(f.id);
+  return r;
+}
+// Området rundt klubben: startstedet med flest turer de siste tre årene blant turene du ser (delt med klubben eller
+// dine egne). Uten turer: null, og kartet viser hele landet.
+function kartHome(all) {
+  const from = String(new Date().getFullYear() - 3), n = new Map();
+  for (const f of all) if (f.siteId && (f.date || '') >= from && siteMain(f.siteId)?.lat != null) n.set(f.siteId, (n.get(f.siteId) || 0) + 1);
+  const top = [...n.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (!top) return null;
+  const m = siteMain(top[0]);
+  return { lat: m.lat, lon: m.lon, name: m.siteName };
+}
+async function pageMap() {
+  const stale = pageToken();
+  loadSites();
+  const all = (await Store.allFlights()).filter((f) => f.date);
+  if (stale()) return;
+  const hp = new URLSearchParams(location.hash.split('?')[1] || '');
+  const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
+  const state = { vis: hp.get('vis') === 'alle' ? 'alle' : 'mine', year: years.includes(hp.get('ar')) ? hp.get('ar') : '',
+    area: ['klubb', 'mine', 'norge'].includes(hp.get('omrade')) ? hp.get('omrade') : 'klubb' };
+  const home = kartHome(all);
+  const club = Store.me?.clubShort;
+  view.innerHTML = `
+    <header class="page-head"><div><h1>Kart</h1><div class="muted">Startsteder og turer${club ? ' · ' + esc(club) : ''}</div></div>
+      <div class="kart-filters">
+        <div class="seg" id="kvis" role="group" aria-label="Turer"><button data-v="mine">Mine turer</button><button data-v="alle" title="Dine og turene andre har delt med deg">Alle jeg ser</button></div>
+        <select id="kyear" aria-label="År"><option value="">Alle år</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}</select>
+        <select id="karea" aria-label="Område"><option value="klubb">${club ? 'Klubbens område' : 'Mitt område'}</option><option value="mine">Alle turene</option><option value="norge">Hele Norge</option></select>
+      </div></header>
+    <section class="card flush kart-card"><div id="kmap" class="kmap"></div></section>
+    <p class="muted small kart-legend"><span class="kl kl-f" aria-hidden="true"></span> Turer, tallet er antall · <span class="kl kl-s" aria-hidden="true"></span> Startsted · <span class="kl kl-c" aria-hidden="true"></span> Flere startsteder, trykk for å zoome inn. Sporene vises når høyst ${KART_TRACKS} turer er i utsnittet.</p>
+    <p class="muted small" id="knote" role="status"></p>
+    ${creditsHtml()}`;
+  $('#kyear').value = state.year; $('#karea').value = state.area;
+  const map = L.map('kmap', { zoomControl: true });
+  topoLayer().addTo(map);
+  let alive = true;
+  cleanup.push(() => { alive = false; map.remove(); });
+  const sitesLayer = L.layerGroup().addTo(map), flightsLayer = L.layerGroup().addTo(map), tracksLayer = L.layerGroup().addTo(map);
+  const thermalsLayer = L.layerGroup({ pane: 'markerPane' }), asLayer = L.layerGroup();
+  const canvas = L.canvas({ padding: 0.3 });
+  const narrow = matchMedia('(max-width: 700px)').matches;
+  L.control.layers(null, { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, { collapsed: narrow }).addTo(map);
+  liveAirspace(map, asLayer);
+  mapFullscreen($('#kmap'), map, $('.kart-card'));
+  const note = (t) => { $('#knote').textContent = t; };
+
+  // Startstedene: kjente steder (registeret og dine egne) står fast; resten av startstedene hentes for utsnittet
+  const known = SITE_IDS.map((id) => siteMain(id)).filter((m) => m && m.lat != null && !m.custom);
+  const grid = new Map(), cell = (lat, lon) => `${Math.floor(lat * 100)},${Math.floor(lon * 50)}`;
+  LAUNCHES.forEach((x) => { if (x.lat == null) return; const k = cell(x.lat, x.lon); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(x); });
+  const nearKnown = (p) => { const a = Math.floor(p.lat * 100), b = Math.floor(p.lon * 50);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const x of grid.get(`${a + i},${b + j}`) || []) if (Analysis.dist(p, x) <= 400) return true;
+    return false; };
+  const siteMarker = (lat, lon, name, sub, href) => L.circleMarker([lat, lon], { renderer: canvas, radius: 5, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 })
+    .bindTooltip(`${esc(name)}${sub ? ` <span class="muted">· ${esc(sub)}</span>` : ''}`).on('click', () => { if (href) location.hash = href; });
+  let siteGen = 0;
+  async function drawSites() {
+    if (!map.hasLayer(sitesLayer)) return;
+    const g = ++siteGen, b = map.getBounds().pad(0.15), z = map.getZoom();
+    const box = [Math.max(-90, b.getSouth()), Math.max(-180, b.getWest()), Math.min(90, b.getNorth()), Math.min(180, b.getEast())];
+    let r;
+    try { r = await Store.flSites.box(box, z); } catch (e) { if (g === siteGen && alive) note('Startstedene kunne ikke hentes: ' + e.message); return; }
+    if (g !== siteGen || !alive) return;
+    sitesLayer.clearLayers();
+    for (const m of known) if (b.contains([m.lat, m.lon])) siteMarker(m.lat, m.lon, m.siteName, '', siteHrefOf(m.site) + '?fane=info').addTo(sitesLayer);
+    for (const s of r.sites) {
+      if (nearKnown(s)) continue;
+      siteMarker(s.lat, s.lon, s.name, s.muni, s.startId ? '#/flysted/fl-' + s.startId + '?fane=info' : '').addTo(sitesLayer);
+    }
+    for (const c of r.clusters) {
+      const d = c.n < 10 ? 26 : c.n < 100 ? 32 : 40;
+      L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'kcl', html: `<span>${num(c.n)}</span>`, iconSize: [d, d] }), keyboard: false, title: `${num(c.n)} startsteder` })
+        .on('click', () => map.fitBounds(L.latLngBounds([c.box[0], c.box[1]], [c.box[2], c.box[3]]), { padding: [30, 30], maxZoom: Math.min(16, z + 3) })).addTo(sitesLayer);
+    }
+    note('');
+  }
+
+  // Turene i utvalget: posisjonen er startpunktet i sporet, ellers startstedet
+  const posOf = (f) => (f.stats?.to ? { lat: f.stats.to[0], lon: f.stats.to[1] } : siteMain(f.siteId)?.lat != null ? { lat: siteMain(f.siteId).lat, lon: siteMain(f.siteId).lon } : null);
+  let shown = [];
+  function pick() {
+    shown = all.filter((f) => (state.vis === 'alle' || isMine(f)) && (!state.year || f.date.startsWith(state.year))).map((f) => ({ f, p: posOf(f) })).filter((x) => x.p);
+    const u = '#/kart' + (() => { const q = new URLSearchParams(); if (state.vis === 'alle') q.set('vis', 'alle'); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
+    if (location.hash !== u) history.replaceState(null, '', u);
+    press($$('#kvis button'), (x) => x.dataset.v === state.vis);
+    // Termikken fra turene i utvalget
+    thermalsLayer.clearLayers();
+    shown.flatMap(({ f }) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f }))).sort((a, b) => a.avg - b.avg).forEach((t) => {
+      const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}`); m.options.renderer = canvas; m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
+    });
+  }
+  // Samlet per startsted (eller per punkt på ca. 1 km uten startsted), med antall turer
+  function drawFlights() {
+    flightsLayer.clearLayers();
+    const groups = new Map();
+    for (const x of shown) {
+      const k = x.f.siteId && siteMain(x.f.siteId) ? 's:' + x.f.siteId : `p:${Math.round(x.p.lat * 100)},${Math.round(x.p.lon * 50)}`;
+      if (!groups.has(k)) groups.set(k, { l: [], p: x.f.siteId && siteMain(x.f.siteId)?.lat != null ? { lat: siteMain(x.f.siteId).lat, lon: siteMain(x.f.siteId).lon } : x.p, name: x.f.siteId ? siteName(x.f.siteId) : startLabel(x.f.launchName) || 'Ukjent startsted' });
+      groups.get(k).l.push(x);
+    }
+    // Grupper som ville ligget oppå hverandre ved denne zoomen (under 40 skjermpunkter), slås sammen med den største
+    const z = map.getZoom(), merged = [];
+    for (const g of [...groups.values()].sort((a, b) => b.l.length - a.l.length)) {
+      const pt = map.project([g.p.lat, g.p.lon], z);
+      const m = merged.find((x) => x.pt.distanceTo(pt) < 40);
+      if (m) { m.l.push(...g.l); m.names.push(g.name); } else merged.push({ ...g, pt, l: [...g.l], names: [g.name] });
+    }
+    for (const g of merged) {
+      if (g.names.length > 1) g.name = `${g.names[0]} og ${nOf(g.names.length - 1, 'sted', 'steder')} til`;
+      const n = g.l.length, d = Math.round(Math.min(44, 20 + Math.sqrt(n) * 3)), mine = g.l.filter((x) => isMine(x.f)).length;
+      L.marker([g.p.lat, g.p.lon], { icon: L.divIcon({ className: 'kfl', html: `<span>${num(n)}</span>`, iconSize: [d, d] }), keyboard: false, zIndexOffset: 500, title: `${g.name}: ${nOf(n, 'tur', 'turer')}` })
+        .bindTooltip(`<b>${esc(g.name)}</b><br>${nOf(n, 'tur', 'turer')}${state.vis === 'alle' ? ` (${num(mine)} dine)` : ''} · ${hours(g.l.reduce((s, x) => s + (x.f.duration || 0), 0))} t`)
+        .on('click', () => {
+          const b = L.latLngBounds(g.l.map((x) => [x.p.lat, x.p.lon])); b.extend([g.p.lat, g.p.lon]);
+          map.fitBounds(b.pad(0.5), { maxZoom: 13, padding: [40, 40] });
+          if (map.getZoom() >= 13 && g.l.length > KART_TRACKS && g.p) note(`${nOf(g.l.length, 'tur', 'turer')} herfra. Velg et år for å se sporene.`);
+        }).addTo(flightsLayer);
+    }
+  }
+  // Sporene for turene i utsnittet, når de er få nok
+  let trackGen = 0;
+  async function drawTracks() {
+    const g = ++trackGen;
+    if (!map.hasLayer(tracksLayer)) return;
+    const b = map.getBounds().pad(0.3);
+    const inView = shown.filter((x) => x.f.track && b.contains([x.p.lat, x.p.lon]));
+    if (map.getZoom() < KART_TRACK_ZOOM || inView.length > KART_TRACKS) {
+      tracksLayer.clearLayers();
+      if (inView.length > KART_TRACKS && map.getZoom() >= KART_TRACK_ZOOM) note(`${nOf(inView.length, 'tur', 'turer')} i utsnittet. Zoom inn eller velg et år for å se sporene.`);
+      return;
+    }
+    const lines = await mapPool(inView, 6, (x) => kartTrack(x.f));
+    if (g !== trackGen || !alive) return;
+    tracksLayer.clearLayers();
+    let k = 0;
+    inView.forEach((x, i) => {
+      const pts = lines[i]; if (!pts || pts.length < 2) return;
+      const me = isMine(x.f), color = me ? ME_COLOR : COMP_COLORS[k++ % COMP_COLORS.length];
+      L.polyline(pts, { color, weight: 2.5, opacity: 0.85 })
+        .bindTooltip(`<b>${fmtDate(x.f.date)}</b> · ${esc(me ? 'Meg' : x.f.pilot?.name || 'Ukjent pilot')} · ${esc(x.f.siteId ? siteName(x.f.siteId) : startLabel(x.f.launchName) || '')} · ${fmtDur(x.f.duration)}`, { sticky: true })
+        .on('mouseover', (e) => e.target.setStyle({ weight: 5, opacity: 1 })).on('mouseout', (e) => e.target.setStyle({ weight: 2.5, opacity: 0.85 }))
+        .on('click', () => { location.hash = '#/tur/' + x.f.id; }).addTo(tracksLayer);
+    });
+    note('');
+  }
+  function place() {
+    if (state.area === 'mine' && shown.length) map.fitBounds(L.latLngBounds(shown.map((x) => [x.p.lat, x.p.lon])), { padding: [30, 30], maxZoom: 11 });
+    else if (state.area === 'klubb' && home) map.setView([home.lat, home.lon], 10);
+    else map.fitBounds(NORGE);
+  }
+  let t = 0;
+  map.on('zoomend', () => drawFlights());
+  map.on('moveend', () => { clearTimeout(t); t = setTimeout(() => { if (alive) { drawSites(); drawTracks(); } }, 250); });
+  map.on('overlayadd', (e) => { if (e.layer === sitesLayer) drawSites(); if (e.layer === tracksLayer) drawTracks(); });
+  const redo = () => { pick(); drawFlights(); drawTracks(); };
+  $$('#kvis button').forEach((b) => b.onclick = () => { state.vis = b.dataset.v; redo(); if (state.area === 'mine') place(); });
+  $('#kyear').onchange = (e) => { state.year = e.target.value; redo(); if (state.area === 'mine') place(); };
+  $('#karea').onchange = (e) => { state.area = e.target.value; pick(); place(); };
+  pick();
+  place();
+  drawFlights();
+  if (!home && state.area === 'klubb') note('Ingen turer ennå. Kartet viser hele landet.');
+}
+
+export { pageMap };

@@ -45,7 +45,7 @@
   });
 
   // Gjør style="…" om til data-style="…" før DOMPurify leser HTML-en. Ellers bryter selve lesingen CSP (style-src-attr)
-  // og gir en feilmelding i konsollen. Tekst fra brukeren er alltid escapet (esc i app.js), så mønsteret kan bare
+  // og gir en feilmelding i konsollen. Tekst fra brukeren er alltid escapet (esc i js/format.js), så mønsteret kan bare
   // treffe attributter i malene.
   const toData = (html) => String(html).replace(/(\s)style(\s*=\s*["'])/gi, '$1data-style$2');
 

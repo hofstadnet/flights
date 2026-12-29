@@ -39,7 +39,7 @@ export const EMPTY = { meny: { v: 1, items: [] }, kort: { v: 1, cards: [] }, sok
 
 // Datoen i dag i Norge (turene har lokal dato)
 export const osloDay = (now = Date.now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date(now));
-// Uten forskjell på store og små bokstaver og aksenter, og ø/æ/å som o/ae/a, som søket i Flylogg (pageSearch i app.js)
+// Uten forskjell på store og små bokstaver og aksenter, og ø/æ/å som o/ae/a, som søket i Flylogg (pageSearch i public/js/app/search.js)
 export const norm = (t) => String(t || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const text = (v, max = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 const json = (v) => { try { return JSON.parse(v); } catch { return null; } };
