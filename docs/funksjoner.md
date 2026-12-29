@@ -1024,6 +1024,9 @@ det vurderes på nytt mot beslutning 0004.
 - Er klubbpiloten samme person som en bruker i Flylogg (koblet av eieren, eller din egen konto hos kilden), er det én
   pilotside med fanene «I Flylogg» (`#/piloter/<bruker>`) og «Alle turene» (`#/klubbpiloter/fl-<id>`), i stedet for to
   sider med en knapp mellom (29.12.2026). Fanene vises bare når koblingen finnes og du kan se begge.
+- Turene på pilotsiden for en klubbpilot har samme oppsett som Turer i menyen: dato og klokkeslett, gren som merke,
+  flysted med lenke, vinge, tid, starter og km, og hele raden går til turen. Synlighet, redigering og hull er bare for
+  egne turer og står ikke der (Kristoffer 29.12.2026).
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
   startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
