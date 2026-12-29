@@ -57,14 +57,13 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
    - `flights-tofu`: *Access* (apps og policyer), *Access: Identity Providers*, *D1* og *Workers R2 Storage*, alle
      Edit.
    - `flights-tofu-read`: de samme fire, men Read.
-3. **Cloudflare-token for publisering:** `flights-deploy` (Manage Account → Account API Tokens → Create Token → Custom
-   token), utløp 6 måneder, ingen IP-filter:
-   - *Account → Workers: Editor*. Kan publisere, endre hemmeligheter og rulle tilbake Workerne på kontoen, men ikke lage
-     eller slette dem, og når ikke D1, R2 eller andre tjenester. Ikke *Admin*.
-   - *Zone → Workers Routes: Edit* for *Specific zone → hofstad.net*, fordi `wrangler deploy` setter domenet
-     `flights.hofstad.net` hver gang.
-   - Ikke *D1* og ikke *DNS*: publiseringen leser og skriver aldri i databasen, og domenet lager DNS-oppføringen selv.
-     Editor bare for Workeren `flights` går ikke ennå, fordi Cloudflare ikke støtter det for custom domain.
+3. **Cloudflare-token for publisering:** `flights-deploy` lages og fornyes av fornyeren (hofstadnet/token-rotator), med
+   rettighetene i `tokens.json` der: *Individual Workers Editor* bare for Workeren `flights`. Kan publisere, endre
+   hemmeligheter og rulle tilbake `flights`, men ikke andre Workers, D1, R2 eller DNS. Publiseringen oppdaterer ikke
+   domenet `flights.hofstad.net` (custom domain), som er satt opp fra før: rettighetene til domener gjelder hele kontoen.
+   Nytt eller endret domene: `npx wrangler deploy` fra PC-en med et token som har *Account → Workers Scripts: Edit* og
+   *Zone → Workers Routes: Edit*, og som slettes etterpå. `flights-tofu` har bare *D1* Read, så en ny database lages
+   også fra PC-en.
 
    Jobben `token` i Build åpner en issue 30 dager før tokenet utløper. Byttet står i
    [docs/drift.md](../docs/drift.md#bytte-publiseringstokenet).
