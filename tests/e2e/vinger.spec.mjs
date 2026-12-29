@@ -1,7 +1,7 @@
 // Vingeregisteret: vingene klubbpilotene flyr, pilotene på én vinge, retting av en tekst som ikke kunne kobles, og valg
 // av modell fra registeret for en egen vinge under Utstyr. Oppdiktede piloter og turer.
 import { test, expect } from '@playwright/test';
-import { resetData } from './reset.mjs';
+import { resetData, setKv } from './reset.mjs';
 
 test.beforeAll(() => resetData());
 
@@ -155,5 +155,28 @@ test('modellsiden viser vingen i 3D i pilotens farger, og fargevalgene kan bytte
   await page.evaluate(() => { location.hash = '#/vinger/ozone.zeolite-2'; });
   await expect(page.locator('#wprev-cols button[aria-pressed="true"]')).toHaveText('HRK-W');
   await expect(page.locator('#wprev canvas')).toHaveCount(1);
+  expect(problems).toEqual([]);
+});
+
+test('eieren ser nytt utstyr på markedet og kan skjule et funn', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  // Etter innloggingen, så Workeren har laget tabellene
+  setKv('market:watch', { runs: { at: '2026-12-28T06:00:00.000Z', lists: '2026-12-21', makers: '2026-12-21' }, items: {
+    'list:glider:oppdiktet alfa 3': { kind: 'glider', maker: 'Oppdiktet AS', model: 'Oppdiktet Alfa 3', via: 'list', test: 'TEST-1', date: '2026-12-10', state: 'new', first: '2026-12-28', seen: '2026-12-28' },
+    'maker:ozone:harness:provesele': { kind: 'harness', maker: 'Ozone', model: 'Prøvesele', via: 'maker', url: 'https://example.invalid/sele', state: 'new', first: '2026-12-28', seen: '2026-12-28' },
+    'maker:ozone:glider:zeolite-2': { kind: 'glider', maker: 'Ozone', model: 'Zeolite 2', via: 'maker', state: 'known', id: 'ozone.zeolite-2', first: '2026-12-21', seen: '2026-12-28' },
+  } });
+  await page.evaluate((t) => Store.ext.import([{ extId: 97431, name: 'Prøvepilot Eta' }], t), [trip(9743001, 97431, '2025-08-02', 'Ozone Zeolite 2 MS', 3600, 20)]);
+  await page.evaluate(() => { location.hash = '#/vinger'; });
+  const card = page.locator('[data-fold="wmarket"]');
+  await expect(card.locator(':scope > summary')).toContainText('2 nye funn');
+  await card.locator(':scope > summary').click();
+  await expect(card.locator('tbody tr').first()).toContainText('Oppdiktet Alfa 3');
+  await expect(card).toContainText('Testlista');
+  await expect(card).not.toContainText('Zeolite 2', { useInnerText: true });
+  await card.locator('tr', { hasText: 'Prøvesele' }).locator('[data-mseen]').click();
+  await expect(card.locator(':scope > summary')).toContainText('1 nytt funn');
+  await expect(card.locator('details summary', { hasText: 'Skjulte (1)' })).toBeVisible();
   expect(problems).toEqual([]);
 });

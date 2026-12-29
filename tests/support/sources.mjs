@@ -35,6 +35,11 @@ export const SOURCES = {
   server: {
     app: { base: `https://app.${X}` },
     ownerClub: 'testklubb',
+    market: {
+      label: 'Testlista',
+      lists: [{ kind: 'glider', url: `https://liste.${X}/vinger` }, { kind: 'harness', url: `https://liste.${X}/seler` }],
+      format: { row: '<li class="rad">', name: '<b>([^<]*)</b>', maker: '<i>([^<]*)</i>', test: '<s>([^<(]*)', date: '\\((\\d\\d\\.\\d\\d\\.\\d{4})\\)', strip: '^(Vinge|Sele) ' },
+    },
     competitions: { paged: { base: `https://konk-a.${X}`, label: 'Kilde A' }, embedded: { base: `https://konk-b.${X}`, label: 'Kilde B', var: 'TESTDATA' } },
     clubs: {
       list: [

@@ -6,6 +6,7 @@ import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view 
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
 import { applyOwnedWings, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { fillWingFacts } from './wingfacts.js';
+import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
@@ -160,6 +161,7 @@ async function pageWings(id) {
       <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div id="wl"></div>
       <p class="muted small pad">${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor. Klasse med spørsmålstegn er ikke kontrollert mot produsentens side eller sertifikatet.${d.waiting ? ` Vingene til ${nOf(d.waiting, 'pilot', 'piloter')} telles opp ennå.` : ''}</p></section>
+    ${d.canFix || ownerInApp ? '<div id="wmarket"></div>' : ''}
     ${d.unknown.length ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
       ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
         <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>
@@ -168,6 +170,7 @@ async function pageWings(id) {
   $('#wq').oninput = (e) => { st.q = e.target.value; draw(); };
   $('#wk').onchange = (e) => { st.kind = e.target.value; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { kind: st.kind } }); draw(); };
   draw(); bindFolds();
+  if (d.canFix || ownerInApp) fillMarket(stale, d.canFix);
   if (d.canFix && d.unknown.length) {
     const reg = await Store.wingModels().catch(() => ({ models: [] }));
     if (stale()) return;

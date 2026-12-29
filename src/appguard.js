@@ -27,6 +27,7 @@ export const ADMIN_WRITES = [
   [['POST'], /^\/places(\/delete)?$/], // stedene med startene under
   [['PUT'], /^\/ext\/sites\/\d{1,9}$/], // startsteder fra kilden inn i registeret
   [['PUT'], /^\/ext\/wings-fix$/], // vingeregisteret
+  [['POST'], /^\/wings\/market\/seen$/], // nytt utstyr på markedet: skjul et funn
   [['PUT'], /^\/ext\/pilots\/fl-\d{1,9}\/link$/], // gi en klubbpilots turer til en bruker
   [['POST'], /^\/competitions\/(refresh|manual)$/], // konkurransene
   [['PUT', 'DELETE'], /^\/competitions\/manual\/manual:[A-Za-z0-9_-]{1,40}$/],

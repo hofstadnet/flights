@@ -229,6 +229,13 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   produsenten og står i `src/wingspecs.js`; det som mangler der, står tomt. Celler og mål fra 3D-registeret
   (`src/wingshapes.js`) brukes i stedet for å lagres to ganger (`GET /api/wings/info/<id>`,
   [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
+- **Nytt på markedet:** eieren ser et kort med vinger som mangler i vingeregisteret, og seler og nødskjermer som er
+  kommet til siden første sjekk. Én gang i uka leser Workeren den første siden av testlista over godkjent utstyr
+  (oppsettet `server.market`, [docs/kilder.md](kilder.md)) og modellsidene til produsentene i produsentregisteret
+  (`src/makers.js`), bare der robotreglene tillater det (`src/market.js`, jobben `market`). Bare navn, produsent,
+  testnummer, dato og lenken tas vare på (app_kv «market:watch»). Skjul tar et funn ut av lista. Ingenting legges inn i
+  registeret av seg selv (`GET /api/wings/market`, `POST /api/wings/market/seen`,
+  [beslutning 0040](decisions/0040-nytt-utstyr-og-produsentregister.md)).
 - **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
   merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
   med teksten med en gang.
@@ -1444,7 +1451,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
 | `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
 | `day.js`, `debrief.js` | Dagsvisningen og Sammenlign turer, samlinger og debrief. |
-| `club.js`, `source.js`, `wingfacts.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden. |
+| `club.js`, `source.js`, `wingfacts.js`, `market.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden og «Nytt på markedet». |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |

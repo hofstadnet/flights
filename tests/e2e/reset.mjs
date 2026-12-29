@@ -25,3 +25,9 @@ export function resetData() {
     if (tables.length) d1(tables.map(del).join('; '), db);
   }
 }
+
+/** Setter én verdi i app_kv (for data som bare jobbene skriver, som funnene fra sjekken av nytt utstyr). */
+export function setKv(key, value) {
+  const q = (x) => "'" + String(x).replace(/'/g, "''") + "'";
+  d1(`INSERT INTO app_kv (key, value) VALUES (${q(key)}, ${q(JSON.stringify(value))}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+}
