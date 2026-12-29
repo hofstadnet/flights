@@ -743,9 +743,11 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   nese), åpent seletøy (sete og rygg, beina henger), lett seletøy (tynn rygg og lårstykker, som til mini- og
   speedvinger) og tandem (to piloter med spredestag). Piloten velger under Utstyr (Seletøy i 3D), ellers gjelder
   `harnessFor` i `src/wingshapes.js`: tandem for tandemvinger, lett for speed, mini og vinger på høyst 18 m² flatt,
-  åpent for EN A, ellers pod. Hodet har hjelm i vingens aksentfarge, ansikt og visir, og ser inn i svingen. Kroppen og
-  seletøyet er slått sammen til én geometri med farge per hjørne (delt mellom pilotene), og hodet er eget, så det fortsatt
-  er 4 tegnekall per pilot.
+  åpent for EN A, ellers pod. Piloten er bygd av myke deler med menneskelige mål (hals, skuldre, albuer, hansker i
+  bremsene, knær, støvler), og duken i seletøyet buer seg rundt rygg og sete. Hodet har hjelm i vingens aksentfarge,
+  ansikt og visir. I sving ser hodet inn i svingen, kroppen lener seg innover og den indre bremsen trekkes ned. Nær
+  kameraet vises en detaljert modell med egne armer og hode (THREE.LOD), lenger unna og for andre piloter en enkel
+  modell der armene er slått sammen med kroppen, så andre piloter fortsatt er 4 tegnekall.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står

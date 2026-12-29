@@ -133,13 +133,15 @@
   // farger per hjørne, så mange piloter på iPad ikke gir mange tegnekall. Fremover er +z, spennvidden langs x, og
   // piloten står i origo. size: projisert spenn på en vanlig vinge (9,3 m), så vingene beholder størrelsen mot hverandre.
   // animate() gir pendelsving og litt bevegelse i vingen.
-  // Piloten under vingen, i ett av fire seletøy (fram er +z, opp er +y, mål i vingens størrelse):
-  //  pod: liggende i et lukket skall med spiss over beina og hale bak ryggen
-  //  open: sittende i vanlig seletøy med sete og rygg, beina henger
-  //  light: lett seletøy uten sete (som til mini- og speedvinger): tynn rygg og ett lårstykke under hvert lår
+  // Piloten under vingen, i ett av fire seletøy (fram er +z, opp er +y, venstre er +x, mål i vingens størrelse):
+  //  pod: liggende bakover i et oppblåst skall med avkuttet hale og lang nese
+  //  open: sittende i vanlig seletøy der duken buer seg rundt rygg og sete, med beskytter under
+  //  light: lett seletøy (som til mini- og speedvinger): tynn hvit rygg og et lårstykke rundt hvert lår
   //  tandem: to i åpent seletøy, passasjeren foran og litt lavere, med spredestag
-  // Delene slås sammen til én geometri med farger per hjørne, så hver pilot er ett tegnekall, og geometrien deles
-  // mellom pilotene med samme seletøy og hjelmfarge.
+  // Kroppen er myke deler (ellipsoider og avsmalnende lemmer med ledd) med menneskelige mål: hals, skuldre, albuer,
+  // hansker i bremsene, knær og støvler. Alt utenom armene og hodet slås sammen til én geometri med farge per hjørne,
+  // delt mellom pilotene. Nær kameraet vises en detaljert modell der armene og hodet beveger seg (brems og blikk i
+  // svingen), på avstand en enkel med færre flater (THREE.LOD).
   const HARNESSES = ['pod', 'open', 'light', 'tandem'];
   const PILOT_GEO = new Map();
   let PILOT_MAT = null;
@@ -201,75 +203,139 @@
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return geo;
   }
-  // Hodet: ansiktet i hudfarge, hjelmen over i pilotens farge og et mørkt visir foran (fram er +z)
-  function headGeometry(helmet, seg) {
-    const S = (r, p0, pl, t0, tl) => new THREE.SphereGeometry(r, seg * 2, seg, p0, pl, t0, tl).toNonIndexed();
-    const I = new THREE.Matrix4();
-    return mergeParts([
-      [S(0.026, 0, Math.PI * 2, 0, Math.PI), new THREE.Matrix4().makeTranslation(0, -0.004, 0.002), lin('#D9AE8A')],
-      [S(0.031, 0, Math.PI * 2, 0, 1.62), I, lin(helmet)],
-      [S(0.0318, Math.PI / 2 - 0.95, 1.9, 1.02, 0.56), I, lin('#161B20')],
-    ]);
+  // Byggeklosser for kroppen: delene er [geometri, matrise, farge]
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const UP = V3(0, 1, 0);
+  const at = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
+    new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V3(sx, sy, sz));
+  const ni = (g) => (g.index ? g.toNonIndexed() : g);
+  // Ellipsoide med halvaksene rx, ry, rz
+  const blob = (parts, seg, color, [x, y, z], [rx, ry, rz], rot = [0, 0, 0]) =>
+    parts.push([ni(new THREE.SphereGeometry(1, seg * 2, seg)), at(x, y, z, ...rot, rx, ry, rz), lin(color)]);
+  // Avsmalnende lem fra a til b (radius r1 til r2) med et kuleledd i b
+  function limb(parts, seg, color, a, b, r1, r2, joint = true) {
+    const d = V3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
+    const m = new THREE.Matrix4().compose(V3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, V3(1, 1, 1));
+    parts.push([ni(new THREE.CylinderGeometry(r2, r1, len, seg * 2, 1, true)), m, lin(color)]);
+    if (joint) parts.push([ni(new THREE.SphereGeometry(r2, seg * 2, seg)), at(...b), lin(color)]);
   }
+  // Duk som buer seg: en flate langs banen pts ([y, z]) med bredden w, kantene løftet (dybde cup) som en bøtte
+  function sheet(parts, seg, color, x0, pts, w, cup) {
+    const nx = seg + 2, pos = [], idx = [];
+    const curve = new THREE.CatmullRomCurve3(pts.map(([y, z]) => V3(0, y, z)));
+    const ny = seg * 3;
+    for (let j = 0; j <= ny; j++) {
+      const p = curve.getPoint(j / ny), t = curve.getTangent(j / ny), nrm = V3(0, -t.z, t.y); // normalen innover
+      for (let i = 0; i <= nx; i++) {
+        const u = -1 + (2 * i) / nx, lift = cup * u * u;
+        pos.push(x0 + u * w, p.y + nrm.y * lift, p.z + nrm.z * lift);
+      }
+    }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    parts.push([g.toNonIndexed(), new THREE.Matrix4(), lin(color)]);
+  }
+  // Hodet: hode med kinn, nese og hake i hudfarge, hjelm i pilotens farge over, mørkt visir foran og hakestropp
+  function headGeometry(helmet, seg) {
+    const parts = [], SKIN = '#D9AE8A';
+    blob(parts, seg, SKIN, [0, -0.004, 0.002], [0.021, 0.026, 0.023]);
+    blob(parts, seg, SKIN, [0, -0.016, 0.012], [0.013, 0.01, 0.012]);
+    if (seg > 5) blob(parts, 4, '#C99A76', [0, -0.005, 0.024], [0.0035, 0.005, 0.004]);
+    parts.push([ni(new THREE.SphereGeometry(0.028, seg * 2, seg, 0, Math.PI * 2, 0, 1.75)), at(0, 0.002, -0.002, -0.12, 0, 0, 1, 0.95, 1.08), lin(helmet)]);
+    parts.push([ni(new THREE.SphereGeometry(0.0285, seg * 2, seg, Math.PI / 2 - 0.9, 1.8, 1.1, 0.5)), at(0, 0.002, -0.001, -0.12, 0, 0, 1, 0.95, 1.08), lin('#161B20')]);
+    if (seg > 5) parts.push([ni(new THREE.TorusGeometry(0.019, 0.0018, 4, seg * 2, Math.PI)), at(0, -0.006, 0.004, 0, Math.PI / 2, Math.PI), lin('#1C2328')]);
+    return mergeParts(parts);
+  }
+  // En arm fra skulderen til hansken i bremsen, bygd rundt skulderen (origo), så den kan dras ned i sving
+  function armGeometry(side, seg) {
+    const parts = [], s = side, JACKET = '#4E6476', GLOVE = '#1C2328';
+    blob(parts, seg, JACKET, [0, 0, 0], [0.011, 0.01, 0.011]);
+    limb(parts, seg, JACKET, [0, 0, 0], [s * 0.02, -0.016, 0.026], 0.0085, 0.007);
+    limb(parts, seg, JACKET, [s * 0.02, -0.016, 0.026], [s * 0.012, 0.016, 0.034], 0.007, 0.0055, false);
+    blob(parts, seg, GLOVE, [s * 0.012, 0.022, 0.035], [0.007, 0.009, 0.0075]);
+    return mergeParts(parts);
+  }
+  // Kroppen og seletøyet uten armer og hode. Gir { geo, heads: [[x, y, z]], arms: [[side, x, y, z]] }
   function pilotGeometry(kind, helmet, lite) {
     const key = kind + helmet + (lite ? 'l' : '');
     if (PILOT_GEO.has(key)) return PILOT_GEO.get(key);
-    const seg = lite ? 5 : 8, parts = [];
-    const CLOTH = '#4E6476', LEGS = '#2B3640', SHELL = '#12354A', SEAT = '#3A4650', WHITE = '#EEF1F3', STRAP = '#1C2328';
-    const add = (geo, color, x, y, z, rx = 0, ry = 0, rz = 0) => {
-      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
-      parts.push([geo.index ? geo.toNonIndexed() : geo, m, color && lin(color)]);
-    };
-    const cap = (r, len) => new THREE.CapsuleGeometry(r, len, lite ? 1 : 2, seg);
-    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    const heads = [], head = (x, y, z) => heads.push([x, y, z]);
+    const seg = lite ? 4 : 8, parts = [], heads = [], arms = [];
+    const JACKET = '#4E6476', LEGS = '#2B3640', BOOT = '#3B2F28', SEAT = '#3A4650', WHITE = '#EEF1F3', STRAP = '#1C2328';
+    // Sittende person med hofta i (0, y0, z0)
     const person = (z0, y0, harness) => {
-      // Overkroppen litt bakover, lårene fram og leggene ned, armene opp mot bæreselene
-      add(cap(0.024, 0.045), CLOTH, 0, y0 + 0.045, z0 - 0.012, -0.28);
-      for (const x of [-0.016, 0.016]) {
-        add(cap(0.012, 0.045), LEGS, x, y0 + 0.008, z0 + 0.038, Math.PI / 2 - 0.12);
-        add(cap(0.011, 0.045), LEGS, x, y0 - 0.026, z0 + 0.072, 0.22);
+      const T = (dy, dz) => [0, y0 + dy, z0 + dz];
+      blob(parts, seg, LEGS, T(0.004, -0.004), [0.022, 0.016, 0.02]);
+      blob(parts, seg, JACKET, T(0.03, -0.012), [0.022, 0.026, 0.017], [-0.25, 0, 0]);
+      blob(parts, seg, JACKET, T(0.058, -0.022), [0.027, 0.022, 0.018], [-0.3, 0, 0]);
+      limb(parts, seg, '#D9AE8A', T(0.075, -0.026), T(0.088, -0.028), 0.0075, 0.007, false);
+      heads.push(T(0.104, -0.03));
+      arms.push([1, 0.026, y0 + 0.07, z0 - 0.024], [-1, -0.026, y0 + 0.07, z0 - 0.024]);
+      for (const x of [-0.012, 0.012]) {
+        const hip = [x, y0, z0 + 0.004], knee = [x * 1.25, y0 + 0.006, z0 + 0.052], ankle = [x * 1.25, y0 - 0.04, z0 + 0.064];
+        limb(parts, seg, LEGS, hip, knee, 0.012, 0.0095);
+        limb(parts, seg, LEGS, knee, ankle, 0.009, 0.0065, false);
+        blob(parts, seg, BOOT, [ankle[0], ankle[1] - 0.004, ankle[2] + 0.007], [0.0085, 0.008, 0.015], [0.2, 0, 0]);
       }
-      if (!lite) for (const x of [-0.036, 0.036]) add(cap(0.008, 0.042), CLOTH, x, y0 + 0.08, z0 + 0.004, 0.3, 0, x < 0 ? 0.4 : -0.4);
-      head(0, y0 + 0.1, z0 - 0.026);
       if (harness === 'open') {
-        add(box(0.064, 0.014, 0.062), SEAT, 0, y0 - 0.008, z0 + 0.012);
-        add(box(0.06, 0.075, 0.016), SEAT, 0, y0 + 0.042, z0 - 0.034, -0.28);
+        // Duken går fra skulderhøyde ned bak ryggen, under setet og fram under lårene, med beskytter under
+        sheet(parts, seg, SEAT, 0, [[0.075, -0.05], [0.04, -0.042], [0.005, -0.03], [-0.016, -0.005], [-0.016, 0.03], [-0.008, 0.058]].map(([y, z]) => [y0 + y, z0 + z]), 0.031, 0.012);
+        blob(parts, seg, '#2E3740', T(-0.026, 0.005), [0.027, 0.012, 0.034]);
+        for (const x of [-0.024, 0.024]) blob(parts, 4, STRAP, [x, y0 + 0.018, z0 + 0.006], [0.004, 0.006, 0.004]);
       } else {
-        // Lett: tynn hvit rygg og et hvitt lårstykke under hvert lår, mørke stropper opp til karabinene
-        add(box(0.054, 0.07, 0.006), WHITE, 0, y0 + 0.04, z0 - 0.03, -0.28);
-        for (const x of [-0.016, 0.016]) add(box(0.026, 0.006, 0.05), WHITE, x, y0 - 0.006, z0 + 0.03, -0.08);
-        if (!lite) for (const x of [-0.028, 0.028]) add(box(0.005, 0.05, 0.005), STRAP, x, y0 + 0.07, z0 - 0.02, -0.1);
+        // Lett: smal hvit rygg og et hvitt lårstykke rundt hvert lår, stropper opp til karabinene
+        sheet(parts, seg, WHITE, 0, [[0.07, -0.046], [0.035, -0.038], [0.004, -0.024], [-0.012, -0.004]].map(([y, z]) => [y0 + y, z0 + z]), 0.026, 0.008);
+        for (const x of [-0.013, 0.013]) sheet(parts, seg, WHITE, x * 1.1, [[-0.006, -0.002], [-0.014, 0.018], [-0.01, 0.04]].map(([y, z]) => [y0 + y, z0 + z]), 0.013, 0.012);
+        for (const x of [-0.024, 0.024]) limb(parts, 4, STRAP, [x, y0 + 0.02, z0 + 0.004], [x * 0.9, y0 + 0.068, z0 - 0.03], 0.0022, 0.0022, false);
       }
     };
     if (kind === 'pod') {
-      // Liggende bakover i et oppblåst skall: avkuttet hale bak ryggen, ryggen høyest, åpen cockpit, lav
-      // instrumentflate foran, og en lang nese som smalner mot føttene. Sort bak og mørk blå framover.
-      add(podShell(seg), null, 0, 0, 0);
-      add(box(0.05, 0.008, 0.03), STRAP, 0, 0.026, 0.045, -0.35);
-      add(cap(0.022, 0.05), CLOTH, 0, 0.045, -0.035, -0.95);
-      for (const x of [-0.036, 0.036]) add(cap(0.008, 0.045), CLOTH, x, 0.075, -0.01, 0.35, 0, x < 0 ? 0.4 : -0.4);
-      head(0, 0.085, -0.062);
+      // Liggende bakover i skallet: overkroppen og hodet over cockpitkanten, beina inne i nesen
+      parts.push([ni(podShell(seg)), new THREE.Matrix4(), null]);
+      parts.push([ni(new THREE.BoxGeometry(0.05, 0.007, 0.03)), at(0, 0.026, 0.045, -0.35), lin(STRAP)]);
+      blob(parts, seg, JACKET, [0, 0.032, -0.03], [0.023, 0.03, 0.017], [-0.85, 0, 0]);
+      blob(parts, seg, JACKET, [0, 0.055, -0.052], [0.027, 0.02, 0.018], [-0.9, 0, 0]);
+      limb(parts, seg, '#D9AE8A', [0, 0.068, -0.062], [0, 0.08, -0.068], 0.0075, 0.007, false);
+      heads.push([0, 0.094, -0.072]);
+      arms.push([1, 0.027, 0.065, -0.05], [-1, -0.027, 0.065, -0.05]);
     } else if (kind === 'tandem') {
       person(-0.04, 0.012, 'open');
       person(0.05, -0.03, 'open');
-      if (!lite) add(box(0.12, 0.005, 0.005), STRAP, 0, 0.11, 0.005);
+      limb(parts, 4, STRAP, [-0.055, 0.09, 0.005], [0.055, 0.09, 0.005], 0.0025, 0.0025, false);
     } else person(0, 0, kind === 'light' ? 'light' : 'open');
-    const geo = mergeParts(parts);
-    const out = { geo, heads, head: headGeometry(helmet, seg) };
+    const arm = { 1: armGeometry(1, seg), '-1': armGeometry(-1, seg) };
+    // Den enkle modellen har armene i kroppen (færre tegnekall), den detaljerte har dem for seg, så de kan bremse
+    if (lite) for (const [side, x, y, z] of arms.splice(0)) parts.push([arm[side].clone(), at(x, y, z), null]);
+    const out = { geo: mergeParts(parts), heads, arms, head: headGeometry(helmet, seg), arm };
     PILOT_GEO.set(key, out);
     return out;
   }
+  // Ett nivå av piloten: kroppen, hodene og armene som egne deler (animate beveger hodene og armene)
+  function pilotLevel(size, kind, helmet, lite, ud) {
+    const { geo, heads, arms, head, arm } = pilotGeometry(kind, helmet, lite);
+    const g = new THREE.Group(), body = new THREE.Mesh(geo, PILOT_MAT);
+    body.scale.setScalar(size); g.add(body);
+    for (const [x, y, z] of heads) {
+      const h = new THREE.Mesh(head, PILOT_MAT); h.scale.setScalar(size); h.position.set(x * size, y * size, z * size); g.add(h); ud.heads.push(h);
+    }
+    for (const [side, x, y, z] of arms) {
+      const a = new THREE.Mesh(arm[side], PILOT_MAT); a.scale.setScalar(size); a.position.set(x * size, y * size, z * size); a.userData.side = side; g.add(a); ud.arms.push(a);
+    }
+    return g;
+  }
+  // Piloten med detaljert modell nært kameraet og enkel modell lenger unna. lite (andre piloter) gir bare den enkle.
   function pilotModel(size, kind, helmet, lite) {
     if (!HARNESSES.includes(kind)) kind = 'pod';
-    if (!PILOT_MAT) PILOT_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const { geo, heads, head } = pilotGeometry(kind, helmet, lite);
-    const g = new THREE.Group(), m = new THREE.Mesh(geo, PILOT_MAT);
-    m.scale.setScalar(size); g.add(m);
-    // Hodet er eget, så det kan snu seg mot svingen (animate)
-    g.userData.heads = heads.map(([x, y, z]) => {
-      const h = new THREE.Mesh(head, PILOT_MAT); h.scale.setScalar(size); h.position.set(x * size, y * size, z * size); g.add(h); return h;
-    });
+    if (!PILOT_MAT) PILOT_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const ud = { heads: [], arms: [] }, g = new THREE.Group();
+    const lod = new THREE.LOD();
+    if (!lite) lod.addLevel(pilotLevel(size, kind, helmet, false, ud), 0);
+    lod.addLevel(pilotLevel(size, kind, helmet, true, ud), lite ? 0 : size * 2.5);
+    g.add(lod); g.userData = ud;
     return g;
   }
 
@@ -363,7 +429,7 @@
     const pilot = pilotModel(size, wing.harness || shape.harness || 'pod', (col.c || [])[1] || '#12354A', lite);
     pilot.position.y = pilotY; hang.add(pilot);
     g.rotation.order = 'YZX';
-    g.userData = { cells, hang, heads: pilot.userData.heads, phase: Math.random() * 10, shape };
+    g.userData = { cells, hang, pilot, heads: pilot.userData.heads, arms: pilot.userData.arms, phase: Math.random() * 10, shape };
     return g;
   }
   // Liten bevegelse hele tida: pendelsving i selen og vingen som «puster». Svingen følger krengningen.
@@ -374,7 +440,16 @@
     u.hang.rotation.x = 0.035 * Math.sin(ph * 1.1);
     u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
     // Hodet ser inn i svingen og ser seg rolig rundt ellers
-    for (const h of u.heads || []) { h.rotation.y = -model.rotation.z * 0.7 + 0.22 * Math.sin(ph * 0.37) * Math.sin(ph * 0.13); h.rotation.x = 0.08 * Math.sin(ph * 0.29); }
+    // Hodet ser inn i svingen og rolig rundt ellers, kroppen lener seg innover, og den indre bremsen trekkes ned.
+    // Glatt mot målet, så bevegelsene ikke rykker når krengningen endrer seg.
+    const bank = model.rotation.z, e = 0.08;
+    u.lean = (u.lean || 0) + (bank - (u.lean || 0)) * e;
+    if (u.pilot) u.pilot.rotation.z = u.lean * 0.18;
+    for (const h of u.heads || []) { h.rotation.y = -u.lean * 0.8 + 0.22 * Math.sin(ph * 0.37) * Math.sin(ph * 0.13); h.rotation.x = 0.08 * Math.sin(ph * 0.29); }
+    for (const a of u.arms || []) {
+      const inner = a.userData.side < 0 ? Math.max(0, u.lean) : Math.max(0, -u.lean);
+      a.rotation.x = inner * 0.9 + 0.04 * Math.sin(ph * 0.9 + a.userData.side);
+    }
   }
   // Retter modellen etter flyretningen, legger den i sving etter hvor raskt retningen endrer seg, og tipper nesa
   // ned i synk og opp i stig
@@ -1357,5 +1432,5 @@
     };
   }
 
-  window.View3D = { create, planImagery, gliderModel, wingPreview };
+  window.View3D = { create, planImagery, gliderModel, wingPreview, animate };
 })();
