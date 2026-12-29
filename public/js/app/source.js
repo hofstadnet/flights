@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
-import { applyOwnedWings, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { applyOwnedWings, harness3d, ensureWing, matchGliders, wingLink, wings } from './wings.js';
 import { fillWingFacts } from './wingfacts.js';
 import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
@@ -267,7 +267,7 @@ function yearsCard(years) {
 async function wingPreview(id, w, ps, mine, stale) {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const pilot = ps.find((p) => p.id === q.get('pilot')) || null, own = mine.find((x) => x.id === q.get('vinge')) || null;
-  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
+  const item = own ? { text: own.name, model: id, pick: own.colors3d || null, size: own.size3d || null, harness: harness3d(own) } : { text: w.name, model: id, ...(pilot ? { pilot: pilot.id, size: (pilot.sizes || [])[0] || null } : {}) };
   const [shape] = await Promise.all([Store.wingShapes([item]).then((x) => x && x[0]).catch(() => null), load3D().catch(() => null)]);
   const card = $('#wprev');
   if (stale() || !shape || !window.View3D || !card) return null;

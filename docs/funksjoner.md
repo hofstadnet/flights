@@ -739,6 +739,13 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   sporfargen. Hele vingen er én mesh med tekstur (4 tegnekall per pilot), og andre piloter får en mindre tekstur.
   Bilder av modellene: `node` med `View3D.gliderModel` i en nettleser, se `tests/unit/wingshapes.test.mjs` for
   kontrollen av dataene.
+- **Piloten i 3D.** Piloten henger i ett av fire seletøy: pod (liggende i et oppblåst skall med hale bak ryggen og lang
+  nese), åpent seletøy (sete og rygg, beina henger), lett seletøy (tynn rygg og lårstykker, som til mini- og
+  speedvinger) og tandem (to piloter med spredestag). Piloten velger under Utstyr (Seletøy i 3D), ellers gjelder
+  `harnessFor` i `src/wingshapes.js`: tandem for tandemvinger, lett for speed, mini og vinger på høyst 18 m² flatt,
+  åpent for EN A, ellers pod. Hodet har hjelm i vingens aksentfarge, ansikt og visir, og ser inn i svingen. Kroppen og
+  seletøyet er slått sammen til én geometri med farge per hjørne (delt mellom pilotene), og hodet er eget, så det fortsatt
+  er 4 tegnekall per pilot.
 - På smal skjerm (1000 px og smalere), og i fullskjerm når linja ikke får plass (iPad, med «Skjul menyene» og
   «Lukk»), ligger valgene for 3D og kartet (kamera, sving, gardin, termikk, steder, farge, luftrom, høyde, kartlag og
   nullstill) bak «⚙ Visning», så menylinja aldri må dras sidelengs. Åpnet legger valgene seg på linjer under. Ellers står

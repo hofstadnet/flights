@@ -133,6 +133,146 @@
   // farger per hjørne, så mange piloter på iPad ikke gir mange tegnekall. Fremover er +z, spennvidden langs x, og
   // piloten står i origo. size: projisert spenn på en vanlig vinge (9,3 m), så vingene beholder størrelsen mot hverandre.
   // animate() gir pendelsving og litt bevegelse i vingen.
+  // Piloten under vingen, i ett av fire seletøy (fram er +z, opp er +y, mål i vingens størrelse):
+  //  pod: liggende i et lukket skall med spiss over beina og hale bak ryggen
+  //  open: sittende i vanlig seletøy med sete og rygg, beina henger
+  //  light: lett seletøy uten sete (som til mini- og speedvinger): tynn rygg og ett lårstykke under hvert lår
+  //  tandem: to i åpent seletøy, passasjeren foran og litt lavere, med spredestag
+  // Delene slås sammen til én geometri med farger per hjørne, så hver pilot er ett tegnekall, og geometrien deles
+  // mellom pilotene med samme seletøy og hjelmfarge.
+  const HARNESSES = ['pod', 'open', 'light', 'tandem'];
+  const PILOT_GEO = new Map();
+  let PILOT_MAT = null;
+  // Skallet til poden: tverrsnitt langs z (z, midt y, halv bredde, halv høyde, øvre kant), lukket i halen og nesen.
+  // Øvre kant kuttes i cockpiten, så overkroppen stikker opp.
+  const POD = [
+    [-0.105, 0.035, 0.03, 0.055, 0.09], [-0.1, 0.035, 0.042, 0.065, 0.1], [-0.07, 0.03, 0.046, 0.068, 0.095],
+    [-0.035, 0.012, 0.046, 0.055, 0.03], [0.01, 0, 0.044, 0.045, 0.024], [0.06, -0.008, 0.038, 0.038, 0.03],
+    [0.11, -0.014, 0.03, 0.03, 0.03], [0.16, -0.018, 0.021, 0.022, 0.03], [0.19, -0.02, 0.01, 0.012, 0.03],
+  ];
+  function podShell(seg) {
+    const R = seg * 2, pos = [], col = [], idx = [];
+    const BLACK = lin('#1A1D21'), BLUE = lin('#1F3550');
+    for (const [z, yc, w, h, top] of POD) {
+      const c = z < -0.04 || z > 0.17 ? BLACK : BLUE;
+      for (let i = 0; i < R; i++) {
+        const t = (i / R) * Math.PI * 2;
+        pos.push(Math.sin(t) * w, Math.min(yc + Math.cos(t) * h, top), z); col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let k = 0; k < POD.length - 1; k++) for (let i = 0; i < R; i++) {
+      const a = k * R + i, b = k * R + ((i + 1) % R), c = a + R, d = b + R;
+      idx.push(a, c, b, b, c, d);
+    }
+    // Endene: et midtpunkt i halen og i nesen
+    for (const [k, flip] of [[0, true], [POD.length - 1, false]]) {
+      const [z, yc] = POD[k], m = pos.length / 3;
+      pos.push(0, yc, z); col.push(BLACK.r, BLACK.g, BLACK.b);
+      for (let i = 0; i < R; i++) { const a = k * R + i, b = k * R + ((i + 1) % R); idx.push(...(flip ? [m, a, b] : [m, b, a])); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  // Slår sammen deler [geometri, matrise, farge eller null (fargene i geometrien)] til én geometri med farge per hjørne
+  // Fargene i hjørnene må være lineære, siden bildet ut er sRGB
+  const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
+  function mergeParts(parts) {
+    let n = 0;
+    for (const [g] of parts) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    let o = 0;
+    for (const [g, m, c] of parts) {
+      nm.getNormalMatrix(m);
+      const P = g.attributes.position, N = g.attributes.normal;
+      for (let i = 0; i < P.count; i++, o++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(m); pos.set([v.x, v.y, v.z], o * 3);
+        v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], o * 3);
+        if (c) col.set([c.r, c.g, c.b], o * 3); else col.set([g.attributes.color.getX(i), g.attributes.color.getY(i), g.attributes.color.getZ(i)], o * 3);
+      }
+      g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geo;
+  }
+  // Hodet: ansiktet i hudfarge, hjelmen over i pilotens farge og et mørkt visir foran (fram er +z)
+  function headGeometry(helmet, seg) {
+    const S = (r, p0, pl, t0, tl) => new THREE.SphereGeometry(r, seg * 2, seg, p0, pl, t0, tl).toNonIndexed();
+    const I = new THREE.Matrix4();
+    return mergeParts([
+      [S(0.026, 0, Math.PI * 2, 0, Math.PI), new THREE.Matrix4().makeTranslation(0, -0.004, 0.002), lin('#D9AE8A')],
+      [S(0.031, 0, Math.PI * 2, 0, 1.62), I, lin(helmet)],
+      [S(0.0318, Math.PI / 2 - 0.95, 1.9, 1.02, 0.56), I, lin('#161B20')],
+    ]);
+  }
+  function pilotGeometry(kind, helmet, lite) {
+    const key = kind + helmet + (lite ? 'l' : '');
+    if (PILOT_GEO.has(key)) return PILOT_GEO.get(key);
+    const seg = lite ? 5 : 8, parts = [];
+    const CLOTH = '#4E6476', LEGS = '#2B3640', SHELL = '#12354A', SEAT = '#3A4650', WHITE = '#EEF1F3', STRAP = '#1C2328';
+    const add = (geo, color, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+      parts.push([geo.index ? geo.toNonIndexed() : geo, m, color && lin(color)]);
+    };
+    const cap = (r, len) => new THREE.CapsuleGeometry(r, len, lite ? 1 : 2, seg);
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const heads = [], head = (x, y, z) => heads.push([x, y, z]);
+    const person = (z0, y0, harness) => {
+      // Overkroppen litt bakover, lårene fram og leggene ned, armene opp mot bæreselene
+      add(cap(0.024, 0.045), CLOTH, 0, y0 + 0.045, z0 - 0.012, -0.28);
+      for (const x of [-0.016, 0.016]) {
+        add(cap(0.012, 0.045), LEGS, x, y0 + 0.008, z0 + 0.038, Math.PI / 2 - 0.12);
+        add(cap(0.011, 0.045), LEGS, x, y0 - 0.026, z0 + 0.072, 0.22);
+      }
+      if (!lite) for (const x of [-0.036, 0.036]) add(cap(0.008, 0.042), CLOTH, x, y0 + 0.08, z0 + 0.004, 0.3, 0, x < 0 ? 0.4 : -0.4);
+      head(0, y0 + 0.1, z0 - 0.026);
+      if (harness === 'open') {
+        add(box(0.064, 0.014, 0.062), SEAT, 0, y0 - 0.008, z0 + 0.012);
+        add(box(0.06, 0.075, 0.016), SEAT, 0, y0 + 0.042, z0 - 0.034, -0.28);
+      } else {
+        // Lett: tynn hvit rygg og et hvitt lårstykke under hvert lår, mørke stropper opp til karabinene
+        add(box(0.054, 0.07, 0.006), WHITE, 0, y0 + 0.04, z0 - 0.03, -0.28);
+        for (const x of [-0.016, 0.016]) add(box(0.026, 0.006, 0.05), WHITE, x, y0 - 0.006, z0 + 0.03, -0.08);
+        if (!lite) for (const x of [-0.028, 0.028]) add(box(0.005, 0.05, 0.005), STRAP, x, y0 + 0.07, z0 - 0.02, -0.1);
+      }
+    };
+    if (kind === 'pod') {
+      // Liggende bakover i et oppblåst skall: avkuttet hale bak ryggen, ryggen høyest, åpen cockpit, lav
+      // instrumentflate foran, og en lang nese som smalner mot føttene. Sort bak og mørk blå framover.
+      add(podShell(seg), null, 0, 0, 0);
+      add(box(0.05, 0.008, 0.03), STRAP, 0, 0.026, 0.045, -0.35);
+      add(cap(0.022, 0.05), CLOTH, 0, 0.045, -0.035, -0.95);
+      for (const x of [-0.036, 0.036]) add(cap(0.008, 0.045), CLOTH, x, 0.075, -0.01, 0.35, 0, x < 0 ? 0.4 : -0.4);
+      head(0, 0.085, -0.062);
+    } else if (kind === 'tandem') {
+      person(-0.04, 0.012, 'open');
+      person(0.05, -0.03, 'open');
+      if (!lite) add(box(0.12, 0.005, 0.005), STRAP, 0, 0.11, 0.005);
+    } else person(0, 0, kind === 'light' ? 'light' : 'open');
+    const geo = mergeParts(parts);
+    const out = { geo, heads, head: headGeometry(helmet, seg) };
+    PILOT_GEO.set(key, out);
+    return out;
+  }
+  function pilotModel(size, kind, helmet, lite) {
+    if (!HARNESSES.includes(kind)) kind = 'pod';
+    if (!PILOT_MAT) PILOT_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const { geo, heads, head } = pilotGeometry(kind, helmet, lite);
+    const g = new THREE.Group(), m = new THREE.Mesh(geo, PILOT_MAT);
+    m.scale.setScalar(size); g.add(m);
+    // Hodet er eget, så det kan snu seg mot svingen (animate)
+    g.userData.heads = heads.map(([x, y, z]) => {
+      const h = new THREE.Mesh(head, PILOT_MAT); h.scale.setScalar(size); h.position.set(x * size, y * size, z * size); g.add(h); return h;
+    });
+    return g;
+  }
+
   function gliderModel(size, wing = {}, cache = new Map()) {
     const shape = wing.shape || WING_DEFAULT;
     const col = wing.color || { c: ['#B8C4CC', '#56656F'], u: '#DDE3E7' };
@@ -220,13 +360,10 @@
       for (const v of [0.2, 0.65]) lp.push(top, new THREE.Vector3(Math.sin(ph) * R * k, (Math.cos(ph) * R - R + L) * k - pivotY, (0.25 * c - 0.12 * croot * u ** 4 - v * c) * k));
     }
     hang.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#555', transparent: true, opacity: 0.6 })));
-    const pilot = new THREE.Group(); pilot.position.y = pilotY; hang.add(pilot);
-    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(size * 0.035, size * 0.1, 3, 8), new THREE.MeshLambertMaterial({ color: '#12354A' }));
-    harness.rotation.x = Math.PI / 2 - 0.35; pilot.add(harness); // halvt liggende, beina fram
-    const head = new THREE.Mesh(new THREE.SphereGeometry(size * 0.03, 10, 8), new THREE.MeshLambertMaterial({ color: (col.c || [])[1] || '#12354A' }));
-    head.position.set(0, size * 0.055, -size * 0.04); pilot.add(head);
+    const pilot = pilotModel(size, wing.harness || shape.harness || 'pod', (col.c || [])[1] || '#12354A', lite);
+    pilot.position.y = pilotY; hang.add(pilot);
     g.rotation.order = 'YZX';
-    g.userData = { cells, hang, phase: Math.random() * 10, shape };
+    g.userData = { cells, hang, heads: pilot.userData.heads, phase: Math.random() * 10, shape };
     return g;
   }
   // Liten bevegelse hele tida: pendelsving i selen og vingen som «puster». Svingen følger krengningen.
@@ -236,6 +373,8 @@
     u.hang.rotation.z = -model.rotation.z * 0.25 + 0.04 * Math.sin(ph * 1.7);
     u.hang.rotation.x = 0.035 * Math.sin(ph * 1.1);
     u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
+    // Hodet ser inn i svingen og ser seg rolig rundt ellers
+    for (const h of u.heads || []) { h.rotation.y = -model.rotation.z * 0.7 + 0.22 * Math.sin(ph * 0.37) * Math.sin(ph * 0.13); h.rotation.x = 0.08 * Math.sin(ph * 0.29); }
   }
   // Retter modellen etter flyretningen, legger den i sving etter hvor raskt retningen endrer seg, og tipper nesa
   // ned i synk og opp i stig

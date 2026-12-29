@@ -364,6 +364,7 @@ async function pageGear() {
       <label data-own>Sjekk hver (måneder)<input type="number" name="checkMonths" min="1" max="60"></label>
       <label>Produsentens glidetall<input type="number" step="0.1" min="3" max="15" name="ld"></label>
       <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
+      <label>Seletøy i 3D<select name="harness3d"><option value="">Etter vingen</option><option value="pod">Pod</option><option value="open">Åpent seletøy</option><option value="light">Lett seletøy</option><option value="tandem">Tandem</option></select></label>
       <label>Størrelse i 3D<select name="size3d"><option value="">Fra navnet</option></select></label>
       <label class="wide">Farge i 3D<select name="col3d"><option value="">Produsentens standard</option></select><span class="muted small" id="col3hint">Fargevalgene produsenten har for modellen. Vingen vises med denne fargen i 3D-avspillingen.</span></label>
       <label data-col3>Hovedfarge<input type="color" name="col3a" value="#c8f238"></label>
@@ -421,7 +422,7 @@ async function pageGear() {
     editing = w ? w.id : null;
     $('#wft').textContent = w ? 'Endre vinge' : 'Ny vinge';
     const v = w || { ownership: 'egen', category: 'PG', since: today, lastCheck: today, checkMonths: 24, aliases: [] };
-    form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'ld']) form.elements[k].value = v[k] ?? '';
+    form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'ld', 'harness3d']) form.elements[k].value = v[k] ?? '';
     form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
     const cur = v.model && regModels.find((x) => x.id === v.model);
     form.elements.wmodel.value = cur ? regName(cur) : '';
@@ -453,6 +454,7 @@ async function pageGear() {
       since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
       checkMonths: +d.checkMonths || 24, active: egen && !d.until });
     if (d.size3d) w.size3d = d.size3d; else delete w.size3d;
+    if (['pod', 'open', 'light', 'tandem'].includes(d.harness3d)) w.harness3d = d.harness3d; else delete w.harness3d;
     if (d.col3d === '__own') w.colors3d = { c: [d.col3a, d.col3b] }; else if (d.col3d) w.colors3d = d.col3d; else delete w.colors3d;
     Store.saveWings(list); route();
   };

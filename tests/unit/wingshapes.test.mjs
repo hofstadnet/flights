@@ -2,7 +2,7 @@
 // fornuftige, og at fargen velges i riktig rekkefølge (eget valg, navnet i teksten, produsentens standard).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHAPES, PATTERNS, shapeFor, cleanPick, colorKey } from '../../src/wingshapes.js';
+import { SHAPES, PATTERNS, shapeFor, cleanPick, colorKey, harnessFor } from '../../src/wingshapes.js';
 import { modelById } from '../../src/wings.js';
 
 const HEX = /^#[0-9A-F]{6}$/i;
@@ -84,4 +84,15 @@ test('valgt størrelse går foran størrelsen i teksten', () => {
   assert.equal(s.size, 'ML');
   assert.ok(s.sizes.includes('ML'));
   assert.equal(shapeFor('Ozone Zeolite 2 MS', { size: 'ML' }).size, 'ML');
+});
+
+test('seletøyet i 3D: eget valg går foran, ellers etter klassen', () => {
+  assert.equal(shapeFor('Ozone Zeolite 2 ML').harness, 'pod');
+  assert.equal(shapeFor('Nova Bantam 14').harness, 'light');
+  assert.equal(shapeFor('Swing Mirage 2 RS 9.5').harness, 'light');
+  assert.equal(shapeFor('Advance Bibeta 6').harness, 'tandem');
+  assert.equal(shapeFor('Nova Bantam 14', { harness: 'pod' }).harness, 'pod');
+  assert.equal(shapeFor('Nova Bantam 14', { harness: 'tull' }).harness, 'light');
+  assert.equal(harnessFor('A'), 'open');
+  assert.equal(harnessFor(''), 'pod');
 });

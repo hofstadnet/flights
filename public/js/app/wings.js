@@ -36,8 +36,10 @@ async function matchGliders(names) {
 const wing3d = (f) => {
   if (f.ext) return { text: f.gliderInFile || '', pilot: f.pilotId || null };
   const w = isMine(f) ? wingById(f.wingId) : null;
-  return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null, size: (w && w.size3d) || null };
+  return { text: (w && w.name) || f.gliderInFile || '', model: (w && w.model) || null, pick: (w && w.colors3d) || null, size: (w && w.size3d) || null, harness: harness3d(w) };
 };
+// Seletøyet i 3D for en egen vinge: valget under Utstyr, ellers lett seletøy på miniwing (resten etter klassen)
+const harness3d = (w) => (w && (w.harness3d || (w.type === 'mini' ? 'light' : null))) || null;
 // Henter formene for vingene og gir { shape, color } til View3D. Ukjente modeller uten egen farge får sporfargen (fallback).
 async function wings3d(list) {
   const shapes = await Store.wingShapes(list.map((x) => x.wing)).catch(() => null);
@@ -118,4 +120,4 @@ function wingFromFiles(g) {
   return w;
 }
 
-export { wingLink, wingModelHref, matchGliders, wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };
+export { harness3d, wingLink, wingModelHref, matchGliders, wings, wingById, wing3d, wings3d, matchWing, normWing, applyOwnedWings, SPG_RE, ensureWing, wingFromFiles };
