@@ -50,6 +50,13 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.22, p: [[-0.01, 0.41], [0.04, 0.45], [0.08, 0.55], [0.14, 0.51], [0.25, 0.57], [0.4, 0.61], [0.55, 0.67], [0.7, 0.73], [0.85, 0.78], [1.01, 0.81]] },
     { t: 'seg', z: 2, w: 0.04, p: [[-0.01, 0.48], [0.04, 0.52], [0.08, 0.62], [0.14, 0.58], [0.25, 0.64], [0.4, 0.68], [0.55, 0.74], [0.7, 0.8], [0.85, 0.85], [1.01, 0.88]] },
   ],
+  // Ozone Mantra M6: sone 4 langs bakkanten, smal midt på og bredere mot tuppene, så en tynn lys linje (sone 3), et
+  // svart felt (sone 2) med bølget forkant og spisser framover, og sone 1 resten (framkanten). Speilet. Etter fargebildene fra Ozone.
+  mantra6: [
+    { t: 'poly', z: 3, p: [[-0.01, 1.01], [-0.01, 0.8], [0.2, 0.78], [0.4, 0.73], [0.55, 0.67], [0.65, 0.61], [0.75, 0.54], [0.85, 0.47], [1.01, 0.4], [1.01, 1.01]] },
+    { t: 'poly', z: 1, p: [[-0.01, 0.775], [0.2, 0.755], [0.4, 0.705], [0.55, 0.645], [0.65, 0.585], [0.75, 0.515], [0.85, 0.445], [1.01, 0.375], [1.01, 0.31], [0.83, 0.4], [0.79, 0.35], [0.75, 0.45], [0.62, 0.54], [0.58, 0.48], [0.55, 0.58], [0.38, 0.64], [0.34, 0.56], [0.3, 0.66], [0.2, 0.69], [-0.01, 0.71]] },
+    { t: 'seg', z: 2, w: 0.025, p: [[-0.01, 0.79], [0.2, 0.77], [0.4, 0.72], [0.55, 0.66], [0.65, 0.6], [0.75, 0.53], [0.85, 0.46], [1.01, 0.39]] },
+  ],
   // Nova 2008–2014 (Mentor 1–2, Ion 2, Factor 2): hovedfargen med et bånd langs bakkanten i aksentfargen, takket foran
   novate: [
     { t: 'poly', z: 1, p: [[0, 0.8], [0.12, 0.76], [0.2, 0.82], [0.32, 0.74], [0.42, 0.8], [0.55, 0.7], [0.65, 0.77], [0.78, 0.66], [0.88, 0.72], [1.01, 0.6], [1.01, 1.01], [0, 1.01]] },
@@ -167,6 +174,16 @@ const OZC = { R: '#FE0006', U: '#FFCB00', Y: '#FFFD36', H: '#C6F42B', I: '#008AB
 const ozc = (code) => { const [top, under] = code.split('-'); return { n: code, c: [OZC[top[0]], OZC[top[1]]], u: OZC[under || top[0]] }; };
 
 export const SHAPES = {
+  'ozone.mantra-m6': {
+    cells: 66, def: 'MS', design: 'mantra6', src: OZ + 'mantra-m6 (mål; fargene fra fargebildene fra Ozone, 29.12.2026)',
+    sizes: { S: [22, 12.35, 9.7, 2.25], MS: [23.3, 12.69, 9.97, 2.32], ML: [24.6, 13.04, 10.25, 2.38], L: [26, 13.43, 10.55, 2.45] },
+    colors: [
+      { n: 'WKWP', c: ['#FFFFFF', '#000000', '#FFFFFF', '#9501D0'], u: '#FFFFFF' },
+      { n: 'WKWH', c: ['#FFFFFF', '#000000', '#FFFFFF', '#C6F42B'], u: '#FFFFFF' },
+      { n: 'WKWO', c: ['#FFFFFF', '#000000', '#FFFFFF', '#FF9304'], u: '#FFFFFF' },
+      { n: 'RYRO', c: ['#FE0006', '#FFFD36', '#FE0006', '#FF9304'], u: '#FE0006' },
+    ],
+  },
   'ozone.zeolite-2': {
     cells: 71, def: 'MS', design: 'zeolite', src: OZ + 'zeolite-2 (28.12.2026)',
     sizes: { XS: [18.9, 11.3, 8.9, 2.09], S: [20.4, 11.8, 9.3, 2.17], MS: [22, 12.2, 9.6, 2.26], ML: [23.5, 12.6, 9.9, 2.33] },
