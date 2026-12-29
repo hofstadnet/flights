@@ -45,6 +45,19 @@
       "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } },
         "steps": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/step" }, "$comment": "Valgfri: stegene i «Kom i gang» på «I dag» for en ny bruker. Skallet viser dem i rekkefølgen delene står i, og hopp over lagres i Konto (komigang)" } }
     },
+    "eksport": {
+      "type": "object", "required": ["v", "part", "files"], "additionalProperties": false,
+      "$comment": "«Last ned alt ditt» i Konto: delens egne data om personen. Små filer står i svaret (json eller text), store hentes én og én (href). Konto legger dem under <part>/ i én ZIP.",
+      "properties": {
+        "v": { "const": 1 }, "part": { "$ref": "#/$defs/id" }, "name": { "$ref": "#/$defs/label" },
+        "readme": { "type": "string", "maxLength": 4000, "pattern": "^[^<>]*$" },
+        "files": { "type": "array", "maxItems": 20005, "items": { "type": "object", "required": ["path"], "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^(?!/)(?!.*\\.\\.)[^<>:*?\"|\\\\\\u0000-\\u001f]+$", "$comment": "Relativ sti i arkivet, med / mellom mappene" },
+            "json": {}, "text": { "type": "string" }, "href": { "$ref": "#/$defs/href" } },
+          "oneOf": [{ "required": ["json"] }, { "required": ["text"] }, { "required": ["href"] }] } }
+      }
+    },
     "step": { "type": "object", "required": ["id", "title", "href", "done"], "additionalProperties": false,
       "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/label" }, "label": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Teksten på knappen" },
         "note": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" }, "done": { "type": "boolean" } } },

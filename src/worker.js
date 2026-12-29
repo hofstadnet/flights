@@ -53,6 +53,7 @@ import { loadSources, pick as cfgAt } from './sources.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { produktRoutes } from './produkt.js';
+import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
 
 const USERS = {
@@ -343,6 +344,9 @@ async function api(req, env, url) {
   // Admin (eieren eller Admin i Konto) får også Debrief i menyen.
   const prr = await produktRoutes(path, m, env, url, me && { ...me, admin: me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner) || me.admin === true }, { json, err });
   if (prr) return prr;
+  // «Last ned alt ditt» i Konto (src/eksport.js): bare egne data, og uten tilgang en tom liste
+  const eksr = await exportRoutes(path, m, env, me, { json, err });
+  if (eksr) return eksr;
   // Access slipper inn alle som logger inn med Google (beslutning 0008). En gyldig innlogging uten tilgang får 403, så
   // forsiden kan si det i stedet for å be om innlogging på nytt.
   if (!me && !dev && await accessEmail(req, env)) return err(403, 'Kontoen har ikke tilgang til Flylogg');
