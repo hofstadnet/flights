@@ -532,6 +532,10 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Senere: bare piloter som ikke er hentet før (`full_at`), får hele historikken. Nye turer for de andre kommer fra
   klubbens turliste for i år. Fjorårets turliste hentes hver gang i januar–mars, når turer fra i fjor fortsatt logges,
   ellers når den er eldre enn en uke (`prev_run` i `ext_clubs`). Bokmerket sier fra med `prevYear` når den er hentet.
+- Eldre år av klubbenes turlister hentes på nytt én gang, 15 år per klubb per kjøring, nyeste først og tilbake til 1980.
+  Før desember 2026 ble startsteder som bare er tekst hos kilden (vanlig i utlandet), hoppet over, og mange turer
+  manglet startsted. Årene som er hentet, lagres i `years_done` i `ext_clubs` så snart klubben er ferdig, så en kjøring
+  som stopper, ikke henter dem igjen. Etter tre–fire kjøringer er alle årene hentet.
 - Turer og piloter som ikke er endret, skrives ikke på nytt (`WHERE` i `ON CONFLICT … DO UPDATE`), og første punkt i
   sporet (`data.p0`) beholdes når en tur endres. Hver side svarer med antall nye eller endrede turer, og det er tallet
   bokmerket og siden viser.

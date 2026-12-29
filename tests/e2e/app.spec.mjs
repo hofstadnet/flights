@@ -326,8 +326,7 @@ test('fullskjerm på iPad: pilotlista dekker ikke tallboksen, og menylinja får 
 test('musehjulet over 3D ruller siden, og zoomer bare med Ctrl', async () => {
   await page.evaluate(() => document.getElementById('v3d').scrollIntoView({ block: 'start' }));
   const b = await page.locator('#v3d').boundingBox();
-  // Venstre del av 3D: pilotlista kan ligge over høyre halvdel, avhengig av hvor mange som er i lufta
-  await page.mouse.move(b.x + b.width * 0.2, b.y + b.height / 2);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   const y0 = await page.evaluate(() => scrollY);
   await page.mouse.wheel(0, 400);
   // Hintet vises i 1,2 s etter hendelsen, så det sjekkes først. Selve rullingen kan komme sent mens 3D bygges på en

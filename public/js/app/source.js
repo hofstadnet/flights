@@ -817,6 +817,14 @@ async function pageSource() {
   // Versjonen av meldingene fra bokmerket. Et eldre bokmerke virker, men henter tregere og må dras på nytt.
   const BM_V = 7;
   // Klubbens turliste for i fjor: hver gang i januar–mars (turer fra i fjor logges sent), ellers når den er eldre enn en uke
+  // Eldre år av klubbenes turlister hentes på nytt én gang, så turene får startsteder som bare er tekst hos kilden (de ble
+  // hoppet over før). Nyeste først, OLD_PER_RUN år per klubb per kjøring, til og med OLD_FROM.
+  const OLD_FROM = 1980, OLD_PER_RUN = 15;
+  const oldYears = (x) => {
+    const done = new Set(x.yearsDone || []), out = [];
+    for (let y = new Date().getFullYear() - 1; y >= OLD_FROM && out.length < OLD_PER_RUN; y--) if (!done.has(y)) out.push(y);
+    return out;
+  };
   const needPrev = (x) => new Date().getMonth() < 3 || !x.prevRun || Date.now() - x.prevRun > 7 * 864e5;
   show(`Venter på turene fra ${EXT_NAME} …`);
   const onMsg = async (e) => {
@@ -853,7 +861,7 @@ async function pageSource() {
         const picked = (c?.clubs || []).filter((x) => x.harvest);
         bmV = +d.v || 0;
         if (d.v >= 2) {
-          club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name, prevYear: needPrev(x) })), countries: [...new Set([...flClubCountries(), ...picked.map((x) => String(x.countryId))])],
+          club = { clubs: picked.map((x) => ({ clubId: x.id, countryId: x.countryId, name: x.name, prevYear: needPrev(x), older: oldYears(x) })), countries: [...new Set([...flClubCountries(), ...picked.map((x) => String(x.countryId))])],
             donePilots: c?.donePilots || [], starts: picked.length ? await startsToScan(list) : [] };
         } else if (picked.length) {
           $('#flold').innerHTML = `<div class="alert">Bokmerket ditt er fra før det kunne hente flere klubber, så klubbene hoppes over denne gangen. Dra knappen «Hent fra ${EXT_NAME}» til bokmerkelinja på nytt, og bruk det nye bokmerket neste gang.</div>`;
@@ -899,6 +907,9 @@ async function pageSource() {
     } else if (d.type === 'flylogg-club-done' && /^\d+$/.test(String(d.club))) {
       clubsDone.push(String(d.club));
       if (d.prevYear === true) clubsPrev.push(String(d.club));
+      // Årene som er hentet på nytt, lagres med en gang, så de ikke hentes igjen om kjøringen stopper senere
+      const yrs = (Array.isArray(d.years) ? d.years : []).map(Number).filter(Number.isInteger);
+      if (yrs.length) { const p = Store.ext.syncYears({ [String(d.club)]: yrs }).catch(() => {}); clubP.add(p); p.finally(() => clubP.delete(p)); }
     } else if (d.type === 'flylogg-club-listed') {
       await clubQ;
       const miss = (await Store.ext.missingTracks()).trips;

@@ -229,6 +229,14 @@ test('fra én klubb til flere: klubben og pilotene fra før får plass i klubbli
   await syncRoutes('/ext/sync/done', 'POST', { body: { clubs: ['7'] } }, env, me, h);
   const last = Object.fromEntries(db.raw.prepare('SELECT id, last_run FROM ext_clubs').all().map((x) => [x.id, x.last_run]));
   assert.ok(last['7'] > 0);
+  // Eldre år som er hentet på nytt, legges til de som var hentet, uten dobbelt, og uten å endre tidspunktet for kjøringen
+  const run = db.raw.prepare('SELECT last_run FROM ext_sync').get().last_run;
+  await syncRoutes('/ext/sync/done', 'POST', { body: { years: { 7: [2024, 2023] } } }, env, me, h);
+  await syncRoutes('/ext/sync/done', 'POST', { body: { years: { 7: [2023, 2022, 'x'], 99999999: [2020] } } }, env, me, h);
+  assert.deepEqual(JSON.parse(db.raw.prepare("SELECT years_done FROM ext_clubs WHERE id = '7'").get().years_done), [2024, 2023, 2022]);
+  assert.equal(db.raw.prepare('SELECT last_run FROM ext_sync').get().last_run, run);
+  sync = (await syncRoutes('/ext/sync', 'GET', null, env, me, h)).sync;
+  assert.deepEqual(sync.clubs.find((c) => c.id === '7').yearsDone, [2024, 2023, 2022]);
 
   // Pilotene i én klubb, med kortnavnet
   const url = new URL('https://flylogg.test/api/ext/pilots?club=7');
