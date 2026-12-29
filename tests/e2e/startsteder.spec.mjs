@@ -50,3 +50,21 @@ test('«Alle» på Flysteder viser startstedene fra registeret', async ({ page }
   await page.locator('#sf [data-sf="mine"]').click();
   await expect(page.locator('#srows')).not.toContainText('Registertoppen');
 });
+
+// Feil sett i gjennomgangen av appen: valget av hvem på Flysteder ble like bredt som det lengste pilotnavnet, og bredere
+// enn mobilen. Det samme med knappene over startstedene som mangler. Oppdiktet pilot og klubb.
+test('Flysteder og Bygg opp startsteder holder seg innenfor en smal mobil', async ({ page }) => {
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await login(page, 'kristoffer');
+  await page.evaluate(() => Store.ext.import([{ extId: 79901, name: 'Prøvepilot Med Et Svært Langt Navn Som Ikke Får Plass', flClub: 7990 }],
+    [{ tripId: 7990001, pilotExtId: 79901, date: '2025-05-10', time: '12:00', durationSec: 900, distanceKm: 0, takeoff: 'Prøvetoppen', cls: 'PG', starts: 1 }]));
+  await page.setViewportSize({ width: 360, height: 780 });
+  const wider = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).length, sel);
+  await page.goto('/#/flysteder');
+  await expect(page.locator('#swho')).toBeVisible();
+  await expect(page.locator('#swho option', { hasText: 'Svært Langt Navn' })).toHaveCount(1);
+  expect(await wider('#swho, .page-head .btn')).toBe(0);
+  await page.goto('/#/startsteder');
+  await expect(page.locator('#tgeo')).toBeVisible();
+  expect(await wider('.card-head .btn')).toBe(0);
+});

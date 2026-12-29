@@ -54,6 +54,9 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 .daynav { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
 .daynav .dshort { display: none; }
 @media (max-width: 600px) {
+  /* Smal skjerm: rader med knapper og valg brytes, og valg blir aldri bredere enn siden (lange klubb- og pilotnavn) */
+  .card > .actions, .card-head { flex-wrap: wrap; }
+  .page-head select, .card > .actions select, .card > .actions input { max-width: 100%; min-width: 0; }
   .daynav { width: 100%; justify-content: space-between; }
   .daynav .dlong { display: none; }
   .daynav .dshort { display: inline; }
@@ -1538,7 +1541,7 @@ td .place-area, li .place-area { font-size: inherit; }
 .gstep-t { flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 2px; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gstep .btn { flex: 0 0 auto; min-width: 40px; }
 .viz:fullscreen .gstep, .viz.pseudo-fs .gstep { flex: 0 0 auto; padding: 4px 10px; }
-.gsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .gst { border: 1px solid var(--line); border-left: 4px solid var(--ice); border-radius: 0 8px 8px 0; padding: 8px 12px; background: var(--surface); }
 .gst.gst-termikk { border-left-color: var(--lime); }
 .gst.warn { border-left-color: var(--orange); }
