@@ -28,14 +28,20 @@ test('kartet starter ved turene, viser sporene og samler startstedene når det z
   await page.locator('#saveAll').click();
   await page.waitForFunction(() => location.hash.startsWith('#/tur'));
 
+  // Klubbturer fra kilden ved Kartknausen: eieren ser dem i «Alle turer», i samme tall som turene i Flylogg
+  await page.evaluate(() => Store.ext.import([{ extId: 79301, name: 'Kartpilot En', flClub: 9793 }, { extId: 79302, name: 'Kartpilot To', flClub: 9793 }],
+    [1, 2, 3].map((i) => ({ tripId: 7930000 + i, pilotExtId: 79300 + (i % 2) + 1, date: '2025-06-0' + i, time: '12:00', durationSec: 1200, distanceKm: 2,
+      takeoff: 'Kartknausen', startId: 791998, cls: 'PG', starts: 1 }))));
   await page.goto('/#/kart');
   await expect(page.locator('#view h1')).toHaveText('Kart');
   await expect(page.locator('.side [data-nav="kart"]')).toHaveAttribute('aria-current', 'page');
   // Klubbens område: rundt startstedet med flest turer, med de to turene og sporene deres
-  await expect(page.locator('#kmap .kfl')).toHaveText('2');
+  await expect(page.locator('#kmap .kfl')).toHaveCount(2);
+  await expect(page.locator('#kmap .kfl', { hasText: '3' })).toHaveAttribute('title', /Kartknausen: 3 turer \(3 klubbturer\)/);
+  await expect(page.locator('#kmap .kfl', { hasText: '2' })).toHaveAttribute('title', /2 turer/);
   await expect(page.locator('#kmap path.leaflet-interactive')).toHaveCount(2);
   // Tallet sier hvilke turer det teller, og startretningen vises bare for stedet som har en
-  await expect(page.locator('#kwhat')).toHaveText('(dine turer, alle år)');
+  await expect(page.locator('#kwhat')).toHaveText('(dine, delte og klubbturene, alle år)');
   await expect(page.locator('#kmap')).toHaveAttribute('data-retninger', '1');
   // Startstedet ved turene, med vårt navn i lista over steder i utsnittet
   const near = await page.evaluate(() => Store.flSites.box([66.2, 14, 66.4, 14.3], 11));
@@ -52,7 +58,9 @@ test('kartet starter ved turene, viser sporene og samler startstedene når det z
   expect(counted).toBeGreaterThan(100);
   // Året med turene
   await page.locator('#kyear').selectOption('2025');
-  await expect(page.locator('#kmap .kfl')).toHaveText('2');
+  await expect(page.locator('#kmap .kfl').first()).toBeVisible();
+  await expect(page.locator('#kwhat')).toHaveText('(dine, delte og klubbturene, 2025)');
+  await page.locator('#kvis [data-v="mine"]').click();
   await expect(page.locator('#kwhat')).toHaveText('(dine turer, 2025)');
   expect(problems).toEqual([]);
 });

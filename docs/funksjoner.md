@@ -988,11 +988,15 @@ det vurderes på nytt mot beslutning 0004.
   registeret kommer retningene fra teksten om stedet (`GET /api/sitetext/sectors`, `launchSectors` i
   `src/launchsectors.js`, samme som Flyvær i Været får), for de andre fra startstedsdatabasen (`dirs` i svaret over).
   Steder uten kjent retning får ingen vifte.
-- Turene er de du kan se (dine, eller «Alle jeg ser»: også de andre har delt med klubben eller alle), samlet per
-  startsted med antall. Under kartet står hva tallet teller (dine eller dine og delte turer, og året). Grupper som ville
+- Turene er de du kan se («Mine turer», eller «Alle turer»: også de andre har delt med klubben eller alle), samlet per
+  startsted med antall. For eieren er «Alle turer» standard og tar også med de hentede klubbturene, som antall per
+  startsted (`POST /api/ext/site-stats` med året og tur-ID-ene hos kilden for turene som alt er i Flylogg, så ingen tur
+  telles to ganger), uten spor. Klubbturene legges på det kjente flystedet innen 400 m. Trykk på et sted viser
+  fordelingen (dine, delte, klubbturer) under kartet. En tur som er lastet opp i Flylogg uten tur-ID-en fra kilden, kan
+  fortsatt telles to ganger. Under kartet står hva tallet teller (dine eller dine og delte turer, og året). Grupper som ville
   ligget oppå hverandre, slås sammen. Valg: år, og område («Klubbens område»
   rundt startstedet med flest turer de siste tre årene, «Alle turene» eller «Hele Norge»). Valgene står i adressen
-  (`?vis=alle&ar=2026&omrade=norge`).
+  (`?vis=mine&ar=2026&omrade=norge`, bare det som avviker fra standard).
 - Sporene vises når høyst 40 turer er i utsnittet og kartet er zoomet inn (zoom 10 eller mer). De hentes da én gang per
   tur, forenklet til høyst 300 punkter og holdt i minnet. Trykk på et spor åpner turen. Termikk (fra turene i utvalget)
   og luftrom er lag som kan slås på.
