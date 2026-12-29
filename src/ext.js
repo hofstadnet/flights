@@ -294,6 +294,13 @@ async function fillMonths(db, owner, club = null) {
     rest = Math.min(2000, Date.now() - t);
   }
 }
+// Hvert minutt etter analysen av sporene (src/worker.js): pilotene med gamle summer, høyst `budget` ms. Analysen og
+// bokmerket gjør hele tiden piloter stale, og ellers ville de ventet til timesjobben.
+export async function refreshStale(db, budget = 20e3) {
+  const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());
+  const until = Date.now() + budget;
+  for (const x of results) if (Date.now() < until) await refreshSums(db, x.owner, { budget: until - Date.now() });
+}
 // Fra cron, så summene oftest er klare før noen åpner sidene
 export async function refreshAllSums(db) {
   const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());

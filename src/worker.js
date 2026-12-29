@@ -23,7 +23,7 @@ import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
-import { extSchema, extRoutes, markAllCopies, refreshAllSums, sitesJob, overloaded, patient, wingFixes } from './ext.js';
+import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
 import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
@@ -641,8 +641,12 @@ export default {
       if (env.EXT_DB && (await extDb(env)).db !== env.EXT_DB) ctx.waitUntil(runJob(env.DB, 'move', async () => { await schema(env.DB, env.EXT_DB); return moveStep(env); }));
       // En ny tung migrering kjøres innen et minutt etter publiseringen, ikke først ved neste hele time
       else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
-      // Ellers: noen klubbspor analyseres (src/trackstats.js), til alle er analysert
-      else ctx.waitUntil(runJob(env.DB, 'trackstats', async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : trackStatsJob(env, x.db); }));
+      // Ellers: noen klubbspor analyseres (src/trackstats.js), til alle er analysert, og så summene til piloter som har
+      // fått nye spor eller analyser (høyst 20 s, src/ext.js refreshStale), så sidene ikke regner dem ut selv
+      else ctx.waitUntil(runJob(env.DB, 'trackstats', async () => {
+        const x = await extDb(env); if (x.moving) return 'venter på flyttingen';
+        const r = await trackStatsJob(env, x.db); await refreshStale(x.db); return r;
+      }));
       return;
     }
     // Jobbene for klubbdata venter til flyttingen er ferdig, så kopien blir lik

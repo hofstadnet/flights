@@ -1006,7 +1006,7 @@ det vurderes på nytt mot beslutning 0004.
   piloter, timer og siste tur per startsted hos kilden, uten skjulte piloter, unntatt når én pilot er valgt).
   Summene er lagret per pilot (`ext_pilots.sums` og `ext_pilot_sites`), så sidene ikke leser alle turene hver gang. Når
   turer eller spor endres, får pilotene det gjelder, `stale = 1`, og de gamle summene vises til de er regnet ut på nytt.
-  Et oppslag (Piloter, Vinger, Klubb, Flysteder) bruker høyst 1,5 s på slike piloter, og cron tar resten hvert minutt,
+  Et oppslag (Piloter, Vinger, Klubb, Flysteder) bruker høyst 1,5 s på slike piloter, og den faste jobben «trackstats» tar resten hvert minutt (høyst 20 s),
   så sidene ikke venter mens bokmerket lagrer tusenvis av spor. Pilotsiden (`?id=`) regner bare ut den ene piloten.
   Piloter uten summer (nye, eller slått sammen) regnes alltid ut før svaret. Bare radene i
   `ext_pilot_sites` der et tall er endret, skrives, så analysen av sporene ikke skriver alle startstedene på nytt. Utvalg på år eller
