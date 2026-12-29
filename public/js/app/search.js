@@ -150,9 +150,9 @@ async function pageSite(id) {
   view.innerHTML = `
     <header class="page-head st-head" id="sthead"><div class="st-head-text"><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
       <h1>${esc(m.siteName)}${Places.area(place)}</h1><div class="muted" id="stsub">${m.ele != null ? num(m.ele) + ' moh' : ''}${m.custom ? (m.ele != null ? ' · ' : '') + esc(m.source || 'eget sted') : ''}${windText(m.wind)}</div></div><div id="strose" class="st-head-rose"></div></header>
-    <div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
+    <div class="st-bar"><div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
+      <nav class="st-jump" id="stjump" aria-label="Gå til på siden" hidden></nav></div>
     <div id="st-info" role="tabpanel">
-    <nav class="st-jump" id="stjump" aria-label="Gå til" hidden></nav>
     <div id="stlead"></div>
     <div id="stnow"></div>
     <div class="st-two"><div id="sthaz"></div><div id="stair"></div></div>
@@ -161,6 +161,7 @@ async function pageSite(id) {
     <div id="stphotos"></div>
     <div id="stfl"></div>
     <div id="stextanchor"></div>
+    <div id="stsum"></div>
     ${Places.sourceCard(place, EXT_NAME)}
     <p class="muted small" id="stmeta"></p>
     </div>
@@ -199,6 +200,10 @@ async function pageSite(id) {
       ${kpi('Flytid', hours(all.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
       ${kpi('Lengste XC', longest && flightKm(longest) ? num(flightKm(longest), 1) + ' km' : '–', longest && flightKm(longest) ? esc(pilotName(longest)) + ', ' + dateOf(longest) : '')}
       ${kpi('Lengste tur', longestT ? fmtDur(longestT.duration) : '–', years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : '')}`;
+    // Kort linje nederst på Info med de viktigste tallene, som går til Statistikk
+    const last = all.find((f) => f.date > '0000');
+    $('#stsum').innerHTML = all.length ? `<button type="button" class="card st-sum" id="stsumgo"><span><strong>${num(all.length)}</strong> ${all.length === 1 ? 'tur' : 'turer'} herfra</span>${longest && flightKm(longest) ? `<span>Lengste <strong>${num(flightKm(longest), 1)} km</strong></span>` : ''}${last ? `<span>Siste <strong>${esc(dateOf(last))}</strong></span>` : ''}<span class="st-sum-go">Statistikk →</span></button>` : '';
+    const go = $('#stsumgo'); if (go) go.onclick = () => { $('#sttabs [data-tab="stat"]')?.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     $('#stmonths').innerHTML = Charts.bars(MONTHS.map((x, i) => ({ label: x, value: all.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0, name: 'Turer per måned' });
     drawRows();
   };
@@ -208,6 +213,8 @@ async function pageSite(id) {
   const showTab = (tab) => {
     $$('#sttabs button').forEach((x) => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); x.setAttribute('aria-selected', String(on)); });
     $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat';
+    // Hoppene gjelder delene på Info, så de står bare der
+    $('#stjump')?.classList.toggle('off', tab !== 'info');
     if (tab === 'info') setTimeout(() => { if (!$('#stmap')) return; map.invalidateSize(); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14 }); }, 0);
   };
   // Fanen står i adressen (?fane=info eller ?fane=statistikk), så den kan deles og står igjen etter tilbake
@@ -293,7 +300,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   }
   // Hopp til delene, som på flystedssiden: knapper, fordi adressen brukes av sidevalget
   const parts = [['stnow', 'Nå'], ['sthaz', 'Før du starter'], ['stmapcard', 'Kart'], ['ststart', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder']];
-  const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" class="chip" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
+  const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
