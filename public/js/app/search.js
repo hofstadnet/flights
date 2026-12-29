@@ -257,7 +257,7 @@ async function pageSite(id) {
     const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
     if (year) sp.set('ar', year); else sp.delete('ar');
     if (filt) sp.set('vis', filt); else sp.delete('vis');
-    history.replaceState(history.state, '', path + '?' + sp);
+    history.replaceState(history.state, '', path + (sp.toString() ? '?' + sp : ''));
   };
   $('#styr').onchange = (e) => { year = /^\d{4}$/.test(e.target.value) ? e.target.value : ''; setQs(); shown = 100; drawStat(); showXs(); };
   press($$('#stf button'), (x) => x.dataset.f === filt);

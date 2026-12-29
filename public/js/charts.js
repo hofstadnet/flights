@@ -184,11 +184,12 @@
   // Søylediagram som SVG-streng: data = [{label, value, title}]
   function bars(data, { unit = '', height = 160, color = '#204F6D', decimals, name = '' } = {}) {
     const max = Math.max(1, ...data.map((d) => d.value));
-    const bw = 100 / data.length;
+    // Søylene blir aldri bredere enn 12 % av grafen, så én eller to søyler ikke fyller hele flaten
+    const bw = 100 / data.length, w = Math.min(bw * 0.7, 12);
     const rects = data.map((d, i) => {
       const hh = (d.value / max) * (height - 44);
       return `<g><title>${d.title || d.label}: ${App.num(d.value, 1)} ${unit}</title>
-        <rect x="${i * bw + bw * 0.15}%" y="${height - 20 - hh}" width="${bw * 0.7}%" height="${hh}" rx="2" fill="${color}"></rect>
+        <rect x="${i * bw + (bw - w) / 2}%" y="${height - 20 - hh}" width="${w}%" height="${hh}" rx="2" fill="${color}"></rect>
         <text x="${i * bw + bw / 2}%" y="${height - 5}" text-anchor="middle">${d.label}</text>
         ${d.value ? `<text x="${i * bw + bw / 2}%" y="${height - 24 - hh}" text-anchor="middle" class="v">${App.num(d.value, decimals ?? (d.value < 10 ? 1 : 0))}</text>` : ''}</g>`;
     }).join('');
