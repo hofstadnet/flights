@@ -15,6 +15,7 @@ import { ME_COLOR } from './day.js';
 // kan se (dine og de andre har delt med klubben eller alle), samlet per startsted, og sporene hentes først når få
 // turer er i utsnittet. For eieren tar «Alle turer» også med de hentede klubbturene (antall per startsted, uten spor),
 // uten turene som alt er i Flylogg. Kartet starter i området rundt klubben, ikke hele landet.
+const PINNED_MAX = 60; // høyst så mange bestemte turer i adressen (#/kart?t=…), samme som MAP_MAX i src/ask.js
 const KART_TRACKS = 40; // høyst så mange spor i utsnittet, ellers bare startstedene
 const KART_TRACK_ZOOM = 10;
 const KART_DIR_ZOOM = 9; // startretningene vises fra dette zoomnivået, så de ikke ligger oppå hverandre når kartet er zoomet ut
@@ -74,6 +75,8 @@ async function pageMap() {
   const withExt = !!Store.me?.owner || !!Store.me?.extRead, defVis = withExt ? 'alle' : 'mine';
   const state = { vis: ['alle', 'mine'].includes(hp.get('vis')) ? hp.get('vis') : defVis, year: years.includes(hp.get('ar')) ? hp.get('ar') : '',
     area: ['klubb', 'mine', 'norge'].includes(hp.get('omrade')) ? hp.get('omrade') : 'klubb' };
+  // Bestemte turer (#/kart?t=<id>,<id>…, høyst PINNED_MAX), f.eks. fra «Spør om turene»: bare de, med sporene uansett zoom
+  const pinned = new Set((hp.get('t') || '').split(',').filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)).slice(0, PINNED_MAX));
   const home = kartHome(all);
   const club = Store.me?.clubShort;
   view.innerHTML = `${pageTabs('steder', 'kart')}
@@ -85,6 +88,7 @@ async function pageMap() {
       </div></header>
     <section class="card flush kart-card"><div id="kmap" class="kmap"></div></section>
     <p class="muted small kart-legend"><span class="kl kl-f" aria-hidden="true"></span> Turer, tallet er antall <span id="kwhat"></span> · <span class="kl kl-s" aria-hidden="true"></span> Startsted · <span class="kl kl-d" aria-hidden="true"></span> Startretning, når kartet er zoomet inn (gul: mulig) · <span class="kl kl-c" aria-hidden="true"></span> Flere startsteder, trykk for å zoome inn. Sporene vises når høyst ${KART_TRACKS} turer er i utsnittet.</p>
+    <p class="kart-pinned" id="kpinned" hidden></p>
     <p class="muted small" id="knote" role="status"></p>
     ${creditsHtml()}`;
   $('#kyear').value = state.year; $('#karea').value = state.area;
@@ -146,8 +150,8 @@ async function pageMap() {
   const posOf = (f) => (f.stats?.to ? { lat: f.stats.to[0], lon: f.stats.to[1] } : siteMain(f.siteId)?.lat != null ? { lat: siteMain(f.siteId).lat, lon: siteMain(f.siteId).lon } : null);
   let shown = [];
   function pick() {
-    shown = all.filter((f) => (state.vis === 'alle' || isMine(f)) && (!state.year || f.date.startsWith(state.year))).map((f) => ({ f, p: posOf(f) })).filter((x) => x.p);
-    const u = '#/kart' + (() => { const q = new URLSearchParams(); if (state.vis !== defVis) q.set('vis', state.vis); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
+    shown = all.filter((f) => (pinned.size ? pinned.has(f.id) : (state.vis === 'alle' || isMine(f)) && (!state.year || f.date.startsWith(state.year)))).map((f) => ({ f, p: posOf(f) })).filter((x) => x.p);
+    const u = '#/kart' + (() => { const q = new URLSearchParams(); if (pinned.size) q.set('t', [...pinned].join(',')); if (state.vis !== defVis) q.set('vis', state.vis); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); const s = q.toString(); return s ? '?' + s : ''; })();
     if (location.hash !== u) history.replaceState(null, '', u);
     press($$('#kvis button'), (x) => x.dataset.v === state.vis);
     $('#kwhat').textContent = `(${state.vis === 'mine' ? 'dine turer' : withExt ? 'dine, delte og klubbturene' : 'dine og delte turer'}, ${state.year || 'alle år'})`;
@@ -162,7 +166,7 @@ async function pageMap() {
   const extCache = new Map();
   let ext = [];
   async function loadExt() {
-    if (!withExt || state.vis !== 'alle') { ext = []; return; }
+    if (!withExt || state.vis !== 'alle' || pinned.size) { ext = []; return; }
     const y = state.year;
     if (!extCache.has(y)) extCache.set(y, Store.ext.siteStatsSkip(y, extTrips).catch((e) => { extCache.delete(y); note('Klubbturene kunne ikke hentes: ' + e.message); return []; }));
     const list = await extCache.get(y);
@@ -214,8 +218,8 @@ async function pageMap() {
     const g = ++trackGen;
     if (!map.hasLayer(tracksLayer)) return;
     const b = map.getBounds().pad(0.3);
-    const inView = shown.filter((x) => x.f.track && b.contains([x.p.lat, x.p.lon]));
-    if (map.getZoom() < KART_TRACK_ZOOM || inView.length > KART_TRACKS) {
+    const inView = pinned.size ? shown.filter((x) => x.f.track) : shown.filter((x) => x.f.track && b.contains([x.p.lat, x.p.lon]));
+    if (!pinned.size && (map.getZoom() < KART_TRACK_ZOOM || inView.length > KART_TRACKS)) {
       tracksLayer.clearLayers();
       if (inView.length > KART_TRACKS && map.getZoom() >= KART_TRACK_ZOOM) note(`${nOf(inView.length, 'tur', 'turer')} i utsnittet. Zoom inn eller velg et år for å se sporene.`);
       return;
@@ -235,7 +239,8 @@ async function pageMap() {
     note('');
   }
   function place() {
-    if (state.area === 'mine' && shown.length) map.fitBounds(L.latLngBounds(shown.map((x) => [x.p.lat, x.p.lon])), { padding: [30, 30], maxZoom: 11 });
+    if (pinned.size && shown.length) map.fitBounds(L.latLngBounds(shown.map((x) => [x.p.lat, x.p.lon])).pad(0.6), { padding: [30, 30], maxZoom: 12 });
+    else if (state.area === 'mine' && shown.length) map.fitBounds(L.latLngBounds(shown.map((x) => [x.p.lat, x.p.lon])), { padding: [30, 30], maxZoom: 11 });
     else if (state.area === 'klubb' && home) map.setView([home.lat, home.lon], 10);
     else map.fitBounds(NORGE);
   }
@@ -251,7 +256,12 @@ async function pageMap() {
   place();
   drawFlights();
   loadExt().then(() => { if (alive) drawFlights(); });
-  if (!home && state.area === 'klubb') note('Ingen turer ennå. Kartet viser hele landet.');
+  if (!home && state.area === 'klubb' && !pinned.size) note('Ingen turer ennå. Kartet viser hele landet.');
+  if (pinned.size) {
+    $('#kpinned').hidden = false;
+    $('#kpinned').innerHTML = `Viser ${nOf(shown.length, 'tur', 'turer')} fra svaret${shown.length < pinned.size ? ` (${num(pinned.size - shown.length)} uten posisjon)` : ''}. <a href="#/kart">Vis alle turer</a>`;
+    $$('#kvis button, #kyear, #karea').forEach((x) => { x.disabled = true; });
+  }
 }
 
 export { pageMap };

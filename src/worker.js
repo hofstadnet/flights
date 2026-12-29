@@ -24,6 +24,7 @@ import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
 import { wingInfo } from './wingspecs.js';
 import { marketRoutes, marketJob } from './market.js';
+import { askRoutes, askSchema, askConf, askAllowed, askTrialJob } from './ask.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
@@ -87,7 +88,7 @@ const coreSchema = (db) => db.batch([
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
 ]);
-const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema];
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema, askSchema];
 
 // Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
 // Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
@@ -395,6 +396,10 @@ async function api(req, env, url) {
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
 
+  // «Spør om turene» (src/ask.js): et spørsmål tolkes av en språkmodell, svaret kommer fra databasen. Prøve, bare eieren.
+  const ask = await askRoutes(path, m, req, env, me, realOwner, h, isExtViewer(xenv, me, realOwner));
+  if (ask) return ask;
+
   const str = await statusRoutes(path, m, env, isOwner, { json, err }) || await auditRoutes(path, m, env, url, isOwner, { json, err });
   if (str) return str;
 
@@ -488,7 +493,9 @@ async function api(req, env, url) {
     const kv = {}, kvRev = {}; for (const r of results) { try { kv[r.key] = JSON.parse(r.value); kvRev[r.key] = r.rev || 0; } catch { /* hopp over */ } }
     const own = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner);
     // extRead: leser eierens klubbturer uten å kunne endre dem (src/extview.js), så appen skjuler knappene for det
-    return json({ user: { ...publicUser(me, dev, own), extRead: isExtViewer(xenv, me, own) }, kv, kvRev });
+    // ask: kan stille spørsmål om turene (src/ask.js)
+    const ask = askAllowed(env, await askConf(env.DB), own);
+    return json({ user: { ...publicUser(me, dev, own), extRead: isExtViewer(xenv, me, own), ask }, kv, kvRev });
   }
 
   // v er endringsmerket for lista (flightsMark). Har nettleseren alt den samme versjonen (?have=), leses ikke turene, og
@@ -666,6 +673,8 @@ export default {
     if (event.cron === MINUTE) {
       // Sammendraget til den felles statussiden hvert femte minutt, for seg selv, så en feil der ikke stopper noe annet
       if (new Date(event.scheduledTime).getUTCMinutes() % 5 === 4 && env.STATUS) ctx.waitUntil(runJob(env.DB, 'report', () => sendStatus(env), { deadline: 30e3 }).catch(() => {}));
+      // En bestilt prøve av «Spør om turene» (app_kv 'ask_trial', src/ask.js), bare når nøkkelen finnes
+      if (env.ASK_KEY && new Date(event.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(runJob(env.DB, 'ask', () => askTrialJob(env), { deadline: 120e3 }).catch(() => {}));
       if (env.EXT_DB && (await extDb(env)).db !== env.EXT_DB) ctx.waitUntil(runJob(env.DB, 'move', async () => { await schema(env.DB, env.EXT_DB); return moveStep(env); }));
       // En ny tung migrering kjøres innen et minutt etter publiseringen, ikke først ved neste hele time
       else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
