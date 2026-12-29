@@ -61,11 +61,33 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await expect(page.locator('#strows tbody tr').first()).toContainText('12. juni 2025');
   await expect(page.locator('#strows a[href="#/klubbpiloter/fl-870001"]').first()).toHaveText('Analyse Testpilot');
   await expect(page.locator('#strows a[href="#/tur/x-970003"]')).toHaveCount(1);
-  // «Mine» viser bare dine turer
+  // Valget øverst styrer hele Statistikk: «Mine» viser bare dine turer, og klubbsporene gjelder ikke dem
+  await expect(page.locator('#stpick')).toBeVisible();
   await page.locator('#stf [data-f="mine"]').click();
   await expect(page.locator('#strows tbody tr')).toHaveText(['Ingen turer herfra ennå.']);
+  await expect(page.locator('#stkpis .kpi').first()).toContainText('0');
+  await expect(page.locator('#xsite')).toBeHidden();
+  expect(await page.evaluate(() => location.hash)).toContain('vis=mine');
+  await page.locator('#stf [data-f="klubb"]').click();
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  await expect(page.locator('#xsite')).toBeVisible();
   await page.locator('#stf [data-f=""]').click();
   await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  // Året: turer per år for alle år, og et år valgt gir bare turene, tallene og sporene det året, også i adressen
+  await expect(page.locator('#styears svg')).toHaveAttribute('aria-label', /Turer per år/);
+  await expect(page.locator('#styr option')).toHaveText(['Alle år', '2025']);
+  await page.locator('#styr').selectOption('2025');
+  await expect(page.locator('#stmonthsh')).toHaveText('Turer per måned i 2025');
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  await expect(page.locator('#xsite')).toContainText('Fra klubbsporene (3 spor)');
+  expect(await page.evaluate(() => location.hash)).toContain('ar=2025');
+  await page.goto('/#/flysted/analyseheia?fane=statistikk&ar=2024');
+  await expect(page.locator('#styr')).toHaveValue('2024');
+  await expect(page.locator('#strows tbody tr')).toHaveText(['Ingen turer herfra ennå.']);
+  await expect(page.locator('#xsite')).toHaveCount(0);
+  await page.locator('#styr').selectOption('');
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  expect(await page.evaluate(() => location.hash)).not.toContain('ar=');
   // Adressen til startstedet hos kilden går til flystedet det er koblet til
   await page.evaluate(() => Store.LS.save('prefs', Store.LS.get('prefs', {})));
   await page.goto('/#/flysted/fl-870099');
