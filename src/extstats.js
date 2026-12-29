@@ -19,6 +19,7 @@ export function extStatsSchema(db) {
 }
 
 const MAX_ITEM = 8192, MAX_PUT = 100, MAX_SITES = 20, MAX_SITE_ROWS = 2000;
+const MAX_DEV_ROWS = 5000; // Utvikling: de nyeste klubbturene med analysert spor i perioden
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const median = (l) => { if (!l.length) return null; const a = [...l].sort((x, y) => x - y), k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
 const rnd = (x, d = 0) => (x == null ? null : +x.toFixed(d));
@@ -100,6 +101,21 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
       WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL${inYear}${viewSeen(me)}
       ORDER BY f.date DESC LIMIT ?3`).bind(...args).all();
     return h.json({ ...siteSummary(results), limit: results.length >= MAX_SITE_ROWS ? MAX_SITE_ROWS : null });
+  }
+  // Stig i termikk, XC og flytid per klubbtur med analysert spor i en periode (?from=&to=, ÅÅÅÅ-MM-DD), for Utvikling.
+  // Følger indeksen over lagrede spor. Skjulte piloter og kopier er ikke med. Bare tall, ingen navn.
+  if (path === '/ext/track-stats/flights' && m === 'GET') {
+    const day = (k, d) => (/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get(k) || '') ? url.searchParams.get(k) : d);
+    const { results } = await db.prepare(`SELECT f.id, f.date, f.pilot_id AS pid, json_extract(s.data, '$.avgClimb') AS climb,
+        json_extract(s.data, '$.xc.km') AS km, json_extract(s.data, '$.dur') AS dur
+      FROM ext_flights f INDEXED BY ext_flights_saved JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+      JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+      WHERE f.owner = ?1 AND f.track_saved = 1 AND f.date >= ?2 AND f.date <= ?3 AND f.copy_of IS NULL AND p.hidden = 0
+        AND json_type(s.data, '$.none') IS NULL${viewSeen(me)}
+      ORDER BY f.date DESC LIMIT ?4`).bind(me.id, day('from', '0000-00-00'), day('to', '9999-12-31'), MAX_DEV_ROWS).all();
+    const n = (v) => (fin(v) ? v : null);
+    return h.json({ flights: results.map((r) => ({ trip: String(r.id).replace(/^fl-/, ''), date: r.date, pilot: r.pid, climb: n(r.climb), km: n(r.km), dur: n(r.dur) })),
+      limit: results.length >= MAX_DEV_ROWS ? MAX_DEV_ROWS : null });
   }
   if (path === '/ext/track-stats' && m === 'PUT') {
     const b = await h.readBody(req, MAX_PUT * MAX_ITEM + 1024);

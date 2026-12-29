@@ -203,23 +203,47 @@ async function pagePilot(id) {
   }
   const { pilot: p, stats: s } = d;
   const rat = ratingsLine(p.ratings);
+  // Året (?ar=2025, tomt = alle år) styrer tallene øverst. Turer per år og startstedene gjelder alle år.
+  const ys = (s.years || []).filter((y) => /^\d{4}$/.test(String(y.year)));
+  let year = (new URLSearchParams(location.hash.split('?')[1] || '').get('ar') || '').match(/^\d{4}$/)?.[0] || '';
+  if (year && !ys.some((y) => String(y.year) === year)) year = '';
   view.innerHTML = `
     <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
-      <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div></header>
+      <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div>
+      ${ys.length ? `<div class="actions"><select id="pyear" aria-label="År"><option value="">Alle år</option>${[...ys].sort((a, b) => String(b.year).localeCompare(String(a.year))).map((y) => `<option value="${esc(y.year)}" ${String(y.year) === year ? 'selected' : ''}>${esc(y.year)}</option>`).join('')}</select></div>` : ''}</header>
     ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
-    <section class="kpis">
-      ${kpi('Turer', num(s.n), s.last ? 'siste ' + fmtDate(s.last) : '')}
-      ${kpi('Flytid', hours(s.sec) + ' t', '')}
-      ${kpi('Distanse', num(s.km, 0) + ' km', s.sites?.length ? `${num(s.sites.length)} startsteder` : '')}
-      ${kpi('Lengste tur', s.best ? num(s.best, 1) + ' km' : '–', '')}
-    </section>
+    <section class="kpis" id="pkpis"></section>
+    ${ys.length ? '<section class="card"><h2>Turer per år</h2><div id="pychart"></div></section>' : ''}
     <div class="grid2">
       <section class="card flush"><h2 class="pad">Per år</h2><div id="pyears"></div></section>
-      <section class="card flush"><h2 class="pad">Startsteder</h2><div id="psites"></div></section>
+      <section class="card flush"><h2 class="pad">Startsteder <span class="muted small">alle år</span></h2><div id="psites"></div></section>
     </div>`;
+  const drawKpis = () => {
+    const y = year ? ys.find((v) => String(v.year) === year) : null, t = y || s;
+    $('#pkpis').innerHTML = `${kpi('Turer', num(t.n), y ? `i ${esc(year)}` : s.last ? 'siste ' + fmtDate(s.last) : '')}
+      ${kpi('Flytid', hours(t.sec) + ' t', y ? esc(year) : 'alle år')}
+      ${kpi('Distanse', num(t.km, 0) + ' km', !y && s.sites?.length ? `${num(s.sites.length)} startsteder` : '')}
+      ${kpi('Lengste tur', t.best ? num(t.best, 1) + ' km' : '–', '')}`;
+    $$('#pyears tbody tr').forEach((r) => r.classList.toggle('mine', !!year && r.dataset.y === year));
+  };
+  if (ys.length) {
+    const a = Math.max(+ys.reduce((m, v) => (String(v.year) < m ? String(v.year) : m), '9999'), +ys.reduce((m, v) => (String(v.year) > m ? String(v.year) : m), '0000') - 14);
+    const b = +ys.reduce((m, v) => (String(v.year) > m ? String(v.year) : m), '0000');
+    const list = Array.from({ length: b - a + 1 }, (_, k) => String(a + k));
+    $('#pychart').innerHTML = Charts.bars(list.map((v) => ({ label: list.length > 8 ? "'" + v.slice(2) : v, value: ys.find((x) => String(x.year) === v)?.n || 0 })), { unit: 'turer', decimals: 0, name: 'Turer per år' });
+  }
   $('#pyears').innerHTML = `<table class="tbl small"><thead><tr><th>År</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th></tr></thead><tbody>
-    ${s.years.map((y) => `<tr><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
+    ${s.years.map((y) => `<tr data-y="${esc(y.year)}"><td>${esc(y.year)}</td><td class="r">${y.n}</td><td class="r">${hours(y.sec)}</td><td class="r">${num(y.km, 0)}</td><td class="r">${y.best ? num(y.best, 1) : '–'}</td></tr>`).join('')}</tbody></table>`;
   $('#psites').innerHTML = `<table class="tbl small"><tbody>${s.sites.map((x) => `<tr><td>${nameLink(siteHrefOf(x.siteId), esc(startLabel(x.name)))}</td><td class="r">${nOf(x.n, 'tur', 'turer')}</td></tr>`).join('') || '<tr><td class="muted">Ingen</td></tr>'}</tbody></table>`;
+  drawKpis();
+  const sel = $('#pyear');
+  if (sel) sel.onchange = () => {
+    year = /^\d{4}$/.test(sel.value) ? sel.value : '';
+    const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
+    if (year) sp.set('ar', year); else sp.delete('ar');
+    history.replaceState(history.state, '', path + (sp.toString() ? '?' + sp : ''));
+    drawKpis();
+  };
   // Er brukeren koblet til en klubbpilot du har hentet, er det samme person: fanen «Alle turene» viser turene fra kilden
   const stale = pageToken();
   const xclubs = await Store.ext.clubs().catch(() => []);

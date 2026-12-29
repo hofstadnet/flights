@@ -42,6 +42,24 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await expect(rows.first()).toContainText('409 m');
   await expect(rows.first()).toContainText('ca. 45 min');
   await expect(rows.first().locator('svg.st-prof')).toHaveCount(1);
+  // Når sola står på starten i dag: en sørvendt start på 61° får sol hele året
+  await expect(page.locator('#ststart .st-sun').first()).toHaveText(/☀ Sol på starten i dag \d{2}:\d{2}–\d{2}:\d{2}, mest rett på ca\. \d{2}:\d{2}/);
+  // Dra langs høydeprofilen: avstand, høyde og stigning, og et merke på samme sted på kartet. Piltastene virker også.
+  const prof = rows.first().locator('svg.st-prof'), read = rows.first().locator('.st-prof-read');
+  await prof.scrollIntoViewIfNeeded();
+  const box = await prof.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(read).toContainText(/1,5\d km · 38\d moh · 1\d % opp/);
+  await expect(page.locator('#stmap .st-prof-mk')).toHaveCount(1);
+  await page.mouse.move(box.x - 50, box.y - 50);
+  await expect(read).toHaveText('');
+  await expect(page.locator('#stmap .st-prof-mk')).toHaveCount(0);
+  await prof.focus();
+  await page.keyboard.press('End');
+  await expect(read).toContainText('3,00 km · 610 moh');
+  await expect(prof).toHaveAttribute('aria-valuenow', '3000');
+  await page.keyboard.press('Escape');
+  await expect(read).toHaveText('');
   await expect(rows.nth(1).locator('a[download]')).toHaveAttribute('href', 'api/sitetext/gpx?site=rutetoppen&n=1');
   // Hver rute er to linjer på kartet (kant og farge), og den lengste er hel: 300 punkter
   const paths = await page.evaluate(() => [...document.querySelectorAll('#stmap path.leaflet-interactive')].map((p) => p.getAttribute('stroke')));
