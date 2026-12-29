@@ -42,6 +42,8 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await expect(rows.first()).toContainText('409 m');
   await expect(rows.first()).toContainText('ca. 45 min');
   await expect(rows.first().locator('svg.st-prof')).toHaveCount(1);
+  // Når sola står på starten i dag: en sørvendt start på 61° får sol hele året
+  await expect(page.locator('#ststart .st-sun').first()).toHaveText(/☀ Sol på starten i dag \d{2}:\d{2}–\d{2}:\d{2}, mest rett på ca\. \d{2}:\d{2}/);
   // Dra langs høydeprofilen: avstand, høyde og stigning, og et merke på samme sted på kartet. Piltastene virker også.
   const prof = rows.first().locator('svg.st-prof'), read = rows.first().locator('.st-prof-read');
   await prof.scrollIntoViewIfNeeded();

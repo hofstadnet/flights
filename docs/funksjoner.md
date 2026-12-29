@@ -1115,7 +1115,9 @@ det vurderes på nytt mot beslutning 0004.
   4. Et stort kart med forklaring under: startene (S1, S2 …) med vindretningene som sektorer (grønn best, gul mulig,
      grå ikke egnet, etter lista i registeret), landingene (L1 …), parkeringene (P) og gangrutene, hele og i hver sin
      farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
-  5. «Start og landing»: hver start med en liten vindrose, kategoriene og teksten, glidet til landing og landingene.
+  5. «Start og landing»: hver start med en liten vindrose, kategoriene, når sola står på starten i dag (norsk tid,
+     `js/sun.js`: en skråning på ca. 25° mot startretningen, uten fjell rundt; i mørketida én linje over startene) og
+     teksten, glidet til landing og landingene.
      Resten av teksten om start og landing ligger bak et trykk.
   6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (dra langs den, eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter
      over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på

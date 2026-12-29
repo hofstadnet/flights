@@ -7,7 +7,8 @@ import { wingById } from './wings.js';
 import { BASE, SAT_LABEL, attrOf, tile } from './layers.js';
 import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
-import { catBadge, flightTitle, isHike, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
+import { catBadge, flightTitle, hasExtPilots, isHike, isMine, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
+import { pilotKey } from './club.js';
 
 // ---------- Statistikk ----------
 // Samletall fra den nye analysen: poeng, arbeidsstigning (vektet med tid i termikk) og median glidetall

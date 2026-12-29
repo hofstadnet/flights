@@ -6,7 +6,7 @@ import { LANDINGS, LAUNCHES, SITE_IDS, START_NAMES, loadSites, siteMain, siteNam
 import { mapFullscreen, topoLayer } from './layers.js';
 import { EXT_NAME, IN_APP, WX_BASE, WX_TGT, wxStationHref } from './links.js';
 import { cleanup, pageToken, route } from './router.js';
-import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, pilotHrefOf, press, sortFlights, tripLink } from './common.js';
+import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, sortFlights, tripLink } from './common.js';
 import { pilotKey, pilotName } from './club.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
@@ -361,12 +361,14 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (t.hazards?.length) $('#sthaz').innerHTML = `<section class="card st-haz" role="note"><h2><span class="st-haz-i" aria-hidden="true">!</span>Før du starter</h2>${t.hazards.map((h) => `<div class="st-haz-one"><strong>${esc(h.title)}</strong>${h.text ? `<p>${esc(h.text)}</p>` : ''}</div>`).join('')}</section>`;
 
   // Start og landing: hver start med vindrose og tekst, og landingene med glidet, nummerert som på kartet
-  const sRows = launches.map((l, i) => `<li class="${l.ok ? '' : 'st-no'}"><span class="st-n ${l.ok ? 'st-n-s' : 'st-n-x'}">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`);
+  // I mørketida står det én gang over startene, ikke på hver
+  const dark = launches.some((l) => l.ok) && !sunUp(m.lat, m.lon);
+  const sRows = launches.map((l, i) => `<li class="${l.ok ? '' : 'st-no'}"><span class="st-n ${l.ok ? 'st-n-s' : 'st-n-x'}">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.ok && !dark ? sunLine(l.lat ?? m.lat, l.lon ?? m.lon, l.dirs) : ''}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`);
   const lRows = (pt.landings || []).map((x, i) => `<li><span class="st-n st-n-l">L${i + 1}</span><span></span><span><strong>${esc(x.name || 'Landing')}</strong>${i === 0 && t.landing?.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`);
   if (!lRows.length && t.landing?.text?.length) lRows.push(`<li><span class="st-n st-n-l">L</span><span></span><span><strong>Landing</strong><br>${esc(t.landing.text[0])}</span></li>`);
   const moreLand = (t.landing?.text || []).slice(1);
   if (sRows.length || lRows.length) $('#ststart').innerHTML = `<section class="card st-text"><h2>Start og landing</h2>
-    ${sRows.length ? `<ul class="st-dirs">${sRows.join('')}</ul>` : ''}
+    ${dark ? '<p class="st-sun small">☀ Sola kommer ikke over horisonten i dag.</p>' : ''}${sRows.length ? `<ul class="st-dirs">${sRows.join('')}</ul>` : ''}
     ${t.start?.text?.length ? `<details class="st-more"><summary>Om starten</summary>${t.start.text.map((x) => `<p>${esc(x)}</p>`).join('')}</details>` : ''}
     ${t.landing?.glide ? `<p class="st-glide"><span>Glid til landing</span> <strong>${esc(t.landing.glide)}</strong></p>` : ''}
     ${lRows.length ? `<ul class="st-dirs">${lRows.join('')}</ul>` : ''}
@@ -614,6 +616,29 @@ function bindProfiles(routes, map) {
     });
     svg.addEventListener('blur', hide);
   });
+}
+
+// Når sola står på starten i dag (js/sun.js), i norsk tid, for en skråning mot startretningen. Terrenget rundt er ikke med.
+const osloClock = (t) => new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit' }).format(t);
+// Om sola kommer over horisonten i dag (norsk døgn) ved stedet
+const osloDay = (now) => { const t0 = Date.parse(osloDate(now) + 'T00:00:00Z'); return t0 - (Date.parse(new Date(t0).toLocaleString('sv-SE', { timeZone: 'Europe/Oslo' }).replace(' ', 'T') + 'Z') - t0); };
+function sunUp(lat, lon, now = Date.now()) {
+  if (!window.Sun || !Number.isFinite(lat) || !Number.isFinite(lon)) return true;
+  const a = osloDay(now);
+  for (let t = a; t < a + 864e5; t += 15 * 6e4) if (Sun.position(t, lat, lon).el > 0) return true;
+  return false;
+}
+function sunLine(lat, lon, dirs, now = Date.now()) {
+  const aspect = window.Sun?.aspectOf(dirs);
+  if (aspect == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  // Døgnet i norsk tid, fra midnatt til midnatt, med sommertid
+  const a = osloDay(now), s = Sun.onSlope(lat, lon, aspect, a, a + 864e5 - 6e4);
+  const spans = s.spans;
+  const txt = !s.up ? 'Sola kommer ikke over horisonten i dag'
+    : !spans.length ? 'Ingen sol rett på starten i dag'
+    : s.minutes >= 1425 ? `Sol på starten hele døgnet${s.best ? `, mest rett på ca. ${osloClock(s.best)}` : ''}`
+    : `Sol på starten i dag ${spans.map(([a, b]) => `${osloClock(a)}–${osloClock(b)}`).join(', ')}${s.best ? `, mest rett på ca. ${osloClock(s.best)}` : ''}`;
+  return `<br><span class="st-sun small" title="Regnet ut fra startretningen og en helning på ca. 25°. Fjell rundt som skygger, er ikke med.">☀ ${esc(txt)}</span>`;
 }
 
 function routeProfile(r, i) {
