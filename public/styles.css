@@ -1477,3 +1477,18 @@ details.hn-fold { overflow-x: auto; }
   .kart-filters select { flex: 1 1 40%; }
   .kmap { height: calc(100dvh - 300px); min-height: 340px; }
 }
+
+/* Film av avspillingen i 3D (js/app/film.js). Under opptaket tegnes bildet i filmens størrelse og skaleres inn i rammen. */
+.filmbtn { white-space: nowrap; }
+.v3d.capturing { background: #000; }
+.v3d.capturing canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
+.film-dlg h2 { margin-top: 0; }
+.film-row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: center; margin: 8px 0; }
+.film-row select { width: 100%; }
+.film-opts { margin: 10px 0 4px; }
+.film-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.film-veil { position: absolute; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding-top: 12px; }
+.film-box { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; max-width: calc(100% - 24px);
+  background: rgba(15,35,48,.85); color: #fff; border-radius: 12px; padding: 8px 14px; font-size: 13px; }
+.film-bar { width: 140px; height: 8px; accent-color: #C8F238; }
+@media (max-width: 600px) { .film-row { grid-template-columns: 1fr; gap: 4px; } }

@@ -652,7 +652,7 @@
       for (const ob of otherObjs) {
         const pts2 = ob.o.points;
         const vis = t != null && t >= pts2[0].t && t <= pts2[pts2.length - 1].t;
-        ob.mk.visible = ob.st.visible = ob.lb.visible = vis;
+        ob.mk.visible = ob.st.visible = ob.lb.visible = vis && (!soloId() || soloId() === ob.o.id);
         if (!vis) continue;
         let lo = 0, hi = pts2.length - 1;
         while (lo < hi) { const m = (lo + hi) >> 1; if (pts2[m].t < t) lo = m + 1; else hi = m; }
@@ -679,6 +679,12 @@
     controls.enableDamping = true;
 
     let follow = false, chase = false, curJ = 0, alive = true, exag = 1, labelsOn = opts.labels !== false, placesOn = opts.places !== false;
+    // solo: bare piloten som følges, vises (filmen uten de andre). cap: opptak av filmen i fast størrelse (startCapture).
+    let solo = false, cap = null;
+    const soloId = () => (solo && follow ? follow : null);
+    const mainOn = () => !hide && (!soloId() || soloId() === 'main');
+    // Størrelsen bildet tegnes i, i CSS-punkter: rammen, eller filmens størrelse under opptak
+    const viewW = () => (cap ? cap.w : container.clientWidth), viewH = () => (cap ? cap.h : container.clientHeight);
     // Kamerasving: når kameraet følger en pilot under avspilling, går det sakte rundt piloten og litt opp og ned.
     // Drar eller zoomer du selv, venter svingen i 6 sekunder.
     let orbitOn = opts.orbit !== false, lastMove = 0, userUntil = 0, lastFrame = performance.now();
@@ -810,8 +816,10 @@
       const f = typeof follow === 'string' && follow !== 'main' ? follow : null;
       const ob = f && otherObjs.find((x) => x.o.id === f);
       if (ob && (curtainOn || thermOn)) decorFor(ob);
-      curtain.visible = curtainOn && !hide && !ob;
-      thermGroup.visible = thermOn && !hide && !ob;
+      curtain.visible = curtainOn && mainOn() && !ob;
+      thermGroup.visible = thermOn && mainOn() && !ob;
+      mainLine.visible = marker.visible = stick.visible = mainOn();
+      for (const o2 of otherObjs) o2.line.visible = !soloId() || soloId() === o2.o.id;
       for (const [id, d] of decor) { const on = !!ob && id === f; d.cur.visible = on && curtainOn; d.th.visible = on && thermOn; }
     }
     applyDecor();
@@ -846,7 +854,7 @@
       const [x, zz] = toLocal(p.lat, p.lon);
       marker.position.set(x, p.alt, zz);
       const g = groundAt(x, zz);
-      ring.position.set(x, (g ?? 0) + 2, zz); ring.visible = !hide && g != null;
+      ring.position.set(x, (g ?? 0) + 2, zz); ring.visible = mainOn() && g != null;
       const p1 = pts[Math.min(pts.length - 1, rel + 3)], p2 = pts[Math.min(pts.length - 1, rel + 6)];
       const loc = (q) => { const [a1, b1] = toLocal(q.lat, q.lon); return [a1, q.alt, b1]; };
       if (p1 !== p) orient(marker, [x, p.alt, zz], loc(p1), p2 !== p1 ? loc(p2) : null);
@@ -872,10 +880,12 @@
     }
     placeMarker(an.takeoffIdx);
 
-    const ro = new ResizeObserver(() => {
-      const w = container.clientWidth, h = container.clientHeight;
-      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (lineMat) lineMat.resolution.set(w, h); otherMats.forEach((m) => m.resolution.set(w, h));
-    });
+    // Under opptak tegnes bildet i filmens størrelse, og lerretet skaleres bare inn i rammen (CSS, .v3d.capturing)
+    const sizeTo = (w, h, style = true) => {
+      renderer.setSize(w, h, style); camera.aspect = w / h; camera.updateProjectionMatrix(); if (lineMat) lineMat.resolution.set(w, h); otherMats.forEach((m) => m.resolution.set(w, h));
+    };
+    const ratio = lite ? 0.5 : Math.min(2, window.devicePixelRatio);
+    const ro = new ResizeObserver(() => { if (!cap) sizeTo(container.clientWidth, container.clientHeight); });
     ro.observe(container);
     const tmpV = new THREE.Vector3();
     // Fast størrelse på skjermen: skalen følger avstanden til kameraet, men aldri mindre enn en ekte vinge (~12 m)
@@ -883,13 +893,13 @@
     // Navnelappen er 18 px høy på skjermen uansett avstand
     const fitLabel = (sp, px = 18) => {
       sp.getWorldPosition(tmpV);
-      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (px / Math.max(1, container.clientHeight));
+      const h = camera.position.distanceTo(tmpV) * 2 * Math.tan((camera.fov * Math.PI) / 360) * (px / Math.max(1, viewH()));
       sp.scale.set(h * sp.userData.aspect, h / world.scale.y, 1);
     };
     // Lapper som overlapper på skjermen: den nærmeste (eller den som følges) vises, de andre skjules
     const scr = new THREE.Vector3();
     function declutter() {
-      const W = container.clientWidth, H = container.clientHeight, boxes = [];
+      const W = viewW(), H = viewH(), boxes = [];
       const PH = 16, inView = (x, y, w, h) => x + w > 0 && x < W && y + h > 0 && y < H;
       const list = otherObjs.filter((ob) => ob.mk.visible).map((ob) => { ob.lb.getWorldPosition(tmpV); return { ob, d: camera.position.distanceTo(tmpV), p: tmpV.clone() }; })
         .sort((a, b) => (b.ob.o.id === follow) - (a.ob.o.id === follow) || a.d - b.d);
@@ -1057,6 +1067,8 @@
       declutter();
       updateDetail(now);
       renderer.render(scene, camera);
+      // Opptaket kopierer bildet rett etter tegningen, mens det fortsatt er i lerretet
+      if (cap?.onFrame) { try { cap.onFrame(renderer.domElement); } catch (e) { console.error(e); } }
       // Tar et bilde lang tid (svak maskin, ingen skjermkort), venter neste like lenge, så siden ellers ikke låser seg
       const cost = performance.now() - t * 1000;
       if (cost > 20) setTimeout(() => requestAnimationFrame(loop), Math.min(cost, 500));
@@ -1075,6 +1087,31 @@
       groundAt: (lat, lon) => { const [x, zz] = toLocal(lat, lon); return groundAt(x, zz); },
       setFollow(v) { const was = follow; follow = v === true ? 'main' : v || false; if (follow && follow !== was) chase = true; highlight(); placeMarker(an.takeoffIdx + curJ); },
       setLabels(v) { labelsOn = !!v; },
+      // Bare piloten som følges (true), eller alle (false)
+      setSolo(v) { solo = !!v; applyDecor(); placeMarker(an.takeoffIdx + curJ); },
+      // Opptak: bildet tegnes i width × height punkter (f.eks. 1920 × 1080), og onFrame(lerret) kalles etter hvert bilde.
+      // Navnelappene får samme størrelse i forhold til bildet som på en skjerm med høyden height / scale.
+      startCapture({ width, height, scale = 1.5, onFrame }) {
+        cap = { w: width / scale, h: height / scale, onFrame };
+        container.classList.add('capturing');
+        renderer.setPixelRatio(scale); sizeTo(cap.w, cap.h, false);
+        return renderer.domElement;
+      },
+      stopCapture() {
+        if (!cap) return;
+        cap = null; container.classList.remove('capturing');
+        if (!alive) return;
+        renderer.setPixelRatio(ratio); sizeTo(container.clientWidth, container.clientHeight);
+      },
+      // Filmen: kameraet nærmere piloten som følges og lavere på himmelen, så vingen og terrenget bak synes
+      filmCamera(dist = 700) {
+        const off = camera.position.clone().sub(controls.target);
+        sph.setFromVector3(off); sph.radius = dist; sph.phi = 1.1;
+        off.setFromSpherical(sph); camera.position.copy(controls.target).add(off);
+        clearTerrain();
+      },
+      // Terrengdetaljer som ennå ikke er hentet rundt kameraet (opptaket venter litt på dem før start)
+      get loading() { return detailActive + detailQ.length; },
       setOrbit(v) { orbitOn = !!v; },
       setPlaces(v) { placesOn = !!v; },
       setExaggeration(v) { exag = v; world.scale.set(1, v, 1); },
@@ -1105,6 +1142,7 @@
       },
       dispose() {
         if (!alive) return;
+        if (cap) { cap = null; container.classList.remove('capturing'); }
         alive = false; L.cancel(); ro.disconnect(); controls.dispose();
         // Geometri, materialer og teksturer frigis hver for seg. three.js deler noen av dem mellom alle 3D-kartene
         // (f.eks. flaten under navnelappene) og holder ellers hele det gamle kartet i minnet gjennom dem.
