@@ -162,6 +162,18 @@ export const PATTERNS = {
     { t: 'box', z: 2, a: [0.965, 1.01], v: [-0.01, 1.01], s: 'tb' },
     { t: 'box', z: 1, a: [0, 0.965], v: [0.16, 0.2], s: 'b' },
   ],
+  // AirDesign Rise 4 og Volt 4: fargen dekker framkanten, hvit bakkant midt på som smalner mot tuppene,
+  // med en tynn aksentlinje langs grensen og langs framkanten
+  adsweep: [
+    { t: 'poly', z: 2, p: [[-0.01, 0.52], [0.52, 0.52], [0.6, 0.58], [0.68, 0.8], [0.76, 1.01], [-0.01, 1.01]] },
+    { t: 'seg', z: 1, w: 0.05, p: [[-0.01, 0.52], [0.52, 0.52], [0.6, 0.58], [0.68, 0.8], [0.76, 1.01]] },
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.04] },
+  ],
+  // AirDesign Rise 5 og Volt 5: bredt bånd langs framkanten og en smal stripe bak det
+  adleband: [
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.17] },
+    { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.17, 0.22] },
+  ],
   // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
   // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
   // grensen, og en smal linje i farge 2 langs bakkanten. Speilet.
@@ -256,6 +268,49 @@ export const SHAPES = {
       { n: 'oransje', c: ['#F07A1E', '#5B1E6E', '#F5D21C'], u: '#F6F6F6' },
       { n: 'lilla', c: ['#6E1E66', '#C5E01C', '#3CC6C6'], u: '#F6F6F6' },
       { n: 'rød', c: ['#D81E3C', '#D9A314', '#B6DC1E'], u: '#F6F6F6' },
+    ],
+  },
+  'airdesign.vivo': {
+    cells: 49, def: 'M', design: 'vivo2', src: 'https://flybubble.com/products/airdesign-vivo (mål fra AirDesign, 29.12.2026)',
+    sizes: { XXS: [19.34, 10.29, 8.1], XS: [21.97, 10.97, 8.63], S: [24.51, 11.58, 9.12], M: [26.63, 12.07, 9.5], L: [29.18, 12.64, 9.95] },
+    colors: [
+      { n: 'Vampire', c: ['#C8102E', '#1E1E1E', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Lime', c: ['#B8D43C', '#0A5C99', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Lilack', c: ['#B0127E', '#B8D43C', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.rise-4': {
+    cells: 53, def: 'M', design: 'adsweep', src: 'https://flybubble.com/airdesign-rise-4 (mål og fargetegningen Ocean, Orange og Lilack, 29.12.2026)',
+    sizes: { XXS: [18.77, 10.54, 8.47], XS: [21.34, 11.24, 9.03], S: [23.83, 11.88, 9.54], M: [25.91, 12.39, 9.95], L: [28.08, 12.89, 10.35] },
+    colors: [
+      { n: 'Ocean', c: ['#0A6EB4', '#F29A1E', '#F4F4F4'], u: '#0A6EB4' },
+      { n: 'Orange', c: ['#F59A1E', '#E4242B', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Lilack', c: ['#C8128C', '#B8D43C', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.rise-5': {
+    cells: 53, def: 'M', design: 'adleband', src: 'https://flybubble.com/airdesign-rise-5 (mål og flybilder, 29.12.2026)',
+    sizes: { XXS: [18.8, 10.49, 8.41], XS: [21.37, 11.18, 8.97], S: [23.85, 11.81, 9.47], M: [25.93, 12.32, 9.88], L: [28.09, 12.82, 10.28], XL: [30.09, 13.26, 10.63] },
+    colors: [
+      { n: 'Orange', c: ['#F5A623', '#E4242B', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Lilac', c: ['#E0168C', '#F2D21C', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Ocean', c: ['#1E78C8', '#F29A1E', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.volt-4': {
+    cells: 57, def: 'M', design: 'adsweep', src: 'https://flybubble.com/airdesign-volt-4 (mål og fargetegningen Sky og Lime, 29.12.2026)',
+    sizes: { XXS: [20.05, 11.42, 9.31], XS: [21.5, 11.82, 9.64], S: [22.94, 12.21, 9.96], M: [24.68, 12.67, 10.33], ML: [26.42, 13.11, 10.68], L: [28.16, 13.53, 11.03] },
+    colors: [
+      { n: 'Sky', c: ['#1E9AD6', '#E0168C', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Lime', c: ['#B8D43C', '#1E9AD6', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.volt-5': {
+    cells: 57, def: 'M', design: 'adleband', src: 'https://flybubble.com/airdesign-volt-5 (mål og flybilder, 29.12.2026)',
+    sizes: { XXS: [19.97, 11.35, 9.22], XS: [21.41, 11.75, 9.55], S: [22.85, 12.14, 9.86], M: [24.59, 12.59, 10.23], ML: [26.33, 13.03, 10.59], L: [28.07, 13.56, 10.93] },
+    colors: [
+      { n: 'Cherry', c: ['#F4F4F4', '#E0168C', '#C8E01C'], u: '#F4F4F4' },
+      { n: 'Jay', c: ['#F4F4F4', '#1E5FA8', '#C8E01C'], u: '#F4F4F4' },
     ],
   },
   'airdesign.vivo-2': {
