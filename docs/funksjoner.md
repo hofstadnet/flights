@@ -319,7 +319,8 @@ fra en annen flylogg leses inn på én gang (`js/csvlog.js`). Hver rad blir en t
 ## Ny bruker
 
 Oversikten viser en velkomst i stedet for nuller til første tur er lagret: last opp turene (med «Hvor finner jeg
-filene?»), bli med i klubben, og velg hvem som ser nye turer.
+filene?»), bli med i klubben, og velg hvem som ser nye turer. Inne i den samlede siden (app.hofstad.net/flylogg/) står
+klubben og synligheten i «Kom i gang» på I dag (`steps` i kortene), så Oversikt viser bare opplastingen og en lenke dit.
 
 ## Bygg opp startsteder
 

@@ -114,3 +114,20 @@ test('under app: eieren ser fargen valgt for en klubbpilots vinge i 3D', async (
   const s = (await r.json()).shapes[0];
   expect([s.color.n, s.colorSrc]).toEqual(['white/lilak', 'egen']);
 });
+
+test('under app: en ny bruker får bare opplastingen på Oversikt, resten står i Kom i gang på I dag', async ({ page, baseURL }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await underApp(page, baseURL, 'gjest');
+  // Uten egne turer, som en ny bruker
+  await page.goto(APP + '/flylogg/#/oversikt');
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate(async () => { for (const f of await Store.allFlights()) if (f.own !== false) await Store.deleteFlight(f.id); await Store.flush(); });
+  await page.reload();
+  const w = page.locator('.welcome');
+  await expect(w).toContainText('Last opp turene dine');
+  await expect(w.locator('.steps')).toHaveCount(0);
+  await expect(page.locator('#wvis')).toHaveCount(0);
+  await expect(w.locator('a', { hasText: 'Kom i gang på I dag' })).toHaveAttribute('href', '../');
+  expect(problems).toEqual([]);
+});
