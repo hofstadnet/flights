@@ -98,6 +98,18 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
   await page.close();
 });
 
+// Feil i drift: vingen til en klubbpilot fikk ikke fargen eieren hadde valgt i debriefen og dagsvisningen, fordi
+// piloten ikke ble sendt med når formen på vingene ble hentet
+test('debriefen viser klubbpilotens vinge i fargen eieren har valgt', async ({ browser }) => {
+  await open(browser, 'kristoffer');
+  const req = page.waitForRequest((r) => r.url().includes('/api/wings/shapes') && r.method() === 'POST', { timeout: 120_000 });
+  await page.evaluate((d) => { location.hash = '#/debrief/' + d; }, DAY);
+  const items = (await req).postDataJSON().items;
+  expect(items.map((x) => x.pilot).sort()).toEqual(['fl-820001', 'fl-820002', 'fl-820003', 'fl-820004', 'fl-820005']);
+  expect(problems).toEqual([]);
+  await page.close();
+});
+
 test('andre enn Admin ser ikke Debrief', async ({ browser }) => {
   await open(browser, 'klubbvenn');
   await expect(page.locator('.side [data-nav="debrief"]')).toHaveCount(0);
