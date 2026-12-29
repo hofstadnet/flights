@@ -236,15 +236,16 @@ async function pageTasks(id) {
       Når du har lastet opp turen, ser du om du kom i mål, hvor lang tid du brukte og hvordan det gikk mot de andre forsøkene dine.</p></section>
     <section class="card" id="sugcard"><h2>Forslag for dagen</h2>
       <p class="muted small">Tre oppgaver, enkel, middels og vanskelig, ut fra værvarselet for startstedet og turene dine derfra. Første etappe går mot vinden, og vendepunktene legges på termikk du har funnet før. Ingen forslag når vinden eller kastene er for sterke.</p>
-      <div class="filters"><select id="sgsite" aria-label="Startsted">${sugSites().map((s) => `<option value="${esc(s)}">${esc(siteName(s))}</option>`).join('') || '<option value="">Ingen startsteder med posisjon</option>'}</select>
+      ${sugSites().length ? `<div class="filters"><select id="sgsite" aria-label="Startsted">${sugSites().map((s) => `<option value="${esc(s)}">${esc(siteName(s))}</option>`).join('')}</select>
         <select id="sgday" aria-label="Dag">${[0, 1, 2].map((i) => `<option value="${i}">${['I dag', 'I morgen', 'Overmorgen'][i]}</option>`).join('')}</select>
-        <button class="btn primary" id="sggo">Lag forslag</button></div>
+        <button class="btn primary" id="sggo">Lag forslag</button></div>`
+        : '<p id="sgnone">Forslagene kommer når du har logget en tur fra et startsted med posisjon. <a href="#/logg">Logg tur</a></p>'}
       <div id="sgout"></div></section>
     <section class="card flush">${list.length ? `<table class="tbl"><thead><tr><th>Oppgave</th><th>Startsted</th><th class="r">Lengde</th><th class="r">Forsøk</th><th>Beste</th></tr></thead><tbody>
       ${list.map((t) => `<tr><td><a href="#/oppgaver/${esc(t.id)}"><b>${esc(t.name)}</b></a></td><td>${t.site ? esc(siteName(t.site)) : '<span class="muted">–</span>'}</td>
         <td class="r">${km(taskKm(t))}</td><td class="r">${num((t.attempts || []).filter((a) => a.started).length)}</td><td>${esc(attemptText(bestAttempt(t)))}</td></tr>`).join('')}
     </tbody></table>` : '<p class="muted pad">Du har ingen oppgaver ennå. Trykk «Ny oppgave» og klikk på kartet for å sette ut punktene, eller les inn en oppgave fra XCTrack.</p>'}</section>`;
-  $('#sggo').onclick = () => suggestDay($('#sgsite').value, +$('#sgday').value).catch((e) => { $('#sgout').textContent = 'Kunne ikke lage forslag: ' + e.message; });
+  if ($('#sggo')) $('#sggo').onclick = () => suggestDay($('#sgsite').value, +$('#sgday').value).catch((e) => { $('#sgout').textContent = 'Kunne ikke lage forslag: ' + e.message; });
   $('#timp').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     try {

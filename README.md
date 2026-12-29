@@ -34,6 +34,10 @@ TOKEN_KEY=<32 tilfeldige byte i base64url>
 DEV_LOGIN=1
 ```
 
+For å prøve Flylogg som en ekte bruker med nivå fra Konto (alle tjenestene lokalt, uten testbrukerne): ta bort
+`DEV_LOGIN` og sett `DEV_USER=<adresse på example.invalid>` og `OWNER_EMAIL`. Uten JWT på localhost går `DEV_USER` da
+gjennom eieren eller Konto som en vanlig innlogging (`accessUser` i `src/access.js`), som i Været og Status.
+
 ## Publisering
 
 - **Workeren:** jobben `deploy` i [ci.yml](.github/workflows/ci.yml) publiserer etter merge til `main`, i miljøet
