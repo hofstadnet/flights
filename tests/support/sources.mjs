@@ -9,7 +9,7 @@ export const SOURCES = {
     shade: { url: `https://relieff.${X}/{z}/{y}/{x}`, attr: '© Relieff', max: 16, label: 'Terreng' },
     elev: { url: `https://hoyde.${X}/{z}/{x}/{y}.png` },
   },
-  links: { map: `https://kart.${X}/?lat={lat}&lon={lon}&z={z}` },
+  links: { map: `https://kart.${X}/?lat={lat}&lon={lon}&z={z}`, wingtest: { label: 'Testorganet', report: `https://tester.${X}/rapport?id={id}`, rating: `https://tester.${X}/vurdering/{id}`, ratingLabel: 'Vurderingen' } },
   geo: {
     pois: { url: `https://poi.${X}/sok`, label: 'Kartdata', link: `https://kart.${X}/{type}/{id}` },
     names: { url: `https://navn.${X}/punkt?lat={lat}&lon={lon}&r={r}&n={n}&side={page}`, label: 'Stedsnavn', box: [[57.8, 4.3], [71.3, 31.3]] },

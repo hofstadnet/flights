@@ -23,7 +23,7 @@ test('registeret har unike id-er, kjente klasser og ingen tomme navn', () => {
   for (const c of checked) assert.ok(['A', 'B', 'C', 'D', 'CCC', 'T'].includes(modelById(c)?.cls), `${c} er kontrollert, men finnes ikke eller har ikke klasse`);
   assert.equal(modelById('ozone.zeolite-2').checked, true);
   assert.equal(modelById('ozone.zeolite-2').cls, 'D');
-  assert.equal(modelById('skywalk.chili-6').checked, false);
+  assert.equal(modelById('skywalk.chili-5').checked, false);
   // Nyere vinger er med
   for (const x of ['nova.flux', 'ozone.vibe-gt', 'skywalk.chili-6', 'triple-seven.rlight-4', 'bgd.tigra']) assert.ok(modelById(x), x);
 });
