@@ -191,7 +191,7 @@
     try { const j = await call('GET', '/me'); me = j.user; window.HnSso?.signedIn(); kv = j.kv || {}; kvRev = j.kvRev || {}; kvBase = clone(kv); claimLocal(me.id); await (early || load()); } catch (e) {
       // 401, 403 og videresending til innloggingen: ingen gyldig innlogging, så det lokale om brukeren ryddes
       if (e.status === 401 || e.status === 403 || e.status === 0) clearLocal();
-      // Alt annet er feil på serveren eller nettet. Er brukeren alt kjent, viser siden selv feilen (route i app.js).
+      // Alt annet er feil på serveren eller nettet. Er brukeren alt kjent, viser siden selv feilen (route i js/app/router.js).
       // Felles innlogging (js/sso.js): uten tilgang her prøver ikke siden automatisk igjen
       if (e.status === 403) { denied = true; window.HnSso?.denied(); } else if (e.status !== 401 && e.status !== 0) { failed = !me; console.error(e); }
     }

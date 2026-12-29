@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APP_ENTRY, appFiles, appSum } from './appsum.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pub = join(root, 'public');
@@ -68,7 +69,11 @@ else {
     // Relative adresser (v/<sum>/…), så siden også virker under en sti (docs/grunnsti.md)
     const sum = (u.match(/^v\/([0-9a-f]{12})\//) || [])[1];
     if (!sum) errors.push(`dist/${from}: ${u} har ikke summen av innholdet i adressen`);
-    else if (!existsSync(join(dist, u)) || createHash('sha256').update(readFileSync(join(dist, u))).digest('hex').slice(0, 12) !== sum) errors.push(`dist/${from}: ${u} finnes ikke eller stemmer ikke med innholdet`);
+    else if (u.endsWith(APP_ENTRY)) {
+      // Appen og delene i js/app/ har én sum for alle filene (scripts/appsum.mjs)
+      const at = join(dist, 'v', sum);
+      if (!appFiles(join(dist)).every((p) => existsSync(join(at, p))) || appSum(at) !== sum || appSum(dist) !== sum) errors.push(`dist/${from}: ${u} eller delene i js/app/ finnes ikke eller stemmer ikke med innholdet`);
+    } else if (!existsSync(join(dist, u)) || createHash('sha256').update(readFileSync(join(dist, u))).digest('hex').slice(0, 12) !== sum) errors.push(`dist/${from}: ${u} finnes ikke eller stemmer ikke med innholdet`);
   }
 }
 

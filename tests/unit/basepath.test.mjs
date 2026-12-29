@@ -23,7 +23,7 @@ export function rootPaths(text) {
 }
 
 test('egne adresser i public/ er relative, så Flylogg virker under en sti', () => {
-  const files = ['index.html', 'sw.js', 'manifest.webmanifest', ...readdirSync(dir + 'js').map((f) => 'js/' + f)];
+  const files = ['index.html', 'sw.js', 'manifest.webmanifest', ...readdirSync(dir + 'js').filter((f) => f.endsWith('.js')).map((f) => 'js/' + f), ...readdirSync(dir + 'js/app').map((f) => 'js/app/' + f)];
   for (const f of files) {
     const text = readFileSync(dir + f, 'utf8');
     const found = f.endsWith('.webmanifest') ? [...text.matchAll(/"(\/[^"]*)"/g)].map((m) => m[1]) : rootPaths(text);

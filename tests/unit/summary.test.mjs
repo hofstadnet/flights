@@ -67,7 +67,7 @@ test('summarize: tallene som lagres, med versjon, start, landing og termikk', ()
   near(avg, 1.5, 0.3, 'snittstig'); assert.ok(gain > 600, 'høydevinning ' + gain);
   assert.equal(s.to.length, 4, 'startpunkt med høyde og retning');
   near(s.to[0], 60, 0.01, 'start'); near(s.ld[1], 10 + 5000 / (111320 * k), 0.01, 'landing');
-  assert.deepEqual([s.hike.gain, s.hike.d], [0, 0], 'stod stille før start: ingen gåtur (isHike i app.js krever 100 m og 300 m)');
+  assert.deepEqual([s.hike.gain, s.hike.d], [0, 0], 'stod stille før start: ingen gåtur (isHike i js/app/common.js krever 100 m og 300 m)');
   assert.ok(s.thermalSec > 400 && s.thermalSec <= 620, 'tid i termikk ' + s.thermalSec);
 });
 

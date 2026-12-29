@@ -1,6 +1,6 @@
 // Service worker for «del til» fra andre apper (beslutning 0019). Den gjør bare én ting: tar imot filene som deles til
 // Flylogg (share_target i manifest.webmanifest), legger dem i nettleserens IndexedDB og sender videre til Logg tur, der
-// den vanlige importen leser dem (sharedFiles i js/app.js). Ingen mellomlagring av sider, ingen henting fra nettet,
+// den vanlige importen leser dem (takeShared i js/app/overview.js). Ingen mellomlagring av sider, ingen henting fra nettet,
 // ingen push. Alle andre forespørsler går rett til nettet som før.
 //
 // Grensene under hindrer at en app fyller lagringen. Filene ligger bare til importen har lest dem, og høyst ett døgn.

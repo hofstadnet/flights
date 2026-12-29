@@ -173,7 +173,7 @@ da lagres `inv:` og sjekksummen av adressen, som blir til brukeren ved første i
 - Det er en kopi. Eierens klubbpiloter, turer og spor blir liggende, også om brukeren slettes senere.
 - Brukeren ser turene under Innstillinger › bokmerket («Turer gitt til deg», `GET /api/ext/shared`) og sporene med
   `GET /api/ext/shared/tracks`. Begge gir bare turene til piloter som er knyttet til den innloggede brukeren.
-- Første gang brukeren åpner Flylogg etter at turene er gitt, importeres de av seg selv (`checkShared` i `app.js`):
+- Første gang brukeren åpner Flylogg etter at turene er gitt, importeres de av seg selv (`checkShared` i `js/app/pgapp.js`):
   samme kobling som bokmerket, så turer som finnes fra før, kobles, turer uten spor lagres som manuelle, og turer med spor
   går gjennom importen og lagres uten gjennomgang. En ny bruker (ingen egne turer og ingen valgt synlighet) får først
   «Hvem skal se turene?» én gang, og valget gjelder alle turene, også de uten spor. Startstedene hentes fra flystedsdatabasen. At det er gjort, huskes i
@@ -700,7 +700,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Åpnes fra «Sammenlign» på tursiden (turen og de to nyeste andre herfra) og «Sammenlign mine» under Alle turer herfra
   på flystedet (de tre nyeste). «Velg turer» bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
 - Bare dine egne turer (ikke delte eller fra kilden), og ingenting lagres. Kart, 3D og graf er dagsvisningen
-  (`pageDay` med `mode.compare` i `public/js/app.js`), så valgene der virker likt.
+  (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
 
 ## 3D
 
@@ -744,7 +744,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - **Sving.** Når kameraet følger en pilot under avspilling, går det sakte rundt piloten (én runde på 2,5 minutter) og
   litt opp og ned. Drar eller zoomer du selv, venter svingen i 6 sekunder. Valget «Sving» slår det av.
 - **Fullskjerm på alle kartene.** Kartene på stedssiden, flystedslista, klubben, termikken, oppgavene, konkurransene og
-  forslagene har en knapp under zoomknappene (fire hjørner, lik den i Været, `mapFullscreen` i `public/js/app.js`).
+  forslagene har en knapp under zoomknappene (fire hjørner, lik den i Været, `mapFullscreen` i `public/js/app/layers.js`).
   Turkartet har tekstknappen i raden med 3D og Kart.
 - **Fullskjerm og musehjul.** På iPad og iPhone fyller fullskjerm vinduet i stedet for å bruke nettleserens fullskjerm,
   som lukkes av et lite drag nedover. I fullskjerm er grafen nederst lavere og forklaringen skjult. Musehjulet over et
@@ -772,7 +772,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Er en bruker og en klubbpilot samme person, lenker profilen i Flylogg og pilotsiden for klubbpiloten til hverandre.
   Koblingen er sikker, aldri ut fra navnet: eieren har gitt klubbpilotens turer til brukeren (`linked_user`), eller det
   er din egen konto hos kilden (`self_id` i oppsettet for hentingen).
-  Hver fane er en lenke til en egen side (`pageTabs` i `js/app.js`), så gamle lenker (`#/utvikling/<periode>`,
+  Hver fane er en lenke til en egen side (`pageTabs` i `js/app/common.js`), så gamle lenker (`#/utvikling/<periode>`,
   `#/piloter/<id>`, `#/klubbpiloter/<id>`) virker som før. Menyen har bare hovedsidene, og markerer Oversikt eller
   Klubb på alle fanene og undersidene.
 - **Tursiden på smal skjerm** har 3D og kartet rett under overskriften, før tallene og pilotlista.
@@ -783,7 +783,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Overskriftene som sorterer, er knapper over lista. Kolonner som er skjult på mobil, f.eks. maks høyde, vises når
   lista er sortert på dem.
   Det er den samme tabellen som på bred skjerm: klassen `rows` og attributtene `data-m`, `data-l`, `data-u` og
-  `data-go` på cellene styrer plasseringen (forklart ved `flightTable` i `js/app.js`). Andre brede tabeller rulles
+  `data-go` på cellene styrer plasseringen (forklart ved `flightTable` i `js/app/overview.js`). Andre brede tabeller rulles
   sidelengs i kortet. I tabellene per måned og år, og i «Per»-visningene av turene, står første kolonne fast.
 
 - Sporet og gardinen er farget i tydelige trinn for stig: grønn, gul, oransje, rød og lilla fra 0,8 til 5 m/s.
@@ -1364,14 +1364,41 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `js/groupdebrief.js` | Debrief for gruppa: felles termikk, svingretning, hvem som kom først og råd per pilot. Testet i `tests/unit/groupdebrief.test.mjs`. |
 | `js/gathering.js` | Samlingene: rydding, områder og summene per pilot og dag. Testet i `tests/unit/gathering.test.mjs`. |
 | `js/extsite.js` | Kortet «Fra klubbsporene» på flystedsiden: startretning og vind som roser, flytid og termikksteder. Testet i `tests/unit/extsite.test.mjs`. |
-| `js/app.js` | Sider, import, statistikk, klubb, dagsvisning, flysteder med termikkart. |
-  Oppdelingen av `app.js` gjøres litt om gangen: logikk som ikke trenger siden (formatering, utregninger), flyttes til egne
-  filer med enhetstester, som `format.js`, `milestones.js` og `coach.js`, og felles hjelpere for siden til `ui.js`. Sidene
-  blir i `app.js` til de har egne tester. Å laste sidene for klubbdata ved behov er vurdert og utsatt: de bruker mange
-  hjelpere inne i `app.js`, `app.js` ligger i hurtigbufferen etter første besøk, og gevinsten er liten mot faren for feil.
+| `js/app.js` | Starter appen: en modul som importerer delene i `js/app/`, logger inn og viser første side. Se «Koden i nettleseren» under. |
 | `/api/airspace` | Luftrommet i et område (`?bbox=`) som GeoJSON, fra den felles luftromstjenesten. Bare veiledende. |
 
 XC-poengene er omtrentlige. En ekte løsning bør bruke `igc-xc-score` med regelsett for XContest, Leonardo og FFVL.
+
+### Koden i nettleseren
+
+Sidene, importen og hjelperne til dem er ES-moduler i `public/js/app/`, lastet av `js/app.js` (`<script type="module">`
+i `index.html`). Bibliotekene og logikken uten DOM (`format.js`, `analysis.js`, `store.js` og de andre i `js/`) er
+vanlige skript som lastes før, og brukes fra `window` som før. Hver del importerer det den trenger fra de andre, og
+eksporterer det andre bruker, i bunnen av fila.
+
+| Fil | Innhold |
+|---|---|
+| `ready.js` | Venter på `Store.ready` og `Src.ready`. Importeres først av alle delene, så ingen kjører før innloggingen og oppsettet for kildene er klare. |
+| `state.js` | Tilstand som flere deler endrer (`appState.leaveGuard`, `appState.pendingImport` o.l.). En modul kan ikke skrive til en variabel i en annen. |
+| `base.js` | `$`, `toast`, `esc` og de andre hjelperne fra `ui.js` og `format.js`, `view` og faste lister (grener, vingetyper). |
+| `links.js` | Navnene på kildene fra oppsettet, `IN_APP` og lenkene til Været, Konto og kart. |
+| `sites.js`, `wings.js` | Startstedene (registeret og egne) og vingene (eierskap, kobling av vingetekst, 3D). |
+| `layers.js` | Termikkfarger, fullskjerm, luftrom og kartlagene. |
+| `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
+| `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
+| `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |
+| `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
+| `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
+| `day.js`, `debrief.js` | Dagsvisningen og Sammenlign turer, samlinger og debrief. |
+| `club.js`, `source.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. |
+| `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
+| `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
+| `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
+
+Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som
+kjøres straks en modul lastes, bruker bare egne verdier og `base.js` og `links.js`, som ikke importerer andre deler.
+Ny kode på toppnivå som bruker en annen del, må vente til den er kalt. I bygget får `js/app.js` og hele `js/app/` én sum
+av innholdet til sammen (`scripts/appsum.mjs`), fordi en ring av importer ikke kan få hver sin sum.
 
 ## Sikkerhetskopi
 
