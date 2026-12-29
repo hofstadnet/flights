@@ -46,6 +46,12 @@ export const PATTERNS = {
   novate: [
     { t: 'poly', z: 1, p: [[0, 0.8], [0.12, 0.76], [0.2, 0.82], [0.32, 0.74], [0.42, 0.8], [0.55, 0.7], [0.65, 0.77], [0.78, 0.66], [0.88, 0.72], [1.01, 0.6], [1.01, 1.01], [0, 1.01]] },
   ],
+  // Nova Factor 2: et bånd i farge 2 langs framkanten, smalt midt på og bredere ut mot tuppene med to takker bakover,
+  // og en smal stripe i farge 3 langs grensen. Likt på begge halvdeler. Etter fargetegningen fra Nova.
+  factor2: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [-0.01, 0.08], [0.3, 0.09], [0.55, 0.12], [0.66, 0.15], [0.7, 0.32], [0.72, 0.2], [0.78, 0.4], [0.8, 0.26], [0.88, 0.24], [0.96, 0.16], [1.01, 0.1], [1.01, -0.01]], s: 'tb' },
+    { t: 'seg', z: 2, w: 0.05, p: [[-0.01, 0.11], [0.3, 0.12], [0.55, 0.15], [0.66, 0.18], [0.7, 0.35], [0.72, 0.23], [0.78, 0.43], [0.8, 0.29], [0.88, 0.27], [0.96, 0.19], [1.01, 0.13]] },
+  ],
   // Nova Mentor 3 og Ion 3: aksentfargen ut mot tuppene med en takket grense (lyn), og en lys stripe langs den
   novatips: [
     { t: 'poly', z: 1, p: [[0.5, -0.01], [0.42, 0.35], [0.55, 0.42], [0.47, 0.75], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
@@ -220,10 +226,13 @@ export const SHAPES = {
     ],
   },
   'nova.factor-2': {
-    cells: 63, def: 'M', design: 'novate', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor-2 (28.12.2026)',
+    cells: 63, def: 'M', design: 'factor2', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor-2 (28.12.2026; fargene fra Novas fargetegning, 29.12.2026)',
     sizes: { XS: [21.83, 11.47, 8.78, 2.38, 6.64, 0.6], S: [24.3, 12.1, 9.27, 2.52, 7.01, 0.64], M: [26.36, 12.61, 9.65, 2.62, 7.3, 0.66], L: [28.79, 13.17, 10.09, 2.74, 7.63, 0.69] },
     colors: [
-      { n: 'Oransje', c: ['#F25A1E', '#B8350E'], u: '#F4F4F4' },
+      { n: 'orange flux', c: ['#EC6A24', '#A6DCE9', '#FFFFFF'], u: '#F6BFA0' },
+      { n: 'red banana', c: ['#E3302E', '#F3D63A', '#1E2C78'], u: '#F09C9C' },
+      { n: 'green fizz', c: ['#8CBF3C', '#EE6E24', '#FFFFFF'], u: '#D2E6B2' },
+      { n: 'blue wind', c: ['#1F3A8C', '#FFFFFF', '#E3302E'], u: '#A9B1D9' },
     ],
   },
 
