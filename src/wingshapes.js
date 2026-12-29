@@ -162,11 +162,17 @@ export const PATTERNS = {
     { t: 'box', z: 1, a: [0, 0.965], v: [0.16, 0.2], s: 'b' },
   ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
-  flags: [
+  // Maestro 3 Light: som flags, og en strek i aksentfargen langs bakre del av undersiden
+  flags3: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
     { t: 'poly', z: 1, p: [[0.66, 0], [0.74, 0], [0.74, 0.16], [0.71, 0.24], [0.66, 0.3]] },
     { t: 'poly', z: 1, p: [[0.81, 0], [0.88, 0], [0.88, 0.16], [0.85, 0.24], [0.81, 0.3]] },
+    { t: 'box', s: 'b', z: 1, a: [-0.01, 1.01], v: [0.86, 0.92] },
   ],
+  flags: [
+    { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
+    { t: 'poly', z: 1, p: [[0.66, 0], [0.74, 0], [0.74, 0.16], [0.71, 0.24], [0.66, 0.3]] },
+    { t: 'poly', z: 1, p: [[0.81, 0], [0.88, 0], [0.88, 0.16], [0.85, 0.24], [0.81, 0.3]] },  ],
 };
 
 const OZ = 'https://flyozone.com/paragliders/products/gliders/';
@@ -202,7 +208,7 @@ export const SHAPES = {
     colors: [{ n: 'Petrol', c: ['#F6F7F7', '#0E6E70', '#B4DD1C'], u: '#0E6E70' }],
   },
   'phi.maestro-3-light': {
-    cells: 76, def: '21', design: 'flags', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
+    cells: 76, def: '21', design: 'flags3', src: 'https://phi-air.com/project/maestro-3-light/ (28.12.2026)',
     sizes: { 17: [19.51, 10.5, 8.38, 2.32, 6.44, 0.48], 18: [20.57, 10.78, 8.6, 2.4, 6.61, 0.54], 19: [21.75, 11.08, 8.77, 2.45, 6.56, 0.51],
       21: [24.12, 11.67, 9.24, 2.58, 6.91, 0.53], 22: [25.29, 11.95, 9.46, 2.65, 7.08, 0.55], 23: [26.4, 12.21, 9.67, 2.7, 7.23, 0.56],
       24: [27.94, 12.56, 9.95, 2.78, 7.44, 0.58], 25: [29.53, 12.91, 10.22, 2.86, 7.64, 0.59] },
@@ -210,7 +216,7 @@ export const SHAPES = {
       { n: 'petrol/orange', c: ['#1494DC', '#FF6A00'], u: '#FF6A00' },
       { n: 'orange/petrol', c: ['#FF6A00', '#1494DC'], u: '#1494DC' },
       { n: 'lilak/petrol', c: ['#C716A8', '#FFFFFF'], u: '#1494DC' },
-      { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#C716A8' },
+      { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#F4F4F4' },
     ],
   },
   'phi.sola-ul': {
