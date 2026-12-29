@@ -776,6 +776,13 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
   og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
   deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
+- **Del som bilde.** «📷 Bilde» ved 3D på egne turer lager et bilde av 3D slik det står nå, med høydeprofilen under,
+  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Navnelappene på de andre i lufta er tatt bort
+  fra bildet. «Del» ved Grafer gjør det samme med grafene, og kortene med grafer på oversikten, Utvikling og Glidetall har
+  «Del» for hele kortet. Valgene er Kopier bilde (PNG på utklippstavlen, uten å lagre det), Del … (delemenyen på
+  telefonen) og Last ned. Tegningen og knappene kommer fra fellespakken i Konto (`konto/shell/v1/share.js`, felles med
+  Været og Status) gjennom `public/js/app/snapshare.js`; svarer ikke Konto, vises ingen knapper. Bare egne turer og egne
+  sider, aldri turer fra klubben eller kilden. Bildet lages i nettleseren, og ingenting sendes til serveren.
 - **Meny på smal skjerm** (1000 px og smalere): en fast linje nederst har Oversikt, Turer, Logg tur, Dag og «Mer», som
   åpner resten av sidene. Linja skjules når et kart eller 3D fyller skjermen. Øverst står Innstillinger og Logg ut
   alltid ytterst til høyre. Tema, design og personvern ligger under Innstillinger › Konto.
@@ -1425,6 +1432,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `sites.js`, `wings.js` | Startstedene (registeret og egne) og vingene (eierskap, kobling av vingetekst, 3D). |
 | `layers.js` | Termikkfarger, fullskjerm, luftrom og kartlagene. |
 | `film.js` | Film av avspillingen i 3D til nedlasting. |
+| `snapshare.js` | Del som bilde: 3D, grafene og kortene med grafer, med fellespakkens `share.js`. |
 | `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
 | `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
 | `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |

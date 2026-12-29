@@ -1481,6 +1481,12 @@ details.hn-fold { overflow-x: auto; }
 
 /* Film av avspillingen i 3D (js/app/film.js). Under opptaket tegnes bildet i filmens størrelse og skaleres inn i rammen. */
 .filmbtn { white-space: nowrap; }
+/* Del som bilde (js/app/snapshare.js, knappene fra fellespakken): panelet under kortet, og ingen knapper i bildet */
+.snapbtn { white-space: nowrap; }
+.card-head .snapbtn, .card h2 .snapbtn { margin-left: auto; font-size: 13px; font-weight: 500; }
+.snap-panel { margin: 8px 18px 12px; }
+.viz > .snap-panel { margin: 8px 12px 12px; }
+.snapping .card button, .snapping .card .seg, .snapping .card select { visibility: hidden; }
 .v3d.capturing { background: #000; }
 .v3d.capturing canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
 .film-dlg h2 { margin-top: 0; }
