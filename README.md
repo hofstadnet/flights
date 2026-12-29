@@ -25,7 +25,7 @@ for alle, og personvernet står på den [felles personvernsiden](https://hofstad
 | `npm run build` | Kopierer bibliotekene og skriftene til `public/vendor/`, og lager `dist/` med summen av innholdet i adressene |
 | `npm run check` | CSP-sjekken (ingen innebygd kode eller ressurser fra andre opprinnelser), numrene på beslutningsnotatene og utløpet av `security.txt` |
 | `npm run test:unit` | Enhetstestene |
-| `npm run test:e2e` | Nettlesertestene (Playwright) mot en egen lokal Worker på port 4350, med oppdiktede piloter og spor i [tests/e2e/](tests/e2e/). Kjører i CI på main og på pull requests som endrer siden, Workeren, testene eller bygget |
+| `npm run test:e2e` | Nettlesertestene (Playwright) mot en egen lokal Worker på port 4350, med oppdiktede piloter og spor i [tests/e2e/](tests/e2e/). Kjører i CI på main og på pull requests som endrer siden, Workeren, testene eller bygget, i to deler samtidig (`--project=3d` og `--project=resten`) |
 
 `.dev.vars` lokalt (ligger aldri i git):
 

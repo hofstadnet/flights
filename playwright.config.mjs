@@ -4,9 +4,18 @@ import { defineConfig, devices } from '@playwright/test';
 import { SOURCES_JSON } from './tests/support/sources.mjs';
 
 const PORT = 4350;
+// Filene i delen «3d» (se projects under)
+const HEAVY = ['**/app.spec.mjs'];
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // To deler som CI kjører i hver sin jobb samtidig (ci.yml), med hver sin Worker og database. «3d» er filen med de tunge
+  // 3D-testene, som alene tar omtrent like lang tid som alle de andre. «resten» er alt annet, så en ny testfil alltid
+  // havner i en av delene. Lokalt kjører `npm run test:e2e` begge etter hverandre, som før.
+  projects: [
+    { name: '3d', testMatch: HEAVY },
+    { name: 'resten', testIgnore: HEAVY },
+  ],
   timeout: 300_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

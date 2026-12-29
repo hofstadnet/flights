@@ -6,9 +6,10 @@ name: Build
 #    hoppes over eller feiler, tas med i neste publisering.
 #  - build: signaturene på npm-pakkene, enhetstester, bygget, CSP-sjekken og Workeren pakket uten å publisere. På main
 #    lastes dist/ og den pakkede Workeren opp, så publiseringen bruker nøyaktig det som ble bygget og testet.
-#  - e2e: nettlesertestene (Playwright mot en lokal Worker med oppdiktede data). På pull requests og i køen når siden,
-#    Workeren, testene eller byggeoppsettet er endret. Ellers hoppes jobben over, og den påkrevde sjekken e2e regnes da
-#    som bestått. På main kjører den bare når køen ikke allerede har testet nøyaktig de samme filene (samme tre).
+#  - nettleser: nettlesertestene (Playwright mot en lokal Worker med oppdiktede data), i to deler samtidig («3d» og
+#    «resten»). På pull requests og i køen når siden, Workeren, testene eller byggeoppsettet er endret. På main bare
+#    når køen ikke allerede har testet nøyaktig de samme filene (samme tre).
+#  - e2e: den påkrevde sjekken. Grønn når begge delene av nettleser besto, eller når de med rette ble hoppet over.
 #  - deploy: publiserer til flights.hofstad.net i miljøet «production», bare fra main og bare når build og e2e har bestått.
 #    Jobben kjører ikke bygget eller testene selv, så ingen kode fra pakkene kjører der hemmelighetene finnes, utenom wrangler.
 #    Røyktesten etter publiseringen sjekker siden og API-et, og går tilbake til forrige versjon hvis noe svarer feil.
@@ -97,6 +98,7 @@ jobs:
           echo "Nettlesertester: $e2e. Publisering: $deploy."
 
       # Har køen alt kjørt nettlesertestene på nøyaktig de samme filene? Da kjøres de ikke på nytt på main.
+      # Får matrisen i nettleser flere deler, må tallet 2 under endres samtidig.
       - id: tested
         name: Testet i køen
         if: github.event_name == 'push'
@@ -109,8 +111,9 @@ jobs:
           tested=false
           for run in $(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=20" \
               --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id" || true); do
-            e2e=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "e2e") | .conclusion' || true)
-            if [ "$e2e" = "success" ]; then tested=true; echo "Testet i kjøring $run"; break; fi
+            # Begge delene av nettlesertestene må ha kjørt og bestått. e2e alene er grønn også når de ble hoppet over.
+            ok=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '[.jobs[] | select(.name | startswith("nettleser (")) | select(.conclusion == "success")] | length' || true)
+            if [ "$ok" = "2" ]; then tested=true; echo "Testet i kjøring $run"; break; fi
           done
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
 
@@ -157,7 +160,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  e2e:
+  # Nettlesertestene i to deler samtidig, med hver sin Worker og database (projects i playwright.config.mjs): «3d» er
+  # filen med de tunge 3D-testene, «resten» er alle de andre. Hver del tar omtrent halvparten av tiden for hele.
+  nettleser:
     needs: changes
     # Kjører også om changes feilet, så en feil der ikke gjør den påkrevde sjekken grønn.
     # Pull request og kø: når relevante filer er endret. main: med mindre køen har testet samme tre.
@@ -168,8 +173,14 @@ jobs:
         (github.event_name == 'push' && needs.changes.outputs.tested != 'true') ||
         ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.e2e != 'false')
       ) }}
+    strategy:
+      # Den andre delen kjører ferdig selv om den ene feiler, så alle feilene vises i samme runde
+      fail-fast: false
+      matrix:
+        del: ['3d', resten]
+    name: nettleser (${{ matrix.del }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,29 +200,58 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Nettlesertester
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project="$DEL"
         env:
           CI: 'true'
+          DEL: ${{ matrix.del }}
 
       # Rapport og spor ved feil og ved tester som bare besto på nytt forsøk. Inneholder bare de oppdiktede testdataene.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.del }}
           path: |
             playwright-report/
             test-results/
           if-no-files-found: ignore
           retention-days: 7
 
+  # Den påkrevde sjekken e2e: grønn bare når begge delene besto, eller når de med rette ble hoppet over (ingen relevante
+  # endringer på en pull request eller i køen, eller køen har testet samme tre før main). Navnet brukes også av
+  # «Testet i køen» over og av regelsettet, så det endres ikke.
+  e2e:
+    needs: [changes, nettleser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Begge delene
+        env:
+          RESULT: ${{ needs.nettleser.result }}
+          EVENT: ${{ github.event_name }}
+          E2E: ${{ needs.changes.outputs.e2e }}
+          TESTED: ${{ needs.changes.outputs.tested }}
+        run: |
+          echo "Nettlesertestene: $RESULT"
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          if [ "$RESULT" = "skipped" ]; then
+            case "$EVENT" in
+              pull_request|merge_group) [ "$E2E" = "false" ] && { echo "Ingen endringer som trenger nettlesertestene."; exit 0; } ;;
+              push) [ "$TESTED" = "true" ] && { echo "Køen har testet nøyaktig de samme filene."; exit 0; } ;;
+            esac
+          fi
+          echo "::error::Nettlesertestene besto ikke ($RESULT)."
+          exit 1
+
   deploy:
     needs: [changes, build, e2e]
-    # e2e kan være hoppet over bare når køen har testet samme tre
+    # e2e er grønn også når nettlesertestene er hoppet over fordi køen har testet samme tre
     if: >-
       ${{ !cancelled() && vars.DEPLOY_PAUSED != 'true' &&
         (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' &&
         needs.changes.result == 'success' && needs.changes.outputs.deploy == 'true' && needs.build.result == 'success' &&
-        (needs.e2e.result == 'success' || (needs.e2e.result == 'skipped' && needs.changes.outputs.tested == 'true')) }}
+        needs.e2e.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -339,7 +379,7 @@ jobs:
   # (scripts/crosscheck.mjs --smoke, beskrevet i docs/ecosystem.md der). Egen jobb uten miljø og hemmeligheter.
   crosscheck:
     needs: deploy
-    # !cancelled(): uten den hoppes jobben over når e2e er hoppet over (vanlig etter køen), og etterkontrollen uteblir.
+    # !cancelled(): uten den hoppes jobben over når nettleser er hoppet over (vanlig etter køen), og etterkontrollen uteblir.
     # Den kjører bare når publiseringen faktisk gikk.
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
@@ -358,7 +398,7 @@ jobs:
 
   token:
     needs: deploy
-    # !cancelled(): uten den hoppes jobben over når e2e er hoppet over, som er det vanlige etter køen
+    # !cancelled(): uten den hoppes jobben over når nettleser er hoppet over, som er det vanlige etter køen
     if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.days != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
