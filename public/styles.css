@@ -1587,6 +1587,15 @@ details.hn-fold { overflow-x: auto; }
 .kfl { background: var(--lime); color: var(--marine); border: 2px solid var(--marine); cursor: pointer; }
 .kcl span, .kfl span { pointer-events: none; }
 .kart-legend { margin-top: 8px; }
+/* Kortet ved et startsted på Kart: følger lys/mørk visning */
+.kpopw .leaflet-popup-content-wrapper, .kpopw .leaflet-popup-tip { background: var(--surface); color: var(--ink); box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
+.kpopw .leaflet-popup-content { margin: 12px 14px; min-width: 170px; }
+.kpopw a.leaflet-popup-close-button { color: var(--soft); }
+.kpop { display: grid; gap: 6px; font-size: 13px; }
+.kpop b { font-size: 14px; padding-right: 14px; }
+.kpop .btn { justify-content: center; padding: 6px 12px; }
+.kpop .kpop-list { display: grid; gap: 4px; }
+.kpop .kpop-list a { color: inherit; text-decoration: underline; }
 .kl { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--marine); vertical-align: -2px; margin-right: 2px; }
 .kl-f { background: var(--lime); }
 .kl-d { background: conic-gradient(#7CC242 0 45deg, transparent 45deg 315deg, #7CC242 315deg); border-color: transparent; }
