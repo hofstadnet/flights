@@ -1038,8 +1038,10 @@ det vurderes på nytt mot beslutning 0004.
   pilotside med fanene «I Flylogg» (`#/piloter/<bruker>`) og «Alle turene» (`#/klubbpiloter/fl-<id>`), i stedet for to
   sider med en knapp mellom (29.12.2026). Fanene vises bare når koblingen finnes og du kan se begge.
 - Turene på pilotsiden for en klubbpilot har samme oppsett som Turer i menyen: dato og klokkeslett, gren som merke,
-  flysted med lenke, vinge, tid, starter og km, og hele raden går til turen. Synlighet, redigering og hull er bare for
-  egne turer og står ikke der (Kristoffer 29.12.2026).
+  flysted med lenke, vinge, tid, starter, km og «Samtidig», og hele raden går til turen. Synlighet, redigering og hull er
+  bare for egne turer og står ikke der (Kristoffer 29.12.2026). «Samtidig» er antall andre piloter i lufta på samme sted
+  samtidig, med samme regel og samme ene kall (`/ext/times`) for hele lista som i Turer (`airTogether` i
+  `public/js/app/overview.js`). Tabellen vises først, og tallene fylles inn når svaret kommer.
 - Pilotsiden er bygd likt for brukere og klubbpiloter: tallene øverst (turer, flytid, distanse, lengste tur), så Per år
   og Startsteder, så flytimer og vinger, og turene nederst.
 - Vingen kan åpnes der den står (Turer, turen, pilotsiden, Utstyr): navnet lenker til modellen i vingeregisteret

@@ -9,7 +9,7 @@ import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } 
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
 import { bindFolds, catBadge, cbx, defaultVis, extPilotOf, firstVisChoice, foldCard, isMine, pageTabs, pilotTabs, usersTable } from './common.js';
-import { mHide } from './overview.js';
+import { mHide, airTogether, togetherCell } from './overview.js';
 import { LIST_FIRST, drawRest } from './flights.js';
 import { markShared, shareKey } from './pgapp.js';
 import { extStartHref } from './club.js';
@@ -466,9 +466,13 @@ async function pageClubPilot(pid, yearArg) {
   // Turene i utvalget, sortert på kolonnen du klikker på. De første 100 vises, og flere kan hentes fram.
   // Samme oppsett som Turer i menyen (flightTable i overview.js): dato og klokkeslett, gren, flysted, vinge, tid, starter
   // og km, og hele raden går til turen. Det som bare gjelder egne turer (synlighet, redigering, hull), er ikke med.
-  const FCOLS = [['date', 'Dato'], ['cls', '<span class="sr">Gren</span>'], ['takeoff', 'Flysted'], ['glider', 'Vinge'], ['sec', 'Tid', 'r'], ['starts', 'Starter', 'r'], ['km', 'XC', 'r']];
+  const FCOLS = [['date', 'Dato'], ['cls', '<span class="sr">Gren</span>'], ['takeoff', 'Flysted'], ['glider', 'Vinge'], ['sec', 'Tid', 'r'], ['starts', 'Starter', 'r'], ['km', 'XC', 'r'], ['tg', 'Samtidig', 'r']];
+  // «Samtidig»: andre piloter i lufta på samme sted samtidig, med samme regel og ett kall for hele lista som i Turer
+  // (airTogether). Tabellen vises først, og tallene fylles inn når svaret kommer.
+  let together = null;
+  const tgOf = (f) => (together && together.get(f.tripId)) || [];
   const fval = { date: (f) => `${f.date || ''} ${f.time || ''}`, cls: (f) => EXT_CLS[f.cls] || f.cls || '', takeoff: (f) => f.takeoff || '', glider: (f) => f.glider || '',
-    starts: (f) => f.starts || 1, sec: (f) => f.durationSec || 0, km: (f) => f.distanceKm || 0 };
+    starts: (f) => f.starts || 1, sec: (f) => f.durationSec || 0, km: (f) => f.distanceKm || 0, tg: (f) => tgOf(f).length };
   const fs = { sort: 'date', dir: -1, shown: 100 };
   function renderTrips() {
     const cmp = byVal(fval[fs.sort], fs.dir);
@@ -482,12 +486,16 @@ async function pageClubPilot(pid, yearArg) {
         <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${wingLink(esc(f.glider || '–'), wingOf.get(f.glider))}</td>
         <td class="r" data-m="b">${fmtDur(f.durationSec)}</td><td class="r${mh('starts')}" data-l="Starter">${num(f.starts || 1)}</td>
         <td class="r" data-l="XC">${f.distanceKm ? num(f.distanceKm, 1) + ' km' : '–'}</td>
+        <td class="r" data-u="samtidig">${together ? togetherCell(tgOf(f)) : '<span class="muted">…</span>'}</td>
         <td data-m="end">${f.trackSaved ? '<span class="badge src">spor</span>' : f.hasTrack ? '<span class="muted">spor mangler</span>' : '<span class="muted">uten spor</span>'} <a class="small" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="Turen hos ${EXT_NAME}">↗</a></td></tr>`).join('')}
       </tbody></table></div>${rows.length > fs.shown ? `<p class="pad2"><button class="btn sm" id="pmore">Vis ${num(Math.min(200, rows.length - fs.shown))} til</button> <span class="muted small">${num(fs.shown)} av ${num(rows.length)} vises</span></p>` : ''}`;
     $$('#ptrips [data-fs]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#ptrips')); sortClick(fs, b.dataset.fs, ['cls', 'takeoff', 'glider']); renderTrips(); focus(); });
     const more = $('#pmore'); if (more) more.onclick = () => { fs.shown += 200; renderTrips(); };
   }
   renderTrips();
+  const asFlight = (f) => ({ id: f.tripId, date: f.date, start: f.time ? new Date(`${f.date}T${f.time}:00`).getTime() : null, duration: f.durationSec || 0,
+    extRef: { startId: f.startId || null, tripId: f.tripId } });
+  airTogether(l.filter((f) => f.date && f.time).map(asFlight)).then((tg) => { if (stale()) return; together = tg; renderTrips(); }, () => { if (stale()) return; together = new Map(); renderTrips(); });
   $('#pyr').onchange = (e) => { location.hash = to(years.find((y) => y === e.target.value) || '', cls); };
   if ($('#pkl')) $('#pkl').onchange = (e) => { location.hash = to(year, classes.find((c) => c === e.target.value) || ''); };
   if (!p) return;
