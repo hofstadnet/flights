@@ -184,6 +184,12 @@ export const PATTERNS = {
     { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.17] },
     { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.17, 0.22] },
   ],
+  // AirDesign UFO (enkel duk): hvit, med et skrått limebånd fra bakkanten nær midten ut mot framkanten ved tuppene,
+  // og en lilla linje langs bandet
+  ufo: [
+    { t: 'seg', z: 1, w: 0.22, p: [[0.25, 1.01], [0.55, 0.6], [0.8, 0.25], [1.01, 0.05]] },
+    { t: 'seg', z: 2, w: 0.06, p: [[0.33, 1.01], [0.62, 0.62], [0.86, 0.3], [1.01, 0.15]] },
+  ],
   // AirDesign Vivo 2: farge 2 dekker framkanten og ligger dypt i korden på midten, grensen går brått fram mot framkanten
   // utenfor midten, og nær tuppene kommer fargen bakover igjen som en kile helt til bakkanten. Hvit stripe langs
   // grensen, og en smal linje i farge 2 langs bakkanten. Speilet.
@@ -321,6 +327,37 @@ export const SHAPES = {
     colors: [
       { n: 'Cherry', c: ['#F4F4F4', '#E0168C', '#C8E01C'], u: '#F4F4F4' },
       { n: 'Jay', c: ['#F4F4F4', '#1E5FA8', '#C8E01C'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.soar': {
+    cells: 53, def: 'M', design: 'adsweep', src: 'https://flybubble.com/airdesign-soar (mål og fargetegningen Cloud og Sky i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { XXS: [18.77, 10.54, 8.47], XS: [21.34, 11.24, 9.03], S: [23.83, 11.88, 9.54], M: [25.91, 12.39, 9.95], L: [28.08, 12.89, 10.35] },
+    colors: [
+      { n: 'Sky', c: ['#1E78C8', '#E4242B', '#F4F4F4'], u: '#1E78C8' },
+      { n: 'Cloud', c: ['#F4F4F4', '#A8CC1C', '#F4F4F4'], u: '#1E2A6E' },
+    ],
+  },
+  'airdesign.vita': {
+    cells: 43, def: 'M', design: 'adleband', src: 'https://ad-gliders.com (mål og fargevalgene Jungle, Fire og Ocean i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { XS: [23, 11.1, 8.68], S: [25.79, 11.76, 9.2], M: [28.2, 12.31, 9.63], L: [30.42, 12.78, 10] },
+    colors: [
+      { n: 'Jungle', c: ['#F4F4F4', '#3C9A3C', '#E4242B'], u: '#F4F4F4' },
+      { n: 'Fire', c: ['#F4F4F4', '#F2C81C', '#E4242B'], u: '#F4F4F4' },
+      { n: 'Ocean', c: ['#F4F4F4', '#1E78C8', '#E4242B'], u: '#F4F4F4' },
+    ],
+  },
+  'airdesign.ufo': {
+    cells: 35, def: '16', design: 'ufo', src: 'https://ad-gliders.com (mål og standardfargen i AirDesigns brosjyre, 29.12.2026)',
+    sizes: { 14: [14.5, 7.86, 6.08], 16: [15.99, 8.25, 6.38] },
+    colors: [{ n: 'Standard', c: ['#F4F4F4', '#B4D21E', '#6A2C9A'], u: '#F4F4F4' }],
+  },
+  'airdesign.ufo-2': {
+    cells: 27, def: '16', design: 'ufo', src: 'https://flybubble.com/airdesign-ufo-2 (mål, 29.12.2026)',
+    sizes: { 13: [13, 8.04, 6.35], 14: [14.58, 8.51, 6.72], 16: [16.06, 8.94, 7.06], 18: [17.74, 9.39, 7.41], 20: [19.44, 9.83, 7.76] },
+    colors: [
+      { n: 'Yoda Green', c: ['#F4F4F4', '#8CC21E', '#2A2A2A'], u: '#F4F4F4' },
+      { n: 'R2-D Blue', c: ['#F4F4F4', '#1E78C8', '#2A2A2A'], u: '#F4F4F4' },
+      { n: 'Flash Red', c: ['#F4F4F4', '#E4242B', '#2A2A2A'], u: '#F4F4F4' },
     ],
   },
   'airdesign.vivo-2': {
