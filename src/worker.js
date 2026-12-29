@@ -23,6 +23,7 @@ import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
 import { wingInfo } from './wingspecs.js';
+import { marketRoutes, marketJob } from './market.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
@@ -419,6 +420,8 @@ async function api(req, env, url) {
       ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
   }
 
+  // Nytt utstyr på markedet fra testlista og produsentene (src/market.js), bare for eieren
+  if (path.startsWith('/wings/market')) { const r = await marketRoutes(path, m, req, env, isOwner, { json, err, readBody }); if (r) return r; }
   // Fakta om én modell i vingeregisteret (src/wingspecs.js): produsentens side, størrelser, vekt, klasse og testene
   if (path.startsWith('/wings/info/') && m === 'GET') {
     let id = '';
@@ -670,7 +673,9 @@ export default {
       ['places', () => placesGeoJob(env)],
       // Vårt navn og stedsnivåene for alle startene hos kilden (src/startnames.js)
       ['startnames', () => startNamesJob(env)]];
-    if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)]);
+    if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)],
+      // Nytt utstyr i testlista og hos produsentene, én gang i uka (src/market.js)
+      ['market', () => marketJob(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });
     })());

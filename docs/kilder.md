@@ -59,6 +59,7 @@ Adressene er maler der `{navn}` fylles inn. `box` er et område `[[sør, vest], 
 | `server.app` | Appkoblingen | `base` |
 | `server.competitions` | Konkurransekalenderne | `paged` (`base`, `label`), `embedded` (`base`, `label`, `var`) |
 | `server.clubs` | Klubbregisteret | `list` (`id`, `name`, `city`, `lat`, `lon`, `web`, `training`), `short` (id → kortnavn) |
+| `server.market` | Testlista over godkjent utstyr til den ukentlige sjekken av nytt utstyr (`src/market.js`) | `label`, `lists` (`{ kind, url }`, kind er `glider`, `harness` eller `reserve`), `format` (`row`, `name`, `maker`, `test`, `date`: regulære uttrykk med verdien i gruppe 1, `strip`: det som fjernes foran navnet) |
 | `server.ownerClub` | Klubben til eieren | id i `clubs` |
 | `server.legacy.bookmark` | Bokmerket som er dratt til bokmerkelinja før navnet ble endret | `path`, `global` |
 

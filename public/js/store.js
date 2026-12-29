@@ -260,6 +260,9 @@
     wingColors: (model) => call('GET', '/wings/colors?' + new URLSearchParams({ model })).then((x) => x.colors),
     // Fakta om én modell: produsentens side, størrelser, vekt, klasse og testene (src/wingspecs.js)
     wingInfo: (id) => call('GET', '/wings/info/' + encodeURIComponent(id)).then((x) => x.info),
+    // Nytt utstyr på markedet (bare eieren): lista, og skjul/vis igjen
+    wingMarket: () => call('GET', '/wings/market'),
+    wingMarketSeen: (key, seen = true) => call('POST', '/wings/market/seen', { key, seen }),
     setWingColor: (pilot, model, pick) => call('PUT', '/wings/colors', { pilot, model, pick }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem
