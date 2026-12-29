@@ -78,6 +78,15 @@ test('bare eierens e-postadresse blir en bruker', async () => {
   assert.equal(await accessUser(req(await sign(good())), { ...env({ OWNER_EMAIL: '' }), DB: db }), null);
 });
 
+test('DEV_USER gjelder bare uten JWT på localhost, aldri på den ekte adressen', async () => {
+  const row = { id: 'eier', name: 'Eier', full_name: 'Eier', club: null, provider: 'Google' };
+  const db = { prepare: () => ({ bind: () => ({ first: async () => row, run: async () => ({}) }) }) };
+  const local = new Request('http://localhost:4341/api/me');
+  assert.equal((await accessUser(local, { ...env({ DEV_USER: 'Eier@example.com' }), DB: db })).id, 'eier');
+  assert.equal(await accessUser(req(), { ...env({ DEV_USER: 'eier@example.com' }), DB: db }), null);
+  assert.equal(await accessUser(local, { ...env(), DB: db }), null);
+});
+
 test('testinnloggingen finnes bare lokalt med DEV_LOGIN=1', () => {
   assert.equal(isDev({ DEV_LOGIN: '1' }, new URL('http://localhost:4341/')), true);
   assert.equal(isDev({ DEV_LOGIN: '1' }, new URL('http://127.0.0.1:4341/')), true);

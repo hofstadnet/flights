@@ -55,6 +55,21 @@ test('en ny bruker får en velkomst med «Hvor finner jeg filene?» i stedet for
   await expect(page.locator('#wvis')).toHaveValue('offentlig');
 });
 
+test('en ny bruker uten klubb ser «Bli med» øverst på Klubb, og Oppgaver forklarer forslagene i stedet for et tomt valg', async () => {
+  await go('#/klubb');
+  await expect(page.locator('#view h1')).toHaveText('Alle i Flylogg');
+  await expect(page.locator('#view .crumbs').first()).toContainText('ikke medlem ennå');
+  // Innmeldingen står rett etter tallene, før lister og kart, ikke nederst på siden
+  const order = await page.evaluate(() => [...document.querySelectorAll('#view .kpis, #view section.card > h2')]
+    .map((e) => (e.matches('.kpis') ? 'tall' : e.textContent.trim().split(/\s+/).slice(0, 2).join(' '))).slice(0, 3));
+  expect(order).toEqual(['tall', 'Bli med', 'Lengste turer']);
+
+  await go('#/oppgaver');
+  await expect(page.locator('#sgnone')).toContainText('når du har logget en tur');
+  await expect(page.locator('#sgnone a')).toHaveAttribute('href', '#/logg');
+  await expect(page.locator('#sggo')).toHaveCount(0);
+});
+
 test('importen spør hvem som ser turene, lager vingen fra fila og bruker ikke filnavnet som startsted', async () => {
   await go('#/logg');
   await expect(page.locator('.wherefiles')).toHaveCount(1);

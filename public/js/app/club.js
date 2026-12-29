@@ -304,7 +304,7 @@ function autoDarkLogos() {
 }
 // Toppen av Klubb: logo, navn og opplysninger fra klubbregisteret, med valgene til høyre
 const clubHead = (cl, actions) => `<header class="page-head"><div class="club-id">${clubLogo(cl.club)}
-      <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ''}</div><h1>${esc(cl.club?.name || 'Klubb')}</h1>
+      <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ' · ikke medlem ennå'}</div><h1>${esc(cl.club?.name || 'Alle i Flylogg')}</h1>
         ${cl.club?.reg ? `<div class="muted small">${esc(cl.club.reg.city)}${cl.club.reg.training ? ' · har opplæring' : ''}${cl.club.reg.web ? ` · <a href="${esc(cl.club.reg.web)}" target="_blank" rel="noopener">Nettsiden</a>` : ''}${REG_CLUBS_URL ? ` · <a href="${esc(REG_CLUBS_URL)}" target="_blank" rel="noopener">${esc(REG_CLUBS)}</a>` : ''}</div>` : ''}</div></div>
       <div class="actions">${actions}</div></header>`;
 // Valget mellom delte turer i Flylogg og klubbpilotene fra kilden. Vises bare for den som har hentet klubbpiloter.
@@ -571,6 +571,7 @@ async function pageClub(yearArg) {
       ${kpi('Piloter', num(pilotsN), 'som har fløyet i år')}
       ${kpi('XC totalt', num(season.reduce((s, f) => s + flightKm(f), 0), 0) + ' km', `${nOf(season.filter((f) => flightKm(f) >= 15).length, 'tur', 'turer')} over 15 km`)}
     </section>
+    ${join}
     <section class="card flush"><h2 class="pad">Lengste turer${lastN.d === 365 ? ' siste år' : lastN.d ? ` siste ${lastN.d} dager` : ''}</h2>
       ${lastN.l.length ? `<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Type</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
         ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, fmtDate(f.date))}</td><td>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
@@ -582,7 +583,7 @@ async function pageClub(yearArg) {
         <table class="tbl small">${topSites.slice(0, 4).map(([s, n]) => `<tr><td>${nameLink(siteHrefOf(s), esc(siteName(s)))}</td><td class="r muted">${siteMain(s)?.ele != null ? num(siteMain(s).ele) + ' m' : ''}</td><td class="r">${nOf(n, 'tur', 'turer')}</td></tr>`).join('')}</table>
         <p class="muted small pad2">Oransje: startstedene som ble brukt i ${year}, større jo flere turer. Grå: andre kjente flysteder.</p></section>
     </div>
-    ${join}${clubMembersCard(cl)}
+    ${clubMembersCard(cl)}
     <section class="card"><h2>Sesongens toppliste <span class="muted small">${year}</span></h2>
       <div class="tops">
         ${top('Topp XC', 'xc', (v) => num(v, 1) + ' p', '<p class="muted small">Sum av de 6 beste turene, XContest-poeng.</p>')}

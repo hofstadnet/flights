@@ -132,7 +132,10 @@ async function ensureUser(env, id, name, club) {
 
 /** Brukeren som hører til innloggingen, eller null. Oppretter brukeren første gang. */
 export async function accessUser(req, env) {
-  const email = await accessEmail(req, env);
+  let email = await accessEmail(req, env);
+  // Bare lokalt (wrangler dev uten DEV_LOGIN): testbrukeren i DEV_USER (.dev.vars) går gjennom eieren eller Konto som en
+  // ekte innlogging, så tilgangen og nivået kan prøves med alle tjenestene. Som i src/konto.js, wx og Status.
+  if (!email && env.DEV_USER && localHost(req)) email = String(env.DEV_USER).trim().toLowerCase();
   if (!email) return null;
 
   if (env.OWNER_EMAIL && env.OWNER_ID && email === String(env.OWNER_EMAIL).toLowerCase()) {
@@ -161,6 +164,8 @@ export async function accessUser(req, env) {
   // admin: rollen Admin i Konto. Gir bare det som er merket for Admin i Flylogg (Debrief), ikke eierens administrasjon.
   return row && { ...row, provider: 'Google', admin: k.admin === true };
 }
+
+const localHost = (req) => ['localhost', '127.0.0.1'].includes(new URL(req.url).hostname);
 
 /** Lokal utvikling: testbrukerne og den falske innloggingen finnes bare på localhost med DEV_LOGIN=1. */
 export const isDev = (env, url) => env.DEV_LOGIN === '1' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
