@@ -59,6 +59,9 @@ export async function extSchema(db) {
   await db.prepare(`CREATE INDEX IF NOT EXISTS ext_flights_odd ON ext_flights (owner, date) WHERE ${ODD}`).run();
   // Summene per pilot som JSON. NULL: turene er endret, og summene må regnes ut på nytt.
   await addColumn(db, 'ext_pilots', 'sums TEXT');
+  // 1: turene eller sporene er endret etter at summene ble regnet ut. De gamle summene beholdes og vises til de er regnet
+  // ut på nytt (refreshSums), så et oppslag ikke venter på alle pilotene som får nye spor mens bokmerket henter.
+  await addColumn(db, 'ext_pilots', 'stale INTEGER');
   // Turene per startsted, klasse og måned som JSON (src/clubstats.js). Regnes ut sammen med summene. NULL: ikke regnet ut ennå.
   await addColumn(db, 'ext_pilots', 'months TEXT');
   // copy_of: turen er en kopi av en annen tur (markCopies under). Den beholdes, men er ikke med i lister og tall.
@@ -130,8 +133,9 @@ export async function markAllCopies(db, pause = 500, kv = db) {
 }
 
 // Å telle opp alle klubbturene er for tregt til å gjøres i hvert oppslag. Summene lagres derfor per pilot (ext_pilots.sums
-// og ext_pilot_sites). Alt som endrer turer, setter sums til NULL i samme batch (staleSums), og de pilotene regnes ut på
-// nytt ved neste oppslag.
+// og ext_pilot_sites). Endrede turer og spor setter stale = 1 i samme batch (STALE). Neste oppslag regner dem ut så langt
+// tiden rekker, og cron tar resten. En sammenslåing setter sums til NULL (staleSums): de regnes alltid ut før svaret.
+const STALE = 'UPDATE ext_pilots SET stale = 1 WHERE owner = ?1 AND sums IS NOT NULL AND stale IS NOT 1';
 const staleSums = (db, owner, id) => db.prepare('UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND id = ?2').bind(owner, id);
 // D1 stopper alle oppslag («overloaded») når den får for mye arbeid på ti sekunder. Mange piloter regnes derfor ut i små
 // bolker, med en pause like lang som bolken tok, og en overbelastet database får noen sekunder før neste forsøk. Hver
@@ -144,7 +148,7 @@ export async function* sumBatches(db, owner, ids, { stale = false } = {}) {
   for (let i = 0; i < ids.length; i += SUM_BATCH) {
     const { results } = await patient(() => db.prepare(`SELECT p.id, (SELECT COUNT(*) FROM ext_flights f INDEXED BY ext_flights_pilot_date
         WHERE f.owner = p.owner AND f.pilot_id = p.id) AS n
-      FROM ext_pilots p WHERE p.owner = ?1 AND p.id IN (SELECT value FROM json_each(?2))${stale ? ' AND p.sums IS NULL' : ''}`).bind(owner, JSON.stringify(ids.slice(i, i + SUM_BATCH))).all());
+      FROM ext_pilots p WHERE p.owner = ?1 AND p.id IN (SELECT value FROM json_each(?2))${stale ? ' AND (p.sums IS NULL OR p.stale = 1)' : ''}`).bind(owner, JSON.stringify(ids.slice(i, i + SUM_BATCH))).all());
     let batch = [], n = 0;
     for (const x of results) {
       if (batch.length && n + x.n > SUM_FLIGHTS) { yield JSON.stringify(batch); batch = []; n = 0; }
@@ -168,16 +172,29 @@ export async function patient(fn, pause = 3000) {
 }
 // Når en utregning sist gjorde noe, per eier. Samtidige oppslag venter så lenge den er i gang, og tar over hvis den er
 // avbrutt. Bare tidspunktet deles: et løfte fra en annen forespørsel kan aldri ventes på i Workers.
+// Pilotene uten summer (sums NULL) regnes alltid ut før svaret, først. Pilotene med gamle summer (stale = 1) regnes ut
+// bare så lenge det er tid igjen (budget, ms): resten tar cron, som ikke har noen grense, og de gamle summene vises så lenge.
+// Bare når noen mangler summer, venter oppslaget på en utregning som er i gang. id: bare den ene piloten.
 const working = new Map();
-export async function refreshSums(db, owner) {
-  while (Date.now() - (working.get(owner) || 0) < 5000) await wait(300);
-  try { await doRefresh(db, owner); } finally { working.delete(owner); }
+export async function refreshSums(db, owner, { id = null, budget = Infinity } = {}) {
+  const start = Date.now();
+  const { results } = await patient(() => db.prepare(`SELECT id, sums IS NULL AS none FROM ext_pilots WHERE owner = ?1 AND (?2 IS NULL OR id = ?2)
+    AND (sums IS NULL OR stale = 1) ORDER BY none DESC`).bind(owner, id).all());
+  if (!results.length) return;
+  if (id) return doRefresh(db, owner, results);
+  const none = results.filter((x) => x.none);
+  if (none.length) {
+    while (Date.now() - (working.get(owner) || 0) < 5000) await wait(300);
+    try { await doRefresh(db, owner, none); } finally { working.delete(owner); }
+  }
+  const old = results.filter((x) => !x.none);
+  if (old.length && Date.now() - start < budget) await doRefresh(db, owner, old, start + budget);
 }
-async function doRefresh(db, owner) {
-  const { results } = await patient(() => db.prepare('SELECT id FROM ext_pilots WHERE owner = ? AND sums IS NULL').bind(owner).all());
+async function doRefresh(db, owner, results, until = Infinity) {
   let rest = 0;
   // stale: to sider som åpnes samtidig, regner ellers ut de samme pilotene hver for seg
   for await (const ids of sumBatches(db, owner, results.map((x) => x.id), { stale: true })) {
+    if (Date.now() + rest >= until) break;
     if (rest) await wait(rest);
     const t = Date.now();
     working.set(owner, t);
@@ -192,7 +209,7 @@ async function doRefresh(db, owner) {
           'starts', SUM(f.starts), 'km', SUM(f.km),
           'max_sec', MAX(${SEC_SQL}), 'max_km', MAX(f.km),
           'sites', COUNT(DISTINCT f.takeoff), 'days', COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END))
-        FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL), months = ${MONTHS}
+        FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL), months = ${MONTHS}, stale = NULL
         WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids),
       qualityOf(db, owner, ids),
       gliderOf(db, owner, ids),
@@ -279,7 +296,7 @@ async function fillMonths(db, owner, club = null) {
 }
 // Fra cron, så summene oftest er klare før noen åpner sidene
 export async function refreshAllSums(db) {
-  const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL').all());
+  const { results } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE sums IS NULL OR stale = 1').all());
   for (const x of results) await refreshSums(db, x.owner);
   const { results: old } = await patient(() => db.prepare('SELECT DISTINCT owner FROM ext_pilots WHERE months IS NULL AND merged_into IS NULL AND scope IS NULL').all());
   for (const x of old) await fillMonths(db, x.owner);
@@ -287,7 +304,7 @@ export async function refreshAllSums(db) {
   await fillGliders(db);
 }
 
-const ID = /^fl-\d{1,9}$/;
+const ID = /^fl-\d{1,9}$/, SUMS_BUDGET = 1500;
 const s = (v, n) => (v == null ? null : String(v).slice(0, n));
 const n = (v, lo, hi) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : null);
 const CLS = ['PG', 'SPG', 'PPG', 'PPG-T', 'HG', 'HG2', 'SEIL', 'BALLONG', 'TANDEM', 'ANNET'];
@@ -390,11 +407,11 @@ export async function importExt(db, owner, pilots, flights, scope = null) {
     const res = await db.batch([
       // Turer som flyttes til en annen pilot: også summene til piloten de flyttes fra. CROSS JOIN gjør at bare turene i
       // bolken slås opp. Med JOIN kan databasen velge å lese alle turene for hver av dem.
-      db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND sums IS NOT NULL AND id IN
+      db.prepare(`${STALE} AND id IN
         (SELECT f.pilot_id FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.id = j.key WHERE f.pilot_id IS NOT j.value)`).bind(owner, part),
       ...fl.slice(i, i + 100),
       // updated_at er satt til now bare på turene som er nye eller endret
-      db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND sums IS NOT NULL AND id IN
+      db.prepare(`${STALE} AND id IN
         (SELECT f.pilot_id FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.id = j.key WHERE f.updated_at = ?3)`).bind(owner, part, now),
     ]);
     for (const r of res.slice(1, -1)) changed += (r && (r.meta ? r.meta.changes : r.changes)) || 0;
@@ -468,8 +485,8 @@ export async function estimateSites(env, db, owner, toRegistry) {
 // på knappen. Er det flere enn 150 eldre spor å lese, tas resten i neste kjøring.
 export const sitesJob = async (env, db) => (env.OWNER_ID ? estimateSites(env, db, env.OWNER_ID, true) : null);
 
-// Piloten som har turen: summene regnes ut på nytt
-const staleByTrip = (db, owner, tripId) => db.prepare('UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND id = (SELECT pilot_id FROM ext_flights WHERE owner = ?1 AND id = ?2)').bind(owner, 'fl-' + tripId);
+// Piloten som har turen: summene regnes ut på nytt (STALE)
+const staleByTrip = (db, owner, tripId) => db.prepare(`${STALE} AND id = (SELECT pilot_id FROM ext_flights WHERE owner = ?1 AND id = ?2)`).bind(owner, 'fl-' + tripId);
 
 // track_saved: 0 = mangler, 1 = lagret, -1 = kilden har ikke spor likevel (hentes ikke på nytt)
 export async function saveExtTrack(env, owner, tripId, kml, db = env.DB) {
@@ -538,7 +555,8 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
   // Under flyttingen endres ingenting, heller ikke summene, så kopien blir lik. /ext/times bare leser.
   if (ext.moving && m !== 'GET' && path !== '/ext/times') return h.err(503, MOVING);
   const db = ext.db, main = env.DB;
-  const sums = () => (ext.moving ? null : refreshSums(db, me.id));
+  // Et oppslag bruker høyst 1,5 s på piloter som har fått nye turer eller spor. Resten tar cron.
+  const sums = (id = null) => (ext.moving ? null : refreshSums(db, me.id, { id, budget: SUMS_BUDGET }));
   if (path === '/ext/clubs' && m === 'GET') return h.json({ clubs: await clubList(db, me.id) });
   if (path === '/ext/pilots' && m === 'GET') {
     // ?club=<id>: bare pilotene i én klubb. ?stats=1: også starter, km, lengste tur, startsteder og flydager per pilot,
@@ -558,7 +576,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       COUNT(DISTINCT f.takeoff) AS sites, COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS days`;
     // Uten år og klasse: de lagrede summene. Ellers telles turene i utvalget opp.
     const live = year || cls;
-    if (!live) await sums();
+    if (!live) await sums(ID.test(q.get('id') || '') ? q.get('id') : null);
     const [{ results }, clubs, years] = await Promise.all([!live ? db.prepare(`SELECT p.id, p.ext_id, p.source, p.name, p.hidden, p.linked_user, p.fl_club, p.sums FROM ext_pilots p
       WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL${where}`).bind(...args).all()
       .then((x) => ({ results: x.results.map((p) => ({ ...p, ...JSON.parse(p.sums || '{"n":0}') })).sort((a, b) => b.n - a.n) })) : db.prepare(`SELECT p.id, p.ext_id, p.source, p.name, p.hidden, p.linked_user, p.fl_club, COUNT(f.id) AS n, SUM(f.has_track) AS tracks, SUM(f.track_saved = 1) AS saved, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first, MAX(f.date) AS last,

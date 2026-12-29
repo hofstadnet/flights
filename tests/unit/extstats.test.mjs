@@ -51,7 +51,8 @@ test('ny analyse gjør at summene regnes ut på nytt, og en eldre versjon oversk
   await refreshSums(db, 'eier');
   assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).sec, 0);
   assert.deepEqual(await route('/ext/track-stats', 'PUT', { v: 2, stats: [{ id: '10', s: { dur: 900 } }] }), { saved: 1 });
-  assert.equal(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums, null);
+  // De gamle summene står til de er regnet ut på nytt
+  assert.equal(db.raw.prepare(`SELECT stale FROM ext_pilots WHERE id = 'fl-1'`).get().stale, 1);
   assert.deepEqual(await route('/ext/track-stats', 'PUT', { v: 1, stats: [{ id: '10', s: { dur: 1 } }] }), { saved: 0 });
   await refreshSums(db, 'eier');
   assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).sec, 900);

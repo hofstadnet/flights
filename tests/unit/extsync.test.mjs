@@ -58,7 +58,7 @@ import { importExt } from '../../src/ext.js';
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE ext_pilots (id TEXT NOT NULL, owner TEXT NOT NULL, source TEXT NOT NULL, ext_id TEXT NOT NULL, name TEXT, club TEXT,
-      hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, full_at INTEGER, merged_into TEXT, scope TEXT, fl_club TEXT, sums TEXT, PRIMARY KEY (owner, id));
+      hidden INTEGER DEFAULT 0, linked_user TEXT, first_seen INTEGER, updated_at INTEGER, full_at INTEGER, merged_into TEXT, scope TEXT, fl_club TEXT, sums TEXT, stale INTEGER, PRIMARY KEY (owner, id));
     CREATE TABLE ext_flights (id TEXT NOT NULL, owner TEXT NOT NULL, pilot_id TEXT NOT NULL, date TEXT, time TEXT, data TEXT NOT NULL,
       has_track INTEGER DEFAULT 0, track_saved INTEGER DEFAULT 0, updated_at INTEGER, PRIMARY KEY (owner, id));
     CREATE TABLE ext_blocked (owner TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (owner, id));
@@ -356,7 +356,8 @@ test('summene per pilot følger med når turer og spor kommer til, endres, flytt
   assert.deepEqual(await pilots(), { 1: [2, 1200, 0, 2], 2: [1, 600, 0, 1] });
   assert.deepEqual(await sites(), [['10', 2, 2], ['20', 1, 1]]);
   // Bare piloten med endringer regnes ut på nytt
-  const stale = () => db.raw.prepare('SELECT id FROM ext_pilots WHERE sums IS NULL ORDER BY id').all().map((x) => x.id);
+  // De gamle summene beholdes (stale = 1) til neste oppslag eller cron har regnet dem ut på nytt
+  const stale = () => db.raw.prepare('SELECT id FROM ext_pilots WHERE sums IS NULL OR stale = 1 ORDER BY id').all().map((x) => x.id);
   await importExt(db, 'eier', [p('1'), p('2')], [f('11', '1', '10'), f('12', '1', '20'), f('21', '2', '10', { durationSec: 900 })]);
   assert.deepEqual(stale(), ['fl-2']);
   assert.deepEqual((await pilots())['2'], [1, 900, 0, 1]);
@@ -378,6 +379,32 @@ test('summene per pilot følger med når turer og spor kommer til, endres, flytt
   assert.deepEqual((await get('/ext/days', {})).days, []);
   await extRoutes('/ext/pilots/fl-2', 'DELETE', null, env, null, me, h);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM ext_pilot_sites').get().n, 0);
+});
+
+test('et oppslag venter ikke på piloter som har fått nye spor: de gamle summene vises, og cron regner dem ut', async () => {
+  const db = memD1(), env = { DB: db, TRACKS: { put: async () => {} } };
+  await extSchema(db); await syncSchema(db); await flSchema(db); db.raw.exec('CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT)'); await rawSchema(db);
+  const p = (extId) => ({ extId, name: 'Testpilot ' + extId, flClub: '7' });
+  const f = (tripId, pilotExtId, x = {}) => ({ tripId, pilotExtId, date: '2026-06-01', durationSec: 600, startId: '10', countryId: '160', takeoff: 'Testheia', hasTrack: true, ...x });
+  const get = async (path, q) => extRoutes(path, 'GET', null, env, new URL('https://flylogg.test/api' + path + '?' + new URLSearchParams(q)), me, h);
+  await importExt(db, 'eier', [p('1'), p('2')], [f('11', '1'), f('21', '2')]);
+  const saved = async (q = {}) => Object.fromEntries((await get('/ext/pilots', q)).pilots.map((x) => [x.extId, x.saved]));
+  assert.deepEqual(await saved(), { 1: 0, 2: 0 });
+  await saveExtTrack(env, 'eier', '11', '<coordinates>16,68,1</coordinates>');
+  await saveExtTrack(env, 'eier', '21', '<coordinates>16,68,1</coordinates>');
+  const stale = () => db.raw.prepare('SELECT id FROM ext_pilots WHERE stale = 1 ORDER BY id').all().map((x) => x.id);
+  assert.deepEqual(stale(), ['fl-1', 'fl-2']);
+  // Uten tid igjen står de gamle summene, og ingenting regnes ut
+  await refreshSums(db, 'eier', { budget: 0 });
+  assert.deepEqual(stale(), ['fl-1', 'fl-2']);
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).saved, 0);
+  // Pilotsiden (?id=) regner bare ut den ene piloten
+  assert.deepEqual(await saved({ id: 'fl-1' }), { 1: 1 });
+  assert.deepEqual(stale(), ['fl-2']);
+  // Cron har ingen grense og tar resten
+  await refreshSums(db, 'eier');
+  assert.deepEqual(stale(), []);
+  assert.deepEqual(await saved(), { 1: 1, 2: 1 });
 });
 
 test('en tur som er registrert flere ganger, telles og vises én gang, uten at noe slettes', async () => {

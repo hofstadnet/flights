@@ -118,7 +118,7 @@ export async function saveStats(db, owner, ver, rows, now = Date.now()) {
     SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM ext_flights WHERE owner = ?1 AND id = ?2 AND track_saved = 1)
     ON CONFLICT(owner, id) DO UPDATE SET v = ?3, data = ?4, at = ?5 WHERE ext_track_stats.v <= ?3`).bind(owner, 'fl-' + x.id, ver, JSON.stringify(x.s), now)),
   // Summene til pilotene regnes ut på nytt: flytiden fra sporet og kvalitetsflaggene for sporet er med i dem
-  db.prepare(`UPDATE ext_pilots SET sums = NULL WHERE owner = ?1 AND sums IS NOT NULL AND id IN
+  db.prepare(`UPDATE ext_pilots SET stale = 1 WHERE owner = ?1 AND sums IS NOT NULL AND stale IS NOT 1 AND id IN
     (SELECT f.pilot_id FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.id = j.value)`).bind(owner, JSON.stringify(rows.map((x) => 'fl-' + x.id)))]);
   return res.slice(0, -1).reduce((n, r) => n + Number(r.meta?.changes ?? r.changes ?? 0), 0);
 }
