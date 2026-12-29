@@ -59,7 +59,7 @@ export function trimFit(r) {
   const v = r.verdict;
   const windows = (Array.isArray(v.windows) ? v.windows : []).slice(0, 10).filter((w) => t(w?.from) && t(w?.to) && (w.state === 'yes' || w.state === 'maybe'))
     .map((w) => ({ from: w.from, to: w.to, state: w.state }));
-  const lim = r.limits && typeof r.limits === 'object' ? Object.fromEntries(['WIND_MAX', 'GUST_MAX', 'GUST_HARD', 'RAIN_MM', 'BASE_MARGIN'].map((k) => [k, num(r.limits[k])])) : {};
+  const lim = r.limits && typeof r.limits === 'object' ? Object.fromEntries(['WIND_MAX', 'GUST_MAX', 'GUST_HARD', 'GUST_SPREAD', 'RAIN_MM', 'BASE_MARGIN'].map((k) => [k, num(r.limits[k])])) : {};
   return { generated: t(r.generated), issued: t(r.issued), limits: lim, hours,
     verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows } };
 }

@@ -90,7 +90,7 @@ test('svaret fra Været kontrolleres: ukjente koder, tider og felt faller bort',
   assert.equal(r.hours.length, 2);
   assert.equal(r.hours[1].why, null, 'ukjent grunn');
   assert.equal(r.verdict.windows.length, 1);
-  assert.deepEqual(Object.keys(r.limits).sort(), ['BASE_MARGIN', 'GUST_HARD', 'GUST_MAX', 'RAIN_MM', 'WIND_MAX']);
+  assert.deepEqual(Object.keys(r.limits).sort(), ['BASE_MARGIN', 'GUST_HARD', 'GUST_MAX', 'GUST_SPREAD', 'RAIN_MM', 'WIND_MAX']);
   assert.equal(trimFit(null), null);
   assert.equal(trimFit({ ...FIT, verdict: { state: 'trygt' } }), null);
 });
