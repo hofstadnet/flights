@@ -40,7 +40,8 @@ Serveren:
   serveren 409 med det som er lagret nå, og `merge3` i `store.js` slår sammen: det bare én side endret, vinner, lister
   med id (vinger, startsteder, utstyr) slås sammen per id, og ved samme felt vinner endringen i fanen. Uten hodet vinner
   den siste. PUT og DELETE prøves to ganger til når databasen svarer 503. Er turen slettet et annet sted (serveren svarer
-  404 på turen), lages den ikke på nytt: lagringen feiler med `deleted`, og loggboka sier at turen og sporet er slettet
+  404 på turen, eller lagringen kommer etter en sletting som skjedde mens den pågikk: en tur som fantes, bare
+  oppdateres med `UPDATE`, aldri settes inn på nytt), lages den ikke på nytt: lagringen feiler med `deleted`, og loggboka sier at turen og sporet er slettet
   og tilbyr «Lagre som en ny tur» (uten spor) med det som står i skjemaet. En nettfeil under sjekken gir feilen videre,
   og ingenting lagres. Mangler sporet til en tur som finnes, viser turen det i stedet for å feile
 - lagrer hver tur bare én gang per eier: samme spor (`track.hash`), samme tur hos kilden (`extRef.tripId`) eller
@@ -249,7 +250,8 @@ Navnet kan rettes i gjennomgangen før lagring.
   ikke åpent på nettet). Valget gjelder alle turene i importen, og hver tur kan endres i lista. Alle i Flylogg er
   forhåndsvalgt. Ved første import (ingen egne turer fra før), og når ingen standard er bekreftet ennå, blir valget også
   standarden for nye turer, og kortet sier at andre ser vingen og sporet, også før avgang og etter landing. Valget lagres
-  på serveren før turene: feiler det, lagres ingen turer, og «Lagre» prøver igjen. Uten bekreftet standard lagrer heller
+  på serveren før turene: feiler det, lagres ingen turer, og «Lagre» prøver igjen. «Lagre» tar ett trykk om gangen, og
+  et valg som serveren ikke har bekreftet ennå, regnes ikke som valgt (`Store.LS.confirmed`). Uten bekreftet standard lagrer heller
   ikke bokmerket og kilden av seg selv før valget er tatt.
 - **Turer for andre piloter** (et annet pilotnavn i fila, som en tandempassasjer eller en venns spor) starter som Bare
   meg, fordi den andre piloten ikke har sagt ja til å dele sporet. Valget øverst gjelder egne turer, og turen for den
@@ -271,7 +273,9 @@ Navnet kan rettes i gjennomgangen før lagring.
   uten starttid, men omtrent samme flytid, og som eneste slike tur den dagen), legges sporet til den turen i stedet for å
   bli en ny tur. Notat, «Lærte», vurdering, vind, vinge og gren fra turen beholdes. Synligheten på raden er turens, og
   det som står der når du lagrer, gjelder (velger du Bare meg, gjelder det også sporet). Valget «Lagre som en ny tur» står
-  på raden.
+  på raden. Bokmerket, som lagrer uten gjennomgangen, beholder alltid synligheten turen hadde: bare et valg piloten gjør
+  på raden, endrer den. Navnet fra regnearket (`csvSite`) følger med, så en ny import av samme regneark kjenner igjen
+  turen også etter at den har fått spor.
 - På smal skjerm (under 700 px) blir tabellene i gjennomgangen kort, én tur per kort med navnet på feltet over valget.
   På PC har tabellen sju kolonner, så den får plass på 1366 px.
 - «Hvor finner jeg filene?» under opplastingen forklarer hvor sporene ligger i apper, instrumenter, klokker og
@@ -975,8 +979,12 @@ det vurderes på nytt mot beslutning 0004.
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
-  dine. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen. Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
-  (`#/flysted/fl-<start-id>`) med de samme turene. Er det koblet, går den adressen til flystedet.
+  dine. En klubbtur som også er en tur i Flylogg (samme tur-ID hos kilden), telles én gang. Lista viser 100 om gangen.
+  Høyst de 5 000 nyeste klubbturene hentes. Blir lista kortet ned (`limited` i svaret), sier merknaden over statistikken
+  at eldre klubbturer ikke er med i tallene. Et startsted hos kilden som ikke er koblet til et flysted, har sin egen side
+  (`#/flysted/fl-<start-id>`) med de samme turene. Tallene øverst der (turer, piloter, flytid og lengste tur) gjelder
+  alle turene herfra (`?totals=1`, regnet ut i databasen), og lista heter «De 5 000 nyeste turene herfra» når den er
+  kortet ned. Er det koblet, går den adressen til flystedet.
 - «Hvem» på Flysteder (bare når du har hentet klubbpiloter): Meg, Alle klubbpiloter, én klubb eller én pilot. Adressen
   er `#/flysteder?klubb=<id>`, `?pilot=fl-<id>` eller `?alle=1`. Tallene kommer fra `GET /api/ext/site-stats` (starter,
   eventuelt bare for ett år med `?year=`,

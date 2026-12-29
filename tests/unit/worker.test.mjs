@@ -909,3 +909,33 @@ test('ingen nye tokener her, heller ikke uten utløp', async () => {
   assert.equal((await call(MEDLEM, '/tokens', { method: 'POST', body: { name: 'uten', days: 30 } })).status, 410);
   assert.equal(n(), før);
 });
+
+test('en tur som slettes mens den lagres, lages ikke på nytt', async () => {
+  const put = (rev, body) => call(MEDLEM, '/flights/slettes1', { method: 'PUT', body, headers: rev == null ? {} : { 'X-Versjon': String(rev) } });
+  // Når «slett» er på, slettes turen rett etter at lagringen har lest den
+  const prep = env.DB.prepare.bind(env.DB);
+  let slett = false;
+  env.DB.prepare = (sql) => {
+    const st = prep(sql);
+    if (!/^SELECT f\.owner, f\.visibility/.test(sql)) return st;
+    const bind = st.bind.bind(st);
+    st.bind = (...args) => {
+      const b = bind(...args), first = b.first.bind(b);
+      b.first = async () => { const r = await first(); if (slett) env.DB.raw.prepare('DELETE FROM flights WHERE id = ?').run('slettes1'); return r; };
+      return b;
+    };
+    return st;
+  };
+  try {
+    for (const medVersjon of [true, false]) {
+      slett = false;
+      const a = await put(0, flight('slettes1'));
+      assert.equal(a.status, 200);
+      slett = true;
+      const r = await put(medVersjon ? a.json.rev : null, { ...flight('slettes1'), notes: 'etter' });
+      assert.equal(r.status, 409, String(medVersjon));
+      assert.equal(r.json.current, null);
+      assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM flights WHERE id = ?').get('slettes1').n, 0, 'turen er borte');
+    }
+  } finally { env.DB.prepare = prep; }
+});

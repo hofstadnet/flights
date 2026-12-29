@@ -662,11 +662,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Vario-fil som erstatter et spor fra appen: behold turens id, synlighet, notater og koblingen til appen
     if (c.replaces) {
       const o = c.replaces;
-      // Synligheten er den som står på raden i gjennomgangen (satt fra turen da den ble funnet, se analysen), så et valg
-      // av «Bare meg» i importen alltid gjelder
-      c.f = { ...c.f, id: o.id, visibility: c.f.visibility || o.visibility, notes: o.notes || c.f.notes, lesson: o.lesson || c.f.lesson, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
+      // Turen beholder sin synlighet. Bare et valg piloten har gjort på raden i gjennomgangen (visSet), endrer den, så
+      // en automatisk import (bokmerket) aldri gjør en tur synlig for flere enn før.
+      c.f = { ...c.f, id: o.id, visibility: (c.visSet && c.f.visibility) || o.visibility || c.f.visibility, notes: o.notes || c.f.notes, lesson: o.lesson || c.f.lesson, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
         wingId: c.f.wingId || o.wingId, appRef: o.appRef || c.f.appRef, extRef: o.extRef || c.f.extRef, replacedTrack: o.track ? { file: o.track.file, path: o.track.path } : null,
-        wind: o.wind || c.f.wind, windFrom: o.windFrom ?? c.f.windFrom ?? null, windMs: o.windMs ?? c.f.windMs ?? null, hike: o.hike || c.f.hike, createdAt: o.createdAt || c.f.createdAt };
+        wind: o.wind || c.f.wind, windFrom: o.windFrom ?? c.f.windFrom ?? null, windMs: o.windMs ?? c.f.windMs ?? null, hike: o.hike || c.f.hike, createdAt: o.createdAt || c.f.createdAt,
+        ...(o.csvSite ? { csvSite: o.csvSite } : {}) };
       // Turen var ført for hånd: gren og vinge er pilotens valg. Startstedet fra sporet vinner, ellers det som var ført.
       if (c.replaces === c.attach) {
         Object.assign(c.f, { category: o.category || c.f.category, wingId: o.wingId || c.f.wingId, updatedAt: Date.now() });
@@ -899,7 +900,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
   const visBadge = (f) => `<span class="badge vis vis-${esc(f.visibility)}" title="Synlig for: ${esc(VIS_TEXT[f.visibility] || f.visibility)}"><span aria-hidden="true">${VIS_ICON[f.visibility] || ''}</span> <span class="vis-t">${esc(VIS_TEXT[f.visibility] || f.visibility)}</span></span>`;
   const defaultVis = () => (Store.LS.get('prefs', {}).visibility) || 'offentlig';
   // Har brukeren valgt hvem som skal se nye turer? Lagrede turer endres aldri av dette valget.
-  const visChosen = () => !!Store.LS.get('prefs', {}).visibility;
+  // Et valg som ennå ikke er bekreftet av serveren, regnes ikke som valgt.
+  const visChosen = () => !!Store.LS.get('prefs', {}).visibility && Store.LS.confirmed('prefs');
   // Før noe lagres av seg selv for en ny bruker (ingen egne turer og ikke valgt ennå), spørres det én gang i box.
   // Valget blir standarden for nye turer.
   async function firstVisChoice(box) {
@@ -1650,6 +1652,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       csvErrors = r.rows.filter((x) => x.error);
       csvInfo = { name: file.name, unknown: r.unknown, cut: r.cut, header: r.header };
       const mine = (await Store.allFlights()).filter(isMine), existing = mine.filter((f) => !f.track);
+      // Rader fra regnearket som senere har fått et spor (csvSite beholdes, se saveCandidate). Flytida er da sporets.
+      const csvTracked = mine.filter((f) => f.track && f.csvSite);
       // Turer med spor har ofte en annen flytid enn den som er ført i regnearket: samme dag og start innen en halvtime holder
       const withTrack = mine.filter((f) => f.track && f.start);
       const siteOf = (name) => { const k = nkey(name); return k ? (LAUNCHES.find((x) => nkey(x.siteName) === k) || {}).site || '' : ''; };
@@ -1661,7 +1665,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       csvDupe = (x) => {
         const k = nkey(x.site), to = csvSites.get(k) || '';
         return existing.some((f) => f.date === x.date && (f.duration || 0) === x.minutes * 60 && (f.starts || 1) === x.starts
-          && ((to && f.siteId === to) || [f.csvSite, f.launchName, f.siteId ? siteName(f.siteId) : ''].some((n) => (n && nkey(n) === k) || (!x.site && /^(annet|ukjent)/i.test(n || '')))));
+          && ((to && f.siteId === to) || [f.csvSite, f.launchName, f.siteId ? siteName(f.siteId) : ''].some((n) => (n && nkey(n) === k) || (!x.site && /^(annet|ukjent)/i.test(n || '')))))
+          || (!!k && csvTracked.some((f) => f.date === x.date && (f.starts || 1) === x.starts && nkey(f.csvSite) === k));
       };
       csvRows = r.rows.filter((x) => !x.error).map((x) => {
         if (x.site && !csvSites.has(nkey(x.site))) csvSites.set(nkey(x.site), siteOf(x.site));
@@ -1770,7 +1775,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       location.hash = '#/turer';
     }
 
-    let cands = [], skipped = [], errors = [], warnings = [], newSites = [], shown = 60, filter = 'alle', detail = false;
+    let savingAll = false, cands = [], skipped = [], errors = [], warnings = [], newSites = [], shown = 60, filter = 'alle', detail = false;
     // Slippsonen og hjelpen skjules mens en import gjennomgås, og «Velg andre filer» tar fram filvelgeren igjen
     const intro = (on) => { $('#upintro').hidden = !on; };
     const toReview = () => { const t = $('#review')?.getBoundingClientRect().top; if (t != null && (t < 0 || t > innerHeight * 0.4)) $('#review').scrollIntoView({ block: 'start' }); };
@@ -2106,6 +2111,12 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       });
       $('#clearrev').onclick = () => { cands = []; errors = []; skipped = []; newSites = []; loadSites(); renderReview(); };
       $('#saveAll').onclick = async () => {
+        // Ett trykk om gangen: et nytt trykk mens valget eller turene lagres, gjør ingenting
+        if (savingAll) return;
+        savingAll = true; $('#saveAll').disabled = true;
+        try { await saveAll(); } finally { savingAll = false; const b = $('#saveAll'); if (b) b.disabled = false; }
+      };
+      async function saveAll() {
         const toSave = cands.filter((c) => c.sel);
         // Vingenavn fra filene blir vinger under Utstyr, med mindre brukeren har sagt at navnet ikke er en vinge
         const created = unmatchedWings().filter((w) => uwPick(w) === '__new').map((w) => { const t = wingFromFiles(w); w.list.forEach((c) => { c.f.wingId = t.id; }); return t; });
@@ -2137,7 +2148,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         leaveGuard = null;
         // Én tur: åpne den med loggboka framme, så vind, vurdering og notat kan føres mens turen er fersk
         if (toSave.length === 1 && !dupes && !failed.length) { askHow = toSave[0].f.id; location.hash = '#/tur/' + toSave[0].f.id; } else location.hash = '#/turer';
-      };
+      }
     }
   }
 
@@ -3048,10 +3059,10 @@ Promise.all([Store.ready, Src.ready]).then(function () {
       if (!f.track) {
         const sec = parseDur(d.dur);
         if (sec == null) { $('#lbmsg').textContent = 'Skriv flytid som t:mm, f.eks. 1:25.'; return; }
-        f.date = d.date; f.duration = sec; f.starts = Math.max(1, +d.starts || 1);
         // Starttiden vises og føres i norsk tid, uansett hvilken tidssone nettleseren står i. Uendret dato og klokkeslett
-        // beholder tidspunktet som det var (også sekundene).
+        // beholder tidspunktet som det var (også sekundene). Sammenlignes før datoen på turen endres.
         const sameTime = f.start && d.date === f.date && d.startTime === timeText(f.start);
+        f.date = d.date; f.duration = sec; f.starts = Math.max(1, +d.starts || 1);
         f.start = sameTime ? f.start : d.startTime ? CsvLog.osloTime(d.date, d.startTime) : null;
       }
       const before = { siteId: f.siteId };
@@ -6337,7 +6348,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     if (stale()) return;
     if (place && siteMain(place.id)) { location.replace('#/flysted/' + encodeURIComponent(place.id) + (location.hash.includes('?') ? '?' + location.hash.split('?')[1] : '')); return; }
     const ids = place ? place.starts.map((s) => s.startId).slice(0, 20) : [startId];
-    const { flights } = await Store.ext.flights({ start: ids.join(','), all: '1', limit: 5000 }).catch(() => ({ flights: [] }));
+    const { flights, totals, limited } = await Store.ext.flights({ start: ids.join(','), all: '1', limit: 5000, totals: '1' }).catch(() => ({ flights: [] }));
     if (stale()) return;
     // Uten turer herfra: navnet fra registeret hos kilden
     const fs0 = flights.length ? null : await Store.flSites.byStart([startId]).then((r) => r.sites?.[0] || null).catch(() => null);
@@ -6347,15 +6358,17 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Uten sted: vårt navn med kommunen dempet, og navnet hos kilden under når det er et annet
     const areaHtml = place ? Places.area(place) : startArea(raw) ? ` <span class="muted place-area">· ${esc(startArea(raw))}</span>` : '';
     const rawHtml = !place && raw && raw !== name ? `<div class="muted small" id="srcname">Hos ${EXT_NAME}: ${esc(raw)}</div>` : '';
-    const pilots = new Set(flights.map((f) => f.pilotId)).size, sec = flights.reduce((a, f) => a + (f.durationSec || 0), 0);
-    const best = flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
+    // Tallene gjelder alle turene herfra (totals fra serveren). Lista har bare de nyeste.
+    const pilots = totals ? totals.pilots : new Set(flights.map((f) => f.pilotId)).size, sec = totals ? totals.sec : flights.reduce((a, f) => a + (f.durationSec || 0), 0);
+    const best = totals ? (totals.best && { distanceKm: totals.best.km, pilot: totals.best.pilot })
+      : flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
     view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
         <h1>${esc(name)}${areaHtml}</h1>${rawHtml}<div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. Klubbturene er bare synlige for deg.</div></div>
         <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
-      <section class="kpis">${kpi('Turer', num(flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
+      <section class="kpis">${kpi('Turer', num(totals ? totals.flights : flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
         ${kpi('Lengste', best?.distanceKm ? num(best.distanceKm, 1) + ' km' : '–', best?.distanceKm ? esc(best.pilot || '') : '')}</section>
       <div id="stdirs"></div>
-      <section class="card flush"><div class="card-head pad"><h2>Alle turene herfra</h2><span class="sp"></span><span class="muted small">nyeste først</span></div><div id="xstrows"></div></section>
+      <section class="card flush"><div class="card-head pad"><h2>${limited ? `De ${num(limited)} nyeste turene herfra` : 'Alle turene herfra'}</h2><span class="sp"></span><span class="muted small">nyeste først</span></div><div id="xstrows"></div></section>
       ${Places.sourceCard(place, EXT_NAME)}
       <div id="sttext"></div>`;
     extStartTable($('#xstrows'), flights);
@@ -6489,7 +6502,7 @@ Promise.all([Store.ready, Src.ready]).then(function () {
     // Klubbturene fra startstedene hos kilden som er koblet til flystedet: alle piloter, lagt inn i statistikken og lista
     if (flIds.length) {
       const stale = pageToken();
-      Store.ext.flights({ start: flIds.slice(0, 20).join(','), all: '1', limit: 5000 }).then(({ flights }) => {
+      Store.ext.flights({ start: flIds.slice(0, 20).join(','), all: '1', limit: 5000 }).then(({ flights, limited }) => {
         if (stale() || !$('#stkpis')) return;
         const known = new Set(l.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
         const club = (flights || []).filter((x) => /^\d{1,9}$/.test(String(x.tripId || '')) && !known.has(String(x.tripId))).map((x) => ({
@@ -6498,7 +6511,8 @@ Promise.all([Store.ready, Src.ready]).then(function () {
         if (!club.length) return;
         const at = (f) => f.date + ' ' + when(f);
         all = [...l, ...club].sort((a, b) => at(b).localeCompare(at(a)));
-        $('#stnote').textContent = `Dine turer, turene andre har delt med deg, og ${num(club.length)} klubbturer fra ${EXT_NAME}. Klubbturene ser bare du.`;
+        // Kortet ned til de nyeste: sagt rett ut, så tallene ikke leses som alle turene herfra
+        $('#stnote').textContent = `Dine turer, turene andre har delt med deg, og ${limited ? `de ${num(club.length)} nyeste klubbturene` : `${num(club.length)} klubbturer`} fra ${EXT_NAME}.${limited ? ' Eldre klubbturer er ikke med i tallene.' : ''} Klubbturene ser bare du.`;
         drawStat();
       }).catch(() => {});
     }

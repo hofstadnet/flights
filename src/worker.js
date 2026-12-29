@@ -499,12 +499,16 @@ async function api(req, env, url) {
       if (!row) { const d = await dupe(); if (d) return dupeAnswer(d); }
       const rev = Math.max(Date.now(), cur + 1);
       const keep = (n, col) => `CASE WHEN ?${n} IS NULL OR EXISTS (SELECT 1 FROM flights g WHERE g.owner = ?2 AND g.${col} = ?${n} AND g.id <> ?1) THEN NULL ELSE ?${n} END`;
-      // Betingelsen i WHERE gjør at to lagringer som kommer samtidig, ikke begge vinner
+      // Betingelsen i WHERE gjør at to lagringer som kommer samtidig, ikke begge vinner. En tur som fantes da den ble lest,
+      // oppdateres bare (UPDATE), så en sletting som kommer imellom, aldri gjør at turen lages på nytt (svaret blir 409
+      // uten tur, og nettleseren melder at den er slettet). Bare en tur som ikke fantes, kan settes inn.
+      const set = `date = ?3, visibility = ?4, data = ?5, updated_at = ?6, track_hash = ${keep(8, 'track_hash')}, fl_trip = ${keep(9, 'fl_trip')}, pg_id = ${keep(10, 'pg_id')}`;
+      const cond = '(?7 IS NULL OR COALESCE(flights.updated_at, 0) = ?7)';
       let res;
       try {
-        res = await env.DB.prepare(`INSERT INTO flights (id, owner, date, visibility, data, updated_at, track_hash, fl_trip, pg_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9, ?10)
-          ON CONFLICT(id) DO UPDATE SET date = ?3, visibility = ?4, data = ?5, updated_at = ?6, track_hash = ${keep(8, 'track_hash')}, fl_trip = ${keep(9, 'fl_trip')}, pg_id = ${keep(10, 'pg_id')}
-          WHERE flights.owner = ?2 AND (?7 IS NULL OR COALESCE(flights.updated_at, 0) = ?7)`)
+        res = await env.DB.prepare(row ? `UPDATE flights SET ${set} WHERE flights.id = ?1 AND flights.owner = ?2 AND ${cond}`
+          : `INSERT INTO flights (id, owner, date, visibility, data, updated_at, track_hash, fl_trip, pg_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9, ?10)
+          ON CONFLICT(id) DO UPDATE SET ${set} WHERE flights.owner = ?2 AND ${cond}`)
           .bind(id, me.id, f.date, f.visibility, JSON.stringify(f), rev, base == null ? null : cur, ...keys).run();
       } catch (e) {
         // To nye turer med samme nøkkel samtidig: den unike indeksen stopper den siste
