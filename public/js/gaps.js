@@ -1,5 +1,5 @@
-// Hull i egen logg (Turer › Hull i loggen, #/turer/hull): turer uten spor, vinge, startsted eller klokkeslett, og tall
-// som ikke henger sammen (dato mot starttid, dato fram i tid, urimelig flytid, tall serveren ikke lagret).
+// Hull i egen logg (Turer › Hull i loggen, #/turer/hull): det som gjør tellingen feil, altså turer uten vinge eller
+// startsted, spor uten klokkeslett, og tall som ikke henger sammen (dato mot starttid, dato fram i tid, urimelig flytid, tall serveren ikke lagret).
 // Turene endres aldri av seg selv: hvert hull kan ha et forslag (patch) som piloten godtar, og det som ikke er en feil,
 // merkes som greit (gapsOk på turen, bare eieren ser det). Egen fil, så den kan testes uten resten av appen
 // (tests/unit/gaps.test.mjs).
@@ -7,7 +7,7 @@
   'use strict';
 
   // Gruppene i utvalget, i den rekkefølgen de vises. Hvert hull har sin egen nøkkel, så «greit» gjelder bare det.
-  const GROUPS = { spor: 'Spor', vinge: 'Vinge', startsted: 'Startsted', klokkeslett: 'Klokkeslett', tall: 'Tall som ikke stemmer' };
+  const GROUPS = { vinge: 'Vinge', startsted: 'Startsted', klokkeslett: 'Klokkeslett', tall: 'Tall som ikke stemmer' };
   const KEYS = { spor: 'spor', vinge: 'vinge', startsted: 'startsted', klokkeslett: 'klokkeslett', dato: 'tall', framtid: 'tall', flytid: 'tall', grenser: 'tall' };
   const MAX_SEC = 12 * 3600; // en tur over 12 timer er nesten alltid et spor som sto på etter landing, eller en skrivefeil
   const NEAR_DAYS = 60; // vingen fra en annen tur foreslås bare når den turen er innen to måneder
@@ -24,10 +24,11 @@
   function find(f, ctx) {
     const out = [];
     const add = (key, text, fix) => out.push({ key, group: KEYS[key], text, ...(fix ? { fix } : {}) });
-    if (!f.track) add('spor', 'Uten spor. Lastes sporfila opp, kobles den til turen.');
+    // Manglende spor er ikke et hull: turer uten spor teller i antall turer og flytid, og turene med spor er grunnlaget
+    // for analysene. Sporet kan lastes opp på selve turen.
 
     if (!f.wingId) {
-      let w = f.gliderInFile ? ctx.wingByText(f.gliderInFile) : null, why = w ? `fra «${f.gliderInFile}» i fila` : '';
+      let w = f.gliderInFile ? ctx.wingByText(f.gliderInFile) : null, why = w ? (w.name.toLowerCase() === f.gliderInFile.trim().toLowerCase() ? 'samme navn' : `fra «${f.gliderInFile}» i fila`) : '';
       if (!w) {
         // Vingen fra den nærmeste egne turen i tid med samme gren
         let best = null, bd = Infinity;
@@ -38,7 +39,7 @@
         }
         if (best && bd <= NEAR_DAYS * DAY) { w = { id: best.wingId, name: ctx.wingName(best.wingId) }; why = bd ? `som du fløy ${fmt(best.date)}` : 'som du fløy samme dag'; }
       }
-      add('vinge', 'Mangler vinge.', w ? { label: `${w.name} (${why})`, patch: { wingId: w.id } } : null);
+      add('vinge', f.gliderInFile ? `Vingen «${f.gliderInFile}» er ikke koblet til en vinge under Utstyr.` : 'Mangler vinge.', w ? { label: `${w.name} (${why})`, patch: { wingId: w.id } } : null);
     }
 
     if (!f.siteId) {
@@ -54,7 +55,9 @@
       add('startsted', 'Mangler startsted.', s ? { label: `${s.name} (${why})`, patch: { siteId: s.id, launchName: s.name } } : null);
     }
 
-    if (!f.start) add('klokkeslett', 'Mangler klokkeslett for starten.');
+    // En tur ført for hånd er komplett med bare dagen (ofte flere starter i én føring), så klokkeslettet mangler bare når
+    // turen har spor uten tid.
+    if (!f.start) { if (f.track) add('klokkeslett', 'Sporet har ikke klokkeslett for starten. Åpne turen for å føre det.'); }
     else {
       const d = ctx.osloDate(f.start);
       if (d !== f.date) add('dato', `Datoen er ${fmt(f.date)}, men starttida er ${fmt(d)} i norsk tid.`, { label: `Sett datoen til ${fmt(d)}`, patch: { date: d } });
@@ -74,7 +77,7 @@
     for (const k of keys) if (k in KEYS) { if (undo) s.delete(k); else s.add(k); }
     return [...s].sort();
   }
-  /** Antallet turer med åpne hull i hver gruppe, og i alt: { total, spor: n, … }. */
+  /** Antallet turer med åpne hull i hver gruppe, og i alt: { total, vinge: n, … }. */
   function count(list, ctx) {
     const out = { total: 0, ...Object.fromEntries(Object.keys(GROUPS).map((g) => [g, 0])) };
     for (const f of list) {

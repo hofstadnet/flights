@@ -9,7 +9,7 @@ import { AS_NOTE, SAT_LABEL, TOPO_LABEL, VIZ_OPTS_BTN, airspaceFor, airspaceLaye
 import { EXT_NAME, wxStationLink } from './links.js';
 import { CAPPED, summarize } from './import.js';
 import { cleanup, keepFocus, pageToken, route } from './router.js';
-import { VIS_TEXT, catBadge, dayHrefOf, flightTitle, hikeBadge, isMine, isOwner, missingLog, nameLink, press, visBadge } from './common.js';
+import { VIS_TEXT, catBadge, dayHrefOf, flightTitle, hikeBadge, isMine, isOwner, nameLink, press, visBadge } from './common.js';
 import { realFlight, rememberAirMany } from './overview.js';
 import { extStartHref } from './club.js';
 import { ownOf, siteLink } from './takeoffs.js';
@@ -903,7 +903,7 @@ function logTop(f) {
   if (f.ext || !isOwner(f)) return '';
   const wing = wingById(f.wingId), saved = savedFlight === f.id, ask = appState.askHow === f.id;
   savedFlight = null; appState.askHow = null;
-  const notes = String(f.notes || '').trim(), lesson = String(f.lesson || '').trim(), miss = missingLog(f);
+  const notes = String(f.notes || '').trim(), lesson = String(f.lesson || '').trim();
   return `<details class="logtop" id="logtop"${ask ? ' open' : ''}><summary class="card logsum"><span class="sr">Loggbok</span>
       <span><b>Vinge</b>${wingLink(esc(wing ? wing.name : f.gliderInFile || 'Ikke valgt'), wing?.model, { vinge: wing?.id })}</span>
       <span><b>Startsted</b>${esc(f.siteId ? siteName(f.siteId) : startLabel(f.launchName) || 'Ukjent')}</span>
@@ -911,7 +911,6 @@ function logTop(f) {
       ${+f.rating ? `<span><b>Vurdering</b>${'★'.repeat(+f.rating)}</span>` : ''}${f.incident ? `<span><b>Hendelse</b>${esc(f.incident)}</span>` : ''}
       <span class="ls-notes"><b>Notat</b>${notes ? esc(notes.length > 160 ? notes.slice(0, 160) + '…' : notes) : '<i class="muted">Ingen notat ennå</i>'}</span>
       ${lesson ? `<span class="ls-notes"><b>Lærte</b>${esc(lesson.length > 160 ? lesson.slice(0, 160) + '…' : lesson)}</span>` : ''}
-      ${miss.length ? `<span class="ls-miss"><b>Mangler</b>${esc(miss.join(', '))}</span>` : ''}
       <span class="ls-edit">${saved ? '<span class="saved" role="status">✓ Lagret</span>' : ''}<span class="btn sm">✎ Endre loggboka</span></span>
     </summary>${logbookCard(f, ask)}</details>${nextIncomplete(f)}`;
 }
@@ -931,7 +930,7 @@ function logbookCard(f, ask = false) {
   const sites = [['', 'Annet / ukjent'], ...SITE_IDS.map((id) => [id, siteName(id)])];
   const wl = [['', '–'], ...wings().filter((w) => w.active || w.id === f.wingId || ownOf(w) !== 'egen').map((w) => [w.id, `${w.name} (${w.category})`])];
   return `<section class="card"><div class="card-head"><h2>${ask ? 'Hvordan var turen?' : 'Loggbok'}</h2><span class="sp"></span>
-      <span class="muted small">${ask ? 'Turen er lagret. Før vind, vurdering, notat og hva du lærte mens du husker det.' : ''}${!f.track && missingLog(f).length ? `<span class="ls-miss">Mangler ${esc(missingLog(f).join(', '))}</span> · ` : ''}${f.updatedAt ? 'Sist endret ' + fmtDate(new Date(f.updatedAt).toISOString().slice(0, 10)) + ' ' + timeText(f.updatedAt) : ''}</span></div>
+      <span class="muted small">${ask ? 'Turen er lagret. Før vind, vurdering, notat og hva du lærte mens du husker det.' : ''}${f.updatedAt ? 'Sist endret ' + fmtDate(new Date(f.updatedAt).toISOString().slice(0, 10)) + ' ' + timeText(f.updatedAt) : ''}</span></div>
     <form class="fgrid" id="lb">
       <h3 class="wide fsec">Turen</h3>
       ${manual ? `
