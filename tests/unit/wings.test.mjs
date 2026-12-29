@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { matchGlider, parseRegister, parseChecked, modelById, tokens } from '../../src/wings.js';
-import { extSchema, refreshSums, extRoutes, wingMatches } from '../../src/ext.js';
+import { extSchema, refreshSums, extRoutes, wingMatches, fillGliders } from '../../src/ext.js';
 import { syncSchema } from '../../src/extsync.js';
 
 const id = (t, fix) => matchGlider(t, fix).id;
@@ -102,6 +102,8 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   add('eier', 'fl-3', '2026-07-01', 'Ozone Zeolite 2', 1800, 20);
   add('annen', 'fl-4', '2026-07-01', 'Ozone Zeolite 2', 1800, 20);
   await refreshSums(db, 'eier');
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 0, 'vingene regnes ikke ut i refreshSums');
+  await fillGliders(db);
   const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g);
   // [turer, sekunder, lengste km, siste, første, sum km, lengste flytid, lengste tur]
   assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100', { 2026: [1, 3600] }, 'fl-100', 'fl-100', null, null, null, null, 0, null, 0, 0]);
@@ -172,6 +174,8 @@ test('rekordene per vinge: høyest og raskest bare fra brukbare spor, og bare pi
   add('fl-1', 'Ozone Zeolite 2', 0); // uten spor: bare antall og tid
   add('fl-2', 'Ozone Zeolite 2', 20, ok(3000, 20, 3600));
   await refreshSums(db, 'eier');
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 0, 'vingene regnes ikke ut i refreshSums');
+  await fillGliders(db);
   const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g)['ozone zeolite 2'];
   assert.deepEqual(g.slice(11), [2400, 'fl-' + high, 40, 'fl-' + fast, 4, { 36: 480, 44: 240 }, 4, 8]);
   assert.equal(g[0], 6);
