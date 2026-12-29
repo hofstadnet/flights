@@ -279,6 +279,7 @@ async function pageSite(id) {
   siteNow(m, pageToken());
   stFit = null;
   if (!m.custom) siteFit(id, pageToken());
+  else if ($('#stfit')) $('#stfit').innerHTML = '<p class="small muted st-fit-none">«Kan det passe nå?» finnes bare for flystedene i registeret, der Været kjenner startretningene.</p>';
   // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
   const flIds = [...new Set([...Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k), ...(place?.starts || []).map((s) => s.startId)])];
   placeDirs(place, pageToken());
@@ -512,7 +513,7 @@ async function siteFit(id, stale) {
 function drawFit() {
   const el = $('#stfit');
   if (!el || !stFit) return;
-  el.innerHTML = SiteFit.html(stFit, { dirs: stFlown?.dirs || null, wxHref: WX_BASE + 'flyvaer.html', wxTarget: WX_TGT });
+  el.innerHTML = SiteFit.html(stFit, { dirs: stFlown?.dirs || null, wxHref: WX_BASE + 'flyvaer', wxTarget: WX_TGT });
 }
 
 // Luftrommet over starten som en høydeprofil: start, landing og grensen for nærmeste luftrom over, fra den felles
