@@ -1405,6 +1405,9 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   Rett under nøkkeltallene står «Siste turer»: en tabell uten kart med de nyeste turene i klubben først (dato og
   klokkeslett, pilot, startsted, klasse, km og tid), 20 om gangen med «Vis flere», og når klubben sist ble hentet med
   bokmerket (`lastRun` fra `GET /api/ext/clubs`). Turene er de samme som resten av siden bruker, så ingenting nytt hentes.
+  Tida er samlet når en føring har flere starter («3 t 30 min / 10 starter», også på turen), og en tur uten startsted
+  sier «Startsted ikke oppgitt». Startsteder som bare er tekst i klubblista hos kilden (uten lenke til registeret der,
+  vanlig i utlandet), får navnet uten startsted-ID (`plainStart` i `src/extsync.js`), og raden tas med i rådataene.
 - Navn i listene lenker videre: en pilot til pilotsiden (`#/piloter/<bruker>`, eller `#/klubbpiloter/fl-<id>` for en
   klubbpilot), og et startsted til flystedet (`#/flysted/<id>`). Det gjelder klubbsiden (turtabellene, topplistene,
   medlemmene og startstedene under kartet) og dagsvisningen. Et startsted hos kilden lenker bare når det er koblet til
