@@ -122,6 +122,13 @@ export const PATTERNS = {
     { t: 'seg', z: 0, w: 0.28, p: [[0.28, -0.02], [0.6, 1.02]], s: 'tb' },
     { t: 'box', z: 2, a: [0.7, 0.79], v: [-0.01, 1.01], s: 'tb' },
   ],
+  // Phi Allegro X-Alps / Allegro light: tre skrå, knekte felt på hver halvdel bak framkanten, størst innerst. Speilet.
+  // Etter fargetegningen fra Phi.
+  phiknee: [
+    { t: 'poly', z: 1, p: [[0.51, 0.12], [0.66, 0.12], [0.62, 0.3], [0.58, 0.56], [0.49, 0.56]] },
+    { t: 'poly', z: 1, p: [[0.67, 0.16], [0.8, 0.16], [0.77, 0.34], [0.74, 0.56], [0.66, 0.56]] },
+    { t: 'poly', z: 1, p: [[0.83, 0.22], [0.93, 0.22], [0.89, 0.42], [0.87, 0.64], [0.81, 0.64]] },
+  ],
   // Phi Maestro 2 og 3: tre flagg fra framkanten på hver side, bredest innerst, med buet nedre kant
   flags: [
     { t: 'poly', z: 1, p: [[0.5, 0], [0.59, 0], [0.59, 0.16], [0.56, 0.24], [0.5, 0.3]] },
@@ -162,6 +169,17 @@ export const SHAPES = {
       { n: 'orange/petrol', c: ['#FF6A00', '#1494DC'], u: '#1494DC' },
       { n: 'lilak/petrol', c: ['#C716A8', '#FFFFFF'], u: '#1494DC' },
       { n: 'white/lilak', c: ['#F4F4F4', '#C716A8'], u: '#C716A8' },
+    ],
+  },
+  'phi.allegro-xalps': {
+    cells: 72, def: '21', design: 'phiknee', src: 'https://phi-air.com/project/allegro_x-alps/ (heter nå Allegro light, samme side og mål; fargene fra fargetegningen for X-Alps, 29.12.2026)',
+    sizes: { 17: [20.4, 11.09, 8.81, 2.29, 6.78, 0.51], 19: [22.11, 11.55, 9.14, 2.39, 6.96, 0.53], 20: [23.85, 12, 9.49, 2.48, 7.23, 0.55],
+      21: [25.02, 12.29, 9.73, 2.54, 7.4, 0.56], 22: [26.23, 12.58, 9.96, 2.6, 7.58, 0.58], 24: [28.62, 13.14, 10.4, 2.72, 7.92, 0.6] },
+    colors: [
+      { n: 'white/blue', c: ['#FFFFFF', '#0B3FA0'], u: '#FFFFFF' },
+      { n: 'orange/black', c: ['#FF6A00', '#111111'], u: '#FF6A00' },
+      { n: 'purple/lime', c: ['#841C9C', '#C3E36A'], u: '#841C9C' },
+      { n: 'lime/black', c: ['#C3E36A', '#111111'], u: '#C3E36A' },
     ],
   },
   'phi.maestro-2': {
