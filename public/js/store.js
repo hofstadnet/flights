@@ -309,7 +309,7 @@
       },
     },
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
-      byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), stats: () => call('GET', '/flsites/stats'),
+      byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), box: (b, z) => call('GET', `/flsites?bbox=${b.map((v) => v.toFixed(3)).join(',')}&z=${z}`), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),
       suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
     // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning

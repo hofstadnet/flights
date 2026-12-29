@@ -195,6 +195,36 @@ async function suggestionRoutes(path, m, req, env, url, h) {
   return null;
 }
 
+// Startstedene i et utsnitt av kartet (Kart i Flylogg): bare det som vises. Er det flere enn BOX_MAX, slås de sammen i
+// ruter på omtrent 56 skjermpunkter ved zoomnivået z, med antall og snittposisjon. En rute med én start gis som starten.
+// Navnet er vårt (godkjent sted, ellers disp), med kommunen. Ingen beskrivelse eller detaljer.
+export const BOX_MAX = 400;
+export async function sitesInBox(db, [s, w, n, e], z) {
+  const where = 'f.lat BETWEEN ?1 AND ?2 AND f.lon BETWEEN ?3 AND ?4';
+  const one = `SELECT f.key, f.start_id, f.country_id, COALESCE(p.name, f.disp, f.name) AS name, f.municipality, f.lat, f.lon, f.ele
+    FROM fl_sites f LEFT JOIN place_starts ps ON ps.start_id = f.start_id LEFT JOIN places p ON p.id = ps.place_id`;
+  const row = (r) => ({ key: r.key, startId: r.start_id, countryId: r.country_id, name: r.name, muni: r.municipality || null, lat: r.lat, lon: r.lon, ele: r.ele });
+  const { n: count } = await db.prepare(`SELECT COUNT(*) AS n FROM fl_sites f WHERE ${where}`).bind(s, n, w, e).first();
+  if (count <= BOX_MAX) {
+    const { results } = await db.prepare(`${one} WHERE ${where} LIMIT ${BOX_MAX}`).bind(s, n, w, e).all();
+    return { total: count, sites: results.map(row), clusters: [] };
+  }
+  // Rutestørrelsen i grader: 56 punkter av 256 · 2^z for hele jorda. Breddegraden krympes med cos for midten av utsnittet.
+  const cw = (56 * 360) / (256 * 2 ** z), ch = cw * Math.max(0.2, Math.cos((((s + n) / 2) * Math.PI) / 180));
+  const { results } = await db.prepare(`SELECT CAST((f.lat + 90) / ?5 AS INTEGER) AS cy, CAST((f.lon + 180) / ?6 AS INTEGER) AS cx, COUNT(*) AS n,
+    AVG(f.lat) AS lat, AVG(f.lon) AS lon, MIN(f.lat) AS s, MAX(f.lat) AS n2, MIN(f.lon) AS w, MAX(f.lon) AS e, MIN(f.key) AS key
+    FROM fl_sites f WHERE ${where} GROUP BY cy, cx`).bind(s, n, w, e, ch, cw).all();
+  const singles = results.filter((r) => r.n === 1).map((r) => r.key);
+  const sites = [];
+  for (let i = 0; i < singles.length; i += 90) {
+    const part = singles.slice(i, i + 90);
+    const { results: rs } = await db.prepare(`${one} WHERE f.key IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(part)).all();
+    sites.push(...rs.map(row));
+  }
+  const r5 = (v) => Math.round(v * 1e5) / 1e5;
+  return { total: count, sites, clusters: results.filter((r) => r.n > 1).map((r) => ({ n: r.n, lat: r5(r.lat), lon: r5(r.lon), box: [r5(r.s), r5(r.w), r5(r.n2), r5(r.e)] })) };
+}
+
 // Ruter etter innlogging: POST /flsites (høyst 500 per kall), GET /flsites?lat&lon&km, GET /flsites?start=ID, GET /flsites?all=1, GET /flsites/stats
 // Bare eieren endrer registeret. Det andre sender inn, blir forslag (suggested i svaret) som eieren ser over under
 // GET/POST /flsites/suggestions.
@@ -243,6 +273,13 @@ export async function flRoutes(path, m, req, env, url, me, h, isOwner = false) {
     return h.json({ ok: true, saved: stmts.length });
   }
   if (path === '/flsites' && m === 'GET') {
+    // Utsnittet av kartet: ?bbox=sør,vest,nord,øst&z=zoom (Kart i Flylogg)
+    if (url.searchParams.has('bbox')) {
+      const b = (url.searchParams.get('bbox') || '').split(',').map(Number);
+      const z = int(url.searchParams.get('z') || 8, 8, 2, 18);
+      if (b.length !== 4 || b.some((v) => !Number.isFinite(v)) || b[0] < -90 || b[2] > 90 || b[1] < -180 || b[3] > 180 || b[0] >= b[2] || b[1] >= b[3]) return h.err(400, 'Ugyldig bbox');
+      return h.json(await sitesInBox(env.DB, b, z), 200, { 'Cache-Control': 'private, max-age=300' });
+    }
     // Hele registeret, kort: posisjon, navn og høyde, til «Alle» på Flysteder. Uten beskrivelse og detaljer.
     if (url.searchParams.get('all') === '1') {
       const { results } = await env.DB.prepare('SELECT key, start_id, country_id, name, lat, lon, ele, disp FROM fl_sites WHERE lat IS NOT NULL AND lon IS NOT NULL LIMIT 100000').all();

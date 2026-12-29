@@ -13,7 +13,7 @@ import { displayNames } from './startnames.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
-export const LIMITS = { items: 12, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80, steps: 5 };
+export const LIMITS = { items: 14, cards: 3, rows: 5, hits: 8, qMin: 2, qMax: 80, steps: 5 };
 
 // Samme punkter og grupper som Flyloggs egen sidemeny (public/index.html). icon: navnet på ikonet i fellespakken
 // (konto/shell/v1/icons.js i hofstadnet/account). Et ikon pakken ikke har ennå, vises ikke. group: overskriften i menyen.
@@ -29,6 +29,7 @@ const MENU = [
   { id: 'debrief', label: 'Debrief', href: '#/debrief', icon: 'graf', group: 'Fellesskap', admin: true },
   { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
   { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
+  { id: 'kart', label: 'Kart', href: '#/kart', icon: 'kart', group: 'Fellesskap' },
   { id: 'flysteder', label: 'Flysteder', href: '#/flysteder', icon: 'sted', group: 'Fellesskap' },
   { id: 'innstillinger', label: 'Innstillinger i Flylogg', href: '#/innstillinger', icon: 'innstillinger', group: 'Meg' },
 ];

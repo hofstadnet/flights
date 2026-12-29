@@ -33,7 +33,7 @@ test('med fellespakken: felles meny med alle punktene, sidemenyen skjult, og Per
   await login(page, 'kristoffer');
   await expect(page.locator('body')).toHaveClass(/hn-shell/);
   await expect(page.locator('[data-hn-top]')).toHaveText('Toppfelt flylogg');
-  await expect(page.locator('.hn-nav a:not(.hn-me-b)')).toHaveText(['Oversikt', 'Logg tur', 'Turer', 'Utstyr', 'Oppgaver', 'Søk', 'Dagsvisning', 'Debrief', 'Klubb', 'Konkurranser', 'Flysteder', 'Innstillinger i Flylogg']);
+  await expect(page.locator('.hn-nav a:not(.hn-me-b)')).toHaveText(['Oversikt', 'Logg tur', 'Turer', 'Utstyr', 'Oppgaver', 'Søk', 'Dagsvisning', 'Debrief', 'Klubb', 'Konkurranser', 'Kart', 'Flysteder', 'Innstillinger i Flylogg']);
   await expect(page.locator('.shell > .side')).toBeHidden();
   await expect(page.locator('#tabbar')).toBeHidden();
   await expect(page.locator('#app-foot')).toBeVisible();
