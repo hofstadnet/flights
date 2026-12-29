@@ -3,8 +3,8 @@
 import './ready.js';
 import { $, $$, esc, num, toast, view } from './base.js';
 import { siteName, startLabel } from './sites.js';
-import { wingById, wings } from './wings.js';
-import { APP_NAME, EXT_NAME, IN_APP, OWN, kontoLink, ownOnly } from './links.js';
+import { wingById } from './wings.js';
+import { APP_NAME, EXT_NAME, IN_APP, OWN, kontoLink } from './links.js';
 import { pageToken, route } from './router.js';
 import { defaultVis, isMine, myFlights, saveDefaultVis, sortFlights, visOpts } from './common.js';
 import { STATS_VIS } from './club.js';
@@ -24,33 +24,10 @@ function flightsCsv(list) {
 function download(name, data, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-async function exportProfile(full) {
-  const st = $('#exst'), list = sortFlights((await myFlights()));
-  const day = new Date().toISOString().slice(0, 10);
-  if (!full) { download(`flylogg-turer-${day}.csv`, flightsCsv(list), 'text/csv'); return; }
-  const files = {}, enc = new TextEncoder(), used = new Set();
-  const withTrack = list.filter((x) => x.track), missing = [];
-  let k = 0, n = 0;
-  for (const f of withTrack) {
-    st.textContent = `Henter spor ${++n} av ${withTrack.length} …`;
-    const tr = await Store.getTrack(f.id).catch(() => null);
-    if (!tr || typeof tr.text !== 'string') { missing.push(f); continue; }
-    k++;
-    let name = `spor/${f.date}_${String(tr.name || f.id).replace(/[\\/:*?"<>|]/g, '_')}`; while (used.has(name)) name = name.replace(/(\.\w+)?$/, '_' + f.id + '$1'); used.add(name);
-    files[name] = Parsers.encode(tr.text, tr.enc); f._file = name;
-  }
-  const strip = (f) => { const { _file, ...x } = f; return { ...x, trackFile: _file || null }; };
-  const pr = Store.LS.get('prefs', {});
-  files['flylogg.json'] = enc.encode(JSON.stringify({ format: 'flylogg-eksport', version: 1, exported: new Date().toISOString(), user: { name: Store.me?.fullName || Store.me?.name || null },
-    flights: list.map(strip), wings: wings(), sites: Store.LS.get('sites', []), prefs: { visibility: pr.visibility, glide: pr.glide, extSites: pr.extSites } }, null, 2));
-  files['turer.csv'] = enc.encode(flightsCsv(list));
-  files['LESMEG.txt'] = enc.encode('Eksport fra flyloggen ' + day + '.\r\nflylogg.json: alle turer, vinger, egne startsteder og noen innstillinger.\r\nturer.csv: turene som tabell (semikolon, UTF-8).\r\nspor/: sporfilene slik de ble lastet opp.\r\n'
-    + (missing.length ? `\r\nUFULLSTENDIG: ${k} av ${withTrack.length} spor kom med. Disse kunne ikke hentes:\r\n${missing.map((f) => `${f.date} ${f.launchName || ''} (${f.id})`).join('\r\n')}\r\n` : ''));
-  list.forEach((f) => { delete f._file; });
-  st.textContent = 'Pakker …';
-  download(`flylogg-${day}.zip`, fflate.zipSync(files, { level: 6 }), 'application/zip');
-  st.textContent = `${list.length} ${list.length === 1 ? 'tur' : 'turer'} eksportert. ${k} av ${withTrack.length} spor ble med.`
-    + (missing.length ? ` ${missing.length} spor kunne ikke hentes. Se LESMEG.txt i arkivet, og prøv igjen.` : '');
+// Bare turene som tabell. Hele arkivet med spor, utstyr og profil lages av «Last ned alt ditt» i Konto.
+async function exportCsv() {
+  const list = sortFlights(await myFlights());
+  download(`flylogg-turer-${new Date().toISOString().slice(0, 10)}.csv`, flightsCsv(list), 'text/csv');
 }
 
 // ---------- Innstillinger ----------
@@ -117,7 +94,6 @@ async function pageSettings() {
       <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="https://hofstad.net/personvern/#flylogg" target="_blank" rel="noopener">Personvern</a></p>
     </section>
     ${profileCard(pr)}
-    ${me.owner ? `<section class="card"><h2>Brukere og klubber</h2><p class="muted">Forespørsler om medlemskap, klubben til hver bruker, og nye klubber.</p>${IN_APP ? ownOnly('#/brukere', 'Åpne brukere') : '<a class="btn" href="#/brukere">Åpne brukere</a>'}</section><section class="card"><h2>Status</h2><p class="muted">Størrelse og vekst, svartider, feil og revisjonslogg.</p>${IN_APP ? ownOnly('#/status', 'Åpne status') : '<a class="btn" href="#/status">Åpne status</a>'}</section>` : ''}
     <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>
       <table class="tbl"><tbody>
         <tr><td><b>${APP_NAME}</b><div class="muted small">Turer, sammenligning, startsteder og luftrom</div></td>
@@ -147,10 +123,10 @@ async function pageSettings() {
           Verktøy: <code>list_flights</code>, <code>get_flight</code>, <code>get_stats</code>, <code>list_wings</code>, <code>search_sites</code>, <code>get_track</code>.</p>
       </details>
     </section>
-    <section class="card"><h2>Eksporter dataene dine</h2>
-      <p class="muted small">Alt flyloggen har om deg: turer med alle felter, sporfilene slik de ble lastet opp, vinger, egne startsteder og innstillinger.
-        Koblinger til ${APP_NAME} og ${EXT_NAME} tas med som ID-er, aldri tokener.</p>
-      <p><button class="btn primary" id="exzip">Turer og spor (ZIP)</button> <button class="btn" id="excsv">Bare turene (CSV)</button> <span class="muted small" id="exst"></span></p>
+    <section class="card"><h2>Eksporter turene</h2>
+      <p class="muted small">Turene som tabell, som åpnes rett i Excel. Alt annet Flylogg har om deg, med sporfilene slik de ble lastet opp,
+        vinger, utstyr, egne startsteder og profilen, ligger i én ZIP under «Last ned alt ditt» i Konto.</p>
+      <p><a class="btn primary" href="konto/#alt-ditt">Last ned alt ditt i Konto</a> <button class="btn" id="excsv">Bare turene (CSV)</button></p>
     </section>`;
   const fmtTs = (t) => (t ? new Date(t).toLocaleDateString('nb-NO') : '–');
   // De gamle tokenene fra Flylogg (fll_…): bare lista og å trekke tilbake. Nye lages i Konto. Lista vises bare når det
@@ -166,8 +142,7 @@ async function pageSettings() {
     $$('[data-revoke]').forEach((b) => b.onclick = async () => { if (!confirm('Trekke tilbake tokenet? Programmer som bruker det, mister tilgangen med en gang.')) return; await Store.tokens.revoke(b.dataset.revoke); toast('Tokenet er trukket tilbake'); loadTokens(); });
   };
   if (!IN_APP) loadTokens().catch(() => {});
-  $('#exzip').onclick = () => exportProfile(true);
-  $('#excsv').onclick = () => exportProfile(false);
+  $('#excsv').onclick = () => exportCsv();
   $('#pf').onsubmit = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));

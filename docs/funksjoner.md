@@ -118,7 +118,7 @@ Henting av turene krever et abonnement i appen. Uten det svarer appen 403, og fl
 ## Kilden
 
 «Kilden» er den andre flyloggen turene hentes fra. Den har ikke noe API ennå, så flyloggen henter
-turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der.
+turene med et bokmerke til de får det. Appen og kilden ligger under «Innstillinger» (tannhjulet ved navnet), ikke i hovedmenyen. Siden heter «Innstillinger i Flylogg» og har bare det som hører til Flylogg; kontoen, visningen og tokenene for alle sidene står i Innstillinger i Konto (`konto/`), og brukere og tilgang i Admin der. Brukere og klubber (`#/brukere`) og Status for Flylogg (`#/status`) nås fra Admin i Konto, ikke fra Innstillinger, og hele arkivet med spor lastes ned med «Last ned alt ditt» i Konto.
 
 - Bokmerket kjører hos kilden i pilotens egen, innloggede økt (også private turer). Flyloggen lagrer aldri
   innloggingen. Det åpner flyloggen i et nytt vindu og sender data med `postMessage`. Flyloggen godtar bare meldinger
@@ -344,10 +344,9 @@ det egne startstedet eller appen.
 
 ## Eksport
 
-Innstillinger › «Eksporter dataene dine»: ZIP med `flylogg.json` (turer med alle felter, vinger, egne startsteder,
-noen innstillinger), `turer.csv` og sporfilene slik de ble lastet opp. Kvitteringen teller sporene som faktisk kom med.
-Kunne et spor ikke hentes, står det i kvitteringen og i `LESMEG.txt` i arkivet. Profil og øvrig utstyr er ikke med. Eller bare `turer.csv` (semikolon, UTF-8 med BOM,
-åpnes rett i Excel). Koblinger til appen og kilden tas med som ID-er, aldri tokener.
+Innstillinger › «Eksporter turene»: bare `turer.csv` (semikolon, UTF-8 med BOM, åpnes rett i Excel), og en lenke til
+«Last ned alt ditt» i Konto for hele arkivet med spor. Flylogg har ikke lenger sin egen ZIP, så det finnes én eksport av
+det samme (29.12.2026). Koblinger til appen og kilden tas med som ID-er, aldri tokener.
 
 «Last ned alt ditt» i Konto samler Flylogg med de andre delene i én ZIP (`src/eksport.js`, kontrakten `eksport` i
 `contracts/produkt/v1.json`). `GET /api/produkt/v1/eksport` gir lista over filene: `flylogg.json` (egne turer med alle

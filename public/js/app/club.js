@@ -59,7 +59,7 @@ async function pageUsers() {
   const cname = (id) => (clubs.find((c) => c.id === id) || {}).name || id;
   const reqs = users.filter((u) => u.request);
   view.innerHTML = `
-    <header class="page-head"><h1><a class="crumb" href="#/innstillinger">Innstillinger i Flylogg</a> › Brukere</h1></header>
+    <header class="page-head"><h1><a class="crumb" href="konto/admin">Admin</a> › Brukere</h1></header>
     ${reqs.length ? `<section class="card"><h2>Forespørsler</h2><table class="tbl"><tbody>${reqs.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>vil bli med i ${esc(cname(u.request))}</td>
       <td class="muted">${new Date(u.requestAt).toLocaleDateString('nb-NO')}</td>
       <td class="r nowrap"><button class="btn sm primary" data-approve="${esc(u.id)}" data-club="${esc(u.request)}">Godkjenn</button> <button class="btn sm" data-reject="${esc(u.id)}">Avslå</button></td></tr>`).join('')}</tbody></table></section>` : ''}
@@ -127,7 +127,7 @@ async function pageStatus() {
   const broken = s.jobs.filter((j) => j.state === 'failed' || j.state === 'late');
   const jobRow = (j) => `<tr><td>${esc(JOB_TEXT[j.id] || j.id)}</td><td><span class="badge job-${JOB_STATE[j.state][0]}">${JOB_STATE[j.state][1]}</span></td><td class="nowrap muted">${j.ok ? when(j.ok) : '–'}</td><td class="muted">${jobInfo(j)}</td></tr>`;
   view.innerHTML = `
-    <header class="page-head"><div><div class="crumbs"><a href="#/innstillinger">Innstillinger i Flylogg</a> /</div><h1>Status</h1></div><span class="sp"></span>
+    <header class="page-head"><div><div class="crumbs"><a href="konto/admin">Admin</a> /</div><h1>Status</h1></div><span class="sp"></span>
       <span class="muted small">${now ? 'Målt ' + when(now.at) : 'Ikke målt ennå'}</span><button class="btn sm" id="stmeasure">Mål nå</button></header>
     ${broken.length ? `<p class="alert" role="alert">${broken.map((j) => `${esc(JOB_TEXT[j.id] || j.id)}: ${JOB_STATE[j.state][1].toLowerCase()}`).join(' · ')}. Se «Faste jobber» under.</p>` : ''}
     ${hot.length ? `<p class="alert" role="alert">Uvanlig mange feil: ${hot.map((k) => KIND[k].toLowerCase()).join(' og ')}. Se hvilke deler det gjelder under «Svartider siste 7 dager».</p>` : ''}
