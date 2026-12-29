@@ -23,7 +23,7 @@ test('registeret har unike id-er, kjente klasser og ingen tomme navn', () => {
   for (const c of checked) assert.ok(['A', 'B', 'C', 'D', 'CCC', 'T'].includes(modelById(c)?.cls), `${c} er kontrollert, men finnes ikke eller har ikke klasse`);
   assert.equal(modelById('ozone.zeolite-2').checked, true);
   assert.equal(modelById('ozone.zeolite-2').cls, 'D');
-  assert.equal(modelById('skywalk.chili-6').checked, false);
+  assert.equal(modelById('skywalk.chili-5').checked, false);
   // Nyere vinger er med
   for (const x of ['nova.flux', 'ozone.vibe-gt', 'skywalk.chili-6', 'triple-seven.rlight-4', 'bgd.tigra']) assert.ok(modelById(x), x);
 });
@@ -104,9 +104,9 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   await refreshSums(db, 'eier');
   const g = JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g);
   // [turer, sekunder, lengste km, siste, første, sum km, lengste flytid, lengste tur]
-  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100']);
-  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101']);
-  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 2);
+  assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100', { 2026: [1, 3600] }]);
+  assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101', { 2026: [1, 7200] }]);
+  assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 3);
 
   const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
   const env = { DB: db, TRACKS: {} };
@@ -126,6 +126,8 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   // Begge skrivemåtene hos fl-1 er samme modell: første og siste, sum og lengste gjelder begge
   assert.deepEqual([one.body.pilots[0].first, one.body.pilots[0].last, one.body.pilots[0].km, one.body.pilots[0].maxSec, one.body.pilots[0].longest],
     ['2026-05-01', '2026-06-01', 120, 7200, '101']);
+  // Turer og timer per år for modellen: alle skrivemåtene og pilotene, uten skjulte og andres piloter
+  assert.deepEqual(one.body.years, { 2026: [3, 12600] });
   assert.equal((await call('/ext/wings/finnes.ikke')).status, 404);
 
   // Bare eieren av siden kan rette en kobling, og rettingen gjelder med en gang

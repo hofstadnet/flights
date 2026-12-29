@@ -41,9 +41,9 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await expect(page.locator('#wl tbody tr')).toHaveCount(1);
   await row.locator('a').click();
   await expect(page.locator('#view h1')).toContainText('Ozone Zeolite 2');
-  await expect(page.locator('#view tbody tr').first()).toContainText('Prøvepilot Alfa');
-  await expect(page.locator('#view tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
-  await expect(page.locator('#view tbody tr').first().locator('td[data-l="Størrelse"]')).toHaveText('MS');
+  await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');
+  await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
+  await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Størrelse"]')).toHaveText('MS');
   // Begge skrivemåtene hos Alfa er samme vinge: sum km, lengste tur med lenke, og første og siste tur for begge
   const alfa = page.locator('#wpilots tr', { hasText: 'Prøvepilot Alfa' });
   await expect(alfa.locator('td[data-l="Km"]')).toHaveText('103');
@@ -56,6 +56,9 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await expect(kpiOf('Piloter')).toContainText('2 klubber');
   await expect(kpiOf('Lengste tur').locator('a[href="#/tur/x-9740002"]')).toHaveText('61 km');
   await expect(kpiOf('Lengste tur').locator('a[href="#/klubbpiloter/fl-97401"]')).toHaveCount(1);
+  // Turer og timer per år for vingen (alle turene er fra 2025)
+  await expect(page.locator('.wyears h2')).toHaveText(['Turer per år', 'Timer per år']);
+  await expect(page.locator('.wyears svg').first()).toBeVisible();
   // Sortering på pilot og klubb, og filter på klubb
   await page.locator('#wpilots [data-ws="name"]').click();
   await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');

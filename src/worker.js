@@ -22,6 +22,7 @@ import { flSchema, flRoutes } from './flsites.js';
 import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors } from './wingshapes.js';
+import { wingInfo } from './wingspecs.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
@@ -418,6 +419,13 @@ async function api(req, env, url) {
       ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
   }
 
+  // Fakta om én modell i vingeregisteret (src/wingspecs.js): produsentens side, størrelser, vekt, klasse og testene
+  if (path.startsWith('/wings/info/') && m === 'GET') {
+    let id = '';
+    try { id = decodeURIComponent(path.slice(12)); } catch { /* ugyldig */ }
+    const info = /^[a-z0-9._-]{1,80}$/.test(id) ? wingInfo(id, cfgAt(await loadSources(env), 'links.wingtest') || null) : null;
+    return info ? json({ info }, 200, { 'Cache-Control': 'private, max-age=3600' }) : err(404, 'Ukjent vinge');
+  }
   // Formen og fargene til vingene i 3D-avspillingen (src/wingshapes.js). items: [{ text, model?, pick?, pilot? }], høyst 60.
   // pick er pilotens eget fargevalg (fra Utstyr). pilot er en klubbpilot: da gjelder fargen eieren har satt for piloten
   // og modellen (app_kv «wings:colors», nøkkel «pilot|modell»), bare for eieren.

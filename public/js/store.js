@@ -258,6 +258,8 @@
     // Formen og fargene til vingene i 3D (items: [{ text, pick, pilot }]), og fargen eieren setter på en klubbpilots vinge
     wingShapes: (items) => call('POST', '/wings/shapes', { items }).then((x) => x.shapes),
     wingColors: (model) => call('GET', '/wings/colors?' + new URLSearchParams({ model })).then((x) => x.colors),
+    // Fakta om én modell: produsentens side, størrelser, vekt, klasse og testene (src/wingspecs.js)
+    wingInfo: (id) => call('GET', '/wings/info/' + encodeURIComponent(id)).then((x) => x.info),
     setWingColor: (pilot, model, pick) => call('PUT', '/wings/colors', { pilot, model, pick }),
     // Personlige API-tokener (bare lesing)
     // Andre piloters turer fra kilden, bare for den som hentet dem

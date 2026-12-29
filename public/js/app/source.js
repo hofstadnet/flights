@@ -5,6 +5,7 @@ import { appState } from './state.js';
 import { $, $$, MONTHS, esc, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, loadSites, nearest, siteMain, startLabel } from './sites.js';
 import { applyOwnedWings, ensureWing, matchGliders, wingLink, wings } from './wings.js';
+import { fillWingFacts } from './wingfacts.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
@@ -193,6 +194,8 @@ async function pageWing(id, tabs, stale) {
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › ${esc(w.name)}</h1><span>${wingCls(w)} <span class="badge">${esc(WING_KIND[w.kind] || w.kind)}</span></span></header>
     <section class="kpis">${kpi('Piloter', num(ps.length), clubsOf.size ? `${num(clubsOf.size)} ${clubsOf.size === 1 ? 'klubb' : 'klubber'}` : '')}${kpi('Turer', num(tot.n), tot.first ? `fra ${extDate(tot.first)}` : '')}${kpi('Flytid', hours(tot.sec) + ' t', tot.maxSec ? 'lengste ' + fmtDur(tot.maxSec) : '')}${kpi('Distanse', tot.km ? num(tot.km, 0) + ' km' : '–', 'XC totalt')}${kpi('Lengste tur', best && best.maxKm ? kmLink(best) : '–', best && best.maxKm ? `<a href="#/klubbpiloter/${esc(best.id)}">${esc(best.name || '')}</a>` : '')}</section>
+    ${yearsCard(d.years)}
+    <div id="wfacts"></div>
     <section class="card wingprev" id="wprev" hidden><div class="card-head"><h2>Vingen i 3D</h2><span class="sp"></span><span class="muted small" id="wprev-who"></span></div>
       <div class="wingprev-box" id="wprev-box"></div><div class="wcols" id="wprev-cols" role="group" aria-label="Fargevalg"></div>
       <p class="muted small">Forenklet modell etter målene og fargevalgene fra produsenten. Dra for å se den fra andre kanter.</p></section>
@@ -202,6 +205,7 @@ async function pageWing(id, tabs, stale) {
       <span class="muted small">fra ${EXT_NAME} · bare synlig for deg</span></div>
       <div id="wpilots"></div>
       <p class="muted small pad">Tallene gjelder turene der vingen er ført hos ${EXT_NAME}, med alle skrivemåtene av vingen. Turer registrert flere ganger er telt én gang. Klikk på en kolonne for å sortere.</p></section>`;
+  fillWingFacts(id, stale);
   const prev = wingPreview(id, w, ps, mine, stale);
   // Pilotlista kan sorteres på hver kolonne og filtreres på klubb. Fargen i 3D (under) legges inn på nytt hver gang.
   const COLS = [['name', 'Pilot'], ['club', 'Klubb'], ['n', 'Turer', 'r'], ['sec', 'Timer', 'r'], ['km', 'Km', 'r'], ['maxKm', 'Lengste', 'r'], ['first', 'Første'], ['last', 'Siste'], ['size', 'Størrelse']];
@@ -241,6 +245,16 @@ async function pageWing(id, tabs, stale) {
     });
   };
   paint();
+}
+
+// Turer og timer per år for en vinge, fra summene (sums.g). Tomt før summene for pilotene er fylt.
+function yearsCard(years) {
+  const ys = Object.keys(years || {}).filter((y) => /^\d{4}$/.test(y)).sort();
+  if (!ys.length) return '';
+  const span = []; for (let y = +ys[0]; y <= +ys[ys.length - 1]; y++) span.push(String(y));
+  const bars = (i, name, unit, f) => Charts.bars(span.map((y) => ({ label: `'${y.slice(2)}`, title: y, value: f((years[y] || [0, 0])[i]) })), { unit, name });
+  return `<section class="grid2 wyears"><section class="card"><h2>Turer per år</h2>${bars(0, 'Turer per år', '', (v) => v)}</section>
+    <section class="card"><h2>Timer per år</h2>${bars(1, 'Timer per år', 't', (v) => v / 3600)}</section></section>`;
 }
 
 // Vingen i 3D øverst på modellsiden, med produsentens fargevalg som knapper. Kommer man fra en pilot (?pilot=) eller en

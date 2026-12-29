@@ -41,6 +41,7 @@ Adressene er maler der `{navn}` fylles inn. `box` er et område `[[sør, vest], 
 | `tiles.sat`, `tiles.shade` | Flyfoto og relieff | `url`, `attr`, `max`, `label` |
 | `tiles.elev` | Høydefliser til 3D (fargekodet høyde) | `url` |
 | `links.map` | Lenke til et punkt i et kart utenfor siden | mal med `{lat}` `{lon}` `{z}` |
+| `links.wingtest` | Testene av vingene på modellsiden (`src/wingspecs.js`) | `label` (testorganet), `report` (rapporten, `{id}`), `rating` (vurderingen, `{id}`), `ratingLabel` |
 | `geo.pois` | Startsteder merket i kartdataene | `url` (spørring med POST), `label`, `link` (`{type}` `{id}`) |
 | `geo.names` | Stedsnavn nær et punkt | `url` (`{lat}` `{lon}` `{r}` `{n}` `{page}`), `label`, `box` |
 | `geo.muni` | Fylke og kommune for et punkt | `url` (`{lat}` `{lon}`), `box`, `country` |

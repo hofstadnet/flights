@@ -207,21 +207,28 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   én modell (`model` på vingen i kv «wings»). Velger du bort modellen, kobles den ikke igjen (`modelSet`).
 - **Klubbpilotene:** vingen på turene hos kilden er fritekst, skrevet på mange måter («Ozone Zeolite 2 MS», «zeolite2»).
   Teksten lagres som den er. Summene per pilot har turer, timer, lengste tur, siste og første dato, sum km, lengste
-  flytid og id-en til den lengste turen per vingetekst (`sums.g`, `sums.gv` = 2; eldre summer fylles i bolker fra
+  flytid, id-en til den lengste turen og turer og timer per år per vingetekst (`sums.g`, `sums.gv` = 3; eldre summer fylles i bolker fra
   timesjobben, `fillGliders`),
   og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
   står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
   (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
 - **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer og lengste tur, med søk og gren.
   Hver vinge (`#/vinger/<id>`) viser tallene for vingen samlet (piloter og klubber, turer og første tur, flytid og
-  lengste flytid, km totalt, lengste tur med lenke til turen og piloten) og pilotene som flyr den: klubb, turer, timer,
+  lengste flytid, km totalt, lengste tur med lenke til turen og piloten, turer og timer per år) og pilotene som flyr den: klubb, turer, timer,
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb, og pilot
   og klubb er lenker. Alle skrivemåtene av samme modell telles sammen. Tallene kommer fra summene, så siden regner ikke
   ut noe når den åpnes (Kristoffer 29.12.2026). Samme innsyn som Klubbpiloter: bare for den som hentet dataene, uten
   skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
-  Øverst står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
+  Under kortet «Om vingen» står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
   (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
   ved redusert bevegelse), kan dras rundt og tegnes bare mens den er på skjermen. 3D-koden hentes først der.
+- **Om vingen:** modellsiden har et kort med lenke til produsentens side for modellen, celler, sideforhold, areal og
+  vingevekt, og en tabell per størrelse med vektområde, vingevekt, klasse og testen (lenke til rapporten i testlista,
+  ellers testorgan og nummer hos Air Turquoise eller EAPR, uten lenke) og vurderingen av størrelsen der den finnes.
+  Navnet og lenkemalene for testlista står i oppsettet (`links.wingtest`, [docs/kilder.md](kilder.md)). Tallene er lest hos
+  produsenten og står i `src/wingspecs.js`; det som mangler der, står tomt. Celler og mål fra 3D-registeret
+  (`src/wingshapes.js`) brukes i stedet for å lagres to ganger (`GET /api/wings/info/<id>`,
+  [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
 - **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
   merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
   med teksten med en gang.
@@ -1439,7 +1446,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
 | `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
 | `day.js`, `debrief.js` | Dagsvisningen og Sammenlign turer, samlinger og debrief. |
-| `club.js`, `source.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. |
+| `club.js`, `source.js`, `wingfacts.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden. |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
