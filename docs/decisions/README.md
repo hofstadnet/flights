@@ -43,3 +43,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0038](0038-vingeformer-i-repoet.md) | Formen og fargene til vingene i 3D ligger i repoet | Vedtatt |
 | [0039](0039-vingefakta-og-testlenker.md) | Fakta om vingene og lenker til testene ligger i repoet | Vedtatt |
 | [0040](0040-nytt-utstyr-og-produsentregister.md) | Ukentlig sjekk av nytt utstyr fra testlista og et produsentregister | Vedtatt |
+| [0041](0041-klubbturene-for-vip.md) | Klubbturene kan leses med en rettighet fra Konto (VIP) | Vedtatt |

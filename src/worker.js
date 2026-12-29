@@ -57,12 +57,16 @@ import { launchSectors } from './launchsectors.js';
 import { produktRoutes } from './produkt.js';
 import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
+import { extUser, isExtViewer } from './extview.js';
 
 const USERS = {
   kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
   klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'testklubb', owner: false },
   gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, owner: false },
+  // Som VIP i Konto: leser eierens klubbturer (src/extview.js)
+  vip: { name: 'Vip', fullName: 'Vip (testbruker, leser klubbturene)', club: 'testklubb', owner: false, rights: ['clubflights'] },
 };
+const DEV_OWNER = Object.keys(USERS).find((k) => USERS[k].owner);
 const VIS = ['privat', 'klubb', 'offentlig'];
 // Profilen har eget endepunkt med egne regler (/profile i src/club.js), og skrives ikke her.
 const KV_KEYS = ['wings', 'sites', 'prefs', 'gear', 'siteRegions', 'tasks'];
@@ -201,7 +205,7 @@ async function sessionUser(req, env, url) {
   if (!t || t.length > 100) return null;
   const row = await env.DB.prepare('SELECT u.*, c.short AS club_short FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN clubs c ON c.id = u.club WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256(t), Date.now()).first();
-  return row || null;
+  return row ? { ...row, rights: (USERS[row.id] || {}).rights || [] } : null;
 }
 // admin: eieren, eller Admin i Konto (src/access.js). Styrer det som bare er for Admin, som Debrief.
 const publicUser = (u, dev, owner) => ({ id: u.id, name: u.name, fullName: u.full_name, club: u.club, clubShort: u.club_short || null, owner: !!owner, admin: !!owner || u.admin === true, provider: u.provider });
@@ -342,9 +346,11 @@ async function api(req, env, url) {
   }
 
   const me = await currentUser(req, env, url);
+  // Eieren av klubbturene (src/extview.js). Lokalt uten OWNER_ID er det testbrukeren som er eier.
+  const xenv = !env.OWNER_ID && dev ? { ...env, OWNER_ID: DEV_OWNER } : env;
   // Meny, kort og søk til den samlede siden (src/produkt.js). Uten tilgang er svarene tomme, ikke 403, så skallet hopper over delen.
   // Admin (eieren eller Admin i Konto) får også Debrief i menyen.
-  const prr = await produktRoutes(path, m, env, url, me && { ...me, admin: me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner) || me.admin === true }, { json, err });
+  const prr = await produktRoutes(path, m, xenv, url, me && { ...me, admin: me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner) || me.admin === true }, { json, err });
   if (prr) return prr;
   // «Last ned alt ditt» i Konto (src/eksport.js): bare egne data, og uten tilgang en tom liste
   const eksr = await exportRoutes(path, m, env, me, { json, err });
@@ -373,13 +379,17 @@ async function api(req, env, url) {
   if (plr) return plr;
   // Klubbdataene: egen database når de er flyttet (src/extdb.js). Slås bare opp for disse rutene.
   const ext = me && path.startsWith('/ext/') ? await extDb(env) : undefined;
-  const syr = await syncRoutes(path, m, req, env, me, h, ext);
+  // Den som har «clubflights» fra Konto, leser eierens klubbturer og kan ikke endre dem (src/extview.js)
+  const xu = me && path.startsWith('/ext/') ? extUser(xenv, me, realOwner, m, path) : { me };
+  if (xu.error) return err(403, xu.error);
+  const xme = xu.me;
+  const syr = await syncRoutes(path, m, req, env, xme, h, ext);
   if (syr) return syr;
   // Analysen av klubbsporene (src/extstats.js), bare for den som har hentet dem
-  const xsr = me ? await extStatsRoutes(path, m, req, env, url, me, h, ext) : null;
+  const xsr = xme ? await extStatsRoutes(path, m, req, env, url, xme, h, ext) : null;
   if (xsr) return xsr;
   // Eieren av siden (og eksempelbrukeren lokalt) kan endre klubbens navn og logo, og gi en klubbpilots turer til en bruker
-  const exr = await extRoutes(path, m, req, env, url, me, h, isOwner, ext);
+  const exr = await extRoutes(path, m, req, env, url, xme, h, isOwner && !xme?.extViewer, ext);
   if (exr) return exr;
   const pgr = await appRoutes(path, m, req, env, url, me, { json, err });
   if (pgr) return pgr;
@@ -476,7 +486,9 @@ async function api(req, env, url) {
   if (path === '/me' && m === 'GET') {
     const { results } = await env.DB.prepare('SELECT key, value, rev FROM kv WHERE user_id = ?').bind(me.id).all();
     const kv = {}, kvRev = {}; for (const r of results) { try { kv[r.key] = JSON.parse(r.value); kvRev[r.key] = r.rev || 0; } catch { /* hopp over */ } }
-    return json({ user: publicUser(me, dev, me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner)), kv, kvRev });
+    const own = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner);
+    // extRead: leser eierens klubbturer uten å kunne endre dem (src/extview.js), så appen skjuler knappene for det
+    return json({ user: { ...publicUser(me, dev, own), extRead: isExtViewer(xenv, me, own) }, kv, kvRev });
   }
 
   // v er endringsmerket for lista (flightsMark). Har nettleseren alt den samme versjonen (?have=), leses ikke turene, og

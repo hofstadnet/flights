@@ -80,6 +80,14 @@ function startOf(h) {
   const s = h.match(/start_id=(\d{1,9})[^<>]{0,300}>([^<]*)</), c = h.match(/a=47&(?:amp;)?country_id=(\d+)/);
   return { startId: s ? s[1] : null, takeoff: s ? text(s[2]) : null, countryId: c ? c[1] : null };
 }
+// Startstedrad uten lenke i klubblista: startstedet er skrevet som tekst hos kilden og finnes ikke i registeret der (vanlig
+// for steder i utlandet). Én celle med kort tekst som ikke er en dato. Navnet brukes, uten startsted-ID.
+function plainStart(c) {
+  if (c.length !== 1 || /<a\s/i.test(c[0])) return null;
+  const t = text(c[0]);
+  return t && t.length <= 150 && !/^\d{4}-\d{2}-\d{2}$/.test(t) ? { startId: null, takeoff: t, countryId: null } : null;
+}
+const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function gliderOf(full) { const t = full.slice(0, 500); return { glider: t.replace(/\s*\(Multiplace\)\s*$/i, '').trim().slice(0, 120), multiplace: /\(Multiplace\)/i.test(t) }; }
 
 // Klubblista for et land: én rad per klubb, med lenke til klubbsiden og antall piloter. Klubber som er lagt ned hos
@@ -133,7 +141,7 @@ export function parseClubList(html) {
     const dm = c.length === 1 && text(c[0]).match(/^(\d{4}-\d{2}-\d{2})$/);
     if (dm) { date = dm[1]; start = null; continue; }
     const trip = r.match(/a=34&(?:amp;)?user_id=(\d+)&(?:amp;)?trip_id=(\d+)/);
-    if (!trip) { if (/start_id=\d+/.test(r)) start = startOf(r); continue; }
+    if (!trip) { if (/start_id=\d+/.test(r)) start = startOf(r); else if (date) start = plainStart(c) || start; continue; }
     if (c.length < 5 || !date) continue;
     n++;
     const pm = [...c[2].matchAll(PILOT)][0], cm = c[2].match(/a=43&[^<>]{0,200}club_id=(\d{1,9})[^<>]{0,200}>([^<]+)</);
@@ -188,6 +196,7 @@ export function rawRows(html, kind, { uid = null, skip = () => false, dates = nu
     if (!trip) {
       if (c.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(text(c[0]))) { date = text(c[0]); if (!want || want.has(date)) out.push(line([date])); }
       else if (kind === 'list' && /start_id=\d+/.test(r)) { const s = startOf(r); if (s.startId) out.push(line([`<a href="?a=47&amp;country_id=${s.countryId || ''}&amp;start_id=${s.startId}">${s.takeoff || ''}</a>`])); }
+      else if (kind === 'list' && date) { const s = plainStart(c); if (s) out.push(line([escText(s.takeoff)])); }
       continue;
     }
     if (c.length < 5 || skip(trip[1]) || (want && !want.has(date))) continue;

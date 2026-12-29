@@ -6,7 +6,7 @@ import { siteMain } from './sites.js';
 import { wingById, wingLink, wings } from './wings.js';
 import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
-import { VIS_TEXT, bindFolds, catBadge, defaultVis, flightTitle, foldCard, hikeBadge, isMine, missingLog, myFlights, pageTabs, saveDefaultVis, sortFlights, totals, tripLink, visBadge, visOpts } from './common.js';
+import { VIS_TEXT, bindFolds, catBadge, defaultVis, flightTitle, foldCard, hikeBadge, isMine, myFlights, pageTabs, saveDefaultVis, sortFlights, totals, tripLink, visBadge, visOpts } from './common.js';
 import { gapCtx, gapOwn } from './flights.js';
 import { agg, averagesHtml, bindDist, recordsHtml } from './stats.js';
 import { ownOf, siteLink } from './takeoffs.js';
@@ -126,7 +126,6 @@ async function pageOverview(periodArg) {
   const warn = wings().filter((w) => w.active && ownOf(w) === 'egen' && w.lastCheck).map((w) => ({ w, due: addMonths(w.lastCheck, w.checkMonths) })).filter((x) => x.due < new Date().toISOString().slice(0, 10));
   const label = isAll ? 'alle år' : period;
   const recs = recordsHtml(list);
-  const todo = list.filter((f) => missingLog(f).length).length;
   // Hull i loggen i perioden: antallet turer per gruppe (js/gaps.js), og lenken til utvalget under Turer
   const gaps = Gaps.count(list.filter(gapOwn), gapCtx(all));
   const gapText = Object.entries(Gaps.GROUPS).filter(([k]) => gaps[k]).map(([k, l]) => `${l.toLowerCase()} ${num(gaps[k])}`).join(', ');
@@ -148,7 +147,6 @@ async function pageOverview(periodArg) {
       ${kpi('Siste 90 dager', nOf(last90.length, 'tur', 'turer'), daysSince != null ? daysSince < 1 ? 'Sist fløyet i dag' : `Sist fløyet for ${nOf(daysSince, 'dag', 'dager')} siden` : '')}
     </section>
     ${warn.length ? `<div class="alert">⚠ ${warn.map((x) => `<b>${esc(x.w.name)}</b>: sjekk var forfalt ${fmtDate(x.due)}`).join(' · ')} <a href="#/utstyr">Utstyr</a></div>` : ''}
-    ${todo ? `<p class="logtodo"><span aria-hidden="true">✎</span> ${nOf(todo, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}mangler vinge, vind, notat eller vurdering. <a href="#/turer/loggbok${isAll ? '' : '/' + period}">Fullfør loggboka</a></p>` : ''}
     ${gaps.total ? `<p class="gaptodo"><span aria-hidden="true">⚠</span> ${nOf(gaps.total, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}har hull i loggen (${gapText}). <a href="#/turer/hull${isAll ? '' : '/' + period}">Rett hullene</a></p>` : ''}
     ${milestonesHtml(all)}
     ${recs ? `<section class="records one-row" id="recs">${recs}</section>

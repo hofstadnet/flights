@@ -70,8 +70,8 @@ async function pageMap() {
   if (stale()) return;
   const hp = new URLSearchParams(location.hash.split('?')[1] || '');
   const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
-  // Eieren ser klubbturene også, og starter med alle turene samlet; de andre starter med sine egne
-  const withExt = !!Store.me?.owner, defVis = withExt ? 'alle' : 'mine';
+  // Eieren og de som leser klubbturene (Konto), ser dem også og starter med alle turene samlet; de andre med sine egne
+  const withExt = !!Store.me?.owner || !!Store.me?.extRead, defVis = withExt ? 'alle' : 'mine';
   const state = { vis: ['alle', 'mine'].includes(hp.get('vis')) ? hp.get('vis') : defVis, year: years.includes(hp.get('ar')) ? hp.get('ar') : '',
     area: ['klubb', 'mine', 'norge'].includes(hp.get('omrade')) ? hp.get('omrade') : 'klubb' };
   const home = kartHome(all);
