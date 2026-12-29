@@ -239,6 +239,8 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
 - **Retting:** tekstene som ikke kunne kobles, står nederst. Eieren av siden kan koble en tekst til riktig modell eller
   merke den som «ikke en vinge» (`PUT /api/ext/wings-fix`, lagret i app_kv «wings:fix»). Rettingen gjelder alle turene
   med teksten med en gang.
+  Koblingen av de over 20 000 vingetekstene huskes i Workeren mellom oppslagene (`wingMatches` i `src/ext.js`), og
+  glemmes når rettingene endres.
 - `GET /api/wings/models` gir registeret til valget under Utstyr, og koblingen for navn (`?name=`, høyst 50).
 
 Vinger kan merkes som miniwing eller single skin under Utstyr. De vises bare når vingetypen er valgt, så de ikke

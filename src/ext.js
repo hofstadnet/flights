@@ -241,6 +241,14 @@ const qualityOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = j
     '$.qt', json((SELECT ${TRACK_COUNTS} FROM ext_flights f LEFT JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
       WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id)))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
+// Koblingen fra vingetekst til modell, husket i Workeren mellom oppslagene: å koble de over 20 000 tekstene tar et par
+// sekunder hver gang. Tømmes når rettingene endres (og ellers når Workeren startes på nytt), og høyst 50 000 tekster.
+let wingMemo = { key: null, map: new Map() };
+export function wingMatches(fix) {
+  const key = JSON.stringify(fix);
+  if (wingMemo.key !== key || wingMemo.map.size > 50000) wingMemo = { key, map: new Map() };
+  return wingMemo.map;
+}
 /** Rettede koblinger fra vingetekst til modell i vingeregisteret (app_kv «wings:fix» i hoveddatabasen). */
 export async function wingFixes(main) {
   const r = await main.prepare("SELECT value FROM app_kv WHERE key = 'wings:fix'").first().catch(() => null);
@@ -625,7 +633,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     if (id != null && !modelById(id)) return h.err(404, 'Ukjent vinge');
     await sums();
     const fix = await wingFixes(main);
-    const seen = new Map(), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
+    const seen = wingMatches(fix), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
     const { results } = await db.prepare(`SELECT id, name, fl_club, scope, json_extract(sums, '$.g') AS g FROM ext_pilots
       WHERE owner = ?1 AND merged_into IS NULL AND hidden = 0 AND sums IS NOT NULL`).bind(me.id).all();
     const clubs = id ? await clubNames(db, me.id) : null;
