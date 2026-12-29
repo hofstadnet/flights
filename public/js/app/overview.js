@@ -282,4 +282,4 @@ view.addEventListener('click', (e) => {
   if (tr && !e.target.closest('a,button,input,select')) location.hash = tr.dataset.href;
 });
 
-export { whereFiles, takeShared, installHint, bindInstall, pageOverview, addMonths, realFlight, rememberAirMany, airTogether, mHide, flightRow, flightTable };
+export { whereFiles, takeShared, installHint, bindInstall, pageOverview, addMonths, realFlight, rememberAirMany, airTogether, togetherCell, mHide, flightRow, flightTable };

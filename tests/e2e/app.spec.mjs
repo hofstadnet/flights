@@ -780,7 +780,7 @@ test('klubbpiloter: tall for et år og en klasse, sortering og en oversikt per p
   await expect(page.locator('#view .rec', { hasText: 'Lengste distanse' })).toContainText('12,0 km');
   await expect(page.locator('#view h2', { hasText: 'Flytimer per år' })).toBeVisible();
   // Turene har samme oppsett som Turer i menyen: samme kolonner, gren som merke, og hele raden går til turen
-  await expect(page.locator('#ptrips thead th')).toHaveText([/^Dato/, 'Gren', 'Flysted', 'Vinge', 'Tid', 'Starter', 'XC', 'Spor']);
+  await expect(page.locator('#ptrips thead th')).toHaveText([/^Dato/, 'Gren', 'Flysted', 'Vinge', 'Tid', 'Starter', 'XC', 'Samtidig', 'Spor']);
   await expect(page.locator('#ptrips tbody tr').first()).toHaveAttribute('data-href', /^#\/tur\/x-\d+$/);
   await expect(page.locator('#ptrips tbody tr').first().locator('.badge[class*="cat-"]')).toHaveCount(1);
   // Turene sorteres på tid med en knapp i overskriften
@@ -911,6 +911,29 @@ test('eieren sletter brukere under Innstillinger › Brukere, og tilgang gis i K
   await guest.locator('[data-deluser]').click();
   await expect(guest).toHaveCount(0);
   await noProblems();
+});
+
+// Turene på pilotsiden viser hvor mange andre som var i lufta på samme sted samtidig, som i Turer
+test('pilotsiden: antall piloter i lufta samtidig på hver tur', async () => {
+  const pilots = [{ extId: 97601, name: 'Prøvepilot Epsilon', flClub: 9976 }, { extId: 97602, name: 'Prøvepilot Zeta', flClub: 9976 }, { extId: 97603, name: 'Prøvepilot Eta', flClub: 9976 }];
+  const tur = (tripId, pilotExtId, date, time, durationSec) => ({ tripId, pilotExtId, date, time, durationSec, distanceKm: 2, takeoff: 'Prøvelia', startId: 9976001, cls: 'PG', starts: 1 });
+  await page.evaluate(async (x) => { await Store.ext.import(x.pilots, x.flights); }, { pilots, flights: [
+    tur(9760001, 97601, '2025-07-01', '12:00', 3600),
+    tur(9760002, 97602, '2025-07-01', '12:30', 1800), // i lufta samtidig
+    tur(9760003, 97603, '2025-07-01', '12:10', 600), // i lufta samtidig
+    tur(9760004, 97603, '2025-07-01', '15:00', 600), // samme dag, men etter landing
+    tur(9760005, 97601, '2025-07-02', '12:00', 600), // alene
+  ] });
+  await go('#/klubbpiloter/fl-97601');
+  await expect(page.locator('#view h1')).toContainText('Prøvepilot Epsilon');
+  const cell = (trip) => page.locator(`#ptrips tr[data-href="#/tur/x-${trip}"] td[data-u="samtidig"]`);
+  await expect(cell(9760001).locator('.badge')).toHaveText('2');
+  await expect(cell(9760001).locator('.badge')).toHaveAttribute('title', /Prøvepilot Zeta[\s\S]*Prøvepilot Eta|Prøvepilot Eta[\s\S]*Prøvepilot Zeta/);
+  await expect(cell(9760005).locator('.badge')).toHaveCount(0);
+  await expect(cell(9760005)).not.toContainText('…');
+  // Kan sorteres som de andre kolonnene
+  await page.locator('#ptrips [data-fs="tg"]').click();
+  await expect(page.locator('#ptrips tbody tr').first()).toHaveAttribute('data-href', '#/tur/x-9760001');
 });
 
 // Klubb kan vise klubbpilotene fra kilden i stedet for de delte turene (bare for den som har hentet dem),

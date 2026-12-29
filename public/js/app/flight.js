@@ -17,6 +17,7 @@ import { taskCard, tasksList } from './tasks.js';
 import { pgCompareCard } from './pgapp.js';
 import { EXT_CLS, extDate } from './source.js';
 import { download } from './settings.js';
+import { filmButton } from './film.js';
 
 // ---------- Én tur ----------
 const PHASE_LABEL = { termikk: 'Termikk', soaring: 'Soaring', glid: 'Glid', 'forsøk': 'Sirkling uten løft' };
@@ -358,6 +359,28 @@ async function pageFlight(id) {
       },
     };
     $('.viz .viz-tabs').append(fullscreenButton($('.viz'), () => map && setTimeout(() => map.invalidateSize()), hud));
+    // Film av avspillingen (js/app/film.js): hovedturen og de andre som vises i 3D, ikke flere
+    const trackOf = (id) => (id === 'main' ? mainC : comps.find((c) => c.on && c.f.id === id))?.points || null;
+    const seekT = (T) => {
+      const landT = an.points[an.landingIdx].t;
+      if (T > landT || T < t0()) return setIdx(T > landT ? an.landingIdx : A, T);
+      setIdx(Math.max(A, firstIdxAt(an.points, T)));
+    };
+    $('.viz .viz-tabs').append(filmButton($('.viz'), {
+      v3d: () => v3d,
+      pilots: () => [{ id: 'main', name: isMine(f) ? Store.me?.name || mainC.name : mainC.name }, ...comps.filter((c) => c.on).map((c) => ({ id: c.f.id, name: c.name }))],
+      current: () => $('#follow').value,
+      follow: (id) => { const s = $('#follow'); s.value = id; s.onchange({ target: s }); },
+      range: (id) => { const p = trackOf(id); return p && p.length ? [p[0].t, p[p.length - 1].t] : null; },
+      seek: seekT,
+      at: (id, T) => atTime(trackOf(id) || [], T),
+      clock: (T) => fmtClockS(T),
+      title: () => [fmtDate(f.date), f.siteId ? siteName(f.siteId) : startLabel(f.launchName)].filter(Boolean).join(' · '),
+      names: () => $('#names3')?.checked ?? true,
+      others: comps.some((c) => c.on),
+      pause: () => { if (playing) $('#play').click(); },
+      restore: () => { if (v3d && $('#names3')) v3d.setLabels($('#names3').checked); setIdx(cur, late); },
+    }));
   }
   $('#liveo').addEventListener('click', (e) => {
     const d = e.target.closest('[data-follow]'); if (!d) return; const s = $('#follow');

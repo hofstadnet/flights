@@ -13,6 +13,8 @@ export function flSchema(db) {
       ele INTEGER, descr TEXT, updated_at INTEGER)`),
     db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_lat ON fl_sites (lat)'),
     db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_start ON fl_sites (start_id)'),
+    // Posisjonen per startsted rett fra indeksen, uten å lese hele radene (POST /ext/times leser alle)
+    db.prepare('CREATE INDEX IF NOT EXISTS fl_sites_pos ON fl_sites (start_id, lat, lon)'),
     // Startsteder som er slått opp hos kilden uten å ha koordinater. De spørres ikke etter igjen, og vises som avvik.
     db.prepare('CREATE TABLE IF NOT EXISTS fl_nocoord (start_id TEXT PRIMARY KEY, country_id TEXT, name TEXT, checked_at INTEGER)'),
   ]).then(async () => {
