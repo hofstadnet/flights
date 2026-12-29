@@ -1,0 +1,58 @@
+// «Kan det passe nå?» på flystedsiden (public/js/sitefit.js), med oppdiktede timer.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import '../../public/js/format.js';
+import '../../public/js/sitefit.js';
+
+const { html, summary, history, historyText, span, dayName } = globalThis.SiteFit;
+const NOW = Date.UTC(2026, 6, 1, 4); // 06 norsk tid
+const hour = (h, state, extra = {}) => ({ valid: new Date(Date.UTC(2026, 6, 1, h)).toISOString().replace('.000Z', 'Z'), state, share: state === 'yes' ? 1 : state === 'maybe' ? 0.5 : 0,
+  models: 2, wind_ms: 3, gust_ms: 6, dir_deg: 225, why: state === 'yes' ? null : 'gust', ...extra });
+const LIM = { WIND_MAX: 6, GUST_MAX: 8, GUST_HARD: 10, RAIN_MM: 0.2, BASE_MARGIN: 200 };
+const fit = (hours, verdict) => ({ limits: LIM, hours, verdict: { windows: [], reason: null, from: null, to: null, ...verdict } });
+const dirs = (o) => { const a = new Array(16).fill(0); for (const [i, n] of Object.entries(o)) a[i] = n; return a; };
+
+test('dagene og tidsrommet i norsk tid', () => {
+  assert.equal(dayName(NOW + 3600e3, NOW), 'i dag');
+  assert.equal(dayName(NOW + 864e5, NOW), 'i morgen');
+  assert.equal(span({ from: '2026-07-02T09:00:00Z', to: '2026-07-02T13:00:00Z' }, NOW), 'i morgen 11–15');
+});
+
+test('kan passe: tidsrom og vind, aldri «trygt»', () => {
+  const f = fit([hour(9, 'yes'), hour(10, 'yes', { wind_ms: 4, gust_ms: 7 }), hour(11, 'yes'), hour(12, 'no')], { state: 'yes', from: '2026-07-01T08:00:00Z', to: '2026-07-01T11:00:00Z' });
+  const s = summary(f, NOW);
+  assert.equal(s.title, 'Kan passe i dag 10–13');
+  assert.equal(s.text, 'Vind fra SV 3–4 m/s, kast opp til 7.');
+  const out = html(f, { now: NOW });
+  assert.doesNotMatch(out, /trygt/i);
+  assert.match(out, /ikke et klarsignal/);
+  assert.doesNotMatch(out, /style=/);
+  assert.equal((out.match(/class="st-fit-h /g) || []).length, 4);
+});
+
+test('kan være vanskelig og passer trolig ikke: med grunnen', () => {
+  const m = summary(fit([hour(10, 'maybe'), hour(11, 'maybe')], { state: 'maybe', reason: 'gust', from: '2026-07-01T09:00:00Z', to: '2026-07-01T11:00:00Z' }), NOW);
+  assert.equal(m.title, 'Kan være vanskelig i dag 11–13');
+  assert.match(m.text, /Mest fordi kraftige kast\.$/);
+  const n = summary(fit([hour(10, 'no', { why: 'dir' })], { state: 'no', reason: 'dir' }), NOW);
+  assert.equal(n.title, 'Passer trolig ikke de neste to døgnene');
+  assert.equal(n.text, 'Mest fordi vinden kommer fra en retning det ikke startes i her.');
+  assert.equal(summary(fit([], { state: 'no', reason: 'dark' }), NOW).text, 'Ingen timer med dagslys de neste to døgnene.');
+});
+
+test('startene i klubbsporene mot retningen i varselet, bare med nok starter', () => {
+  // SV er sektor 10; naboene 9 og 11 teller med
+  const h = history(dirs({ 9: 5, 10: 20, 11: 5, 2: 70 }), 225);
+  assert.deepEqual(h, { n: 100, share: 0.3, dir: 'SV' });
+  assert.equal(historyText(h), '30 % av 100 starter i klubbsporene gikk mot SV, som vinden i varselet.');
+  assert.match(historyText(history(dirs({ 2: 99, 10: 1 }), 225)), /^Få starter her i den retningen: 1 %/);
+  assert.equal(history(dirs({ 10: 5 }), 225), null, 'for få');
+  assert.equal(history(null, 225), null);
+  const out = html(fit([hour(9, 'yes'), hour(10, 'yes'), hour(11, 'yes')], { state: 'yes', from: '2026-07-01T08:00:00Z', to: '2026-07-01T11:00:00Z' }), { dirs: dirs({ 10: 30 }), now: NOW });
+  assert.match(out, /100 % av 30 starter/);
+});
+
+test('tekst fra svaret escapes', () => {
+  const out = html(fit([hour(10, 'no', { why: '<img src=x>' })], { state: 'no', reason: '<script>' }), { now: NOW });
+  assert.ok(!out.toLowerCase().includes("<script") && !out.toLowerCase().includes("<img"), "ingen HTML fra svaret");
+});
