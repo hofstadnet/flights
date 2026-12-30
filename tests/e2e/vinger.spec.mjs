@@ -33,7 +33,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
     trip(9740003, 97402, '2025-06-11', 'ozon zeolite 2 (rød)', 1800, 12), trip(9740004, 97402, '2025-06-12', 'Prøvevinge uten navn', 600, 0),
   ]);
   await page.evaluate(() => { location.hash = '#/vinger'; });
-  const row = page.locator('#wl tr', { hasText: 'Ozone Zeolite 2' });
+  const row = page.locator('#wl tr[data-href="#/vinger/ozone.zeolite-2"]');
   await expect(row).toBeVisible();
   await expect(row.locator('td[data-l="Piloter"]')).toHaveText('2');
   await expect(row.locator('td[data-l="Turer"]')).toHaveText('3');
@@ -98,7 +98,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await unk.locator('input').dispatchEvent('change');
   await expect(page.locator('#toast')).toContainText('Koblet');
   await page.reload();
-  await expect(page.locator('#wl tr', { hasText: 'Gin Bolero 6' })).toBeVisible();
+  await expect(page.locator('#wl tr[data-href="#/vinger/gin.bolero-6"]')).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -240,7 +240,7 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
     { ...t(9760007, 97601, 'Gin Bonanza 3', 3000, 14), date: '2025-07-04' }],
     k: kml(track({ minutes: 5, seed: 7 })) });
   await page.evaluate(() => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { scope: '' } }); location.hash = '#/vinger'; });
-  const row = page.locator('#wl tr', { hasText: 'Gin Bonanza 3' });
+  const row = page.locator('#wl tr[data-href="#/vinger/gin.bonanza-3"]');
   await expect(row.locator('td[data-l="Høyest"]')).toHaveText(/^2\s?600 moh$/);
   await expect(row.locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760003');
   await expect(row.locator('td[data-l="Raskest"] a')).toHaveAttribute('href', '#/tur/x-9760001');
@@ -253,10 +253,10 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
   await expect(page.locator('#wl thead [aria-sort]')).toContainText('Høyest');
   // Bare klubben til Gamma: høyest blir Gammas tur
   await page.locator('#wscope').selectOption('9976');
-  await expect(page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760001');
-  await expect(page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('td[data-l="Piloter"]')).toHaveText('1');
+  await expect(page.locator('#wl tr[data-href="#/vinger/gin.bonanza-3"]').locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760001');
+  await expect(page.locator('#wl tr[data-href="#/vinger/gin.bonanza-3"]').locator('td[data-l="Piloter"]')).toHaveText('1');
   // Pilotlista på vingen har høyest og raskest
-  await page.locator('#wl tr', { hasText: 'Gin Bonanza 3' }).locator('a.rowlink').click();
+  await page.locator('#wl tr[data-href="#/vinger/gin.bonanza-3"]').locator('a.rowlink').click();
   await expect(page.locator('#wpilots tr', { hasText: 'Prøvepilot Delta' }).locator('td[data-l="Høyest"] a')).toHaveAttribute('href', '#/tur/x-9760003');
   // Fart gjennom lufta (anslag) fra glidene i sporene: seks brukbare spor med tolv glid hver
   const speed = page.locator('#view .wspeed');
@@ -270,5 +270,58 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
   await expect(page.locator('#view h3.wrec-h')).toContainText('dine egne turer');
   await page.locator('#wscope').selectOption('');
   await expect(page.locator('#view h3.wrec-h')).toContainText('alle klubbpilotene');
+  expect(problems).toEqual([]);
+});
+
+test('vingene sorteres på produsent, modell og klasse, med statistikk per produsent og land, og første og siste tur lenker til turen', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'kristoffer');
+  const t = (id, pilot, date, glider, countryId) => ({ ...trip(id, pilot, date, glider, 3600, 20), countryId });
+  await page.evaluate((trips) => Store.ext.import([{ extId: 97701, name: 'Prøvepilot Iota' }, { extId: 97702, name: 'Prøvepilot Kappa' }], trips), [
+    t(9770001, 97701, '2024-03-01', 'Nova Mentor 7', '160'), t(9770002, 97701, '2025-04-01', 'Nova Mentor 7', '204'), t(9770003, 97702, '2025-05-01', 'Nova Mentor 7', '204'),
+    t(9770004, 97702, '2025-06-01', 'Advance Sigma 11', '160'), t(9770005, 97701, '2025-07-01', 'Advance Alpha 7', '160')]);
+  await page.evaluate(() => { Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { scope: '', kind: 'PG' } }); location.hash = '#/vinger'; });
+  const mentor = page.locator('#wl tr[data-href="#/vinger/nova.mentor-7"]');
+  await expect(mentor.locator('td[data-l="Produsent"]')).toHaveText('Nova');
+  await expect(mentor.locator('td[data-l="Modell"]')).toHaveText('Mentor 7');
+  await expect(mentor.locator('td[data-l="Mest i"]')).toHaveText('Sveits');
+  await expect(mentor.locator('td[data-l="Første"] a')).toHaveAttribute('href', '#/tur/x-9770001');
+  await expect(mentor.locator('td[data-l="Siste"] a')).toHaveAttribute('href', '#/tur/x-9770003');
+  // Sortering på produsent (stigende først) og modell
+  await page.locator('#wl [data-wls="brand"]').click();
+  await expect(page.locator('#wl thead [aria-sort]')).toContainText('Produsent');
+  await expect(page.locator('#wl tbody tr td[data-l="Produsent"]').first()).toHaveText('Advance');
+  await page.locator('#wl [data-wls="model"]').click();
+  await expect(page.locator('#wl tbody tr td[data-l="Modell"]').first()).toHaveText('Alpha 7');
+  await page.locator('#wl [data-wls="cls"]').click();
+  await expect(page.locator('#wl thead [aria-sort]')).toContainText('Klasse');
+  // Statistikk per produsent (de andre testene i fila har andre produsenter)
+  const nova = page.locator('#wstat tr', { hasText: 'Nova' });
+  await expect(nova.locator('td[data-l="Turer"]')).toHaveText('3');
+  await expect(nova.locator('td[data-l="Andel"]')).toHaveText(/\d %$/);
+  await expect(nova.locator('td[data-l="Andel"] meter')).toHaveCount(1);
+  await expect(nova.locator('td[data-l="Mest flydd"] a')).toHaveAttribute('href', '#/vinger/nova.mentor-7');
+  await expect(page.locator('#wstat tr', { hasText: 'Advance' }).locator('td[data-l="Vinger"]')).toHaveText('2');
+  // Per land
+  await page.locator('#wstatby button[data-v="land"]').click();
+  await expect(page.locator('#wstatby button[data-v="land"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#wstat tr', { hasText: 'Norge' }).locator('td[data-l="Turer"]')).toHaveText('3');
+  await expect(page.locator('#wstat tr', { hasText: 'Sveits' }).locator('td[data-l="Mest flydd"]')).toContainText('Nova Mentor 7');
+  await page.locator('#wstatby button[data-v="cls"]').click();
+  await expect(page.locator('#wstat thead')).toContainText('Klasse');
+  // Gren-kolonnen bare når alle grenene vises
+  await expect(page.locator('#wl thead')).not.toContainText('Gren');
+  await page.locator('#wk').selectOption('alle');
+  await expect(page.locator('#wl thead')).toContainText('Gren');
+  // Siden for én vinge: landene, og første og siste tur med lenke til turen og piloten
+  await mentor.locator('a.rowlink').click();
+  const lands = page.locator('#view .wlands');
+  await expect(lands).toContainText('mest i Sveits');
+  await expect(lands.locator('tr', { hasText: 'Sveits' }).locator('td[data-l="Piloter"]')).toHaveText('2');
+  const kpiOf = (label) => page.locator('#view .kpi').filter({ has: page.locator('.kpi-l', { hasText: new RegExp(`^${label}$`) }) });
+  await expect(kpiOf('Første tur').locator('a[href="#/tur/x-9770001"]')).toHaveCount(1);
+  await expect(kpiOf('Første tur').locator('a[href="#/klubbpiloter/fl-97701"]')).toHaveCount(1);
+  await expect(kpiOf('Siste tur').locator('a[href="#/tur/x-9770003"]')).toHaveCount(1);
+  await expect(kpiOf('Turer').locator('a[href="#/tur/x-9770001"]')).toHaveCount(1);
   expect(problems).toEqual([]);
 });

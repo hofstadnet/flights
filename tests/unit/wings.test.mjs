@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { matchGlider, parseRegister, parseChecked, modelById, tokens } from '../../src/wings.js';
-import { extSchema, refreshSums, extRoutes, wingMatches, fillGliders } from '../../src/ext.js';
+import { extSchema, refreshSums, extRoutes, wingMatches, fillGliders, fillGliderCountries } from '../../src/ext.js';
 import { syncSchema } from '../../src/extsync.js';
 
 const id = (t, fix) => matchGlider(t, fix).id;
@@ -93,9 +93,9 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
     ('fl-3', 'eier', 'ext', '3', 'Skjult Pilot'), ('fl-4', 'annen', 'ext', '4', 'Andres Pilot')`);
   db.raw.exec(`UPDATE ext_pilots SET hidden = 1 WHERE id = 'fl-3'`);
   let n = 0;
-  const add = (owner, pilot, date, glider, sec, km) => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data) VALUES (?, ?, ?, ?, '12:00', ?)`)
-    .run('fl-' + (100 + n++), owner, pilot, date, JSON.stringify({ startId: '7', cls: 'PG', durationSec: sec, distanceKm: km, glider }));
-  add('eier', 'fl-1', '2026-05-01', 'Ozone Zeolite 2 MS', 3600, 40);
+  const add = (owner, pilot, date, glider, sec, km, countryId = '160') => db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data) VALUES (?, ?, ?, ?, '12:00', ?)`)
+    .run('fl-' + (100 + n++), owner, pilot, date, JSON.stringify({ startId: '7', countryId, cls: 'PG', durationSec: sec, distanceKm: km, glider }));
+  add('eier', 'fl-1', '2026-05-01', 'Ozone Zeolite 2 MS', 3600, 40, '204');
   add('eier', 'fl-1', '2026-06-01', 'zeolite2', 7200, 80);
   add('eier', 'fl-1', '2026-06-02', 'Skolevinge', 600, 0);
   add('eier', 'fl-2', '2026-07-01', 'ozone zeolite 2 ml', 1800, 20);
@@ -109,6 +109,16 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   assert.deepEqual(g['ozone zeolite 2 ms'], [1, 3600, 40, '2026-05-01', '2026-05-01', 40, 3600, 'fl-100', { 2026: [1, 3600] }, 'fl-100', 'fl-100', null, null, null, null, 0, null, 0, 0]);
   assert.deepEqual(g.zeolite2, [1, 7200, 80, '2026-06-01', '2026-06-01', 80, 7200, 'fl-101', { 2026: [1, 7200] }, 'fl-101', 'fl-101', null, null, null, null, 0, null, 0, 0]);
   assert.equal(JSON.parse(db.raw.prepare(`SELECT sums FROM ext_pilots WHERE id = 'fl-1'`).get().sums).gv, 6);
+  // Turene per land for hver vingetekst (sums.gc)
+  assert.deepEqual(JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.gc') AS gc FROM ext_pilots WHERE id = 'fl-1'`).get().gc),
+    { 'ozone zeolite 2 ms': { 204: 1 }, zeolite2: { 160: 1 }, skolevinge: { 160: 1 } });
+  // Piloter med vingetall fra før landene: bare landene telles, vingetallene står
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc')`);
+  const before = db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g;
+  assert.ok(await fillGliderCountries(db) >= 2);
+  assert.equal(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g, before);
+  assert.deepEqual(JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.gc') AS gc FROM ext_pilots WHERE id = 'fl-2'`).get().gc), { 'ozone zeolite 2 ml': { 160: 1 } });
+  assert.equal(await fillGliderCountries(db), 0, 'talt opp én gang');
 
   const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
   const env = { DB: db, TRACKS: {} };
@@ -119,6 +129,10 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   assert.equal(z.n, 3);
   assert.equal(z.maxKm, 80);
   assert.equal(z.cls, 'D');
+  assert.deepEqual([z.brand, z.model, z.kind], ['Ozone', 'Zeolite 2', 'PG']);
+  // Første og siste tur med modellen lenker til turen, og landene med flest turer
+  assert.deepEqual([z.first, z.firstTrip, z.holders.first.id, z.last, z.lastTrip, z.holders.last.id], ['2026-05-01', '100', 'fl-1', '2026-07-01', '103', 'fl-2']);
+  assert.deepEqual(z.countries, [['160', 2], ['204', 1]]);
   assert.ok(list.body.unknown.some((u) => u.text === 'skolevinge'));
   assert.equal(list.body.canFix, false);
 
@@ -131,6 +145,7 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   assert.deepEqual([one.body.pilots[0].firstTrip, one.body.pilots[0].lastTrip], ['100', '101']);
   // Turer og timer per år for modellen: alle skrivemåtene og pilotene, uten skjulte og andres piloter
   assert.deepEqual(one.body.years, { 2026: [3, 12600] });
+  assert.deepEqual(one.body.countries, [{ id: '160', n: 2, pilots: 2 }, { id: '204', n: 1, pilots: 1 }]);
   assert.equal((await call('/ext/wings/finnes.ikke')).status, 404);
 
   // Bare eieren av siden kan rette en kobling, og rettingen gjelder med en gang

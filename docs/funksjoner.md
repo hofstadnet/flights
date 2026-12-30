@@ -220,8 +220,15 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
   står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
   (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
-- **Klubb › Vinger** (`#/vinger`) viser modellene med antall piloter, turer, timer, lengste tur, høyeste punkt og
-  raskeste snittfart, med søk, gren og sortering på hver kolonne. Øverst står rekordene (flest turer, timer og piloter,
+- **Klubb › Vinger** (`#/vinger`) viser modellene med produsent, modell, klasse, gren (når alle grenene vises), antall
+  piloter, turer, timer, lengste tur, høyeste punkt, raskeste snittfart, landet med flest turer og første og siste tur
+  (med lenke til turen og piloten), med søk, gren og sortering på hver kolonne. Kortet **Statistikk** under lista fordeler
+  vingene i lista på produsent, klasse, gren eller land: vinger, turer, timer, andel av turene og vingen det flys mest
+  med i hver gruppe. Det regnes ut i nettleseren fra lista. Landet er landet startstedet ligger i hos kilden. Turene per
+  land står i summene per pilot (`sums.gc`: vingetekst → { land-id: turer }), skrevet av `fillGliders` sammen med
+  `sums.g`. Piloter med vingetall fra før landene var med, får bare landene talt opp i timesjobben
+  (`fillGliderCountries`, høyst 1 000 piloter, samme pauser og brems), så vingetallene ikke regnes ut på nytt. Modellsiden
+  har kortet **Land** (turer og piloter per land) og tallene Første tur og Siste tur med lenke til turen og piloten. Øverst står rekordene (flest turer, timer og piloter,
   lengste, høyeste og raskeste tur med vingen og piloten). Valget «Hvem» bytter mellom alle klubbpilotene, én klubb
   (`GET /api/ext/wings?club=`) og Mine vinger (egne vinger under Utstyr, regnet ut i nettleseren). Høyest og raskest
   kommer bare fra spor som ser ut som en flytur (`TRACK_OK`, `ALT_SQL` og `FAST_SQL` i `src/quality.js`, samme grenser
