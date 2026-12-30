@@ -141,6 +141,17 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   const after = await call('/ext/wings');
   assert.equal(after.body.wings.find((w) => w.id === 'ozone.mojo-6').pilots, 1);
   assert.equal((await call('/ext/wings', null)).status, 401);
+  // Nye spor: de gamle vingetallene vises, og siden regner dem ikke ut (det gjør timesjobben). En ny pilot telles opp med en gang.
+  add('eier', 'fl-1', '2026-08-01', 'zeolite2', 600, 5);
+  add('eier', 'fl-5', '2026-08-01', 'Ozone Zeolite 2', 600, 5);
+  db.raw.exec("INSERT INTO ext_pilots (id, owner, source, ext_id, name) VALUES ('fl-5', 'eier', 'ext', '5', 'Ny Testpilot')");
+  db.raw.exec("UPDATE ext_pilots SET stale = 1 WHERE id = 'fl-1'");
+  await refreshSums(db, 'eier');
+  const gv = (p) => JSON.parse(db.raw.prepare('SELECT sums FROM ext_pilots WHERE id = ?').get(p).sums).gv;
+  assert.equal((await call('/ext/wings')).body.wings.find((w) => w.id === 'ozone.zeolite-2').n, 4, 'gamle tall for fl-1, og fl-5 er talt');
+  assert.deepEqual([gv('fl-1'), gv('fl-5')], [0, 6]);
+  await fillGliders(db);
+  assert.equal((await call('/ext/wings')).body.wings.find((w) => w.id === 'ozone.zeolite-2').n, 5);
 });
 
 test('koblingene huskes mellom oppslagene, og glemmes når rettingene endres', () => {

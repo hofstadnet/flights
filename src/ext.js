@@ -274,7 +274,9 @@ export async function wingFixes(main) {
 // en modell i vingeregisteret gjøres når den leses (src/wings.js), så turene skrives aldri om, og en bedre kobling gjelder
 // med en gang.
 export const G_VERSION = 6;
-// Så mange piloter med vinger som ikke er talt opp, regnes ut når vingesiden åpnes
+// Så mange piloter uten vinger i summene (nye piloter) regnes ut når vingesiden åpnes. Piloter med eldre vinger (gv under
+// G_VERSION, også etter nye spor) viser de gamle tallene til timesjobben har regnet dem ut: opptellingen er tung, og 20
+// slike på siden tok 52 s 30.12.2026 mens 428 piloter ventet.
 const WINGS_ON_PAGE = 20;
 // Flytiden på turen f med analysen t (LEFT JOIN): som SEC_SQL i src/quality.js, men uten en egen delspørring per tur
 const SEC_T = (f, t) => `COALESCE(NULLIF(${f}.sec, 0), CASE WHEN CAST(json_extract(${t}.data, '$.dur') AS INTEGER) BETWEEN 1 AND 172800 THEN CAST(json_extract(${t}.data, '$.dur') AS INTEGER) END, ${f}.sec)`;
@@ -311,9 +313,12 @@ const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = js
 // Som de andre omregningene fra cron venter den tre ganger så lenge som spørringen tok (pace i src/brake.js), og stopper
 // når databasen er overbelastet.
 // only: bare pilotene til én eier (fra vingesiden, høyst noen få om gangen).
+// only: bare én eier, fra vingesiden, og da bare piloter som ikke har vinger i summene i det hele tatt
 export async function fillGliders(db, max = 400, only = null) {
+  // Nye piloter har tomme vinger ('{}') til de er talt opp første gang
+  const old = ` OR (COALESCE(json_extract(sums, '$.gv'), 1) < ${G_VERSION}${only ? ` AND json_extract(sums, '$.g') = '{}'` : ''})`;
   const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL
-    AND (json_type(sums, '$.g') IS NULL OR COALESCE(json_extract(sums, '$.gv'), 1) < ${G_VERSION}) AND merged_into IS NULL AND (?2 IS NULL OR owner = ?2) LIMIT ?1`).bind(max, only).all());
+    AND (json_type(sums, '$.g') IS NULL${old}) AND merged_into IS NULL AND (?2 IS NULL OR owner = ?2) LIMIT ?1`).bind(max, only).all());
   for (const owner of new Set(results.map((x) => x.owner))) {
     const all = results.filter((x) => x.owner === owner).map((x) => x.id);
     for await (const ids of sumBatches(db, owner, all)) {
@@ -685,8 +690,8 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     if (path !== '/ext/wings') { try { id = decodeURIComponent(path.slice(11)); } catch { return h.err(404, 'Ukjent vinge'); } }
     if (id != null && !modelById(id)) return h.err(404, 'Ukjent vinge');
     await sums();
-    // Noen få piloter med vinger som ikke er talt opp, så nye turer kommer med uten å vente på timesjobben. Resten tar
-    // fillGliders i timesjobben i rolig tempo (vingene er den tyngste delen av summene).
+    // Noen få nye piloter uten vinger i summene. Eldre vinger (også etter nye spor) tar fillGliders i timesjobben i rolig
+    // tempo (vingene er den tyngste delen av summene), og de gamle tallene vises så lenge.
     if (!ext.moving) await fillGliders(db, WINGS_ON_PAGE, me.id);
     const fix = await wingFixes(main);
     const seen = wingMatches(fix), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
