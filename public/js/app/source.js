@@ -42,7 +42,15 @@ const extDate = (d) => !d ? '' : !/-00/.test(d) ? fmtDate(d) : /^0000/.test(d) ?
 const FL_COUNTRY = { 160: 'Norge', 203: 'Sverige', 57: 'Danmark', 72: 'Finland', 98: 'Island', 201: 'Svalbard', 81: 'Tyskland', 204: 'Sveits', 14: 'Østerrike',
   73: 'Frankrike', 105: 'Italia', 195: 'Spania', 171: 'Portugal', 215: 'Tyrkia', 56: 'Tsjekkia', 170: 'Polen', 189: 'Slovakia', 97: 'Ungarn', 53: 'Kroatia',
   27: 'Bosnia-Hercegovina', 2: 'Albania', 126: 'Nord-Makedonia', 80: 'Georgia', 193: 'Sør-Afrika', 110: 'Kenya', 30: 'Brasil', 47: 'Colombia', 43: 'Chile',
-  54: 'Cuba', 60: 'Den dominikanske republikk', 223: 'USA', 38: 'Canada', 13: 'Australia', 209: 'Thailand', 100: 'Indonesia', 99: 'India', 101: 'Iran', 104: 'Israel' };
+  54: 'Cuba', 60: 'Den dominikanske republikk', 223: 'USA', 38: 'Canada', 13: 'Australia', 209: 'Thailand', 100: 'Indonesia', 99: 'India', 101: 'Iran', 104: 'Israel',
+  84: 'Hellas', 138: 'Mexico', 144: 'Marokko', 190: 'Slovenia', 33: 'Bulgaria', 149: 'Nepal', 174: 'Réunion', 153: 'New Zealand', 76: 'Fransk Polynesia',
+  221: 'De forente arabiske emirater', 222: 'Storbritannia', 242: 'Serbia', 243: 'Montenegro', 150: 'Nederland', 10: 'Argentina', 167: 'Peru', 175: 'Romania',
+  141: 'Monaco', 129: 'Malaysia', 117: 'Latvia', 51: 'Costa Rica', 62: 'Ecuador', 220: 'Ukraina', 230: 'Vietnam', 113: 'Sør-Korea', 107: 'Japan',
+  89: 'Guatemala', 82: 'Ghana', 85: 'Grønland', 26: 'Bolivia', 115: 'Kirgisistan', 123: 'Litauen', 168: 'Filippinene', 147: 'Namibia', 5: 'Andorra',
+  55: 'Kypros', 161: 'Oman', 162: 'Pakistan', 11: 'Armenia', 109: 'Kasakhstan', 21: 'Belgia', 103: 'Irland', 206: 'Taiwan', 127: 'Madagaskar', 102: 'Irak',
+  96: 'Hongkong', 95: 'Honduras', 70: 'Færøyene', 229: 'Venezuela', 44: 'Kina', 142: 'Mongolia', 63: 'Egypt', 132: 'Malta', 219: 'Uganda', 108: 'Jordan',
+  136: 'Mauritius', 71: 'Fiji', 64: 'El Salvador', 207: 'Tadsjikistan', 15: 'Aserbajdsjan', 122: 'Liechtenstein', 208: 'Tanzania', 148: 'Nauru',
+  172: 'Puerto Rico', 176: 'Russland', 6: 'Angola' };
 const flCountry = (id) => FL_COUNTRY[id] || (id ? `Land ${id}` : 'Ukjent land');
 const EXT_CLS = { PG: 'PG', SPG: 'SPG', PPG: 'Paramotor', 'PPG-T': 'Paramotor tandem', HG: 'Hang', HG2: 'Hang (stiv vinge)', SEIL: 'Seilfly', BALLONG: 'Ballong', TANDEM: 'PG tandem', ANNET: 'Annet' };
 // Posisjon for startsteder uten koordinater, fra første punkt i sporene. Serveren leser høyst 150 eldre spor per kall.
@@ -472,7 +480,7 @@ async function pageClubPilots(pid, arg2) {
       <tr class="sum"><th>Starter</th>${yTot.map((t) => `<td class="c"><b>${t.n ? num(t.n) : ''}</b></td>`).join('')}<td class="r"><b>${num(yTot.reduce((a, t) => a + t.n, 0))}</b></td></tr>
       <tr><th>Piloter</th>${yTot.map((t) => `<td class="c">${t.pilots || ''}</td>`).join('')}<td></td></tr>
       <tr><th>Timer</th>${yTot.map((t) => `<td class="c">${t.sec ? hours(t.sec) : ''}</td>`).join('')}<td></td></tr>
-      </tbody></table></div><p class="muted small pad">Starter per land og år, og hvor mange piloter som fløy og hvor mange timer, med klassen som er valgt over. Uten skjulte piloter.</p></section>` : ''}
+      </tbody></table></div><p class="muted small pad">Starter per land og år, og hvor mange piloter som fløy og hvor mange timer, med klassen som er valgt over. Uten skjulte piloter.${byCountry.has('Ukjent land') ? ` «Ukjent land» er turer der ${EXT_NAME} verken har startsted eller land.` : ''}</p></section>` : ''}
     <section class="card flush"><div class="card-head pad"><h2>Klubbpiloter</h2><span class="sp"></span>
       <select id="pyear" aria-label="År for tallene"><option value="">Alle år</option>${[...new Set([...pyears, ...(st.pyear ? [st.pyear] : [])])].sort().reverse().map((y) => `<option value="${esc(y)}" ${y === st.pyear ? 'selected' : ''}>${esc(y)}</option>`).join('')}</select>
       <select id="pcls" aria-label="Klasse for tallene"><option value="alle">Alle klasser</option>${Object.entries(EXT_CLS).filter(([k]) => k !== 'PPG-T').map(([k, t]) => `<option value="${esc(k)}" ${k === st.pcls ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
