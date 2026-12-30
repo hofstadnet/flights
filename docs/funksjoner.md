@@ -230,7 +230,8 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   spor teller i turer og timer. Tallene står i summene per pilot (`sums.g`, versjon 6), så siden regner ikke når den åpnes.
   Vingene telles opp av `fillGliders` i timesjobben (høyst 400 piloter, venter tre ganger spørretiden mellom bolkene), ikke
   hver gang summene til en pilot regnes ut på nytt (da står de gamle til de er talt opp, `gv` 0). Vingesiden teller opp
-  høyst 20 piloter selv når den åpnes. Opptellingen går gjennom turene til piloten én gang (29.12.2026: delspørringene per
+  bare nye piloter (tomme vinger), høyst 20, når den åpnes. Piloter med gamle tall venter på timesjobben: 30.12.2026 tok
+  20 slike 52 s på siden. Opptellingen går gjennom turene til piloten én gang (29.12.2026: delspørringene per
   vingetekst overbelastet klubbdatabasen). Glidefarten slår opp turene til piloten først og analysene etterpå, ikke alle
   analysene til eieren (`tests/unit/plans.test.mjs`). Timesjobben stopper når databasen er overbelastet (`src/brake.js`).
   Modellsiden har kortet **Fart gjennom lufta** (anslag): fordelingen av farten på rette glid mellom termikkene (farten
