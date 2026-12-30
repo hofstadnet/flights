@@ -1229,7 +1229,8 @@ det vurderes på nytt mot beslutning 0004.
   En tekst som ikke kan kobles, står uten lenke. Lenken har med piloten eller den egne vingen, så modellsiden viser vingen i fargene til den.
 - «Startsteder gjennom året» kan vises per måned eller per år (de siste 15 årene med turer). «År og land» viser starter
   per land og år, og piloter og timer per år. Landnavnene (`FL_COUNTRY`) er kontrollert mot posisjonen til
-  startstedene i flystedsdatabasen. Andre land vises som «Land <id>».
+  startstedene i flystedsdatabasen (alle land med navngitte startsteder der, desember 2026). Andre land vises som
+  «Land <id>», og turer uten både startsted og land som «Ukjent land».
 - Øverst i Dagsvisning står forrige dag, Kalender og neste dag på én linje (på mobil «Forrige» og «Neste»). Flysted,
   område, klubb, pilot, dato og Samlinger står under «Utvalg», som er åpent på PC og lukket på mobil, med antall valg
   som er i bruk.
