@@ -1647,3 +1647,6 @@ details.hn-fold { overflow-x: auto; }
 .ask .ask-text { font-size: 1.05em; margin: 12px 0 4px; }
 .kart-pinned { margin: 8px 0; }
 @media (max-width: 600px) { .st-bar:has(.st-pick:not([hidden])) { flex-wrap: wrap; } }
+
+/* Andelen av turene på vingesiden (statistikken og landene) */
+meter.wshare { width: 80px; height: 8px; vertical-align: middle; }

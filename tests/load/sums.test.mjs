@@ -38,6 +38,11 @@ test('omregningene av summene og vingene holder hver bolk under grensen ved like
   db.raw.exec(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', 0) WHERE ${some}`);
   await refreshAllSums(db, { budget: Infinity });
   assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_extract(sums, '$.gv') = 0`).get().n, 0);
+  // 3) Landene per vingetekst for piloter som har vingetallene fra før landene var med (fillGliderCountries)
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_set(sums, '$.gc', json('{}')) WHERE NOT (${some})`);
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc') WHERE ${some}`);
+  await refreshAllSums(db, { budget: Infinity });
+  assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_type(sums, '$.gc') IS NULL`).get().n, 0);
   // Bolkene: en batch eller én skrivende setning
   const batches = db.log.filter((x) => x.kind === 'batch' || x.kind === 'run');
   assert.ok(batches.length >= 10, `for få bolker: ${batches.length}`);
