@@ -81,7 +81,7 @@
     ].filter(Boolean);
     return `<div class="card-head"><h2>Rekorder herfra</h2><span class="sp"></span>${tabs}</div>
       ${rows.length ? `<div class="srec-grid">${rows.map(tile).join('')}</div>` : o.loading ? '' : '<p class="muted">Ingen rekorder i denne klassen ennå.</p>'}
-      ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}${o.failed ? '<p><button type="button" class="btn sm" data-rec-retry>Prøv igjen</button></p>' : ''}
+      ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}
       <details class="muted small srec-how"><summary>Slik regnes rutene</summary><p>Fri distanse: fra start via inntil tre vendepunkter til mål, eller distansen som er ført hos kilden når den er lengre.
       Trekant og firkant: lukket rute, der avstanden mellom start og slutt er høyst 20 % av omkretsen, og den trekkes fra.
       FAI-trekant: den korteste siden er minst 28 % av omkretsen. Firkant: hver side er minst 15 % av omkretsen.
