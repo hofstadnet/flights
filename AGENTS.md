@@ -18,6 +18,8 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 - Følg de felles retningslinjene i https://github.com/hofstadnet/guidelines.
 - Nye oppgaver vurderes fra flere perspektiver før de bygges, med skillen
   [flerperspektiv-vurdering](.claude/skills/flerperspektiv-vurdering/SKILL.md).
+- Testing, levering og kontroll i drift følger skillen [test-og-levering](.claude/skills/test-og-levering/SKILL.md),
+  med fallgruvene vi har gått i. Legg nye fallgruver inn der i samme pull request.
 - Alle endringer går via pull request med grønne sjekker. Ikke push til `main`.
 - Endringer i Cloudflare gjøres i `infra/` eller `wrangler.jsonc`, aldri i dashbordet.
 - Ingen hemmeligheter, tokens, e-postadresser eller persondata i repoet: ikke i kode, tester, eksempler eller

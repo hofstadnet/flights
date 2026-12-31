@@ -380,7 +380,8 @@ fra en annen flylogg leses inn på én gang (`js/csvlog.js`). Hver rad blir en t
   (eller timer), landing, vind og notat. Bare dato må være med. Uten overskrift leses kolonnene i rekkefølgen i malen,
   som kan lastes ned. Skilletegnet (semikolon, komma, tab) og tegnsettet (UTF-8 eller Windows) finnes av seg selv.
 - Datoer som 2021-05-17, 17.05.2021 og 17/5/21. Flytid som minutter (45), timer og minutter (1:25) eller «1t 25m».
-  Starttid regnes i norsk tid.
+  Starttid regnes i norsk tid, også natta da klokka stilles: et klokkeslett som ikke finnes (02:30 om våren), blir
+  03:30 sommertid, og et som finnes to ganger (02:30 om høsten), blir det første (`Format.zonedTime` i `js/format.js`).
 - Gjennomgangen viser antall turer, starter og flytid, rader med feil (med linjenummer og grunn), og lar deg koble
   startstedene i fila til kjente startsteder og vingene til utstyret ditt. Vinger som ikke finnes, opprettes som standard.
   Synlighet velges for hele importen.
@@ -1730,7 +1731,8 @@ til bøtta `flights-backup` ([beslutning 0011](decisions/0011-sikkerhetskopi.md)
   til, merket i `gone/`
 - `state/backup.json`: hvor langt kopien er kommet. Arbeidet fordeles på flere kjøringer:
   klubbdataene først, og så filene til det har gått seks minutter. Endres listen over tabeller
-  (`EXT_TABLES`) mens kopien av klubbdataene er i gang, begynner den på nytt
+  (`EXT_TABLES`) mens kopien av klubbdataene er i gang, begynner den på nytt. En fil som ikke kunne kopieres, står i
+  `retry` med grunnen og prøves først i neste kjøring. Jobben vises som feilet bare når samme fil feiler to ganger på rad
 
 Status viser når den siste hele kopien av klubbdataene ble tatt, og om det er filer igjen å kopiere. Har en dagskopi
 under halvparten så mange turer som forrige dag, eller en kopi av klubbdataene under halvparten så mange klubbturer som

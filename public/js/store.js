@@ -414,7 +414,12 @@
       // Konkurranser som eieren legger inn for hånd. Id-en (manual:…) har bare trygge tegn og sendes som den er.
       add: (c) => call('POST', '/competitions/manual', c), update: (id, c) => call('PUT', '/competitions/manual/' + id, c), remove: (id) => call('DELETE', '/competitions/manual/' + id) },
     tokens: { list: () => call('GET', '/tokens'), revoke: (id) => call('DELETE', '/tokens/' + encodeURIComponent(id)) },
-    async deleteFlight(id) { await call('DELETE', '/flights/' + encodeURIComponent(id)); flights && flights.delete(id); flightBase.delete(id); refreshCopy(); },
+    // X-Versjon: versjonen siden viste. Er turen endret et annet sted siden, slettes den ikke (409 med turen slik den er nå).
+    async deleteFlight(id) {
+      const rev = flightBase.get(id)?.rev;
+      await call('DELETE', '/flights/' + encodeURIComponent(id), undefined, rev != null ? { headers: { 'X-Versjon': String(rev) } } : {});
+      flights && flights.delete(id); flightBase.delete(id); refreshCopy();
+    },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },
     putTrack: (t) => call('PUT', '/tracks/' + encodeURIComponent(t.id), t),
     // Modellværet for ruta og dagen (src/weather.js): { day, at } (at: timen som er spurt etter) eller { day: null, queued | later }

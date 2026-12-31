@@ -91,6 +91,31 @@ test('kopien: filene i takt med kilden over flere kjøringer, også klubbsporene
   assert.deepEqual([env.BACKUP.m.has('t/b'), env.BACKUP.m.has('gone/t/b'), env.BACKUP.m.has('x/u1/3'), env.BACKUP.m.has('gone/x/u1/3')], [false, false, true, false]);
 });
 
+test('kopien: en fil som ikke kan kopieres, prøves først neste kjøring, og feiler jobben bare når den feiler igjen', async () => {
+  const env = env0();
+  for (const k of ['t/a', 't/b', 'x/u1/1', 'x/u1/2']) await env.TRACKS.put(k, 'innhold ' + k);
+  const get = env.TRACKS.get, broken = new Set(['x/u1/1']);
+  env.TRACKS.get = async (k) => { if (broken.has(k)) throw new Error('Simulert brudd i R2'); return get(k); };
+  const a = await backup(env, { now: at(T0) });
+  assert.deepEqual([a.copied, a.failed, a.retrying], [3, 0, 1], 'første feil gjør ikke jobben rød');
+  const st = () => JSON.parse(Buffer.from(env.BACKUP.m.get('state/backup.json').value).toString());
+  assert.deepEqual(st().retry.map((x) => [x.k, x.n]), [['x/u1/1', 1]]);
+  // Feiler samme fil igjen, sier feilen hvorfor
+  await assert.rejects(backup(env, { now: at(T0 + 1000) }), /1 filer kunne ikke kopieres to ganger på rad \(Error: Simulert brudd i R2\)/);
+  assert.equal(st().retry[0].n, 2);
+  // Virker R2 igjen, kopieres fila straks, uten å vente på neste gjennomgang
+  broken.clear();
+  const c = await backup(env, { now: at(T0 + 2000) });
+  assert.deepEqual([c.failed, c.retrying], [0, 0]);
+  assert.ok(env.BACKUP.m.has('x/u1/1'));
+  assert.equal(st().retry, undefined);
+  // En fil som er slettet fra kilden mens den sto i lista, er ingen feil
+  broken.add('t/b'); await env.TRACKS.put('t/b', 'endret');
+  await backup(env, { now: at(T0 + 3000) });
+  broken.clear(); await env.TRACKS.delete('t/b');
+  assert.equal((await backup(env, { now: at(T0 + 4000) })).failed, 0);
+});
+
 test('kopien: filene stopper når tiden er brukt, etter klubbdataene, og resten tas i neste kjøring', async () => {
   const env = env0(), keys = Array.from({ length: 9 }, (_, i) => 'x/u1/' + i);
   for (const k of keys) await env.TRACKS.put(k, 'innhold ' + k);
@@ -219,7 +244,7 @@ test('kopien: en feil i én del stopper ikke de andre, og den siste kopien blir 
   for (const k of ['x/u1/1', 'x/u1/2', 'x/u1/3']) await env2.TRACKS.put(k, k);
   const get = env2.TRACKS.get;
   env2.TRACKS.get = async (k) => { if (k === 'x/u1/2') throw new Error('borte'); return get(k); };
-  await assert.rejects(backup(env2, { now: at(T0) }), /^Error: 1 filer kunne ikke kopieres, og prøves igjen$/);
+  assert.equal((await backup(env2, { now: at(T0) })).retrying, 1);
   assert.deepEqual([env2.BACKUP.m.has('x/u1/1'), env2.BACKUP.m.has('x/u1/3')], [true, true]);
   env2.TRACKS.get = get;
   assert.equal((await backup(env2, { now: at(T0 + 1000) })).copied, 1);

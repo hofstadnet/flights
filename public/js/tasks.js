@@ -148,10 +148,7 @@
     const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
     if (!m) return null;
     const d = day || new Date().toISOString().slice(0, 10);
-    const guess = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), +m[1], +m[2]);
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(guess).map((x) => [x.type, x.value]));
-    const asLocal = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-    const t = new Date(guess - (asLocal - guess));
+    const t = new Date(root.Format.zonedTime(d, `${m[1]}:${m[2]}`, tz));
     return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:00Z`;
   }
   // Retningen på starten: valgt i oppgaven (task.dir), ellers ut av sylinderen når avgangen ligger inne i den, ellers inn
