@@ -1122,16 +1122,21 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const q = url.searchParams, args = [me.id];
     // Med en klubb: pilotene først, så turene til hver av dem (CROSS JOIN låser rekkefølgen). Ellers leses alle klubbturene.
     // Indeksen må nevnes ved navn: med datoer i utvalget velger databasen ellers datoindeksen, og leser alles turer for hver pilot.
-    const from = /^\d{1,6}$/.test(q.get('club') || '') && !ID.test(q.get('pilot') || '') && !q.get('trip') ? 'ext_pilots p CROSS JOIN ext_flights f INDEXED BY ext_flights_pilot_date' : 'ext_flights f JOIN ext_pilots p';
+    // ?start=: turene fra startstedene hos kilden (høyst 20, kommaskilt), til siden for et flysted. Startstedene først
+    // (CROSS JOIN), så indeksen på startsted brukes: med «start_id IN (…)» valgte databasen uten statistikk datoindeksen og
+    // leste alle klubbturene for hvert kall (31.12.2026: 770 000 rader per kall, og klubbdatabasen ble overbelastet).
+    const starts = (q.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, 20);
+    const bySite = starts.length && !ID.test(q.get('pilot') || '') && !q.get('trip');
+    if (bySite) args.push(JSON.stringify(starts));
+    const from = bySite ? 'json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = j.value JOIN ext_pilots p'
+      : /^\d{1,6}$/.test(q.get('club') || '') && !ID.test(q.get('pilot') || '') && !q.get('trip') ? 'ext_pilots p CROSS JOIN ext_flights f INDEXED BY ext_flights_pilot_date' : 'ext_flights f JOIN ext_pilots p';
     // track_sec: flytiden fra analysen av sporet, bare for turer der kilden mangler den
     let sql = `SELECT f.*, p.name AS pilot_name, p.hidden AS hidden, p.fl_club AS fl_club, CASE WHEN COALESCE(f.sec, 0) = 0 THEN ${SEC_SQL} END AS track_sec`;
     const body = ` FROM ${from} ON p.owner = f.owner AND p.id = f.pilot_id WHERE f.owner = ?1`;
     sql += body; const head = sql.length - body.length;
     if (/^\d{1,6}$/.test(q.get('club') || '')) { args.push(q.get('club')); sql += ` AND p.id IN ${IN_CLUB(args.length)}`; }
     if (ID.test(q.get('pilot') || '')) { args.push(q.get('pilot')); sql += ` AND f.pilot_id = ?${args.length}`; }
-    // ?start=: turene fra startstedene hos kilden (høyst 20, kommaskilt), til siden for et flysted
-    const starts = (q.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, 20);
-    if (starts.length) { args.push(JSON.stringify(starts)); sql += ` AND f.start_id IN (SELECT value FROM json_each(?${args.length}))`; }
+    if (starts.length && !bySite) { args.push(JSON.stringify(starts)); sql += ` AND f.start_id IN (SELECT value FROM json_each(?${args.length}))`; }
     if (/^\d{1,9}$/.test(q.get('trip') || '')) { args.push('fl-' + q.get('trip')); sql += ` AND f.id = ?${args.length}`; } else sql += ' AND f.copy_of IS NULL'; // en kopi åpnes bare med sin egen adresse
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '')) { args.push(q.get('date')); sql += ` AND f.date = ?${args.length}`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '')) { args.push(q.get('from')); sql += ` AND f.date >= ?${args.length}`; }

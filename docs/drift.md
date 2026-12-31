@@ -66,6 +66,10 @@ Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
 - Vingene per pilot telles i én setning der årene og fartsfordelingen samles med UNION ALL, ikke kobles på med LEFT JOIN:
   koblingen regnet dem ut på nytt for hver vingetekst, og 31.12.2026 tok én bolk 10 s. `tests/unit/plans.test.mjs` stopper
   slike koblinger, og de største pilotene i lasttesten har 90 vingetekster.
+- Lesingene for noen startsteder (flystedsiden: lista, tallene og rekordene) tar startstedene først (`json_each … CROSS
+  JOIN ext_flights`), så indeksen `ext_flights_site` brukes. Med `start_id IN (…)` valgte D1, som ikke har statistikk,
+  datoindeksen og leste alle de 770 000 klubbturene for hvert kall. 31.12.2026 overbelastet det klubbdatabasen, og
+  rekordene på flystedsiden feilet. `tests/unit/plans-read.test.mjs` stopper slike planer for leserutene til sidene.
 - Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
   går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
 
