@@ -21,6 +21,7 @@ import { latin1Encode, trackFor } from './tracktext.js';
 import { flSearch, SITES_NOTE } from './flsites.js';
 import { addColumn, int } from './db.js';
 import { health } from './status.js';
+import { trackKey } from './trackkey.js';
 
 const PREFIX = 'fll_';
 // Tokenene fra den felles kontoen
@@ -169,9 +170,9 @@ async function stats(me, env, year) {
 }
 
 async function trackText(me, env, id) {
-  const row = await env.DB.prepare('SELECT f.owner, f.visibility, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
+  const row = await env.DB.prepare("SELECT f.owner, f.visibility, json_extract(f.data, '$.track.v') AS tv, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?").bind(id).first();
   if (!row || !(row.owner === me.id || row.visibility === 'offentlig' || (row.visibility === 'klubb' && me.club && row.owner_club === me.club))) return null;
-  return trackFor(await env.TRACKS.get('t/' + id), id, row.owner, me.id);
+  return trackFor(await env.TRACKS.get(trackKey(id, row.tv)), id, row.owner, me.id);
 }
 
 // ---------- REST ----------

@@ -21,6 +21,7 @@ import { extOf, viewSeen } from './extview.js';
 import { trackFor } from './tracktext.js';
 import { km as kmBetween } from './places.js';
 import { fetchOut } from './outbound.js';
+import { trackKey } from './trackkey.js';
 
 const { Parsers } = globalThis;
 export const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -78,7 +79,7 @@ export const costUsd = (model, inTok, outTok) => { const p = PRICES[model] || PR
 // ---------- Oppslagene ----------
 const CATS = { PG: 'Paraglider', SPG: 'Speedflying', TANDEM: 'Tandem', HG: 'Hang', PPG: 'Paramotor' };
 const SORTS = {
-  distance: ['XC-distanse (km)', 'km'], duration: ['flytid', 'sec'], track: ['lengden på sporet (km)', 'track'],
+  distance: ['XC-distanse (km)', 'km'], duration: ['flytid', 'sec'], track: ['lengden på sporet (km)', 'trackKm'],
   altitude: ['høyeste høyde (moh)', 'alt'], above_takeoff: ['høyde over start (m)', 'above'], climb: ['beste stig (m/s)', 'climb'], date: ['dato', 'date'],
 };
 const clean = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -178,7 +179,7 @@ export class AskData {
       src: 'own', id: f.id, date: f.date || '', start: f.start || 0, category: f.category || null,
       wing: clean(w?.name || f.gliderInFile || '', 60) || null, wingCat: w?.category || null,
       siteId: f.siteId || null, takeoff: this.siteName(f.siteId, f.launchName), landing: this.siteName(f.landingSite, f.landingName),
-      landingSite: f.landingSite || null, sec: +f.duration || 0, starts: +f.starts || 1, track: !!f.track,
+      landingSite: f.landingSite || null, sec: +f.duration || 0, starts: +f.starts || 1, track: !!f.track, tv: f.track?.v || null,
       km: r1(s.score?.km), xcType: s.score?.type ? clean(s.score.type, 30) : null, trackKm: r1((s.trackLength || 0) / 1000),
       alt: Number.isFinite(s.maxAlt) ? Math.round(s.maxAlt) : null, above: Number.isFinite(s.maxAboveTakeoff) ? Math.round(s.maxAboveTakeoff) : null,
       climb: r1(s.maxClimb), to: Array.isArray(s.to) ? { lat: s.to[0], lon: s.to[1] } : null,
@@ -302,7 +303,7 @@ async function viaFilter(data, list, p) {
   for (const x of cand.slice(0, VIA_MAX_TRACKS)) {
     if (near(x.ld)) { out.push(x); continue; }
     try {
-      const t = await trackFor(await data.env.TRACKS.get('t/' + x.id), x.id, data.me.id, data.me.id);
+      const t = await trackFor(await data.env.TRACKS.get(trackKey(x.id, x.tv)), x.id, data.me.id, data.me.id);
       if (t && Parsers.parse(t.name, t.text).points.some(near)) out.push(x);
     } catch { /* sporet kan ikke leses */ }
   }
@@ -370,6 +371,36 @@ export async function runTool(data, name, a) {
 // ---------- Kontrollen av teksten ----------
 const NUM = /\d+(?:[.,]\d+)?/g;
 const toNum = (s) => Number(String(s).replace(',', '.'));
+// Enheten et tall står med i teksten, og hvilke felt i oppslagene som har den enheten. Et tall med enhet må finnes i et
+// felt med samme enhet, så flytid ikke kan godtas som distanse (Codex F20). Tall uten enhet sjekkes mot alle feltene.
+const UNIT_OF_TEXT = [[/^(?:km|kilometer)\b/i, 'km'], [/^m\/s/i, 'ms'], [/^(?:moh|m\.o\.h\.?|meter|m)(?![a-zæøå/])/i, 'm'],
+  [/^(?:min|minutt(?:er)?)\b/i, 'min'], [/^(?:t|timer?)\b/i, 'h']];
+const unitOfKey = (k) => (/km/i.test(k) ? 'km' : /_ms$|climb/i.test(k) ? 'ms' : /_m$|^alt$|above/i.test(k) ? 'm' : /_min$|^minutes$/i.test(k) ? 'min' : /^hours$/i.test(k) ? 'h' : null);
+function unitValues(sources) {
+  const by = { km: new Set(), ms: new Set(), m: new Set(), min: new Set(), h: new Set() };
+  const add = (u, n) => { if (!by[u] || !Number.isFinite(n)) return; by[u].add(n); by[u].add(Math.round(n)); by[u].add(Math.round(n * 10) / 10); };
+  const walk = (v, key) => {
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, key)); return; }
+    if (v && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, k); return; }
+    if (typeof v === 'number') { add(unitOfKey(key || ''), v); return; }
+    if (typeof v === 'string' && /^duration$/.test(key || '')) {
+      // durText: «1 t 25 min» eller «45 min»
+      const h = /(\d+) t\b/.exec(v), mi = /(\d+) min/.exec(v);
+      if (h) add('h', +h[1]);
+      if (mi) add('min', +mi[1]);
+      if (h || mi) add('min', (h ? +h[1] * 60 : 0) + (mi ? +mi[1] : 0));
+    }
+  };
+  // Spørsmålet er tekst: tallene der («over 50 km») kan stå med enhver enhet
+  for (const s of sources) {
+    if (typeof s === 'string') { for (const m of s.match(NUM) || []) for (const u of Object.keys(by)) add(u, toNum(m)); }
+    else walk(s);
+  }
+  // Flytid kan stå i timer (hours) og i minutter, og omvendt
+  for (const n of [...by.h]) add('min', n * 60);
+  for (const n of [...by.min]) add('h', Math.round(n / 6) / 10);
+  return by;
+}
 const BAD = /\btrygg?t?\b|\bsikkert å\b|anbefal|klarsignal|fraråd/i;
 /** Tallene i teksten som ikke står i oppslagene eller spørsmålet (datoer og klokkeslett telles som deler). */
 export function checkText(text, sources) {
@@ -380,6 +411,13 @@ export function checkText(text, sources) {
   const parts = String(text).replace(/(\d{1,2})\.(\d{1,2})\.(\d{4})?/g, ' $1 $2 $3 ').replace(/(\d{4})-(\d{2})-(\d{2})/g, ' $1 $2 $3 ').replace(/(\d{1,2}):(\d{2})/g, ' $1 $2 ');
   const extra = [...new Set((parts.match(NUM) || []).map(toNum).filter((n) => !have.has(n)))];
   if (extra.length) issues.push('tall som ikke står i oppslagene: ' + extra.slice(0, 5).join(', '));
+  // Tall med enhet: må stå i et felt med samme enhet
+  const units = unitValues(sources), wrong = [];
+  for (const m of String(text).matchAll(/(\d+(?:[.,]\d+)?)\s?(?=\S)/g)) {
+    const n = toNum(m[1]), rest = String(text).slice(m.index + m[0].length), u = UNIT_OF_TEXT.find(([re]) => re.test(rest))?.[1];
+    if (u && have.has(n) && !units[u].has(n)) wrong.push(`${m[1]} ${u}`);
+  }
+  if (wrong.length) issues.push('tall med feil enhet: ' + [...new Set(wrong)].slice(0, 5).join(', '));
   if (BAD.test(text)) issues.push('ord om sikkerhet');
   if (text.length > MAX_TEXT + 100) issues.push('for lang');
   if (!text.trim()) issues.push('tom');
@@ -459,7 +497,7 @@ function shown(res) {
   return {
     kind: 'flights', used: res.used, sort: res.sort, total: res.total,
     rows: res.rows.map((x) => ({ href: '#/tur/' + encodeURIComponent(x.id), date: x.date, pilot: x.src === 'own' ? null : x.pilotName || null, takeoff: x.takeoff, landing: x.landing,
-      wing: x.wing, category: x.category, duration: durText(x.sec), km: x.km, alt: x.alt ?? null, track: x.track })),
+      wing: x.wing, category: x.category, duration: durText(x.sec), km: x.km, trackKm: x.trackKm || null, alt: x.alt ?? null, track: x.track })),
   };
 }
 

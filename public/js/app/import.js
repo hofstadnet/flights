@@ -181,23 +181,33 @@ function manualMatch(existing, f, taken = new Set()) {
 }
 const attachNote = (o) => `Legges til turen du førte uten spor, ${fmtDate(o.date)}${o.start ? ' kl. ' + fmtClock(o.start) : ''} (${fmtDur(o.duration)})`;
 
+// Synligheten turen lagres med. Samme regel i gjennomgangen og ved lagring, så det som vises, er det som lagres.
+// En tur som får et nytt spor, beholder sin synlighet. Bare et valg piloten har gjort i gjennomgangen (visSet: på raden
+// eller i fellesvalget øverst), endrer den, så en automatisk import (bokmerket) aldri gjør en tur synlig for flere enn før.
+function savedVis(c) {
+  if (!c.replaces) return c.f.visibility;
+  return (c.visSet && c.f.visibility) || c.replaces.visibility || c.f.visibility;
+}
+
 async function saveCandidate(c) {
   // Vario-fil som erstatter et spor fra appen: behold turens id, synlighet, notater og koblingen til appen
   if (c.replaces) {
     const o = c.replaces;
-    // Turen beholder sin synlighet. Bare et valg piloten har gjort på raden i gjennomgangen (visSet), endrer den, så
-    // en automatisk import (bokmerket) aldri gjør en tur synlig for flere enn før.
-    c.f = { ...c.f, id: o.id, visibility: (c.visSet && c.f.visibility) || o.visibility || c.f.visibility, notes: o.notes || c.f.notes, lesson: o.lesson || c.f.lesson, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
+    c.f = { ...c.f, id: o.id, visibility: savedVis(c), notes: o.notes || c.f.notes, lesson: o.lesson || c.f.lesson, rating: o.rating ?? c.f.rating, incident: o.incident ?? c.f.incident,
       wingId: c.f.wingId || o.wingId, appRef: o.appRef || c.f.appRef, extRef: o.extRef || c.f.extRef, replacedTrack: o.track ? { file: o.track.file, path: o.track.path } : null,
       wind: o.wind || c.f.wind, windFrom: o.windFrom ?? c.f.windFrom ?? null, windMs: o.windMs ?? c.f.windMs ?? null, hike: o.hike || c.f.hike, createdAt: o.createdAt || c.f.createdAt,
-      ...(o.csvSite ? { csvSite: o.csvSite } : {}) };
+      ...(o.csvSite ? { csvSite: o.csvSite, ...(Number.isFinite(o.csvMin) ? { csvMin: o.csvMin } : {}) } : {}) };
     // Turen var ført for hånd: gren og vinge er pilotens valg. Startstedet fra sporet vinner, ellers det som var ført.
     if (c.replaces === c.attach) {
       Object.assign(c.f, { category: o.category || c.f.category, wingId: o.wingId || c.f.wingId, updatedAt: Date.now() });
       if (!c.f.siteId && o.siteId) Object.assign(c.f, { siteId: o.siteId, launchName: o.launchName });
     }
   }
-  await Store.putTrack({ id: c.f.id, name: c.name, text: c.text, ...(c.enc === 'latin1' ? { enc: 'latin1' } : {}) });
+  // Sporet lagres som en ny versjon ved siden av det turen har, og turen peker på den (track.v) først når turen er lagret.
+  // Feiler lagringen av turen, har turen fortsatt sitt gamle spor og sine gamle tall (src/trackkey.js).
+  const v = Store.uid();
+  await Store.putTrack({ id: c.f.id, v, name: c.name, text: c.text, ...(c.enc === 'latin1' ? { enc: 'latin1' } : {}) });
+  c.f = { ...c.f, track: { ...c.f.track, v } };
   try { await Store.putFlight(c.f); } catch (e) {
     // Turen fantes fra før (for eksempel lagret fra en annen fane): sporet som ble sendt først, ryddes bort
     if (e.duplicate && !c.replaces) await Store.deleteFlight(c.f.id).catch(() => {});
@@ -205,4 +215,4 @@ async function saveCandidate(c) {
   }
 }
 
-export { EXT, fromWeb, clean, placeHint, cleanFileSiteNames, fileHints, mergeHints, buildCandidate, CAPPED, summarize, ensureStats, manualMatch, attachNote, saveCandidate };
+export { EXT, fromWeb, clean, placeHint, cleanFileSiteNames, fileHints, mergeHints, buildCandidate, CAPPED, summarize, ensureStats, manualMatch, attachNote, savedVis, saveCandidate };

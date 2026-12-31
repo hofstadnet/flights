@@ -57,6 +57,7 @@ import { loadSources, pick as cfgAt } from './sources.js';
 import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
+import { trackKey, trackKeyOf, validV, sweepTracks } from './trackkey.js';
 import { produktRoutes } from './produkt.js';
 import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
@@ -182,12 +183,12 @@ const keyText = (v) => (typeof v === 'string' || (typeof v === 'number' && Numbe
 const keysOf = (f) => [keyText(f.track && f.track.hash), keyText(f.extRef && f.extRef.tripId), keyText(f.appRef && f.appRef.id)];
 
 // Sammendraget av det lagrede sporet (src/trackcheck.js). Spor lagret før sammendraget fantes, leses og regnes ut her.
-async function storedSummary(env, id, owner) {
-  const head = await env.TRACKS.head('t/' + id);
+async function storedSummary(env, id, owner, key = 't/' + id) {
+  const head = await env.TRACKS.head(key);
   if (!head || (head.customMetadata?.owner && head.customMetadata.owner !== owner)) return null;
   const s = sumOf(head.customMetadata?.sum);
   if (s) return s;
-  const obj = await env.TRACKS.get('t/' + id);
+  const obj = await env.TRACKS.get(key);
   return obj ? trackSummary(obj.customMetadata?.name || '', (await readTrack(obj)).text) : null;
 }
 
@@ -289,7 +290,7 @@ const LISTS = ['wings', 'sites', 'gear'];
 const validKv = (key, v) => (key === 'tasks' ? validTasks(v) : LISTS.includes(key) ? Array.isArray(v) && listOf(v).length === v.length : !!v && typeof v === 'object' && !Array.isArray(v));
 
 const TEXTS = ['wingId', 'siteId', 'launchName', 'landingName', 'landingSite', 'gliderInFile', 'notes', 'lesson', 'incident', 'wind', 'hike', 'altSource', 'wingFrom', 'csvSite'];
-const NUMBERS = ['start', 'duration', 'starts', 'rating', 'createdAt', 'updatedAt', 'baroOffset', 'windFrom', 'windMs'];
+const NUMBERS = ['start', 'duration', 'starts', 'rating', 'createdAt', 'updatedAt', 'baroOffset', 'windFrom', 'windMs', 'csvMin'];
 const OBJECTS = ['stats', 'track', 'pilot', 'landingPos', 'extRef', 'appRef'];
 function validFlight(f, id) {
   if (!f || typeof f !== 'object' || f.id !== id) return 'id i adressen og i turen er ulike';
@@ -540,10 +541,17 @@ async function api(req, env, url) {
     const row = await env.DB.prepare('SELECT f.owner, f.visibility, f.data, f.updated_at, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
     if (m === 'PUT') {
       if (row && row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
-      // En ny tur får bare et spor som brukeren selv har lastet opp (sporet sendes før turen, se saveCandidate i public/js/app/import.js)
-      if (!row) { const head = await env.TRACKS.head('t/' + id); if (head && head.customMetadata?.owner !== me.id) return err(403, 'Sporet tilhører en annen bruker'); }
       const f = await readBody(req, MAX_FLIGHT);
       const bad = validFlight(f, id); if (bad) return err(400, bad);
+      // Sporet turen peker på (src/trackkey.js). En ny tur får bare et spor som brukeren selv har lastet opp (sporet sendes
+      // før turen, se saveCandidate i public/js/app/import.js). En ny versjon må være lastet opp av brukeren før turen
+      // peker på den, så turen aldri peker på et spor som ikke finnes.
+      const key = trackKeyOf(id, f), prevKey = row ? trackKeyOf(id, row.data) : null;
+      if (!row || key !== prevKey) {
+        const head = await env.TRACKS.head(key);
+        if (head && head.customMetadata?.owner !== me.id) return err(403, 'Sporet tilhører en annen bruker');
+        if (!head && f.track?.v) return err(400, 'Sporet er ikke lastet opp');
+      }
       delete f.own; delete f.sharedBy; delete f.rev;
       // X-Versjon: versjonen nettleseren endret fra (0 for en ny tur). Er turen lagret et annet sted siden, svarer serveren
       // 409 med turen slik den er nå, og nettleseren slår endringene sammen (putFlight i store.js). Uten hodet vinner
@@ -551,7 +559,7 @@ async function api(req, env, url) {
       const base = req.headers.get('X-Versjon'), cur = row ? row.updated_at || 0 : 0;
       if (base != null && String(cur) !== base) return json({ error: 'Turen er endret et annet sted', current: row ? { ...JSON.parse(row.data), own: true, rev: cur } : null }, 409);
       // Tallene sjekkes mot sporet og grensene (src/trackcheck.js). Turen lagres alltid, uten tallene som ikke kan stemme.
-      const capped = capFlight(f, f.track && f.stats ? await storedSummary(env, id, me.id) : null);
+      const capped = capFlight(f, f.track && f.stats ? await storedSummary(env, id, me.id, key) : null);
       if (capped.length) f.capped = capped; else delete f.capped;
       // En ny tur med samme spor eller samme tur hos kilden eller i appkoblingen som en annen tur, lagres ikke (409 med id-en
       // til den som finnes). En tur som finnes, lagres alltid, men får nøkkelen bare hvis ingen annen tur har den.
@@ -579,18 +587,21 @@ async function api(req, env, url) {
         throw e;
       }
       if (!res.meta?.changes) return json({ error: 'Turen er endret et annet sted', current: null }, 409);
+      // Turen peker på en ny versjon av sporet: den gamle og versjoner fra avbrutte importer ryddes. Feiler det, står de
+      // igjen til neste gang turen får nytt spor eller slettes.
+      if (f.track?.v && key !== prevKey) await sweepTracks(env.TRACKS, id, me.id, key, { prev: prevKey }).catch(() => {});
       return json({ ok: true, rev, ...(capped.length ? { capped, stats: f.stats ?? null, duration: f.duration ?? null, starts: f.starts ?? null } : {}) });
     }
     if (m === 'DELETE') {
       // Sporet slettes før turen. Feiler R2, står begge igjen og et nytt forsøk fullfører (ASVS V2.3.3). Uten tur
       // ryddes et spor som er blitt liggende etter et avbrutt forsøk, men bare når sporet er merket med samme eier.
       if (!row) {
-        const head = await env.TRACKS.head('t/' + id);
-        if (head && head.customMetadata?.owner === me.id) await env.TRACKS.delete('t/' + id);
+        await sweepTracks(env.TRACKS, id, me.id, null, { orphan: true });
         return json({ ok: true });
       }
       if (row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
-      await env.TRACKS.delete('t/' + id);
+      await env.TRACKS.delete(trackKeyOf(id, row.data));
+      await sweepTracks(env.TRACKS, id, me.id, null);
       await env.DB.prepare('DELETE FROM flights WHERE id = ?').bind(id).run();
       note(req, JSON.parse(row.data).date);
       return json({ ok: true });
@@ -604,11 +615,11 @@ async function api(req, env, url) {
 
   r = path.match(/^\/tracks\/([A-Za-z0-9_-]{1,64})$/);
   if (r) {
-    const id = r[1], key = 't/' + id;
+    const id = r[1];
     if (m === 'GET') {
-      const row = await env.DB.prepare('SELECT f.owner, f.visibility, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?').bind(id).first();
+      const row = await env.DB.prepare("SELECT f.owner, f.visibility, json_extract(f.data, '$.track.v') AS tv, u.club AS owner_club FROM flights f JOIN users u ON u.id = f.owner WHERE f.id = ?").bind(id).first();
       if (!row || !canSee(me, row, row.owner_club)) return err(404, 'Fant ikke sporet');
-      const t = await trackFor(await env.TRACKS.get(key), id, row.owner, me.id);
+      const t = await trackFor(await env.TRACKS.get(trackKey(id, row.tv)), id, row.owner, me.id);
       return t ? json({ id, ...t }) : err(404, 'Fant ikke sporet');
     }
     if (m === 'PUT') {
@@ -617,12 +628,17 @@ async function api(req, env, url) {
       // Et spor uten tur hører ikke til noen tur ennå, og kan erstattes. Hører turen til brukeren, kan sporet alltid erstattes.
       const b = await readBody(req, MAX_TRACK);
       if (b.id !== id || typeof b.text !== 'string') return err(400, 'Ugyldig spor');
+      // v: en ny versjon (src/trackkey.js). Den lagres ved siden av sporet turen har, og en versjon endres aldri etterpå.
+      // Uten v (sider lastet før versjonene) erstattes t/<id> som før.
+      if (b.v != null && !validV(b.v)) return err(400, 'Ugyldig versjon');
+      const vkey = trackKey(id, b.v);
+      if (b.v != null && await env.TRACKS.head(vkey)) return err(409, 'Versjonen finnes fra før');
       // Latin-1-filer lagres byte for byte, så nedlastingen blir lik originalen (src/tracktext.js)
       const latin1 = b.enc === 'latin1' ? latin1Encode(b.text) : null;
       if (b.enc === 'latin1' && !latin1) return err(400, 'Ugyldig spor');
       // Sammendraget (antall punkter, tid og lengde) brukes til å sjekke tallene på turen (src/trackcheck.js)
       const meta = { owner: me.id, name: String(b.name || '').slice(0, 200), sum: sumText(trackSummary(b.name, b.text)), ...(latin1 ? { enc: 'latin1' } : {}) };
-      await env.TRACKS.put(key, latin1 || b.text, { httpMetadata: { contentType: `text/plain; charset=${latin1 ? 'iso-8859-1' : 'utf-8'}` }, customMetadata: meta });
+      await env.TRACKS.put(vkey, latin1 || b.text, { httpMetadata: { contentType: `text/plain; charset=${latin1 ? 'iso-8859-1' : 'utf-8'}` }, customMetadata: meta });
       return json({ ok: true });
     }
   }

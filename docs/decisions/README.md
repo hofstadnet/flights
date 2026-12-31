@@ -45,3 +45,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0040](0040-nytt-utstyr-og-produsentregister.md) | Ukentlig sjekk av nytt utstyr fra testlista og et produsentregister | Vedtatt |
 | [0041](0041-klubbturene-for-vip.md) | Klubbturene kan leses med en rettighet fra Konto (VIP) | Vedtatt |
 | [0042](0042-sporsmal-om-turene.md) | Spørsmål om turene tolkes av en språkmodell, svaret kommer fra databasen | Vedtatt |
+| [0044](0044-spor-i-versjoner.md) | Nye spor lagres som versjoner, og turen peker på den gjeldende | Vedtatt |
