@@ -25,11 +25,21 @@ function emptyShell(path) {
   return new Response(js ? (path.startsWith('/konto/shell/v1/') ? EMPTY_MOUNT : 'export {};\n') : '', { headers: { 'Content-Type': js ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 
+// Enkel side uten skript og stiler i teksten (CSP), med vei videre
+function kontoDown() {
+  const html = '<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>Konto svarer ikke – Flylogg</title><link rel="stylesheet" href="../styles.css"></head><body><main class="card">'
+    + '<h1>Konto svarer ikke akkurat nå</h1><p>Turene dine er trygge. Prøv igjen om litt.</p>'
+    + '<p><a class="btn primary" href="">Prøv igjen</a> <a class="btn" href="../">Til Flylogg</a></p></main></body></html>';
+  return new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '30', 'X-Content-Type-Options': 'nosniff' } });
+}
+
 export async function konto(req, env, fetcher = fetch) {
   const path = new URL(req.url).pathname;
   if (!env.ACCOUNT) return SHELL.test(path) ? emptyShell(path) : json({ ok: false, error: 'Konto er ikke koblet til' }, 503);
   if (!path.startsWith('/api/')) {
-    if (!SHELL.test(path)) return env.ACCOUNT.handle(req, { site: SITE });
+    // Konto-siden (/konto/): svarer ikke Konto, får piloten en side som sier det, ikke en uventet feil (500)
+    if (!SHELL.test(path)) { try { return await env.ACCOUNT.handle(req, { site: SITE }); } catch { return kontoDown(); } }
     try { const r = await env.ACCOUNT.handle(req, { site: SITE }); return r.ok ? r : emptyShell(path); } catch { return emptyShell(path); }
   }
   let email = await accessEmail(req, env, fetcher);

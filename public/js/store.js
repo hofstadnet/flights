@@ -6,7 +6,7 @@
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), (b) => (b % 36).toString(36)).join('');
   const SERVER_KEYS = ['wings', 'sites', 'prefs', 'gear', 'siteRegions', 'tasks'];
 
-  let me = null, denied = false, failed = false, kv = {}, flights = null, sharedSites = [];
+  let me = null, denied = false, failed = false, failedKonto = false, kv = {}, flights = null, sharedSites = [];
   // Versjonen og verdien slik serveren sist hadde dem, per innstilling og per egen tur. Lagrer en annen fane eller
   // bokmerket i mellomtiden, svarer serveren 409, og endringene slås sammen med merge3 i stedet for å skrive over.
   let kvRev = {}, kvBase = {};
@@ -196,7 +196,7 @@
       if (e.status === 401 || e.status === 403 || e.status === 0) clearLocal();
       // Alt annet er feil på serveren eller nettet. Er brukeren alt kjent, viser siden selv feilen (route i js/app/router.js).
       // Felles innlogging (js/sso.js): uten tilgang her prøver ikke siden automatisk igjen
-      if (e.status === 403) { denied = true; window.HnSso?.denied(); } else if (e.status !== 401 && e.status !== 0) { failed = !me; console.error(e); }
+      if (e.status === 403) { denied = true; window.HnSso?.denied(); } else if (e.status !== 401 && e.status !== 0) { failed = !me; failedKonto = !!e.body?.konto; console.error(e); }
     }
   })();
 
@@ -205,6 +205,8 @@
     get me() { return me; },
     get denied() { return denied; },
     get failed() { return failed; },
+    // Konto svarte ikke da tilgangen skulle sjekkes (503 med konto: true fra src/access.js)
+    get failedKonto() { return failedKonto; },
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
