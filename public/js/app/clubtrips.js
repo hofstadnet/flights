@@ -28,7 +28,8 @@ export function bindWho(year = '') {
 export async function pageClubTrips(vis) {
   const stale = pageToken();
   const now = new Date().getFullYear(), q = new URLSearchParams(location.hash.split('?')[1] || '');
-  const year = /^(19|20)\d{2}$/.test(q.get('ar') || '') && +q.get('ar') <= now ? q.get('ar') : String(now);
+  // Året fra adressen som tall, så ingen tekst fra adressen havner i siden
+  const asked = Math.trunc(Number(q.get('ar'))), year = String(asked >= 1997 && asked <= now ? asked : now);
   const years = Array.from({ length: now - 1996 }, (_, i) => String(now - i));
   view.innerHTML = `<header class="page-head"><h1>Turer</h1><span class="sp"></span>${whoSeg(vis)}
       <select id="tyear" aria-label="År">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></header>
