@@ -26,12 +26,12 @@ const tabs = (page) => page.locator('#view .pagetabs a');
 const tabAt = (page) => page.locator('#view .pagetabs [aria-current="page"]');
 const navAt = (page) => page.locator('.side nav a[aria-current]');
 
-test('Oversikt og Utvikling er faner, og gamle lenker til Utvikling virker', async ({ page }) => {
+test('Oversikt, Utvikling og Rekorder er faner, og gamle lenker til Utvikling virker', async ({ page }) => {
   const problems = watch(page);
   await login(page, 'kristoffer');
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, '#/oversikt');
-  await expect(tabs(page)).toHaveText(['Oversikt', 'Utvikling']);
+  await expect(tabs(page)).toHaveText(['Oversikt', 'Utvikling', 'Rekorder']);
   await expect(tabAt(page)).toHaveText('Oversikt');
   await expect(page.locator('.side nav [data-nav="utvikling"], .side nav [data-nav="piloter"]')).toHaveCount(0);
   await tabs(page).filter({ hasText: 'Utvikling' }).click();

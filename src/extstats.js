@@ -13,7 +13,7 @@
 // - turer på samme rute, til Sammenlign turer (GET /ext/track-stats/route, routeMatches under)
 
 import '../public/js/routes.js';
-import { MOVING, overloaded } from './ext.js';
+import { IN_CLUB, MOVING, R_VERSION, clubList, overloaded } from './ext.js';
 import { viewSeen } from './extview.js';
 import { SEC_SQL } from './quality.js';
 
@@ -104,6 +104,34 @@ v AS (SELECT b.id, b.date, b.time, b.pid, b.name, b.cls, n.value AS k, CASE n.va
   FROM b CROSS JOIN json_each('${JSON.stringify(RECORDS.map(([k]) => k))}') n WHERE b.sd IS NOT NULL)
 SELECT * FROM (SELECT v.*, ROW_NUMBER() OVER (PARTITION BY k, cls ORDER BY val DESC, date, id) AS rn FROM v WHERE val > 0) WHERE rn <= ${PER_CLASS}`;
 
+/**
+ * De fem beste pilotene per klasse og kategori fra rekordene per pilot (rader med id, name, r: JSON-teksten fra sums.r,
+ * rv: versjonen), i samme form som rekordene per startsted. pending: piloter uten rekorder med denne versjonen.
+ */
+export function bestOf(rows) {
+  const top = new Map();
+  let pending = 0;
+  for (const x of rows) {
+    if (!(x.rv >= R_VERSION)) pending++;
+    let r; try { r = x.r ? JSON.parse(x.r) : null; } catch { r = null; }
+    if (!r || typeof r !== 'object') continue;
+    for (const [cls, kinds] of Object.entries(r)) {
+      if (!kinds || typeof kinds !== 'object') continue;
+      for (const [k, v] of Object.entries(kinds)) {
+        if (typeof v !== 'string' || !RECORDS.some(([rk]) => rk === k)) continue;
+        const [val, date, id] = v.split('|'), num = Number(val);
+        if (!(num > 0) || !/^fl-\d{1,9}$/.test(id || '')) continue;
+        const key = k + '|' + cls;
+        if (!top.has(key)) top.set(key, []);
+        top.get(key).push({ k, cls, val: num, trip: id.slice(3), date: date || '', pilotId: x.id, pilot: x.name });
+      }
+    }
+  }
+  const records = [];
+  for (const l of top.values()) records.push(...l.sort((a, b) => b.val - a.val || (a.date < b.date ? -1 : 1)).slice(0, PER_CLASS));
+  return { records, pending };
+}
+
 // Tall og korte koder, aldri HTML
 const okData = (d) => !!d && typeof d === 'object' && !Array.isArray(d) && !/[<>]/.test(JSON.stringify(d));
 
@@ -175,6 +203,20 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
       if (saved && overloaded(e)) return h.json({ ...saved.body, stale: true });
       throw e;
     }
+  }
+  // Rekordene på tvers av alle startstedene (rekordsiden, #/rekorder): de fem beste pilotene per klasse i hver kategori,
+  // fra de ferdige rekordene per pilot (sums.r, fillRecords i src/ext.js), aldri fra turene selv. ?club=: bare pilotene i
+  // klubben. Hver pilot står med sin beste tur. Skjulte piloter, piloter utenfor klubbene og sammenslåtte er ikke med.
+  // pending: piloter som ikke er regnet ut ennå (timesjobben tar dem).
+  if (path === '/ext/track-stats/best' && m === 'GET') {
+    const club = /^\d{1,6}$/.test(url.searchParams.get('club') || '') ? url.searchParams.get('club') : null;
+    const args = [me.id];
+    const inClub = club ? ` AND p.id IN ${IN_CLUB(args.push(club))}` : '';
+    const [{ results }, clubs] = await Promise.all([db.prepare(`SELECT p.id, p.name, json_extract(p.sums, '$.r') AS r, COALESCE(json_extract(p.sums, '$.rv'), 0) AS rv
+      FROM ext_pilots p WHERE p.owner = ?1 AND p.merged_into IS NULL AND p.scope IS NULL AND p.hidden = 0 AND p.sums IS NOT NULL${inClub}${viewSeen(me)}`).bind(...args).all(),
+    clubList(db, me.id)]);
+    return h.json({ ...bestOf(results), clubs: clubs.filter((c) => c.harvest || c.id === club).map((c) => ({ id: c.id, name: c.name, short: c.short, pilots: c.pilots })),
+      club });
   }
   // Klubbturer på samme rute som ruta i ?r= (Routes.encode i public/js/routes.js), de likeste først. Startstedene innen
   // grensen fra avgangen finnes i flystedsdatabasen (fl_sites og fl_nocoord i hoveddatabasen), og turene derfra leses med

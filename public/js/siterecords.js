@@ -79,7 +79,7 @@
       <div class="kpi-s">${link(top[0].pilotHref, esc(top[0].name))}${top[0].date ? ', ' + esc(top[0].date) : ''}</div>
       ${top.length > 1 ? `<details class="srec-more"><summary>Topp ${top.length}</summary><ol>${top.map((x) => `<li>${link(x.href, esc(fmt(x.val)))} · ${link(x.pilotHref, esc(x.name))}${x.date ? ' · ' + esc(x.date) : ''}</li>`).join('')}</ol></details>` : ''}</div>`;
     // Advarsel øverst når klubbturene mangler eller er gamle, så rekordene ikke leses som de beste herfra
-    const warn = o.failed ? 'Klubbturene kunne ikke hentes nå, så rekordene under gjelder bare turene i Flylogg, ikke alle herfra.'
+    const warn = o.failed ? o.failText || 'Klubbturene kunne ikke hentes nå, så rekordene under gjelder bare turene i Flylogg, ikke alle herfra.'
       : o.stale ? `Databasen er opptatt nå, så dette er rekordene fra ${o.stale}.` : '';
     const basis = o.basis && o.basis.n > 0 ? `Gjelder alle piloter: ${num(o.basis.n)} ${o.basis.n === 1 ? 'tur' : 'turer'} med spor fra ${num(o.basis.pilots)} ${o.basis.pilots === 1 ? 'pilot' : 'piloter'} herfra.` : '';
     const notes = [

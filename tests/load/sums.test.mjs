@@ -5,7 +5,7 @@
 // 1 000. Bare oppdiktede navn, steder og vinger.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { G_VERSION, refreshAllSums, refreshSums } from '../../src/ext.js';
+import { G_VERSION, R_VERSION, refreshAllSums, refreshSums } from '../../src/ext.js';
 import { SCALE, seed, timedD1 } from '../support/load-db.mjs';
 
 // Høyeste tid for én bolk (høyst 25 piloter og 3 000 turer), som andel av én hel opptelling av alle turene på samme
@@ -43,6 +43,8 @@ test('omregningene av summene og vingene holder hver bolk under grensen ved like
   db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc') WHERE ${some}`);
   await refreshAllSums(db, { budget: Infinity });
   assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_type(sums, '$.gc') IS NULL`).get().n, 0);
+  // 4) Rekordene per pilot (fillRecords) ble regnet ut i de samme kjøringene, høyst 1 000 piloter per kjøring
+  assert.ok(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE json_extract(sums, '$.rv') = ${R_VERSION}`).get().n >= 1000, 'rekordene ble ikke regnet ut');
   // Bolkene: en batch eller én skrivende setning
   const batches = db.log.filter((x) => x.kind === 'batch' || x.kind === 'run');
   assert.ok(batches.length >= 10, `for få bolker: ${batches.length}`);

@@ -928,7 +928,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   Brukerne som viser statistikken sin for deg, flystedene du kjenner, og når du har hentet klubbpiloter, også dem og
   startstedene hos kilden (`#/flysted/fl-<id>`). Listene hentes første gang du skriver, og søket skjer i nettleseren,
   uten forskjell på store og små bokstaver og aksenter, og ø, æ og å kan skrives o, ae og a.
-- **Faner mellom sider som hører sammen.** Øverst på Oversikt står fanene Oversikt og Utvikling, og øverst på Klubb
+- **Faner mellom sider som hører sammen.** Øverst på Oversikt står fanene Oversikt, Utvikling og Rekorder, og øverst på Klubb
   står Klubb og Piloter. Eieren og den som selv har hentet klubbpiloter, får brukerne av Flylogg («I Flylogg») og
   klubbpilotene på samme side (`#/klubbpiloter`, og `#/piloter` sendes dit). Andre får brukerne (`#/piloter`).
   Er en bruker og en klubbpilot samme person, lenker profilen i Flylogg og pilotsiden for klubbpiloten til hverandre.
@@ -1069,7 +1069,22 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
   eller for alle turene du kan se, med dine tall ved siden av. Rådene, glidetallet og tid i termikk gjelder bare dine.
   «Klubb» vises for eieren, den som har klubbturene i Konto, og den som har hentet klubbpiloter selv.
 - Oversikt viser dine turer, med en linje under tallene som går videre til det samme for klubben (samme år) og
-  Utvikling for alle.
+  Utvikling for alle. Under rekordene lenker den som ser klubbturene, videre til Rekorder og til klubbturene på Turer.
+- **Rekorder** (`#/rekorder`, fane på Oversikt, `public/js/app/records.js`): de beste turene i hver kategori og klasse
+  på tvers av alle startstedene, med samme kort og kategorier som «Rekorder herfra» på flystedsiden (flytid, fri
+  distanse, trekanter, firkant, høyde), og som der bare turer med analysert spor og kjent dato. Valget Alle / Klubb / Mine (`?vis=klubb|mine`, standard Alle) og klubben
+  (`?klubb=<id>`) står i adressen. Turene i Flylogg regnes ut i nettleseren. Klubbturene kommer fra
+  `GET /api/ext/track-stats/best`, som leser de ferdige rekordene per pilot (`sums.r`, versjon `R_VERSION`) og gir de
+  fem beste pilotene per kategori, hver med sin beste tur, uten skjulte piloter, piloter utenfor klubbene og, for den som
+  bare leser, piloter koblet til en bruker. Rekordene per pilot regnes ut av `fillRecords` i timesjobben (høyst 1 000
+  piloter per kjøring, i rolig tempo, én gjennomgang av turene til piloten i indeksen), ikke hvert minutt: når summene
+  til en pilot regnes ut på nytt, står de gamle rekordene til timesjobben har tatt dem (`rv` 0), og siden sier hvor mange
+  piloter som ikke er regnet ut ennå. Siden spør aldri om turene selv (over 700 000).
+- **Turer** har valget Alle / Klubb / Mine (`#/turer?vis=klubb|alle&ar=<år>`, standard Mine, `public/js/app/clubtrips.js`).
+  Mine er loggboka som før. Klubb viser klubbturene i ett år, de nyeste først, med lenker til turen og piloten, og Alle de
+  samme sammen med turene i Flylogg du kan se. Klubbturene hentes med datoindeksen (`GET /api/ext/flights?from=&to=`),
+  høyst de 5 000 nyeste i året. «Klubb» vises for eieren, den som har klubbturene i Konto, og den som har hentet
+  klubbpiloter selv.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.

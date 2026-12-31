@@ -154,7 +154,8 @@ async function pageOverview(periodArg) {
     ${gaps.total ? `<p class="gaptodo"><span aria-hidden="true">⚠</span> ${nOf(gaps.total, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}har hull i loggen (${gapText}). <a href="#/turer/hull${isAll ? '' : '/' + period}">Rett hullene</a></p>` : ''}
     ${milestonesHtml(all)}
     ${recs ? `<section class="records one-row" id="recs">${recs}</section>
-      <div class="recmore"><button class="link" id="recall" aria-expanded="false" aria-controls="recs">Vis alle rekorder${isAll ? '' : ' i ' + period}</button></div>` : ''}
+      <div class="recmore"><button class="link" id="recall" aria-expanded="false" aria-controls="recs">Vis alle rekorder${isAll ? '' : ' i ' + period}</button>
+        ${Store.me?.owner || Store.me?.extRead ? ' · <a href="#/rekorder">Rekordene for alle og klubben</a> · <a href="#/turer?vis=klubb">Klubbturene</a>' : ''}</div>` : ''}
     <section class="card"><div class="card-head flushhead"><h2>${isAll ? 'Per år' : 'Per måned, ' + period}</h2><span class="sp"></span>
       <div class="seg" id="dm" role="group" aria-label="Mål">${[['tid', 'Tid'], ['antall', 'Antall'], ['km', 'XC km']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div>
       <div class="seg" id="ds" role="group" aria-label="Fordelt på">${[['gren', 'Gren'], ['vinge', 'Vinge']].map(([k, l]) => `<button data-v="${k}">${l}</button>`).join('')}</div></div>

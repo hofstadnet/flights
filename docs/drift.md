@@ -70,6 +70,8 @@ Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
   JOIN ext_flights`), så indeksen `ext_flights_site` brukes. Med `start_id IN (…)` valgte D1, som ikke har statistikk,
   datoindeksen og leste alle de 770 000 klubbturene for hvert kall. 31.12.2026 overbelastet det klubbdatabasen, og
   rekordene på flystedsiden feilet. `tests/unit/plans-read.test.mjs` stopper slike planer for leserutene til sidene.
+- Rekordene per pilot til rekordsiden (`sums.r`) regnes ut av `fillRecords` i timesjobben `sums`, i rolig tempo og
+  ikke mens bremsen er på. Rekordsiden leser bare pilotene (`ext_pilots`), aldri turene.
 - Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
   går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
 

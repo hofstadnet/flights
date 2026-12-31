@@ -9,7 +9,7 @@ import { clubStats } from './clubstats.js';
 import { addColumn, int } from './db.js';
 import { note } from './audit.js';
 import { putText, getText, objText } from './r2text.js';
-import { extStatsSchema } from './extstats.js';
+import { extStatsSchema, RECORDS } from './extstats.js';
 import { regMatch, regShort, shortFor } from './club.js';
 import { suggest, siteStmt } from './flsites.js';
 import { forgetRaw } from './extsync.js';
@@ -220,7 +220,8 @@ async function doRefresh(db, owner, results, until = Infinity, calm = false) {
           'max_sec', MAX(${SEC_SQL}), 'max_km', MAX(f.km),
           'sites', COUNT(DISTINCT f.takeoff), 'days', COUNT(DISTINCT CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END))
         FROM ext_flights f WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL),
-          '$.g', json(COALESCE(json_extract(ext_pilots.sums, '$.g'), '{}')), '$.gv', 0), months = ${MONTHS}, stale = NULL
+          '$.g', json(COALESCE(json_extract(ext_pilots.sums, '$.g'), '{}')), '$.gv', 0,
+          '$.r', json(COALESCE(json_extract(ext_pilots.sums, '$.r'), '{}')), '$.rv', 0), months = ${MONTHS}, stale = NULL
         WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2))`).bind(owner, ids),
       qualityOf(db, owner, ids),
     ]));
@@ -345,6 +346,35 @@ export async function fillGliders(db, max = 400, only = null) {
   }
   return results.length;
 }
+// Rekordene til hver pilot per klasse (sums.r): { klasse: { kategori: «verdi|dato|tur-id» } } med den beste turen i hver
+// kategori fra RECORDS i src/extstats.js (flytid, fri distanse, trekanter, firkant, høyde), for rekordsiden på tvers av
+// startstedene (GET /ext/track-stats/best). Som rekordene per startsted teller bare turer med analysert spor og kjent
+// dato. Én gjennomgang av turene til piloten i indeksen. Som vingene regnes de ikke
+// ut hvert minutt, men av timesjobben i rolig tempo (fillRecords): de gamle står til da (rv 0). Verdien har fast bredde
+// (printf %015.3f), så MAX over teksten gir den største.
+export const R_VERSION = 1;
+const recordsOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.rv', ${R_VERSION}, '$.r', json(COALESCE((SELECT json_group_object(cls, json(rj))
+    FROM (SELECT cls, json_object(${RECORDS.map(([k, e]) => `'${k}', MAX(CASE WHEN (${e}) > 0 THEN printf('%015.3f', ${e}) || '|' || COALESCE(date, '') || '|' || id END)`).join(', ')}) AS rj
+      FROM (SELECT f.id, f.date, COALESCE(f.cls, 'ANNET') AS cls, f.km, f.starts, ${SEC_T('f', 't')} AS sec,
+          CASE WHEN json_type(t.data, '$.none') IS NULL THEN t.data END AS sd
+        FROM ext_flights f INDEXED BY ext_flights_pilot_date LEFT JOIN ext_track_stats t ON t.owner = f.owner AND t.id = f.id
+        WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL AND f.date NOT LIKE '%-00%') WHERE sd IS NOT NULL GROUP BY cls)), '{}')))
+  WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
+// Piloter uten rekorder med denne versjonen: i bolker fra cron, høyst `max` per kjøring, i rolig tempo (pace)
+export async function fillRecords(db, max = 1000) {
+  const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL
+    AND COALESCE(json_extract(sums, '$.rv'), 0) < ${R_VERSION} AND merged_into IS NULL LIMIT ?1`).bind(max).all());
+  for (const owner of new Set(results.map((x) => x.owner))) {
+    const all = results.filter((x) => x.owner === owner).map((x) => x.id);
+    for await (const ids of sumBatches(db, owner, all)) {
+      if (calmStop()) return results.length;
+      const t = Date.now();
+      await patient(() => recordsOf(db, owner, ids).run());
+      await wait(pace(Date.now() - t));
+    }
+  }
+  return results.length;
+}
 // Piloter som har vingetall fra før landene var med (sums.gc): bare landene telles, i bolker fra cron, så de gamle
 // vingetallene ikke må regnes ut på nytt. Nye og endrede piloter får landene av gliderOf.
 const countriesOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gc', ${GLIDER_COUNTRIES})
@@ -417,6 +447,7 @@ async function allSums(db) {
   await fillQuality(db);
   await fillGliders(db);
   await fillGliderCountries(db);
+  await fillRecords(db);
 }
 
 const ID = /^fl-\d{1,9}$/, SUMS_BUDGET = 1500;
@@ -461,7 +492,7 @@ const clubOf = (clubs, id) => { const c = id ? clubs.get(id) : null; return c ? 
 export const MEMBERS_FROM_PILOTS = `INSERT INTO ext_pilot_clubs (owner, pilot_id, club_id, seen) SELECT owner, id, fl_club, ?1 FROM ext_pilots
   WHERE fl_club IS NOT NULL AND scope IS NULL`;
 // Pilotene (etter sammenslåing) som hører til klubben i parameter n. ?1 er eieren. Brukes som «p.id IN (…)».
-const IN_CLUB = (n) => `(SELECT COALESCE(x.merged_into, x.id) FROM ext_pilot_clubs pc JOIN ext_pilots x ON x.owner = pc.owner AND x.id = pc.pilot_id
+export const IN_CLUB = (n) => `(SELECT COALESCE(x.merged_into, x.id) FROM ext_pilot_clubs pc JOIN ext_pilots x ON x.owner = pc.owner AND x.id = pc.pilot_id
   WHERE pc.owner = ?1 AND pc.club_id = ?${n})`;
 // Klubbene til hver pilot (etter sammenslåing): Map(pilot-id → [klubb-id]), den første er klubben piloten ble hentet fra først
 async function clubsOfPilots(db, owner, id = null) {
