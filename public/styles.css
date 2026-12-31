@@ -1755,3 +1755,8 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 
 /* Brede skjermer: bruk mer av bredden */
 @media (min-width: 2000px) { main { max-width: 1880px; } }
+
+/* Uten nett (js/app.js, beslutning 0045): stripen over sidene som sier hvor gamle turene er */
+.offline-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 28px 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+
+@media (max-width: 760px) { .offline-bar { margin: 8px 12px 0; } }

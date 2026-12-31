@@ -85,7 +85,8 @@ function bindInstall() {
     if (outcome === 'accepted') { $$('.installapp').forEach((el) => el.remove()); toast('Flylogg er installert'); }
   };
 }
-// Service workeren tar bare imot filer som deles til Flylogg (sw.js). Adressen er fast og godtas av Trusted Types-policyen.
+// Service workeren (sw.js) tar imot filer som deles til Flylogg, og lar siden åpne uten nett (beslutning 0019 og 0045).
+// Adressen er fast og godtas av Trusted Types-policyen.
 // Filer fra en deling som aldri ble lest inn, kastes etter et døgn (også om Logg tur ikke åpnes)
 if (!/^#\/logg\/delt/.test(location.hash)) takeShared(true).catch(() => {});
 if ('serviceWorker' in navigator && window.isSecureContext) {

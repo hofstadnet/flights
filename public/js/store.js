@@ -29,6 +29,8 @@
   const REGISTRY = 'hn.lokalt.flylogg';
   const register = () => { try { localStorage.setItem(REGISTRY, JSON.stringify({ ls: [...USER_LOCAL.map((k) => 'flylogg.' + k), LOCAL_OWNER], caches: [COPY], idb: ['flylogg-delt'] })); } catch { /* lagring av */ } };
   function clearLocal() {
+    // En kopi som venter på å skrives (refreshCopy), skal ikke lage mellomlageret på nytt etter utloggingen
+    clearTimeout(copyTimer); copyMeta = null;
     try { USER_LOCAL.forEach((k) => localStorage.removeItem('flylogg.' + k)); localStorage.removeItem(LOCAL_OWNER); localStorage.removeItem(REGISTRY); } catch { /* lagring av */ }
     return dropCopy();
   }
@@ -37,6 +39,41 @@
   const COPY = 'flylogg-turer', COPY_KEY = '/turer';
   const dropCopy = async () => { try { await caches.delete(COPY); } catch { /* lagring av */ } };
   const readCopy = async () => { try { return (await (await caches.open(COPY)).match(COPY_KEY)) || null; } catch { return null; } };
+  // Uten nett (beslutning 0045): hvem som var innlogget og innstillingene deres, i samme mellomlager som turlista, så de
+  // ryddes sammen med den. Bare feltene siden trenger for å vise egne turer. Ingen e-post, ingen nøkler.
+  const ME_KEY = '/meg';
+  const OFFLINE_MAX_MS = 30 * 86400e3;
+  const saveMe = async (user, settings) => {
+    const u = { id: user.id, name: user.name, fullName: user.fullName, club: user.club, clubShort: user.clubShort, owner: user.owner, admin: user.admin, provider: user.provider };
+    try { await (await caches.open(COPY)).put(ME_KEY, new Response(JSON.stringify({ at: Date.now(), user: u, kv: settings }))); } catch { /* lagring av */ }
+  };
+  async function readOffline() {
+    try {
+      const owner = localStorage.getItem(LOCAL_OWNER);
+      const c = await caches.open(COPY);
+      const m = await c.match(ME_KEY), f = await c.match(COPY_KEY);
+      const j = m && await m.json();
+      // Bare den som sist var innlogget i nettleseren, og høyst 30 dager gammelt
+      if (!j || !owner || j.user?.id !== owner || !(Date.now() - j.at < OFFLINE_MAX_MS)) return null;
+      const list = f ? await f.json() : { flights: [], sites: [] };
+      return { at: j.at, user: { ...j.user, extRead: false, ask: false }, kv: j.kv || {}, list };
+    } catch { return null; }
+  }
+  // Nettfeil, ikke svar fra serveren: fetch avviser uten status, eller tiden gikk ut
+  const netFail = (e) => e && e.status === undefined && (e instanceof TypeError || e.name === 'TimeoutError' || e.name === 'AbortError');
+  let offline = null;
+  // Etter en lagring eller sletting skrives kopien på nytt med det som er i minnet, med versjonen den ble hentet med.
+  // Serveren har da en nyere versjon, så neste henting på nett gir hele lista og ikke denne kopien.
+  // Resten av svaret (versjonen og det serveren bruker for å sende bare endringer) følger med uendret.
+  let copyMeta = null, copyTimer = 0;
+  function refreshCopy() {
+    if (offline || leaving || !flights || !copyMeta || !me) return;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      if (leaving || !copyMeta || !me) return;
+      saveCopy({ ...copyMeta, flights: [...flights.values()], sites: sharedSites }); saveMe(me, kv);
+    }, 300);
+  }
   const saveCopy = async (j) => { try { await (await caches.open(COPY)).put(COPY_KEY, new Response(JSON.stringify(j), { headers: { 'X-Versjon': j.v, 'X-Mx': String(j.mx || '') } })); } catch { /* lagring av */ } };
   const knownHere = () => { try { return !!localStorage.getItem(LOCAL_OWNER); } catch { return false; } };
   function claimLocal(id) {
@@ -54,6 +91,8 @@
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
   const traceparent = () => `00-${hex(16)}-${hex(8)}-01`;
   async function call(method, path, body, opts = {}, n = 0) {
+    // Uten nett vises bare det som er lagret. Ingenting lagres på gjetning for å sendes senere.
+    if (offline && method !== 'GET') throw Object.assign(new Error('Uten nett: endringen kan ikke lagres nå. Prøv igjen når du har nett.'), { status: 0, offline: true });
     const tp = traceparent();
     const r = await fetch('api' + path, {
       method, credentials: 'same-origin', redirect: 'manual',
@@ -112,7 +151,7 @@
         const v = kv[k];
         try {
           const j = await call('PUT', '/kv/' + k, v, { headers: { 'X-Versjon': String(kvRev[k] ?? 0) } });
-          kvRev[k] = j.rev; kvBase[k] = clone(v); return;
+          kvRev[k] = j.rev; kvBase[k] = clone(v); refreshCopy(); return;
         } catch (e) {
           if (e.status !== 409 || n >= 3) throw e;
           kv[k] = merge3(kvBase[k], kv[k], e.body?.value ?? undefined) ?? kv[k];
@@ -178,6 +217,7 @@
     if (j.same) j = await copy.json().catch(() => call('GET', '/flights'));
     else if (j.delta) { j = merge(await copy.json().catch(() => ({})), j) || await call('GET', '/flights'); saveCopy(j); }
     else saveCopy(j);
+    { const { flights: _f, sites: _s, same: _x, ...meta } = j; copyMeta = meta.v ? meta : null; }
     flights = new Map(j.flights.map((f) => [f.id, f]));
     flightBase.clear();
     for (const f of j.flights) if (f.own) flightBase.set(f.id, clone(f));
@@ -191,7 +231,17 @@
     // Har noen vært innlogget i nettleseren før, hentes turene samtidig, i stedet for etter at /me har svart.
     const early = knownHere() ? load() : null;
     early?.catch(() => {}); // feilen behandles under
-    try { const j = await call('GET', '/me'); me = j.user; window.HnSso?.signedIn(); kv = j.kv || {}; kvRev = j.kvRev || {}; kvBase = clone(kv); claimLocal(me.id); await (early || load()); } catch (e) {
+    try { const j = await call('GET', '/me', undefined, { timeout: 15000 }); me = j.user; window.HnSso?.signedIn(); kv = j.kv || {}; kvRev = j.kvRev || {}; kvBase = clone(kv); claimLocal(me.id); await (early || load()); saveMe(me, kv); } catch (e) {
+      // Uten nett: siste lagrede turliste for den som sist var innlogget her, bare til lesing (beslutning 0045)
+      const snap = netFail(e) ? await readOffline() : null;
+      if (snap) {
+        offline = { at: snap.at };
+        me = snap.user; kv = snap.kv; kvBase = clone(kv);
+        flights = new Map((snap.list.flights || []).map((f) => [f.id, f]));
+        flightBase.clear();
+        sharedSites = snap.list.sites || [];
+        return;
+      }
       // 401, 403 og videresending til innloggingen: ingen gyldig innlogging, så det lokale om brukeren ryddes
       if (e.status === 401 || e.status === 403 || e.status === 0) clearLocal();
       // Alt annet er feil på serveren eller nettet. Er brukeren alt kjent, viser siden selv feilen (route i js/app/router.js).
@@ -205,6 +255,8 @@
     get me() { return me; },
     get denied() { return denied; },
     get failed() { return failed; },
+    // { at }: viser lagrede turer uten nett, hentet fra serveren sist ved `at` (ms). null når siden er på nett.
+    get offline() { return offline; },
     get sharedSites() { return sharedSites; },
     async login(user, provider) { await call('POST', '/login', { user, provider }); location.reload(); },
     local: ['localhost', '127.0.0.1'].includes(location.hostname),
@@ -263,6 +315,7 @@
           }
         }
         f.own = true; flights && flights.set(f.id, f);
+        refreshCopy();
       }
     },
     // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
@@ -372,7 +425,7 @@
     async deleteFlight(id) {
       const rev = flightBase.get(id)?.rev;
       await call('DELETE', '/flights/' + encodeURIComponent(id), undefined, rev != null ? { headers: { 'X-Versjon': String(rev) } } : {});
-      flights && flights.delete(id); flightBase.delete(id);
+      flights && flights.delete(id); flightBase.delete(id); refreshCopy();
     },
     async getTrack(id) { try { return await call('GET', '/tracks/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404) return null; throw e; } },
     putTrack: (t) => call('PUT', '/tracks/' + encodeURIComponent(t.id), t),

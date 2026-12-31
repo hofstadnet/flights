@@ -20,7 +20,8 @@ området til klubben, ingen tilgangssjekk.
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
 | Tema (lyst, mørkt, som systemet; mørkt er standard). Farger, skrift, toppfelt og meny fra fellespakken i Konto (beslutning 0035) | localStorage i nettleseren. Temaet også i informasjonskapselen `hn_visning` på hele domenet, så Været, Status og hofstad.net viser det samme (beslutning 0014 i hofstadnet-web). Bakgrunnen er lik som i Været og Status, med den samme svake gløden øverst i mørk visning |
-| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<merke>`) og svarer `same` når kopien er lik. Merket (`flightsMark` i `src/worker.js`) regnes av antall og versjoner for turene brukeren ser, navnene til de andre eierne og versjonen av vingene og stedene deres, uten å lese turene, så en uendret liste koster én liten spørring. Merket har to deler (`m2:<andre>.<turer>`): er bare turene endret, sender nettleseren også når kopien er fra (`since`), og får bare turene endret siden da, med id og versjon for alle turene den ser (`revs`). Mangler kopien en tur eller har en annen versjon, hentes hele lista. Startsteder fra andre piloter står bare så lenge en delt tur fra samme pilot peker på dem (`js/flightcopy.js`). Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
+| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<merke>`) og svarer `same` når kopien er lik. Merket (`flightsMark` i `src/worker.js`) regnes av antall og versjoner for turene brukeren ser, navnene til de andre eierne og versjonen av vingene og stedene deres, uten å lese turene, så en uendret liste koster én liten spørring. Merket har to deler (`m2:<andre>.<turer>`): er bare turene endret, sender nettleseren også når kopien er fra (`since`), og får bare turene endret siden da, med id og versjon for alle turene den ser (`revs`). Mangler kopien en tur eller har en annen versjon, hentes hele lista. Startsteder fra andre piloter står bare så lenge en delt tur fra samme pilot peker på dem (`js/flightcopy.js`). Uten nett vises kopien bare til lesing (beslutning 0045), med hvem som var innlogget og innstillingene deres (`/meg`: id, navn, klubb, nivå og innstillingene, ikke e-post). Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
+| Selve siden og filene den laster (HTML, skript, stilark, ikoner), så Flylogg åpner uten nett. Ingenting om brukeren, aldri API-et | Cache Storage i nettleseren (`flylogg-skall-v1`), skrevet av `sw.js` |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 | Oversikten over lagrene over (`hn.lokalt.flylogg`: nøklene, `flylogg-turer` og `flylogg-delt`), så «Logg ut» i Konto og på forsiden av app.hofstad.net rydder dem også før Access logger ut (`shell/v1/local.js` i hofstadnet/account) | localStorage, skrevet når Flylogg ser hvem som er innlogget |
 
@@ -358,11 +359,17 @@ for iPhone.
 - På Android står Flylogg da i delingsmenyen. Del IGC-, GPX-, KML- eller ZIP-filer fra XCTrack, Flyskyhy, SeeYou
   Navigator eller filbehandleren, så åpnes Logg tur med filene i den vanlige gjennomgangen. Turene lagres først når du
   trykker Lagre.
-- Service workeren (`sw.js`) tar bare imot delingen og legger filene i nettleseren til Logg tur henter dem. Filer uten
+- Service workeren (`sw.js`) tar imot delingen og legger filene i nettleseren til Logg tur henter dem. Filer uten
   filendelse kjennes igjen på innholdet. Høyst 500 filer og 300 MB per deling. Filer som ikke er hentet, kastes etter et
   døgn, ved utlogging og når en annen bruker logger inn. Et skjema på en annen nettside kan ikke sende filer hit.
 - Kom delingen ikke fram (Flylogg er ikke åpnet på telefonen siden installasjonen), sier Logg tur fra.
 - iPhone og iPad støtter ikke deling av filer til nettsider. Der lastes filene opp fra Filer.
+
+### Uten nett
+Uten dekning åpner Flylogg likevel, med egne turer slik de var sist de ble hentet (beslutning 0045). En stripe øverst
+sier når det var, og at spor, kart, klubben og lagring trenger nett. Ingenting kan lagres før nettet er tilbake, og
+«Prøv igjen» laster siden på nytt. Det gjelder bare den som sist var innlogget i nettleseren, og bare de siste 30
+dagene. Logg ut sletter kopien. Service workeren lagrer selve siden og filene den laster, aldri API-et.
 
 ## Gamle logger fra regneark (CSV)
 

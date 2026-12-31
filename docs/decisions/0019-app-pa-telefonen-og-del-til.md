@@ -20,7 +20,7 @@ hadde `worker-src 'none'` i CSP.
   gjennomgangen. Filer uten filendelse kjennes igjen på innholdet (`Parsers.sniff`). Ingenting lagres på serveren før
   brukeren trykker Lagre, som ved vanlig opplasting.
 - Service workeren mellomlagrer ingen sider, henter ingenting fra nettet, laster ingen annen kode og sender ingen
-  varsler. `scripts/check-csp.mjs` stopper bygget hvis den gjør det. Der nettleseren støtter det, går alle andre
+  varsler. (Endret med beslutning 0045: den lagrer nå siden for bruk uten nett, men aldri API-et.) `scripts/check-csp.mjs` stopper bygget hvis den gjør det. Der nettleseren støtter det, går alle andre
   forespørsler utenom den (`addRoutes`).
 - CSP får `worker-src 'self'`. Trusted Types-policyen godtar bare adressen `/sw.js` som worker, i tillegg til
   3D-filene.
