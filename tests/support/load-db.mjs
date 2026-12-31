@@ -41,7 +41,8 @@ export async function seed(db, scale = SCALE, owner = 'eier') {
   const t = db.raw.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at) VALUES (?, ?, 3, ?, 0)`);
   let fid = 1;
   counts.forEach((n, i) => {
-    const pid = `fl-${i + 1}`, own = gliders.slice((i * 7) % 290, (i * 7) % 290 + 1 + (i % 5));
+    // De største pilotene har mange vingetekster, som i drift (over 80 for én pilot, skrevet på mange måter)
+    const pid = `fl-${i + 1}`, own = i < scale.big ? gliders.slice(i % 200, i % 200 + 90) : gliders.slice((i * 7) % 290, (i * 7) % 290 + 1 + (i % 5));
     p.run(pid, owner, String(i + 1), `Testpilot ${i + 1}`);
     for (let k = 0; k < n; k++) {
       const id = `fl-${fid++}`, [sid, name] = sites[Math.floor(r() * sites.length)], track = r() < scale.tracked;
