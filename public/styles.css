@@ -216,7 +216,7 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .ph-ico { color: var(--c); }
 .ph-dur { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--soft); }
 .ph-det { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink); }
-.ph-det em { font-style: normal; font-size: 10.5px; text-transform: uppercase; color: var(--soft); letter-spacing: .03em; margin-right: 3px; }
+.ph-det em { font-style: normal; font-size: 11.5px; text-transform: uppercase; color: var(--soft); letter-spacing: .03em; margin-right: 3px; }
 .insight { border-left: 3px solid #9DB2C6; background: var(--surface-2); padding: 10px 12px; border-radius: 0 8px 8px 0; margin-bottom: 10px; cursor: pointer; }
 .insight.warn { border-color: #F28B3D; }
 .insight.good { border-color: #7BB33A; }
@@ -407,7 +407,7 @@ input, select, textarea { border-radius: var(--r); border-color: var(--rule); pa
 select { appearance: none; padding-right: 30px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7F8C' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
 input:hover, select:hover, textarea:hover { border-color: #C4D0D8; }
 input:focus, select:focus, textarea:focus, .btn:focus-visible, .tab:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgb(115 170 189 / .3); }
-input[type=checkbox] { accent-color: var(--marine); width: 15px; height: 15px; }
+input[type=checkbox] { accent-color: var(--marine); width: 18px; height: 18px; }
 .fgrid { gap: 14px 16px; }
 .fgrid label { font-weight: 500; font-size: 12.5px; gap: 6px; }
 .viz-tabs select, .player select, .facts select { padding: 5px 28px 5px 9px; font-size: 12.5px; background-position: right 8px center; }
@@ -436,7 +436,7 @@ a.tab { text-decoration: none; display: inline-block; }
 .tbl tr.best td, .scoretbl td.best, .clubtbl tr.mine td { background: var(--lime-soft); }
 
 /* Merker og brikker */
-.badge { border-radius: 6px; font-size: 10.5px; padding: 2px 7px; letter-spacing: .02em; }
+.badge { border-radius: 6px; font-size: 11.5px; padding: 2px 7px; letter-spacing: .02em; }
 .chip { padding: 3px 10px; font-weight: 500; background: var(--surface-3); }
 
 /* Diverse komponenter */
@@ -512,7 +512,7 @@ dialog { border-radius: 20px; box-shadow: var(--shadow-hi); }
   .page-head { align-items: flex-start; }
 }
 .tbl.small th, .tbl.small td { padding-left: 8px; padding-right: 8px; }
-.tbl.small th { letter-spacing: .02em; font-size: 10.5px; }
+.tbl.small th { letter-spacing: .02em; font-size: 11.5px; }
 .grid2 > .card { overflow-x: auto; }
 
 /* =====================================================================
@@ -658,10 +658,10 @@ h3 { font-size: var(--fs-md); }
 .trend-foot span { white-space: nowrap; }
 .top h3 { font-size: var(--fs-xs); }
 .top ol { font-size: var(--fs-sm); }
-.badge { font-size: 10.5px; line-height: 1.5; white-space: nowrap; }
+.badge { font-size: 11.5px; line-height: 1.5; white-space: nowrap; }
 .btn, input, select, textarea { font-size: var(--fs-sm); }
 .fgrid label { font-size: var(--fs-sm); }
-.navh { font-size: 10.5px; }
+.navh { font-size: 11.5px; }
 .ph-det, .ins-text { font-size: var(--fs-sm); }
 .ins-stat, .ph-time, .ph-dur, .legend { font-size: var(--fs-xs); }
 /* Statistikk: sesong får mer plass enn termikk-kortet */
@@ -839,7 +839,7 @@ img.avatar { object-fit: cover; padding: 0; }
 @media (max-width: 1000px) { .pagetabs .tab { padding: 10px 16px; } }
 
 /* Flysteder gruppert etter land og fylke */
-.sites-tbl .grp-country th { background: var(--ice); color: var(--marine); font-size: 13px; text-transform: none; letter-spacing: 0; padding-top: 10px; }
+.tbl.sites-tbl .grp-country th { background: var(--ice); color: var(--marine); font-size: 13px; text-transform: none; letter-spacing: 0; padding-top: 10px; }
 .sites-tbl .grp-county th { font-weight: 600; font-size: 12px; color: var(--soft); text-transform: none; letter-spacing: 0; }
 .card-head .grow { flex: 1; min-width: 140px; }
 
@@ -975,11 +975,11 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 @media (max-width: 600px) {
   .tbl .m-hide { display: none; }
   .tbl th, .tbl td { padding: 7px 6px; font-size: 13px; }
-  .tbl th { font-size: 10.5px; letter-spacing: 0; }
+  .tbl th { font-size: 11.5px; letter-spacing: 0; }
   .tbl td:first-child, .tbl th:first-child { padding-left: 10px; }
   .tbl td:last-child, .tbl th:last-child { padding-right: 10px; }
   .card.flush:not(.viz), .card:has(> .tbl) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .tbl .badge { font-size: 10.5px; padding: 1px 6px; }
+  .tbl .badge { font-size: 11.5px; padding: 1px 6px; }
   /* Tabeller som må rulles sidelengs: første kolonne står fast */
   .tbl.stick tr > :first-child { position: sticky; left: 0; z-index: 1; max-width: 38vw; background: var(--surface); }
   .card.flush .tbl.stick thead th:first-child { background: var(--surface-2); }
@@ -1471,7 +1471,7 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-air-name { fill: var(--ink); font-size: 13px; font-weight: 700; }
 .st-air-gap { fill: var(--ink); font-size: 15px; font-weight: 700; }
 .st-air-label { fill: var(--ink); font-size: 11px; font-weight: 600; }
-.st-air-small { fill: var(--soft); font-size: 10.5px; }
+.st-air-small { fill: var(--soft); font-size: 11.5px; }
 .st-air-launch { fill: #C8F238; stroke: #12354A; stroke-width: 2; }
 .st-air-landing { fill: #fff; stroke: #12354A; stroke-width: 1.5; }
 /* =====================================================================
