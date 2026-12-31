@@ -182,10 +182,18 @@ async function range(bucket, prefix, after, end, count) {
  *  Høyst `ops` kall mot R2 per kjøring, og ikke lenger enn til `over` sier stopp. Når et prefiks er gått gjennom, begynner det på nytt neste gang. */
 async function filesStep(env, st, now, ops, over) {
   const from = env.TRACKS, to = env.BACKUP, gone = await listAll(to, 'gone/');
-  const r = { copied: 0, left: 0, removed: 0, marked: 0, failed: 0, pending: false };
+  const r = { copied: 0, left: 0, removed: 0, marked: 0, failed: 0, pending: false, retry: [] };
   let used = Math.ceil(gone.size / PAGE) + 1, late = false;
   const count = (n = 1) => { used += n; };
   st.files ||= {};
+  // Filene som ikke kunne kopieres forrige gang, prøves først, så en kort feil i R2 ikke venter til neste gjennomgang
+  // (for klubbsporene kan det ta dager). Feiler en fil to ganger på rad, telles den som feilet, og nøkkelen og grunnen
+  // står i tilstanden i kopien (st.retry), aldri i loggene.
+  const again = (st.retry || []).slice(0, RETRY_MAX);
+  for (const { k, n = 1 } of again) {
+    count(2);
+    try { if (await copyOne(from, to, k)) r.copied++; } catch (e) { r.retry.push({ k, n: n + 1, why: why(e) }); r.failed++; }
+  }
   for (const prefix of PREFIXES) {
     const f = st.files[prefix] ||= { after: '' };
     while (used + 10 < ops && !(late = over())) {
@@ -205,15 +213,12 @@ async function filesStep(env, st, now, ops, over) {
         else if (now - new Date(mark.uploaded).getTime() > KEEP) { await to.delete([k, 'gone/' + k]); count(); r.removed++; }
         done = k;
       }
-      // En fil som ikke kan kopieres, stopper ikke resten. Den prøves igjen ved neste gjennomgang.
+      // En fil som ikke kan kopieres, stopper ikke resten. Den føres i st.retry og prøves først neste kjøring.
       // Er tiden brukt, tas resten av siden neste gang (filene som er kopiert, hoppes over da).
       const first = todo[0];
       await pool(todo, async (k) => {
         if (k !== first && (late ||= over())) { r.left++; return; }
-        try {
-          const o = await from.get(k);
-          if (o) { await to.put(k, await o.arrayBuffer(), { httpMetadata: o.httpMetadata, customMetadata: o.customMetadata }); r.copied++; }
-        } catch { r.failed++; }
+        try { if (await copyOne(from, to, k)) r.copied++; } catch (e) { r.retry.push({ k, why: why(e) }); }
       });
       count(todo.length * 2);
       if (late) { r.pending = true; return r; }
@@ -226,6 +231,16 @@ async function filesStep(env, st, now, ops, over) {
   return r;
 }
 const same = (o, d) => d && d.size === o.size && d.etag === o.etag;
+const RETRY_MAX = 50;
+/** Kopierer én fil. Usant når fila er borte fra kilden (slettet siden lista ble lest). */
+async function copyOne(from, to, k) {
+  const o = await from.get(k);
+  if (!o) return false;
+  await to.put(k, await o.arrayBuffer(), { httpMetadata: o.httpMetadata, customMetadata: o.customMetadata });
+  return true;
+}
+// Grunnen, kort og uten innhold fra fila: feilnavnet og starten på meldingen fra R2
+const why = (e) => `${e?.name || 'Error'}: ${String(e?.message || e).slice(0, 120)}`;
 
 /** Fjerner filer under `prefix` som er eldre enn `age`. R2 gjør det samme etter regelen i infra/, og låsen hindrer at det
  *  skjer tidligere. Workeren lar `keep` (den siste hele kopien) stå, så det alltid finnes én selv om kopieringen har
@@ -264,14 +279,21 @@ export async function backup(env, { now = Date.now(), ops = 3000, rows = 400000,
       await prune(to, 'ext/', now, KEEP_EXT, st.ext?.last ? `ext/${st.ext.last}/` : null);
     });
     await step('Kopien av klubbdataene', () => extStep(env, st, now, rows));
-    await step('Kopien av filene', () => filesStep(env, st, now, ops, () => clock() >= stop));
+    await step('Kopien av filene', async () => {
+      const f = await filesStep(env, st, now, ops, () => clock() >= stop);
+      // Nøklene som skal prøves igjen, høyst RETRY_MAX. Første feil gir ingen feil på Status, bare når samme fil feiler igjen.
+      const seen = new Set(); st.retry = f.retry.filter((x) => !seen.has(x.k) && seen.add(x.k)).slice(0, RETRY_MAX).map((x) => ({ k: x.k, n: x.n || 1, why: x.why }));
+      if (!st.retry.length) delete st.retry;
+      const { retry, ...rest } = f;
+      return { ...rest, retrying: retry.length };
+    });
   } finally {
     await to.put(STATE, JSON.stringify(st));
   }
   // Finnes det ingen hel kopi av klubbdataene fra de siste to ukene, vises jobben som feilet på Status.
   const last = st.ext?.last ? Date.parse(st.ext.last) : st.ext?.started;
   if (last && now - last > STALE) errors.push('Klubbdataene er ikke kopiert helt på to uker');
-  if (out.failed) errors.push(`${out.failed} filer kunne ikke kopieres, og prøves igjen`);
+  if (out.failed) errors.push(`${out.failed} filer kunne ikke kopieres to ganger på rad (${(st.retry || []).find((x) => x.n > 1)?.why || 'ukjent grunn'}), og prøves igjen`);
   if (errors.length) throw new Error(errors.join('. '));
   return out;
 }

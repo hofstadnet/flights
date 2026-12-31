@@ -672,8 +672,9 @@ async function companions(f, an) {
       const a = t + off, b = a + (x.durationSec || 3 * 3600) * 1000;
       return b >= an.takeoff.t - COMP_MARGIN && a <= an.landing.t + COMP_MARGIN;
     };
-    // getTimezoneOffset er UTC minus lokal tid i minutter (−120 om sommeren i Norge): lokal 18:39 er 16:39 UTC
-    const first = timed ? ext.filter((x) => near(x, new Date(`${f.date}T12:00:00`).getTimezoneOffset() * 60000)) : ext;
+    // Klokkeslettene hos kilden er norsk tid: UTC minus norsk tid den dagen (−2 t om sommeren), uansett hvilken tidssone
+    // nettleseren står i
+    const first = timed ? ext.filter((x) => near(x, window.Format.zonedTime(f.date, '12:00') - Date.parse(`${f.date}T12:00:00Z`))) : ext;
     await fetchPts(first);
     const off = timed ? flOffset(first, pts) : null;
     await fetchPts(ext.filter((x) => !pts.has(x.tripId) && (off == null || near(x, off))));
@@ -1014,7 +1015,12 @@ function bindCommon(f, tr) {
   const del = $('#del');
   // Turer fra kilden: det eieren har hentet derfra (klubbturene), slettes ikke med turen i loggen din
   const delAsk = f.extRef?.tripId && !Store.me?.owner ? 'Slette turen fra loggen din? Har eieren hentet turen fra kilden, ligger den kopien fortsatt i klubbturene.' : 'Slette turen?';
-  if (del) del.onclick = async () => { if (confirm(delAsk)) { await Store.deleteFlight(f.id); location.hash = '#/turer'; } };
+  if (del) del.onclick = async () => {
+    if (!confirm(delAsk)) return;
+    try { await Store.deleteFlight(f.id); location.hash = '#/turer'; } catch (e) {
+      toast(e.status === 409 ? 'Turen er endret et annet sted. Last siden på nytt og se over turen før du sletter.' : 'Turen ble ikke slettet: ' + e.message);
+    }
+  };
   const dl = $('#dl'); if (dl) dl.onclick = () => download(tr.name, Parsers.encode(tr.text, tr.enc), 'application/octet-stream');
   const eb = $('#editbtn'), top = $('#logtop');
   if (eb && lb) eb.onclick = () => { if (top) top.open = true; lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import '../../public/js/format.js';
 import '../../public/js/tasks.js';
 import { validTasks } from '../../src/tasks.js';
 

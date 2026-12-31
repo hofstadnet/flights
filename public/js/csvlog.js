@@ -149,15 +149,8 @@
     return { rows, header: cols.header, unknown: cols.unknown, cut };
   }
 
-  // Tidspunkt (ms) for et klokkeslett på en dato i norsk tid, med sommertid.
-  function osloTime(date, hhmm) {
-    const [y, m, d] = date.split('-').map(Number), [h, mi] = hhmm.split(':').map(Number);
-    const guess = Date.UTC(y, m - 1, d, h, mi);
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-      .formatToParts(guess).map((p) => [p.type, p.value]));
-    const asOslo = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-    return guess - (asOslo - guess);
-  }
+  // Tidspunkt (ms) for et klokkeslett på en dato i norsk tid, med sommertid (Format.zonedTime i js/format.js)
+  const osloTime = (date, hhmm) => window.Format.zonedTime(date, hhmm, 'Europe/Oslo');
 
   // Malen som kan lastes ned: overskrift og to oppdiktede eksempelrader. Semikolon, som norsk Excel bruker.
   const template = () => '\uFEFF' + [TEMPLATE.join(';'),
