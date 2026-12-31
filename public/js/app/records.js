@@ -9,7 +9,7 @@
 import './ready.js';
 import { $, $$, esc, fmtDate, num, view } from './base.js';
 import { pageToken } from './router.js';
-import { hasExtPilots, isMine, myFlights, pageTabs, pilotHrefOf } from './common.js';
+import { hasExtPilots, isMine, myFlights, pageTabs, pilotHrefOf, scopeSeg } from './common.js';
 import { pilotName } from './club.js';
 import { extDate } from './source.js';
 
@@ -33,11 +33,11 @@ async function pageRecords() {
   let cls = '', best = null;
   view.innerHTML = `${pageTabs('oversikt', 'rekorder')}
     <header class="page-head"><h1>Rekorder</h1><span class="sp"></span>
-      <div class="seg" id="rvis" role="group" aria-label="Hvem sine turer">${WHO.map(([k, t]) => `<button type="button" data-v="${k}" class="${k === vis ? 'on' : ''}" aria-pressed="${k === vis}"${k === 'klubb' && !canClub ? ' hidden' : ''}>${t}</button>`).join('')}</div>
+      ${scopeSeg('rvis', vis === 'alle' ? '' : vis, { alle: '', klubb: 'klubb', mine: 'mine' }, { klubb: canClub })}
       <select id="rclub" aria-label="Klubb" hidden><option value="">Alle klubbene</option></select></header>
     <section class="card" id="rrec" aria-live="polite"></section>
-    <p class="muted small" id="rnote"></p><p id="ragain" hidden><button type="button" class="btn sm">Prøv igjen</button></p>`;
-  $$('#rvis [data-v]').forEach((b) => b.onclick = () => { location.hash = recHash(b.dataset.v, club); });
+    <p class="muted small" id="rnote"></p>`;
+  $$('#rvis [data-vis]').forEach((b) => b.onclick = () => { location.hash = recHash(b.dataset.vis || 'alle', club); });
   const mine = all.filter(isMine);
   // Egne turer som også er hentet som klubbtur, står bare én gang (som tur i Flylogg)
   const known = new Set(all.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
@@ -45,11 +45,11 @@ async function pageRecords() {
     const box = $('#rrec'); if (!box) return;
     const local = vis === 'mine' ? mine : vis === 'klubb' ? [] : all;
     const clubRecs = vis === 'mine' || !best ? [] : (best.records || []).filter((r) => !known.has(r.trip));
-    const html = SiteRecords.card({ title: 'Rekorder', local, club: clubRecs, cls, loading: vis !== 'mine' && !best, failed: !!best?.failed && vis !== 'mine',
+    const html = SiteRecords.card({ title: 'Rekorder', local, club: clubRecs, cls, loading: vis !== 'mine' && !best, failed: !!best?.failed && vis !== 'mine', failText: 'Klubbturene kunne ikke hentes nå, så rekordene under gjelder bare turene i Flylogg.',
       who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf: (f) => fmtDate(f.date), clubDate: extDate });
     box.innerHTML = html || '<p class="muted">Ingen turer med rekorder ennå.</p>';
     $$('#rrec [data-rc]').forEach((b) => b.onclick = () => { cls = b.dataset.rc; draw(); });
-    $('#ragain').hidden = !(best?.failed && vis !== 'mine');
+    const again = $('#rrec [data-rretry]'); if (again) again.onclick = () => { load(); draw(); };
     const pend = vis !== 'mine' && best?.pending > 0 ? `${num(best.pending)} klubbpiloter er ikke regnet ut ennå, så rekordene deres kommer i løpet av noen timer. ` : '';
     $('#rnote').textContent = pend + (vis === 'mine' ? 'Bare dine turer i Flylogg.'
       : vis === 'klubb' ? 'Klubbturene, med den beste turen til hver pilot.'
@@ -70,9 +70,8 @@ async function pageRecords() {
     }).catch((e) => { if (!stale()) { best = { records: [], failed: canClub && !(e.status >= 400 && e.status < 500) }; draw(); } });
   };
   // Klubbknappen for den som har hentet klubbpiloter selv
-  const kb = $('#rvis [data-v="klubb"]');
+  const kb = $('#rvis [data-vis="klubb"]');
   if (kb?.hidden) Store.ext.clubs().then((c) => { if (hasExtPilots(c)) kb.hidden = false; }).catch(() => {});
-  $('#ragain button').onclick = () => { load(); draw(); };
   load(); draw();
 }
 

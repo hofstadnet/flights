@@ -20,7 +20,7 @@ området til klubben, ingen tilgangssjekk.
 | Brukere, økter, turer (metadata og statistikk), vinger, egne flysteder | D1 (`src/worker.js` lager tabellene selv) |
 | Sporfiler (IGC, GPX, KML) | R2, nøkkel `t/<tur-id>`, med eieren i metadata. Bytene lagres slik de ble lastet opp: UTF-8, eller Latin-1 (merket `enc: latin1`) for instrumenter som skriver det, så «Last ned spor» gir originalfilen og signaturen i en IGC stemmer |
 | Tema (lyst, mørkt, som systemet; mørkt er standard). Farger, skrift, toppfelt og meny fra fellespakken i Konto (beslutning 0035) | localStorage i nettleseren. Temaet også i informasjonskapselen `hn_visning` på hele domenet, så Været, Status og hofstad.net viser det samme (beslutning 0014 i hofstadnet-web). Bakgrunnen er lik som i Været og Status, med den samme svake gløden øverst i mørk visning |
-| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<merke>`) og svarer `same` når kopien er lik. Merket (`flightsMark` i `src/worker.js`) regnes av antall og versjoner for turene brukeren ser, navnene til de andre eierne og versjonen av vingene og stedene deres, uten å lese turene, så en uendret liste koster én liten spørring. Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
+| Kopi av turlista (`GET /api/flights`), så den bare hentes på nytt når noe er endret. Serveren spørres alltid først (`?have=<merke>`) og svarer `same` når kopien er lik. Merket (`flightsMark` i `src/worker.js`) regnes av antall og versjoner for turene brukeren ser, navnene til de andre eierne og versjonen av vingene og stedene deres, uten å lese turene, så en uendret liste koster én liten spørring. Merket har to deler (`m2:<andre>.<turer>`): er bare turene endret, sender nettleseren også når kopien er fra (`since`), og får bare turene endret siden da, med id og versjon for alle turene den ser (`revs`). Mangler kopien en tur eller har en annen versjon, hentes hele lista. Startsteder fra andre piloter står bare så lenge en delt tur fra samme pilot peker på dem (`js/flightcopy.js`). Slettes ved utlogging, utløpt innlogging og bytte av bruker | Cache Storage i nettleseren (`flylogg-turer`) |
 | Tidsvinduene for klubbpiloter (`extAir`) | localStorage, slettes ved utlogging, når innloggingen er borte og når en annen bruker logger inn (`flylogg.localOwner` husker hvem dataene hører til) |
 | Oversikten over lagrene over (`hn.lokalt.flylogg`: nøklene, `flylogg-turer` og `flylogg-delt`), så «Logg ut» i Konto og på forsiden av app.hofstad.net rydder dem også før Access logger ut (`shell/v1/local.js` i hofstadnet/account) | localStorage, skrevet når Flylogg ser hvem som er innlogget |
 
@@ -980,6 +980,19 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 Statistikken har ingen egen side. Den er fordelt på Oversikt, Turer og Utvikling (en fane på Oversikt), så hver side er kort og ingenting vises to steder.
 Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 
+Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
+[docs/like-funksjoner.md i account](https://github.com/hofstadnet/account/blob/main/docs/like-funksjoner.md)):
+
+- **Hvem sine turer** er alltid knappene Alle, Klubb, Mine i den rekkefølgen (`scopeSeg` i `js/app/common.js`), i adressen
+  som `?vis=`. Klubb vises for eieren og den med `clubflights`. Standard er Alle på sider om steder, kart og rekorder, og
+  Mine på sider om egen logg (Utvikling).
+- **Periode** som knapper er korte («14 d», «30 d»), i en liste hele ord («Siste 30 dager», «Alle år»). Valget står i
+  adressen eller i `prefs`, så det er det samme når du kommer tilbake (også periode og sortering i lista over delte turer
+  på Klubb, `prefs.clubList`).
+- **Brødsmuler** over overskriften har › mellom leddene.
+- **Vind** står i m/s overalt (også vinden anslått fra sirklene og modellvinden time for time), fart over bakken i km/t.
+- Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
+
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur
   over 10, 25, 50, 100 og 200 km XC, antall startsteder (5 til 100) og turer i hver måned av ett år. De regnes ut i
@@ -1052,7 +1065,7 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   Utvikling for alle. Under rekordene lenker den som ser klubbturene, videre til Rekorder og til klubbturene på Turer.
 - **Rekorder** (`#/rekorder`, fane på Oversikt, `public/js/app/records.js`): de beste turene i hver kategori og klasse
   på tvers av alle startstedene, med samme kort og kategorier som «Rekorder herfra» på flystedsiden (flytid, fri
-  distanse, trekanter, firkant, høyde). Valget Alle / Klubb / Mine (`?vis=klubb|mine`, standard Alle) og klubben
+  distanse, trekanter, firkant, høyde), og som der bare turer med analysert spor og kjent dato. Valget Alle / Klubb / Mine (`?vis=klubb|mine`, standard Alle) og klubben
   (`?klubb=<id>`) står i adressen. Turene i Flylogg regnes ut i nettleseren. Klubbturene kommer fra
   `GET /api/ext/track-stats/best`, som leser de ferdige rekordene per pilot (`sums.r`, versjon `R_VERSION`) og gir de
   fem beste pilotene per kategori, hver med sin beste tur, uten skjulte piloter, piloter utenfor klubbene og, for den som
@@ -1134,8 +1147,8 @@ det vurderes på nytt mot beslutning 0004.
   registeret kommer retningene fra teksten om stedet (`GET /api/sitetext/sectors`, `launchSectors` i
   `src/launchsectors.js`, samme som Flyvær i Været får), for de andre fra startstedsdatabasen (`dirs` i svaret over).
   Steder uten kjent retning får ingen vifte.
-- Turene er de du kan se («Mine turer», eller «Alle turer»: også de andre har delt med klubben eller alle), samlet per
-  startsted med antall. For eieren er «Alle turer» standard og tar også med de hentede klubbturene, som antall per
+- Turene er de du kan se («Mine», eller «Alle»: også de andre har delt med klubben eller alle), samlet per
+  startsted med antall. For eieren er «Alle» standard og tar også med de hentede klubbturene, som antall per
   startsted (`POST /api/ext/site-stats` med året og tur-ID-ene hos kilden for turene som alt er i Flylogg, så ingen tur
   telles to ganger), uten spor. Klubbturene legges på det kjente flystedet innen 400 m. Trykk på et sted viser
   fordelingen (dine, delte, klubbturer) under kartet og i kortet. En tur som er lastet opp i Flylogg uten tur-ID-en fra kilden, kan
@@ -1165,14 +1178,21 @@ det vurderes på nytt mot beslutning 0004.
   når det finnes klubbturer, og kortet med klubbsporene er skjult under «Mine». Valget står i adressen
   (`?fane=statistikk&vis=mine&ar=2025`). Info viser alltid alle turer og alle år.
 - «Rekorder herfra» under tallene på Statistikk (`public/js/siterecords.js`): de beste turene herfra i hver kategori,
-  per klasse (Paraglider, Tandem, Speed, Hang, Paramotor …, paraglider først): lengste flytid (bare turer med én start),
-  fri distanse (den lengste av ruten fra sporet og distansen hos kilden), flat trekant, FAI-trekant, firkant, høyeste,
+  per klasse (Paraglider, Tandem, Speed, Hang, Paramotor …, paraglider først), for alle piloter. Bare turer med spor og
+  kjent dato er med: turer uten spor er bare for antall turer og flytid (ført for hånd hos kilden, ofte summen av en dag).
+  Kategoriene: lengste flytid (bare turer med én start), fri distanse (den lengste av ruten fra sporet og distansen hos
+  kilden, den siste bare med én start), flat trekant, FAI-trekant, firkant, høyeste,
   høyest over start og mest høydevinning. Hver boks har den beste med lenke til turen og piloten, og «Topp 5». Følger
   valget av hvem og år. Turene i Flylogg regnes ut fra analysen (`stats.score.kms`, `STATS_VERSION` 11), og klubbturene
   kommer fra `GET /api/ext/track-stats/records?start=<id,…>&ar=<år>` (`src/extstats.js`): de fem beste per klasse og
-  kategori for alle klubbturene herfra, også de uten spor, ikke bare de 5 000 nyeste i lista. Svaret har `older`:
-  klubbspor som ikke er analysert med versjon 3 ennå. For dem brukes den beste typen fra den gamle analysen, og kortet
-  sier at firkanten og noen trekanter mangler til de er regnet om.
+  kategori for alle klubbturene herfra med spor, ikke bare de 5 000 nyeste i lista. Svaret har `basis` (turer og piloter
+  rekordene bygger på, vist under overskriften) og `older`: klubbspor som ikke er analysert med versjon 3 ennå. For dem
+  brukes den beste typen fra den gamle analysen, og kortet sier at firkanten og noen trekanter mangler til de er regnet om.
+  Svaret lagres et kvarter i `app_kv` i hoveddatabasen (`rec:<eier>:<o|v>:<steder>:<år>`). Er klubbdatabasen opptatt
+  (bokmerket henter), sendes det sist lagrede med `stale`, og kortet sier fra hvilket tidspunkt rekordene er. Feiler det
+  helt, står en advarsel øverst i kortet om at bare turene i Flylogg er med, med «Prøv igjen», og siden prøver selv én
+  gang til etter et halvt minutt.
+- Tallene øverst på Statistikk: turer, flytid, piloter og siste tur. Lengste tur og distanse står bare i rekordene.
 - Firkanten (`quadOf` i `public/js/analysis.js`): lukket rute med fire vendepunkter, lukket som trekantene (høyst 20 %
   åpen), hver side minst 15 % av omkretsen og hvert hjørne et ekte hjørne (omvei minst 5 %). Den teller bare når den er
   lengre enn den beste flate trekanten. Ikke med i poengreglene (XContest og Leonardo har den ikke).
@@ -1574,7 +1594,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - «Vingenavn som ikke er koblet» står øverst når turer har et vingenavn fra sporfila, men ingen vinge (eldre importer,
   eller valgt bort i gjennomgangen). «Koble» oppretter vingen eller legger navnet til en vinge du har, og setter vingen
   på turene.
-- Vinger er dine eller andres (lånt, demo o.l.). Bare dine vinger har «i bruk fra–til», sjekk og varsel. Andre vinger kan
+- Vinger er dine eller andres (lånt, demo o.l.). Bare dine vinger har «i bruk fra–til», sjekk, logg og påminnelser. Andre vinger kan
   velges på turer, og viser bare turene de er brukt på.
 - Bokmerket leser vingelista din hos kilden («Edit my wings») med periodene. Vingene der blir egne, med perioden
   derfra, også når navnet er litt lengre enn det på turene (en størrelse bak, for eksempel). Alle andre vinger blir «andre
@@ -1584,7 +1604,19 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   vinge som ikke havner blant dine egne.
 - Glidetallet fra produsenten kan legges inn, men trengs ikke: Utvikling sammenligner med dine egne beste glid.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
-  andre år, eller etter intervallet du velger.
+  andre år, eller etter intervallet du velger. Utstyret kan endres («Endre»), og har serienummer og en lenke til håndbok
+  eller dokumenter (bare `https://`, åpnes uten `Referer`).
+- Oppfølging (`public/js/app/gearplan.js`, testene i `tests/unit/gearplan.test.mjs` og `tests/e2e/utstyr.spec.mjs`):
+  - Egne vinger i bruk har frist etter dato (`checkMonths`, standard 24) og eventuelt flytimer (`checkHours`), det som
+    kommer først. «Neste sjekk» viser datoen, og flytid og starter siden siste sjekk (fra turene med vingen).
+  - «Logg» på en vinge og «Logg sjekk» / «Logg ompakking» på annet utstyr åpner loggen: dato, hva (sjekk, ompakking for
+    reserven, trimming, reparasjon, annet), utført av og notat. Sjekk og ompakking flytter fristen (`lastCheck` /
+    `packed` blir datoen for den nyeste), resten står bare i loggen. Loggen ligger på vingen og utstyret (`log`, nyeste
+    først, høyst 200 linjer) i de samme listene som før (kv `wings` og `gear`), og kommer med i «Last ned alt». En sjekk
+    registrert før loggen fantes, vises som en linje uten detaljer og skrives inn i loggen ved neste endring.
+  - Påminnelser: det som er forfalt, eller som forfaller innen 30 dager eller 10 flytimer, står øverst på Utstyr og som
+    varsel på Oversikt, forfalte først. De samme påminnelsene gis til Varsler i Konto (`api/produkt/v1/varsler`,
+    [grunnsti.md](grunnsti.md)).
 - Innstillinger › Pilotprofil: profilbilde, sertifikatene som hos kilden (IPPI-nivå for paraglider, speedflying og hang, og ja/nei for stiv hang, paramotor, motorhang, seilfly og ballong), og «om meg». Profilen lagres
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til

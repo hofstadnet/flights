@@ -54,10 +54,10 @@ test('rekordsiden er en fane på Oversikt og viser klubbrekordene med pilot og t
   await expect(page.locator('#rclub')).toBeVisible();
   await page.locator('#rclub').selectOption('9975');
   await expect(page).toHaveURL(/#\/rekorder\?klubb=9975$/);
-  await page.locator('#rvis [data-v="klubb"]').click();
+  await page.locator('#rvis [data-vis="klubb"]').click();
   await expect(page).toHaveURL(/#\/rekorder\?vis=klubb&klubb=9975$/);
-  await expect(page.locator('#rvis [data-v="klubb"]')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('#rvis [data-v="mine"]').click();
+  await expect(page.locator('#rvis [data-vis="klubb"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#rvis [data-vis="mine"]').click();
   await expect(page).toHaveURL(/#\/rekorder\?vis=mine$/);
   await expect(page.locator('#rrec')).not.toContainText('Prøvepilot Alfa');
   await expect(page.locator('#rnote')).toHaveText('Bare dine turer i Flylogg.');
@@ -69,7 +69,7 @@ test('rekordkortet har «Prøv igjen» når klubbrekordene ikke kan hentes', asy
   await page.evaluate(() => { location.hash = '#/rekorder?vis=klubb'; });
   await expect(page.locator('#rrec')).toContainText('Klubbturene kunne ikke hentes nå');
   fail = false;
-  await page.locator('#ragain button').click();
+  await page.locator('#rrec [data-rretry]').click();
   await expect(page.locator('#rrec [data-rec="free"] .srec-v')).toContainText('187,4 km');
   await page.unroute('**/api/ext/track-stats/best*');
   await page.route('**/api/ext/track-stats/best*', (route) => route.fulfill({ json: BEST }));
@@ -77,9 +77,9 @@ test('rekordkortet har «Prøv igjen» når klubbrekordene ikke kan hentes', asy
 
 test('Turer: Mine er loggboka, Klubb og Alle viser klubbturene for året med lenker til turen og piloten', async () => {
   await page.evaluate(() => { location.hash = '#/turer'; });
-  await expect(page.locator('#tvis [data-tv="mine"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#tvis [data-vis=""]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#list')).toBeAttached();
-  await page.locator('#tvis [data-tv="klubb"]').click();
+  await page.locator('#tvis [data-vis="klubb"]').click();
   await expect(page).toHaveURL(/#\/turer\?vis=klubb$/);
   await page.locator('#tyear').selectOption('2025');
   await expect(page).toHaveURL(/#\/turer\?vis=klubb&ar=2025$/);
@@ -88,10 +88,10 @@ test('Turer: Mine er loggboka, Klubb og Alle viser klubbturene for året med len
   // Nyeste først: 2025-06-13 (nr. 12)
   await expect(rows.first().locator('a[href="#/tur/x-9760012"]')).toHaveCount(1);
   await expect(rows.first().locator('a[href^="#/klubbpiloter/fl-"]')).toContainText('Prøvepilot');
-  await page.locator('#tvis [data-tv="alle"]').click();
+  await page.locator('#tvis [data-vis="alle"]').click();
   await expect(page).toHaveURL(/#\/turer\?vis=alle&ar=2025$/);
   await expect(rows).toHaveCount(12); // ingen egne turer i 2025 her
-  await page.locator('#tvis [data-tv="mine"]').click();
+  await page.locator('#tvis [data-vis=""]').click();
   await expect(page).toHaveURL(/#\/turer$/);
   await expect(page.locator('#list')).toBeAttached();
   expect(problems).toEqual([]);

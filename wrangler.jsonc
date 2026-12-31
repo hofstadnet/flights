@@ -47,7 +47,11 @@
   "triggers": { "crons": ["17 */6 * * *", "47 * * * *", "* * * * *"] },
   // Fartsgrensen per token på /api/v1 og /api/mcp (src/publicapi.js, beslutning 0017). limit må være lik PER_MINUTE der.
   // namespace_id er et tall vi velger selv, unikt på kontoen. Telles per Cloudflare-sted, så grensen er omtrentlig.
-  "ratelimits": [{ "name": "API_LIMIT", "namespace_id": "4341", "simple": { "limit": 120, "period": 60 } }],
+  // TILE_LIMIT: kartflisene til «Del bilde» per innlogget bruker (src/basemap.js). Status bruker 4344 og 4345.
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "4341", "simple": { "limit": 120, "period": 60 } },
+    { "name": "TILE_LIMIT", "namespace_id": "4346", "simple": { "limit": 600, "period": 60 } }
+  ],
   // BACKUP: sikkerhetskopien (src/backup.js, beslutning 0011)
   "r2_buckets": [
     { "binding": "TRACKS", "bucket_name": "flights-tracks" },

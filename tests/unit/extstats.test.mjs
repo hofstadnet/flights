@@ -98,29 +98,53 @@ test('startretning, vind, flytid og termikk per startsted, uten skjulte piloter'
   assert.deepEqual(siteSummary([]), { n: 0, tracks: 0, sec: null, maxSec: null, dirs: new Array(16).fill(0), wind: new Array(16).fill(0), to: null, th: [] });
 });
 
-test('rekordene per startsted: beste per klasse i hver kategori, også eldre analyser og turer uten spor', async () => {
+test('rekordene per startsted: beste per klasse i hver kategori, bare turer med spor og kjent dato', async () => {
   const { db, add, stats, route } = await setup();
   const setKm = (id, km, cls = 'PG') => db.raw.prepare(`UPDATE ext_flights SET data = json_set(data, '$.distanceKm', ?, '$.cls', ?) WHERE id = ?`).run(km, cls, id);
   add('fl-20', 7200); setKm('fl-20', 12); stats('fl-20', { dur: 7200, maxAlt: 1500, xc: { type: 'Fri flyging', km: 14, all: { free: 14, flat: 9, fai: 7, quad: 10 } } });
   db.raw.prepare(`UPDATE ext_track_stats SET v = 3 WHERE id = 'fl-20'`).run();
-  add('fl-21', 3600); setKm('fl-21', 30); // uten spor: distansen hos kilden
+  add('fl-21', 3600); setKm('fl-21', 30); // uten spor: ikke med
   add('fl-22', 1800); stats('fl-22', { dur: 1800, xc: { type: 'FAI-trekant', km: 20 } }); // eldre analyse: bare beste type
-  add('fl-23', 9000, { starts: 4 }); // flere starter: ikke med på flytid
-  add('fl-24', 5000); setKm('fl-24', 40, 'PPG');
-  add('fl-25', 99999, { pilot: 'fl-2' }); // skjult pilot
-  add('fl-26', 7000, { start: '8' }); // annet startsted
+  add('fl-23', 9000, { starts: 4 }); setKm('fl-23', 50); stats('fl-23', { dur: 900 }); // flere starter: tid og distanse hos kilden er summen
+  add('fl-24', 5000); setKm('fl-24', 40, 'PPG'); stats('fl-24', { dur: 5000 });
+  add('fl-25', 99999, { pilot: 'fl-2' }); stats('fl-25', { dur: 900 }); // skjult pilot
+  add('fl-26', 7000, { start: '8' }); stats('fl-26', { dur: 900 }); // annet startsted
+  add('fl-27', 8000, { date: '2014-00-00' }); stats('fl-27', { dur: 8000 }); // ukjent dato
+  add('fl-28', 600); stats('fl-28', { none: 1 }); // sporet kunne ikke leses
   const r = await route('/ext/track-stats/records?start=7');
   const top = (k, cls = 'PG') => r.records.filter((x) => x.k === k && x.cls === cls).sort((a, b) => b.val - a.val).map((x) => [x.trip, x.val]);
-  assert.deepEqual(top('sec'), [['20', 7200], ['21', 3600], ['22', 1800]]);
-  assert.deepEqual(top('free'), [['21', 30], ['20', 14]]);
+  assert.deepEqual(top('sec'), [['20', 7200], ['22', 1800]]);
+  assert.deepEqual(top('free'), [['20', 14]]);
   assert.deepEqual(top('fai'), [['22', 20], ['20', 7]]);
   assert.deepEqual(top('flat'), [['20', 9]]);
   assert.deepEqual(top('quad'), [['20', 10]]);
   assert.deepEqual(top('alt'), [['20', 1500]]);
   assert.deepEqual(top('free', 'PPG'), [['24', 40]]);
   assert.equal(r.records.find((x) => x.trip === '20').pilot, 'Testpilot');
-  assert.ok(!r.records.some((x) => x.trip === '25' || x.trip === '26'));
-  assert.equal(r.older, 1);
+  assert.ok(!r.records.some((x) => ['21', '25', '26', '27', '28'].includes(x.trip)));
+  assert.equal(r.older, 3);
+  assert.deepEqual(r.basis, { n: 4, pilots: 1 });
   assert.deepEqual((await route('/ext/track-stats/records?start=7&ar=2025')).records, []);
   assert.equal((await route('/ext/track-stats/records?start=x')).status, 400);
+});
+
+test('rekordene lagres et kvarter, og de sist kjente vises når klubbdatabasen er opptatt', async () => {
+  const { add, stats, db } = await setup();
+  add('fl-30', 3600); stats('fl-30', { dur: 3600 });
+  const kvDb = new DatabaseSync(':memory:');
+  kvDb.exec('CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT)');
+  const kv = { prepare: (sql) => { const st = (a = []) => ({ bind: (...b) => st(b), first: async () => kvDb.prepare(sql).get(...a) ?? null, run: async () => kvDb.prepare(sql).run(...a) }); return st(); } };
+  let busy = false;
+  const ext = { db: { prepare: (sql) => (busy ? { bind: () => ({ all: async () => { throw new Error('D1_ERROR: Database is overloaded'); } }) } : db.prepare(sql)) }, moving: false };
+  const get = () => extStatsRoutes('/ext/track-stats/records', 'GET', {}, { DB: kv }, new URL('https://flylogg.test/api/ext/track-stats/records?start=7'), { id: 'eier' }, h, ext);
+  const first = await get();
+  assert.equal(first.records.find((x) => x.k === 'sec').val, 3600);
+  busy = true;
+  assert.deepEqual((await get()).records, first.records); // fersk: fra lagringen uten å spørre klubbdatabasen
+  kvDb.prepare('UPDATE app_kv SET value = json_set(value, \'$.at\', 0)').run();
+  const stale = await get();
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.records, first.records);
+  kvDb.exec('DELETE FROM app_kv');
+  await assert.rejects(get(), /overloaded/);
 });

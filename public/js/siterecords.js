@@ -21,9 +21,13 @@
     ['PPG', 'Paramotor'], ['PPG-T', 'Paramotor tandem'], ['SEIL', 'Seilfly'], ['BALLONG', 'Ballong'], ['ANNET', 'Annet']];
   const fin = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
 
-  /** Verdiene for en tur i Flylogg, per kategori. Eldre analyser uten kms gir bare den beste typen. */
+  /**
+   * Verdiene for en tur i Flylogg, per kategori. Eldre analyser uten kms gir bare den beste typen. Bare turer med spor
+   * (analysen i f.stats) er med, som for klubbturene: turer uten spor er bare for antall turer og flytid.
+   */
   function localValues(f) {
-    const s = f.stats || {}, sc = s.score || {}, kms = sc.kms || {};
+    if (!f.stats || typeof f.stats !== 'object') return {};
+    const s = f.stats, sc = s.score || {}, kms = sc.kms || {};
     const xc = (k) => (fin(kms[k]) ? kms[k] : sc.key === k && fin(sc.km) ? sc.km : null);
     return { sec: (f.starts || 1) === 1 && fin(f.duration) ? f.duration : null, free: xc('free'), flat: xc('flat'), fai: xc('fai'), quad: xc('quad'),
       alt: fin(s.maxAlt) ? s.maxAlt : null, above: fin(s.maxAboveTakeoff) ? s.maxAboveTakeoff : null, gain: fin(s.altGain) ? s.altGain : null };
@@ -37,7 +41,7 @@
     const out = [];
     for (const f of local) {
       const v = localValues(f), w = who(f), cls = String(f.category || 'PG').toUpperCase();
-      for (const [k] of KINDS) if (v[k] != null) out.push({ k, cls, val: v[k], href: '#/tur/' + f.id, name: w.name, pilotHref: w.href || '', date: dateOf(f) });
+      for (const [k] of KINDS) if (fin(v[k])) out.push({ k, cls, val: v[k], href: '#/tur/' + f.id, name: w.name, pilotHref: w.href || '', date: dateOf(f) });
     }
     for (const r of club) {
       if (!fin(r.val) || !KINDS.some(([k]) => k === r.k)) continue;
@@ -63,7 +67,7 @@
 
   const link = (href, text) => (href ? `<a href="${esc(href)}">${text}</a>` : text);
 
-  /** Kortet som HTML, eller '' når det ikke er noe å vise. */
+  /** Kortet som HTML, eller '' når det ikke er noe å vise. o.title: overskriften (standard «Rekorder herfra»). */
   function card(o) {
     const list = entries(o), classes = classesOf(list);
     if (!list.length && !o.loading && !o.failed) return '';
@@ -74,18 +78,23 @@
       <div class="srec-v">${link(top[0].href, esc(fmt(top[0].val)))}</div>
       <div class="kpi-s">${link(top[0].pilotHref, esc(top[0].name))}${top[0].date ? ', ' + esc(top[0].date) : ''}</div>
       ${top.length > 1 ? `<details class="srec-more"><summary>Topp ${top.length}</summary><ol>${top.map((x) => `<li>${link(x.href, esc(fmt(x.val)))} · ${link(x.pilotHref, esc(x.name))}${x.date ? ' · ' + esc(x.date) : ''}</li>`).join('')}</ol></details>` : ''}</div>`;
+    // Advarsel øverst når klubbturene mangler eller er gamle, så rekordene ikke leses som de beste herfra
+    const warn = o.failed ? o.failText || 'Klubbturene kunne ikke hentes nå, så rekordene under gjelder bare turene i Flylogg, ikke alle herfra.'
+      : o.stale ? `Databasen er opptatt nå, så dette er rekordene fra ${o.stale}.` : '';
+    const basis = o.basis && o.basis.n > 0 ? `Gjelder alle piloter: ${num(o.basis.n)} ${o.basis.n === 1 ? 'tur' : 'turer'} med spor fra ${num(o.basis.pilots)} ${o.basis.pilots === 1 ? 'pilot' : 'piloter'} herfra.` : '';
     const notes = [
       o.loading ? 'Henter klubbturene herfra …' : '',
-      o.failed ? 'Klubbturene kunne ikke hentes nå, så bare turene i Flylogg er med.' : '',
       o.older > 0 ? `${num(o.older)} klubbspor herfra er ikke regnet ut på nytt ennå. Til de er det, mangler firkanten og noen av trekantene for dem.` : '',
     ].filter(Boolean);
     return `<div class="card-head"><h2>${esc(o.title || 'Rekorder herfra')}</h2><span class="sp"></span>${tabs}</div>
+      ${warn ? `<div class="srec-warn" role="status"><span>${esc(warn)}</span>${o.failed ? '<button type="button" class="btn sm" data-rretry>Prøv igjen</button>' : ''}</div>` : ''}
+      ${basis ? `<p class="muted small srec-basis">${esc(basis)}</p>` : ''}
       ${rows.length ? `<div class="srec-grid">${rows.map(tile).join('')}</div>` : o.loading ? '' : '<p class="muted">Ingen rekorder i denne klassen ennå.</p>'}
       ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}
       <details class="muted small srec-how"><summary>Slik regnes rutene</summary><p>Fri distanse: fra start via inntil tre vendepunkter til mål, eller distansen som er ført hos kilden når den er lengre.
       Trekant og firkant: lukket rute, der avstanden mellom start og slutt er høyst 20 % av omkretsen, og den trekkes fra.
       FAI-trekant: den korteste siden er minst 28 % av omkretsen. Firkant: hver side er minst 15 % av omkretsen.
-      Flytid teller bare turer med én start. Høyde og ruter krever spor.</p></details>`;
+      Bare turer med spor og kjent dato er med. Flytid og distansen hos kilden teller bare for turer med én start.</p></details>`;
   }
 
   root.SiteRecords = { card, entries, best, classesOf, localValues, KINDS };

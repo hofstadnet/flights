@@ -231,9 +231,12 @@ async function doRefresh(db, owner, results, until = Infinity, calm = false) {
 // Turene til pilotene (ids) talt opp per startsted, i ext_pilot_sites. Startsteder piloten ikke lenger har turer fra, slettes,
 // og bare rader der et tall eller navnet er endret, skrives. Gir to setninger til en batch.
 const sitesOf = (db, owner, ids) => [
+  // Startstedene som fortsatt har turer, finnes med én gjennomgang av turene til pilotene. Med NOT EXISTS per rad ble alle
+  // turene til piloten lest én gang for hvert startsted: 85 000 rader per bolk, og den tyngste setningen i klubbdatabasen
+  // 31.12.2026 (35 min databasetid i døgnet)
   db.prepare(`DELETE FROM ext_pilot_sites WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2))
-    AND NOT EXISTS (SELECT 1 FROM ext_flights f INDEXED BY ext_flights_pilot_date WHERE f.owner = ?1 AND f.pilot_id = ext_pilot_sites.pilot_id
-      AND f.start_id = ext_pilot_sites.start_id AND f.copy_of IS NULL)`).bind(owner, ids),
+    AND (pilot_id, start_id) NOT IN (SELECT f.pilot_id, f.start_id FROM ext_flights f INDEXED BY ext_flights_pilot_date
+      WHERE f.owner = ?1 AND f.pilot_id IN (SELECT value FROM json_each(?2)) AND f.copy_of IS NULL AND f.start_id IS NOT NULL)`).bind(owner, ids),
   db.prepare(`INSERT INTO ext_pilot_sites (owner, pilot_id, start_id, country_id, name, n, starts, sec, last)
     SELECT owner, pilot_id, start_id AS sid, MAX(country_id),
       MAX(takeoff), COUNT(*), SUM(COALESCE(starts, 1)),
@@ -345,7 +348,8 @@ export async function fillGliders(db, max = 400, only = null) {
 }
 // Rekordene til hver pilot per klasse (sums.r): { klasse: { kategori: «verdi|dato|tur-id» } } med den beste turen i hver
 // kategori fra RECORDS i src/extstats.js (flytid, fri distanse, trekanter, firkant, høyde), for rekordsiden på tvers av
-// startstedene (GET /ext/track-stats/best). Én gjennomgang av turene til piloten i indeksen. Som vingene regnes de ikke
+// startstedene (GET /ext/track-stats/best). Som rekordene per startsted teller bare turer med analysert spor og kjent
+// dato. Én gjennomgang av turene til piloten i indeksen. Som vingene regnes de ikke
 // ut hvert minutt, men av timesjobben i rolig tempo (fillRecords): de gamle står til da (rv 0). Verdien har fast bredde
 // (printf %015.3f), så MAX over teksten gir den største.
 export const R_VERSION = 1;
@@ -354,7 +358,7 @@ const recordsOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = j
       FROM (SELECT f.id, f.date, COALESCE(f.cls, 'ANNET') AS cls, f.km, f.starts, ${SEC_T('f', 't')} AS sec,
           CASE WHEN json_type(t.data, '$.none') IS NULL THEN t.data END AS sd
         FROM ext_flights f INDEXED BY ext_flights_pilot_date LEFT JOIN ext_track_stats t ON t.owner = f.owner AND t.id = f.id
-        WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL) GROUP BY cls)), '{}')))
+        WHERE f.owner = ext_pilots.owner AND f.pilot_id = ext_pilots.id AND f.copy_of IS NULL AND f.date NOT LIKE '%-00%') WHERE sd IS NOT NULL GROUP BY cls)), '{}')))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
 // Piloter uten rekorder med denne versjonen: i bolker fra cron, høyst `max` per kjøring, i rolig tempo (pace)
 export async function fillRecords(db, max = 1000) {

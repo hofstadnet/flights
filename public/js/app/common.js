@@ -27,6 +27,13 @@ const clubTabs = (at, clubs = []) => hasExtPilots(clubs) ? pageTabs('klubb', at 
 const pilotTabs = (userId, extId, at, extName) => `<nav class="tabs pagetabs pilottabs" aria-label="Faner for piloten">${[
   ['bruker', `#/piloter/${encodeURIComponent(userId)}`, 'I Flylogg'], ['kilde', `#/klubbpiloter/${encodeURIComponent(extId)}`, `Alle turene (${extName})`]]
   .map(([k, href, t]) => `<a class="tab${k === at ? ' active' : ''}" href="${href}"${k === at ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+// Valget «Hvem sine turer», likt på alle sider: Alle, Klubb, Mine i den rekkefølgen, med samme ord. vals: verdien hver
+// knapp har på siden (den som er standard, er ofte ''); mangler en, får den ingen knapp. Klubb er skjult til klubb er sann
+// (eier og den med clubflights). Standard: Alle på sider om steder, kart og rekorder, Mine på sider om egen logg.
+// Knappene har data-vis med verdien, class on og aria-pressed som de andre knapperadene (.seg).
+const SCOPE = [['alle', 'Alle'], ['klubb', 'Klubb'], ['mine', 'Mine']];
+const scopeSeg = (id, on, vals, { klubb = false, titles = {} } = {}) => `<div class="seg scope" id="${id}" role="group" aria-label="Hvem sine turer">${SCOPE
+  .filter(([k]) => k in vals).map(([k, t]) => { const v = vals[k]; return `<button type="button" data-vis="${esc(v)}" class="${v === on ? 'on' : ''}" aria-pressed="${v === on}"${k === 'klubb' && !klubb && v !== on ? ' hidden' : ''}${titles[k] ? ` title="${esc(titles[k])}"` : ''}>${t}</button>`; }).join('')}</div>`;
 // Brukerne av Flylogg som viser statistikken sin for deg (fra Store.members.pilots)
 const usersTable = (pilots) => pilots.length ? `<table class="tbl rows"><thead><tr><th></th><th>Pilot</th><th>Klubb</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th class="r">Lengste</th><th>Siste tur</th></tr></thead><tbody>
     ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell" data-m="v">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
@@ -130,4 +137,4 @@ const press = (btns, isOn, cls = 'on') => btns.forEach((b) => { const on = !!isO
 // Datoen i en turrad er en lenke til turen, så radene også virker med tastatur, skjermleser og «åpne i ny fane»
 const tripLink = (id, text) => `<a class="rowlink" href="#/tur/${id}">${text}</a>`;
 
-export { pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
+export { scopeSeg, pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };

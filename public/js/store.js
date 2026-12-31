@@ -37,7 +37,7 @@
   const COPY = 'flylogg-turer', COPY_KEY = '/turer';
   const dropCopy = async () => { try { await caches.delete(COPY); } catch { /* lagring av */ } };
   const readCopy = async () => { try { return (await (await caches.open(COPY)).match(COPY_KEY)) || null; } catch { return null; } };
-  const saveCopy = async (j) => { try { await (await caches.open(COPY)).put(COPY_KEY, new Response(JSON.stringify(j), { headers: { 'X-Versjon': j.v } })); } catch { /* lagring av */ } };
+  const saveCopy = async (j) => { try { await (await caches.open(COPY)).put(COPY_KEY, new Response(JSON.stringify(j), { headers: { 'X-Versjon': j.v, 'X-Mx': String(j.mx || '') } })); } catch { /* lagring av */ } };
   const knownHere = () => { try { return !!localStorage.getItem(LOCAL_OWNER); } catch { return false; } };
   function claimLocal(id) {
     try {
@@ -171,10 +171,12 @@
   }
   const forget = () => memo.clear();
 
+  const merge = (old, d) => window.FlightCopy.merge(old, d); // js/flightcopy.js
   async function load() {
-    const copy = await readCopy(), have = copy?.headers.get('X-Versjon');
-    let j = await call('GET', '/flights' + (have ? '?have=' + have : ''));
+    const copy = await readCopy(), have = copy?.headers.get('X-Versjon'), mx = copy?.headers.get('X-Mx');
+    let j = await call('GET', '/flights' + (have ? '?' + new URLSearchParams({ have, ...(mx ? { since: mx } : {}) }) : ''));
     if (j.same) j = await copy.json().catch(() => call('GET', '/flights'));
+    else if (j.delta) { j = merge(await copy.json().catch(() => ({})), j) || await call('GET', '/flights'); saveCopy(j); }
     else saveCopy(j);
     flights = new Map(j.flights.map((f) => [f.id, f]));
     flightBase.clear();

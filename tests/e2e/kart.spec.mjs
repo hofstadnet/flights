@@ -71,7 +71,7 @@ test('kartet starter ved turene, viser sporene når de slås på, og samler star
   await page.locator('#kyear').selectOption('2025');
   await expect(page.locator('#kmap .kfl').first()).toBeVisible();
   await expect(page.locator('#kwhat')).toHaveText('(dine, delte og klubbturene, 2025)');
-  await page.locator('#kvis [data-v="mine"]').click();
+  await page.locator('#kvis [data-vis="mine"]').click();
   await expect(page.locator('#kwhat')).toHaveText('(dine turer, 2025)');
   expect(problems).toEqual([]);
 });

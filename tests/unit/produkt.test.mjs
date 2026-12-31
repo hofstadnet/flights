@@ -134,13 +134,40 @@ test('meny: følger kontrakten, høyst ett hovedpunkt, og kan mellomlagres priva
 
 test('uten tilgang: tomme svar, ingen feil', async () => {
   for (const who of [null, UTEN]) {
-    for (const [p, k, kind] of [['meny', 'items', 'meny'], ['kort', 'cards', 'kort'], ['sok?q=prove', 'hits', 'sok']]) {
+    for (const [p, k, kind] of [['meny', 'items', 'meny'], ['kort', 'cards', 'kort'], ['sok?q=prove', 'hits', 'sok'], ['varsler', 'items', 'varsler']]) {
       const r = await call(who, '/produkt/v1/' + p);
       assert.equal(r.status, 200, p);
       check(kind, r.json);
       assert.deepEqual(r.json[k], [], `${who} ${p}`);
     }
   }
+});
+
+test('varsler: påminnelsene om utstyret, forfalt først, bare egne, etter kontrakten', async () => {
+  const who = ADMIN;
+  assert.equal((await call(who, '/me')).status, 200);
+  const wings = [
+    { id: 'w-gammel', name: 'Prøvevinge Gammel', ownership: 'egen', active: true, lastCheck: '2020-01-01', checkMonths: 24 },
+    { id: 'w-timer', name: 'Prøvevinge Timer', ownership: 'egen', active: true, lastCheck: today, checkMonths: 24, checkHours: 12 },
+    { id: 'w-laant', name: 'Prøvevinge Lånt', ownership: 'annen', active: true, lastCheck: '2020-01-01' },
+    { id: 'w-pensjon', name: 'Prøvevinge Pensjonert', ownership: 'egen', active: false, lastCheck: '2020-01-01' },
+  ];
+  assert.equal((await call(who, '/kv/wings', { method: 'PUT', body: wings })).status, 200);
+  assert.equal((await call(who, '/kv/gear', { method: 'PUT', body: [{ id: 'g-res', type: 'reserve', name: 'Prøvereserve <b>', packed: '2020-01-01' }, { id: 'g-ny', type: 'sele', name: 'Prøvesele', packed: today }] })).status, 200);
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await call(who, '/flights/admin-tur' + i, { method: 'PUT', body: flight('admin-tur' + i, 'privat', { wingId: 'w-timer', duration: 3 * 3600, starts: 2 }) })).status, 200);
+  }
+  const r = await call(who, '/produkt/v1/varsler');
+  assert.equal(r.status, 200);
+  check('varsler', r.json);
+  assert.equal(r.json.part, 'flylogg');
+  assert.deepEqual(r.json.items.map((x) => [x.id, x.tone]), [['utstyr-g-res-pakk', 'bad'], ['utstyr-w-gammel-sjekk', 'bad'], ['utstyr-w-timer-sjekk', 'warn']]);
+  assert.match(r.json.items[2].note, /9 av 12 flytimer/);
+  assert.ok(!JSON.stringify(r.json).includes('<'), 'ingen < eller > i teksten');
+  assert.match(r.headers.get('Cache-Control'), /private/);
+  // Andre ser ikke påminnelsene
+  const other = (await call(GJEST, '/produkt/v1/varsler')).json;
+  assert.deepEqual(other.items, []);
 });
 
 test('kort: egne turer, klubben i dag og oppgaver, etter kontrakten', async () => {

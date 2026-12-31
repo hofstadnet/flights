@@ -5,7 +5,7 @@
 import './ready.js';
 import { $, $$, esc, fmtClock, fmtDate, fmtDur, num, view } from './base.js';
 import { pageToken } from './router.js';
-import { catBadge, flightKm, hasExtPilots, isMine, myFlights, pilotHrefOf, sortFlights, tripLink } from './common.js';
+import { catBadge, flightKm, hasExtPilots, isMine, myFlights, pilotHrefOf, scopeSeg, sortFlights, tripLink } from './common.js';
 import { pilotName } from './club.js';
 import { EXT_CLS, extDate } from './source.js';
 import { siteName, startLabel } from './sites.js';
@@ -17,11 +17,11 @@ export const visOf = () => { const v = new URLSearchParams(location.hash.split('
 export const canClub = () => !!Store.me?.owner || !!Store.me?.extRead;
 const hashOf = (vis, year) => { const q = new URLSearchParams(); if (vis !== 'mine') q.set('vis', vis); if (year && vis !== 'mine') q.set('ar', year); return '#/turer' + (q.size ? '?' + q : ''); };
 /** Knappene Alle / Klubb / Mine for Turer, som HTML. Klubb er skjult for den som ikke ser klubbturene. */
-export const whoSeg = (vis) => `<div class="seg" id="tvis" role="group" aria-label="Hvem sine turer">${WHO.map(([k, t]) => `<button type="button" data-tv="${k}" class="${k === vis ? 'on' : ''}" aria-pressed="${k === vis}"${k === 'klubb' && !canClub() && vis !== 'klubb' ? ' hidden' : ''}>${t}</button>`).join('')}</div>`;
+export const whoSeg = (vis) => scopeSeg('tvis', vis === 'mine' ? '' : vis, { alle: 'alle', klubb: 'klubb', mine: '' }, { klubb: canClub() });
 /** Kobler knappene til adressen. year: året som er valgt, så det følger med. */
 export function bindWho(year = '') {
-  $$('#tvis [data-tv]').forEach((b) => b.onclick = () => { location.hash = hashOf(b.dataset.tv, year); });
-  const kb = $('#tvis [data-tv="klubb"]');
+  $$('#tvis [data-vis]').forEach((b) => b.onclick = () => { location.hash = hashOf(b.dataset.vis || 'mine', year); });
+  const kb = $('#tvis [data-vis="klubb"]');
   if (kb?.hidden) Store.ext.clubs().then((c) => { if (hasExtPilots(c)) kb.hidden = false; }).catch(() => {});
 }
 

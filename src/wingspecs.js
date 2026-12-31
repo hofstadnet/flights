@@ -2220,13 +2220,12 @@ export const SPECS = {
   "ozone.atom-3": {
     url: "https://flyozone.com/paragliders/products/gliders/atom-3",
     read: "2026-12-29",
-    cells: 31,
     sizes: {
-      XXS: { w: [49, 70], kg: 3.88, en: "A", ar: 4.26, a: 20, sp: 9.25 },
-      XS: { w: [55, 75], kg: 4.17, en: "A", ar: 4.26, a: 22, sp: 9.7 },
-      S: { w: [65, 90], kg: 4.45, en: "A", ar: 4.26, a: 24.1, sp: 10.13 },
-      M: { w: [75, 105], kg: 4.76, en: "A", ar: 4.26, a: 26.1, sp: 10.54, lab: "Air Turquoise", no: "GS_0920.2015", d: "2015-02-26", ev: -2872 },
-      L: { w: [95, 125], kg: 5.2, en: "A", ar: 4.26, a: 29.5, sp: 11.21 },
+      XXS: { w: [49, 70], kg: 3.88, en: "A", ar: 4.26 },
+      XS: { w: [55, 75], kg: 4.17, en: "A", ar: 4.26 },
+      S: { w: [65, 90], kg: 4.45, en: "A", ar: 4.26 },
+      M: { w: [75, 105], kg: 4.76, en: "A", ar: 4.26, lab: "Air Turquoise", no: "GS_0920.2015", d: "2015-02-26", ev: -2872 },
+      L: { w: [95, 125], kg: 5.2, en: "A", ar: 4.26 },
     },
   },
   "ozone.buzz": {
@@ -2306,26 +2305,24 @@ export const SPECS = {
   "ozone.buzz-z7": {
     url: "https://flyozone.com/paragliders/products/gliders/buzz-z7",
     read: "2026-12-29",
-    cells: 48,
     sizes: {
-      XS: { w: [55, 70], kg: 4.36, en: "B", ar: 5.15, a: 22.1, sp: 10.67 },
-      S: { w: [65, 85], kg: 4.66, en: "B", ar: 5.15, a: 24.1, sp: 11.14 },
-      MS: { w: [75, 95], kg: 4.9, en: "B", ar: 5.15, a: 25.7, sp: 11.5 },
-      ML: { w: [85, 105], kg: 5.12, en: "B", ar: 5.15, a: 27.3, sp: 11.85 },
-      L: { w: [95, 115], kg: 5.43, en: "B", ar: 5.15, a: 29, sp: 12.21 },
-      XL: { w: [110, 130], kg: 5.74, en: "B", ar: 5.15, a: 31.2, sp: 12.68 },
+      XS: { w: [55, 70], kg: 4.36, en: "B", ar: 5.15 },
+      S: { w: [65, 85], kg: 4.66, en: "B", ar: 5.15 },
+      MS: { w: [75, 95], kg: 4.9, en: "B", ar: 5.15 },
+      ML: { w: [85, 105], kg: 5.12, en: "B", ar: 5.15 },
+      L: { w: [95, 115], kg: 5.43, en: "B", ar: 5.15 },
+      XL: { w: [110, 130], kg: 5.74, en: "B", ar: 5.15 },
     },
   },
   "ozone.delta": {
     url: "https://flyozone.com/paragliders/products/gliders/delta",
     read: "2026-12-29",
-    cells: 58,
     sizes: {
-      XS: { w: [55, 70], kg: 5.2, en: "C", ar: 5.85, a: 21.9, sp: 11.33, lab: "Air Turquoise", no: "GS_0345.2010", d: "2010-08-12" },
-      S: { w: [65, 85], kg: 5.4, en: "C", ar: 5.85, a: 24, sp: 11.86, lab: "Air Turquoise", no: "GS_0346.2010", d: "2010-07-21" },
-      M: { w: [80, 100], kg: 5.6, en: "C", ar: 5.85, a: 26, sp: 12.33, lab: "Air Turquoise", no: "GS_0342.2010", d: "2010-06-02" },
-      L: { w: [95, 115], kg: 5.8, en: "C", ar: 5.85, a: 28.3, sp: 12.86, lab: "Air Turquoise", no: "GS_0347.2010", d: "2010-07-21" },
-      XL: { w: [110, 130], kg: 6, en: "C", ar: 5.85, a: 31.1, sp: 13.5, lab: "Air Turquoise", no: "GS_0348.2010", d: "2010-07-21" },
+      XS: { w: [55, 70], kg: 5.2, en: "C", ar: 5.85, lab: "Air Turquoise", no: "GS_0345.2010", d: "2010-08-12" },
+      S: { w: [65, 85], kg: 5.4, en: "C", ar: 5.85, lab: "Air Turquoise", no: "GS_0346.2010", d: "2010-07-21" },
+      M: { w: [80, 100], kg: 5.6, en: "C", ar: 5.85, lab: "Air Turquoise", no: "GS_0342.2010", d: "2010-06-02" },
+      L: { w: [95, 115], kg: 5.8, en: "C", ar: 5.85, lab: "Air Turquoise", no: "GS_0347.2010", d: "2010-07-21" },
+      XL: { w: [110, 130], kg: 6, en: "C", ar: 5.85, lab: "Air Turquoise", no: "GS_0348.2010", d: "2010-07-21" },
     },
   },
   "ozone.delta-2": {
@@ -2391,13 +2388,12 @@ export const SPECS = {
   "ozone.element": {
     url: "https://flyozone.com/paragliders/products/gliders/element",
     read: "2026-12-29",
-    cells: 35,
     sizes: {
-      XXS: { w: [45, 70], ltf: "1-2", ar: 4.54, a: 19.05, sp: 9.29, lab: "Air Turquoise", no: "GS_0260.2009", d: "2009-08-26" },
-      XS: { w: [55, 75], ltf: "1", ar: 4.54, a: 22.89, sp: 10.2, tr: -640, no: "GS-01-1517-06", d: "2006-05-24" },
-      S: { w: [65, 90], ltf: "1", ar: 4.54, a: 25, sp: 10.6, tr: -605, no: "GS-01-1518-06", d: "2006-05-24" },
-      M: { w: [75, 105], ltf: "1", ar: 4.54, a: 27.5, sp: 11.1, tr: -604, no: "GS-01-1519-06", d: "2006-05-24" },
-      L: { w: [95, 125], ltf: "1", ar: 4.54, a: 30.2, sp: 11.7, tr: -606, no: "GS-01-1520-06", d: "2006-05-24" },
+      XXS: { w: [45, 70], ltf: "1-2", ar: 4.54, lab: "Air Turquoise", no: "GS_0260.2009", d: "2009-08-26" },
+      XS: { w: [55, 75], ltf: "1", ar: 4.54, tr: -640, no: "GS-01-1517-06", d: "2006-05-24" },
+      S: { w: [65, 90], ltf: "1", ar: 4.54, tr: -605, no: "GS-01-1518-06", d: "2006-05-24" },
+      M: { w: [75, 105], ltf: "1", ar: 4.54, tr: -604, no: "GS-01-1519-06", d: "2006-05-24" },
+      L: { w: [95, 125], ltf: "1", ar: 4.54, tr: -606, no: "GS-01-1520-06", d: "2006-05-24" },
     },
   },
   "ozone.element-2": {
@@ -2426,11 +2422,10 @@ export const SPECS = {
   "ozone.enzo": {
     url: "https://flyozone.com/paragliders/products/gliders/enzo",
     read: "2026-12-29",
-    cells: 82,
     sizes: {
-      S: { w: [90, 105], kg: 5.7, en: "D", ar: 7.55, a: 22, sp: 12.9, lab: "Air Turquoise", no: "GS_0543.2012", d: "2012-03-13" },
-      M: { w: [100, 115], kg: 5.9, en: "D", ar: 7.55, a: 23.7, sp: 13.4, lab: "Air Turquoise", no: "GS_0504.2011", d: "2012-01-18" },
-      L: { w: [110, 125], kg: 6.1, en: "D", ar: 7.55, a: 25.7, sp: 13.9, lab: "Air Turquoise", no: "GS_0544.2012", d: "2012-03-13" },
+      S: { w: [90, 105], kg: 5.7, en: "D", ar: 7.55, lab: "Air Turquoise", no: "GS_0543.2012", d: "2012-03-13" },
+      M: { w: [100, 115], kg: 5.9, en: "D", ar: 7.55, lab: "Air Turquoise", no: "GS_0504.2011", d: "2012-01-18" },
+      L: { w: [110, 125], kg: 6.1, en: "D", ar: 7.55, lab: "Air Turquoise", no: "GS_0544.2012", d: "2012-03-13" },
     },
   },
   "ozone.enzo-2": {
@@ -2447,14 +2442,13 @@ export const SPECS = {
   "ozone.enzo-3": {
     url: "https://flyozone.com/paragliders/products/gliders/enzo-3",
     read: "2026-12-29",
-    cells: 101,
     sizes: {
-      XXS: { w: [80, 90], kg: 5.3, en: "CCC", ar: 7.55, a: 19.1, sp: 12 },
-      XS: { w: [85, 95], kg: 5.5, en: "CCC", ar: 7.55, a: 20.3, sp: 12.4 },
-      S: { w: [90, 105], kg: 5.6, en: "CCC", ar: 7.55, a: 22, sp: 12.9 },
-      M: { w: [95, 115], kg: 5.9, en: "CCC", ar: 7.55, a: 23.7, sp: 13.4 },
-      L: { w: [105, 125], kg: 6.2, en: "CCC", ar: 7.55, a: 25.7, sp: 13.9 },
-      XL: { w: [115, 130], kg: 6.4, en: "CCC", ar: 7.55, a: 26.7, sp: 14.2 },
+      XXS: { w: [80, 90], kg: 5.3, en: "CCC", ar: 7.55 },
+      XS: { w: [85, 95], kg: 5.5, en: "CCC", ar: 7.55 },
+      S: { w: [90, 105], kg: 5.6, en: "CCC", ar: 7.55 },
+      M: { w: [95, 115], kg: 5.9, en: "CCC", ar: 7.55 },
+      L: { w: [105, 125], kg: 6.2, en: "CCC", ar: 7.55 },
+      XL: { w: [115, 130], kg: 6.4, en: "CCC", ar: 7.55 },
     },
   },
   "ozone.geo": {
@@ -2495,13 +2489,12 @@ export const SPECS = {
   "ozone.geo-4": {
     url: "https://flyozone.com/paragliders/products/gliders/geo-4",
     read: "2026-12-29",
-    cells: 45,
     sizes: {
-      XS: { w: [58, 70], kg: 3.3, en: "B", ar: 5.15, a: 22.2, sp: 10.69, lab: "Air Turquoise", no: "GS_0730.2013", d: "2013-09-25" },
-      S: { w: [65, 85], kg: 3.495, en: "B", ar: 5.15, a: 24.1, sp: 11.14, lab: "Air Turquoise", no: "GS_0737.2013", d: "2013-09-25" },
-      MS: { w: [75, 95], kg: 3.675, en: "B", ar: 5.15, a: 25.8, sp: 11.52, lab: "Air Turquoise", no: "GS_0738.2013", d: "2013-09-25" },
-      ML: { w: [85, 105], kg: 3.845, en: "B", ar: 5.15, a: 27.3, sp: 11.85, lab: "Air Turquoise", no: "GS_0739.2013", d: "2013-09-25" },
-      L: { w: [95, 115], kg: 4.06, en: "B", ar: 5.15, a: 29.3, sp: 12.28, lab: "Air Turquoise", no: "GS_0740.2013", d: "2013-09-25" },
+      XS: { w: [58, 70], kg: 3.3, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0730.2013", d: "2013-09-25" },
+      S: { w: [65, 85], kg: 3.495, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0737.2013", d: "2013-09-25" },
+      MS: { w: [75, 95], kg: 3.675, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0738.2013", d: "2013-09-25" },
+      ML: { w: [85, 105], kg: 3.845, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0739.2013", d: "2013-09-25" },
+      L: { w: [95, 115], kg: 4.06, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0740.2013", d: "2013-09-25" },
     },
   },
   "ozone.geo-5": {
@@ -2638,10 +2631,9 @@ export const SPECS = {
   "ozone.magnum-2": {
     url: "https://flyozone.com/paragliders/products/gliders/magnum-2",
     read: "2026-12-29",
-    cells: 52,
     sizes: {
-      "38": { w: [110, 185], kg: 8, en: "B", ar: 5.25, a: 38, sp: 14.12, lab: "Air Turquoise", no: "GS_0559.2012", d: "2012-05-23" },
-      "41": { w: [130, 220], kg: 8.37, en: "B", ar: 5.25, a: 41, sp: 14.67, lab: "Air Turquoise", no: "GS_0542.2012", d: "2012-05-23" },
+      "38": { w: [110, 185], kg: 8, en: "B", ar: 5.25, lab: "Air Turquoise", no: "GS_0559.2012", d: "2012-05-23" },
+      "41": { w: [130, 220], kg: 8.37, en: "B", ar: 5.25, lab: "Air Turquoise", no: "GS_0542.2012", d: "2012-05-23" },
     },
   },
   "ozone.magnum-3": {
@@ -2719,14 +2711,13 @@ export const SPECS = {
   "ozone.mantra-m7": {
     url: "https://flyozone.com/paragliders/products/gliders/mantra-m7",
     read: "2026-12-29",
-    cells: 78,
     sizes: {
-      XS: { w: [60, 75], kg: 4.6, en: "D", ar: 6.5, a: 19.3, sp: 11.2 },
-      S: { w: [70, 85], kg: 4.9, en: "D", ar: 6.5, a: 20.9, sp: 11.6 },
-      MS: { w: [80, 95], kg: 5.2, en: "D", ar: 6.5, a: 22.6, sp: 12.1 },
-      ML: { w: [90, 105], kg: 5.5, en: "D", ar: 6.5, a: 24.2, sp: 12.5 },
-      L: { w: [100, 115], kg: 5.6, en: "D", ar: 6.5, a: 25.7, sp: 12.9 },
-      XL: { w: [110, 130], kg: 6, en: "D", ar: 6.5, a: 27.6, sp: 13.35 },
+      XS: { w: [60, 75], kg: 4.6, en: "D", ar: 6.5 },
+      S: { w: [70, 85], kg: 4.9, en: "D", ar: 6.5 },
+      MS: { w: [80, 95], kg: 5.2, en: "D", ar: 6.5 },
+      ML: { w: [90, 105], kg: 5.5, en: "D", ar: 6.5 },
+      L: { w: [100, 115], kg: 5.6, en: "D", ar: 6.5 },
+      XL: { w: [110, 130], kg: 6, en: "D", ar: 6.5 },
     },
   },
   "ozone.mojo": {
@@ -2837,14 +2828,13 @@ export const SPECS = {
   "ozone.photon": {
     url: "https://flyozone.com/paragliders/products/gliders/photon",
     read: "2026-12-29",
-    cells: 71,
     sizes: {
-      XS: { w: [60, 75], kg: 4.28, en: "C", ar: 6.5, a: 19.1, sp: 11.1 },
-      S: { w: [70, 85], kg: 4.47, en: "C", ar: 6.5, a: 20.7, sp: 11.6 },
-      MS: { w: [80, 95], kg: 4.75, en: "C", ar: 6.5, a: 22.3, sp: 12 },
-      ML: { w: [90, 105], kg: 5, en: "C", ar: 6.5, a: 23.9, sp: 12.5 },
-      L: { w: [100, 115], kg: 5.27, en: "C", ar: 6.5, a: 25.5, sp: 12.9 },
-      XL: { w: [110, 130], kg: 5.55, en: "C", ar: 6.5, a: 27.3, sp: 13.3 },
+      XS: { w: [60, 75], kg: 4.28, en: "C", ar: 6.5 },
+      S: { w: [70, 85], kg: 4.47, en: "C", ar: 6.5 },
+      MS: { w: [80, 95], kg: 4.75, en: "C", ar: 6.5 },
+      ML: { w: [90, 105], kg: 5, en: "C", ar: 6.5 },
+      L: { w: [100, 115], kg: 5.27, en: "C", ar: 6.5 },
+      XL: { w: [110, 130], kg: 5.55, en: "C", ar: 6.5 },
     },
   },
   "ozone.proton": {
@@ -2965,14 +2955,13 @@ export const SPECS = {
   "ozone.rush-6": {
     url: "https://flyozone.com/paragliders/products/gliders/rush-6",
     read: "2026-12-29",
-    cells: 62,
     sizes: {
-      XS: { w: [55, 72], kg: 4.32, en: "B", ar: 5.7, a: 20.05, sp: 10.69 },
-      S: { w: [65, 85], kg: 4.74, en: "B", ar: 5.7, a: 22.54, sp: 11.34 },
-      MS: { w: [75, 95], kg: 4.96, en: "B", ar: 5.7, a: 24.04, sp: 11.71 },
-      ML: { w: [85, 105], kg: 5.19, en: "B", ar: 5.7, a: 25.38, sp: 12.03 },
-      L: { w: [95, 115], kg: 5.39, en: "B", ar: 5.7, a: 26.7, sp: 12.34 },
-      XL: { w: [110, 130], kg: 5.65, en: "B", ar: 5.7, a: 28.67, sp: 12.79 },
+      XS: { w: [55, 72], kg: 4.32, en: "B", ar: 5.7 },
+      S: { w: [65, 85], kg: 4.74, en: "B", ar: 5.7 },
+      MS: { w: [75, 95], kg: 4.96, en: "B", ar: 5.7 },
+      ML: { w: [85, 105], kg: 5.19, en: "B", ar: 5.7 },
+      L: { w: [95, 115], kg: 5.39, en: "B", ar: 5.7 },
+      XL: { w: [110, 130], kg: 5.65, en: "B", ar: 5.7 },
     },
   },
   "ozone.speedster": {
@@ -3128,14 +3117,13 @@ export const SPECS = {
   "ozone.vibe": {
     url: "https://flyozone.com/paragliders/products/gliders/vibe",
     read: "2026-12-29",
-    cells: 44,
     sizes: {
-      XS: { w: [55, 70], ar: 5.03, a: 22.3, sp: 10.59, tr: 3505, no: "GS-01-0960-02", d: "2002-02-28" },
-      S: { w: [70, 80], ar: 5.03, a: 24.17, sp: 11.02, tr: 3555, no: "GS-01-0983-02", d: "2002-04-16" },
-      MS: { w: [80, 90], ar: 5.03, a: 25.84, sp: 11.4, tr: 3528, no: "GS-01-0982-02", d: "2002-04-16" },
-      ML: { w: [90, 100], ar: 5.03, a: 27.7, sp: 11.8, tr: 3506, no: "GS-01-0961-02", d: "2002-02-28" },
-      L: { w: [100, 115], ar: 5.03, a: 29.56, sp: 12.19, tr: 3507, no: "GS-01-0962-02", d: "2002-02-28" },
-      XL: { w: [115, 131], ar: 5.03, a: 31.9, sp: 12.66, tr: 3492, no: "GS-01-0984-02", d: "2002-04-16" },
+      XS: { w: [55, 70], ar: 5.03, tr: 3505, no: "GS-01-0960-02", d: "2002-02-28" },
+      S: { w: [70, 80], ar: 5.03, tr: 3555, no: "GS-01-0983-02", d: "2002-04-16" },
+      MS: { w: [80, 90], ar: 5.03, tr: 3528, no: "GS-01-0982-02", d: "2002-04-16" },
+      ML: { w: [90, 100], ar: 5.03, tr: 3506, no: "GS-01-0961-02", d: "2002-02-28" },
+      L: { w: [100, 115], ar: 5.03, tr: 3507, no: "GS-01-0962-02", d: "2002-02-28" },
+      XL: { w: [115, 131], ar: 5.03, tr: 3492, no: "GS-01-0984-02", d: "2002-04-16" },
     },
   },
   "ozone.vibe-gt": {
@@ -3213,24 +3201,22 @@ export const SPECS = {
   "ozone.zeno": {
     url: "https://flyozone.com/paragliders/products/gliders/zeno",
     read: "2026-12-29",
-    cells: 78,
     sizes: {
-      S: { w: [75, 90], kg: 4.8, en: "D", ar: 6.9, a: 21, sp: 12 },
-      MS: { w: [85, 100], kg: 5, en: "D", ar: 6.9, a: 22.5, sp: 12.5 },
-      ML: { w: [95, 110], kg: 5.3, en: "D", ar: 6.9, a: 24.1, sp: 12.9 },
-      L: { w: [105, 125], kg: 5.8, en: "D", ar: 6.9, a: 26.5, sp: 13.5 },
+      S: { w: [75, 90], kg: 4.8, en: "D", ar: 6.9 },
+      MS: { w: [85, 100], kg: 5, en: "D", ar: 6.9 },
+      ML: { w: [95, 110], kg: 5.3, en: "D", ar: 6.9 },
+      L: { w: [105, 125], kg: 5.8, en: "D", ar: 6.9 },
     },
   },
   "ozone.zeno-2": {
     url: "https://flyozone.com/paragliders/products/gliders/zeno-2",
     read: "2026-12-29",
-    cells: 78,
     sizes: {
-      XS: { w: [65, 80], kg: 4.5, en: "D", ar: 6.9, a: 19.4, sp: 11.6 },
-      S: { w: [75, 90], kg: 4.7, en: "D", ar: 6.9, a: 21, sp: 12 },
-      MS: { w: [85, 100], kg: 4.92, en: "D", ar: 6.9, a: 22.5, sp: 12.5 },
-      ML: { w: [95, 110], kg: 5.22, en: "D", ar: 6.9, a: 24.1, sp: 12.9 },
-      L: { w: [105, 125], kg: 5.62, en: "D", ar: 6.9, a: 26.5, sp: 13.5 },
+      XS: { w: [65, 80], kg: 4.5, en: "D", ar: 6.9 },
+      S: { w: [75, 90], kg: 4.7, en: "D", ar: 6.9 },
+      MS: { w: [85, 100], kg: 4.92, en: "D", ar: 6.9 },
+      ML: { w: [95, 110], kg: 5.22, en: "D", ar: 6.9 },
+      L: { w: [105, 125], kg: 5.62, en: "D", ar: 6.9 },
     },
   },
   "ozone.zeolite": {

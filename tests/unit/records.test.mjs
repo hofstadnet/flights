@@ -31,7 +31,8 @@ test('rekordene per pilot er den beste turen i hver kategori, og regnes ut av ti
   }
   const p = db.raw.prepare(`SELECT id, sums FROM ext_pilots WHERE id = 'fl-1'`).get(), r = JSON.parse(p.sums).r;
   // Lengste distanse hos kilden for piloten (alle turene i oppdiktet data er PG, og analysen har xc.km uten type)
-  const km = db.raw.prepare(`SELECT MAX(km) AS km FROM ext_flights WHERE pilot_id = 'fl-1' AND copy_of IS NULL`).get().km;
+  // Bare turer med analysert spor teller (som rekordene per startsted)
+  const km = db.raw.prepare(`SELECT MAX(f.km) AS km FROM ext_flights f JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id WHERE f.pilot_id = 'fl-1' AND f.copy_of IS NULL`).get().km;
   const [val, date, id] = r.PG.free.split('|');
   assert.equal(Number(val), km);
   assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
@@ -58,7 +59,7 @@ test('rekordsiden gir de fem beste pilotene per kategori, uten skjulte piloter, 
   assert.deepEqual(free.map((x) => x.val), [...free.map((x) => x.val)].sort((a, b) => b - a));
   assert.equal(new Set(free.map((x) => x.pilotId)).size, 5, 'hver pilot står én gang');
   const top = free[0];
-  assert.equal(db.raw.prepare('SELECT MAX(km) AS km FROM ext_flights WHERE copy_of IS NULL').get().km, top.val);
+  assert.equal(db.raw.prepare('SELECT MAX(f.km) AS km FROM ext_flights f JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id WHERE f.copy_of IS NULL').get().km, top.val);
   assert.match(top.trip, /^\d+$/);
   // Skjult pilot er ikke med
   db.raw.prepare('UPDATE ext_pilots SET hidden = 1 WHERE id = ?').run(top.pilotId);

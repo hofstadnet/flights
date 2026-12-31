@@ -31,3 +31,17 @@ test('ruten gir bildet, og ingenting annet enn bilder', async () => {
   const gone = async () => new Response('', { status: 404 });
   assert.equal((await basemapRoute('/basemap/sat/3/1/1', 'GET', CFG, { err, fetcher: gone })).status, 404);
 });
+
+test('grense per bruker: over grensen 429 uten henting, og en feil i grensen stopper ikke bildet', async () => {
+  const err = (s, m) => new Response(m, { status: s });
+  let fetched = 0;
+  const img = async () => { fetched++; return new Response('x', { headers: { 'Content-Type': 'image/png' } }); };
+  const keys = [];
+  const full = { limit: async ({ key }) => { keys.push(key); return { success: false }; } };
+  const r = await basemapRoute('/basemap/topo/10/551/233', 'GET', CFG, { err, fetcher: img, limiter: full, who: 'u1' });
+  assert.equal(r.status, 429);
+  assert.equal(fetched, 0);
+  assert.deepEqual(keys, ['tiles:u1']);
+  const broken = { limit: async () => { throw new Error('nede'); } };
+  assert.equal((await basemapRoute('/basemap/topo/10/551/233', 'GET', CFG, { err, fetcher: img, limiter: broken, who: 'u1' })).status, 200);
+});
