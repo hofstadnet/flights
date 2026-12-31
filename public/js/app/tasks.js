@@ -4,7 +4,7 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, esc, fmtDate, fmtDur, km, nOf, num, toast, view } from './base.js';
 import { LANDINGS, LAUNCHES, nearest, siteMain, siteName } from './sites.js';
-import { asNote, bboxOf, mapFullscreen, topoLayer } from './layers.js';
+import { asNote, bboxOf, mapFullscreen, standardLayers } from './layers.js';
 import { wxStationLink } from './links.js';
 import { cleanup } from './router.js';
 import { isMine, isOwner, myFlights } from './common.js';
@@ -312,10 +312,11 @@ async function pageTask(id) {
     <section class="card" id="tatt"></section>`;
   const form = $('#tform'), fe = form.elements;
   const map = L.map('taskmap');
-  topoLayer().addTo(map);
+  const airLayer = L.layerGroup().addTo(map), layer = L.layerGroup().addTo(map), known = L.layerGroup().addTo(map);
+  // Oppgaven har sitt eget luftrom (med NOTAM), som kan slås av i samme lagvalg som bakgrunnen
+  standardLayers(map, { airspace: false, overlays: { Luftrom: airLayer } });
   mapFullscreen($('#taskmap'), map);
   cleanup.push(() => map.remove());
-  const airLayer = L.layerGroup().addTo(map), layer = L.layerGroup().addTo(map), known = L.layerGroup().addTo(map);
   let air = null, airAt = null, notamAt = null;
   // Luftrommet: kontrollert luftrom med heltrukken kant, andre soner stiplet. Bare tegnet, klikk går til kartet.
   function drawAir() {

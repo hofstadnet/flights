@@ -46,11 +46,17 @@ test('egen tur: 3D med høydeprofilen og grafene blir PNG, og 3D er som før ett
   await expect(page.locator('#v3d.capturing')).toHaveCount(0);
   const w = await page.locator('#v3d canvas').evaluate((c) => [c.clientWidth, c.parentElement.clientWidth]);
   expect(Math.abs(w[0] - w[1])).toBeLessThan(2);
-  // Kart-fanen: ingen 3D å ta bilde av, og det sies
+  await expect(page.locator('.viz .snapbtn')).toHaveText('Del bilde');
+  // Kart-fanen: samme knapp gir kartet som bilde, med flisene hentet på nytt fra egen opprinnelse (src/basemap.js)
   await page.locator('.viz-tabs .tab[data-v="map"]').click();
+  await expect(page.locator('#map .leaflet-overlay-pane svg path').first()).toBeAttached();
+  const tiles = [];
+  page.on('request', (r) => { if (/\/api\/basemap\/(topo|base|sat)\/\d+\/\d+\/\d+$/.test(new URL(r.url()).pathname)) tiles.push(r.url()); });
   await page.locator('.viz .snapbtn').click();
   await page.locator('.viz .snapbtn').click();
-  await expect(panel.locator('.snap-status')).toHaveText('feil bytt til 3D for å lage bilde');
+  await expect(panel.locator('.snap-status')).toHaveText(/^klar flylogg-tur image\/png \d{4,}/, { timeout: 15000 });
+  expect(tiles.length).toBeGreaterThan(0);
+  expect(tiles.every((u) => new URL(u).origin === new URL(page.url()).origin)).toBe(true);
   await page.locator('.viz-tabs .tab[data-v="3d"]').click();
   const g = page.locator('#graphs').locator('xpath=ancestor::section[1]');
   await g.locator('.snapbtn').click();

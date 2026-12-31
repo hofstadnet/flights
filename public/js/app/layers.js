@@ -306,9 +306,22 @@ const TopoLayer = L.GridLayer.extend({
   },
 });
 // Kartene får klassen topo-tiles, så de blir mørke i mørkt tema (styles.css). Flyfoto beholder fargene.
-const topoLayer = () => new TopoLayer({ maxZoom: TOPO.max || 18, className: 'topo-tiles', attribution: attrOf('topo', 'base') });
+// snap sier hvilke fliser «Del bilde» henter på nytt gjennom Workeren (src/basemap.js, js/app/snapshare.js mapShot)
+const topoLayer = () => new TopoLayer({ maxZoom: TOPO.max || 18, className: 'topo-tiles', attribution: attrOf('topo', 'base'), snap: 'topo' });
 const TOPO_LABEL = tile('topo').label || 'Kart';
 const SAT_LABEL = tile('sat').label || 'Flyfoto';
-const satLayer = (maxZoom = 18) => L.tileLayer(tile('sat').url || '', { maxZoom: Math.min(maxZoom, tile('sat').max || maxZoom), attribution: attrOf('sat') });
+const satLayer = (maxZoom = 18) => L.tileLayer(tile('sat').url || '', { maxZoom: Math.min(maxZoom, tile('sat').max || maxZoom), attribution: attrOf('sat'), snap: 'sat' });
 
-export { climbLegend, thermalMarker, VIZ_OPTS_BTN, fullscreenButton, mapFullscreen, airspaceFor, bboxOf, airspaceLayer, liveAirspace, asNote, AS_NOTE, keepInView, tile, BASE, attrOf, topoLayer, TOPO_LABEL, SAT_LABEL, satLayer };
+/**
+ * Samme kartoppsett i hele Flylogg (som kartet i Været): bakgrunnen Kart eller Flyfoto i lagvalget, og Luftrom (hentet
+ * for utsnittet når det slås på) der kartet viser et område. overlays legges i samme valg. Gir lagene videre.
+ */
+function standardLayers(map, { overlays = {}, airspace = true, collapsed = true } = {}) {
+  const topo = topoLayer().addTo(map), sat = satLayer();
+  const over = { ...overlays };
+  let asLayer = null;
+  if (airspace) { asLayer = L.layerGroup(); liveAirspace(map, asLayer); over.Luftrom = asLayer; }
+  const ctl = L.control.layers({ [TOPO_LABEL]: topo, [SAT_LABEL]: sat }, over, { collapsed }).addTo(map);
+  return { topo, sat, asLayer, ctl };
+}
+export { standardLayers, climbLegend, thermalMarker, VIZ_OPTS_BTN, fullscreenButton, mapFullscreen, airspaceFor, bboxOf, airspaceLayer, liveAirspace, asNote, AS_NOTE, keepInView, tile, BASE, attrOf, topoLayer, TOPO_LABEL, SAT_LABEL, satLayer };

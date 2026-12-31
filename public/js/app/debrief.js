@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, esc, fmtDate, fmtDur, kpi, nOf, num, toast, view } from './base.js';
 import { siteName, startLabel } from './sites.js';
-import { climbLegend, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
+import { climbLegend, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { cleanup, pageToken, route } from './router.js';
 import { isMine } from './common.js';
 import { activityDays, dayTracks, pageDay } from './day.js';
@@ -185,7 +185,7 @@ async function pageGathering(id) {
       <section class="card flush" id="gmapcard"><div class="card-head pad"><h2>Termikken</h2><span class="sp"></span><span class="muted small">${nOf(th.length, 'termikk', 'termikker')} fra ${nOf(ps.length, 'pilot', 'piloter')}</span></div>
         <div id="gmap" class="smap"></div></section>` + notes + edit;
     const map = L.map('gmap');
-    topoLayer().addTo(map);
+    standardLayers(map);
     cleanup.push(() => map.remove());
     const canvas = L.canvas({ padding: 0.3 });
     [...th].sort((a, b) => a.avg - b.avg).forEach((t) => {

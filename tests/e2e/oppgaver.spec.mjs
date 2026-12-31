@@ -55,6 +55,8 @@ test('en oppgave fra XCTrack leses inn, vises på kartet og gir QR-kode og fil',
   await page.setInputFiles('#timp', { name: 'Østover.xctsk', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(xctsk)) });
   await page.waitForFunction(() => /^#\/oppgaver\/[a-z0-9]+$/.test(location.hash));
   await expect(page.locator('#th')).toHaveText('Østover');
+  // Samme lagvalg som de andre kartene: Kart eller Flyfoto, og oppgavens eget luftrom av og på
+  expect((await page.locator('#taskmap .leaflet-control-layers label').allTextContents()).map((x) => x.trim())).toEqual(expect.arrayContaining(['Topokart', 'Flyfoto', 'Luftrom']));
   // Feil fra drift: et langt startstedsnavn gjorde at «Startsted» gikk inn under «Start» på bred skjerm
   await page.evaluate(() => { const o = document.createElement('option'); o.textContent = 'Et veldig langt navn på et oppdiktet startsted som ikke får plass'; document.querySelector('[name=tsite]').append(o); });
   await page.setViewportSize({ width: 1400, height: 900 });

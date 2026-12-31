@@ -4,7 +4,7 @@ import './ready.js';
 import { $, $$, CATS, WING_TYPES, esc, fmtDate, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, REGISTER, isCustomSite, loadSites, nearest, siteMain, siteName } from './sites.js';
 import { matchWing, normWing, wingFromFiles, wings } from './wings.js';
-import { mapFullscreen, topoLayer } from './layers.js';
+import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, REG_NAME } from './links.js';
 import { clean, ensureStats } from './import.js';
 import { cleanup, pageToken, route } from './router.js';
@@ -115,7 +115,7 @@ async function pageTakeoffs() {
       </form></dialog>`;
     // Kart over forslagene
     const map = L.map('tmap');
-    topoLayer().addTo(map);
+    standardLayers(map);
     mapFullscreen($('#tmap'), map);
     cleanup.push(() => map.remove());
     const mk = props.map((p) => L.circleMarker([p.lat, p.lon], { radius: 5 + Math.min(10, p.fl.length), color: p.sel ? '#2E7DAF' : '#8A939C', weight: 2, fillOpacity: 0.35 })

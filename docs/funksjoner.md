@@ -877,8 +877,11 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
   og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
   deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
-- **Del som bilde.** «📷 Bilde» ved 3D på egne turer lager et bilde av 3D slik det står nå, med høydeprofilen under,
-  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Navnelappene på de andre i lufta er tatt bort
+- **Del som bilde.** «Del bilde» ved 3D og Kart på egne turer lager et bilde av det som vises: 3D slik det står nå, med
+  høydeprofilen under, eller kartet med sporet, termikken og merkene (uten knapper, lagvalg og navnelapper), med
+  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Kartflisene fra kilden kan ikke leses av
+  lerretet, så når kartet deles, hentes flisene i utsnittet på nytt fra egen opprinnelse (`GET /api/basemap/<lag>/<z>/<x>/<y>`,
+  `src/basemap.js`, bare lagene `tiles.topo`, `tiles.base` og `tiles.sat` i oppsettet og bare for innloggede). Navnelappene på de andre i lufta er tatt bort
   fra bildet. «Del» ved Grafer gjør det samme med grafene, og kortene med grafer på oversikten, Utvikling og Glidetall har
   «Del» for hele kortet. Valgene er Kopier bilde (PNG på utklippstavlen, uten å lagre det), Del … (delemenyen på
   telefonen) og Last ned. Tegningen og knappene kommer fra fellespakken i Konto (`konto/shell/v1/share.js`, felles med
@@ -1261,6 +1264,9 @@ det vurderes på nytt mot beslutning 0004.
   langt fra området hentes bare fra `tiles.base`. Topofliser er gjennomsiktige utenfor området, så der en flis har
   hull (Sverige, Finland, havet eller resten av verden når man zoomer ut), legges `tiles.base` under. Inne i området
   hentes hver flis bare fra `tiles.topo`. Flyfoto (`tiles.sat`) dekker hele verden.
+- Alle kartene har samme oppsett (`standardLayers` i `public/js/app/layers.js`, som kartet i Været): lagvalget med
+  bakgrunnen Kart eller Flyfoto, Luftrom (hentet for utsnittet når det slås på) og kartets egne lag, og fullskjerm.
+  Velg av startsted (Startsteder) har i tillegg relieff og verdenskart.
 - I mørkt tema blir topokartet og verdenskartet mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
   Krediteringen nederst får «farger snudd i mørk visning» så lenge et slikt lag vises (lisensen krever at endringer
@@ -1601,7 +1607,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `sites.js`, `wings.js` | Startstedene (registeret og egne) og vingene (eierskap, kobling av vingetekst, 3D). |
 | `layers.js` | Termikkfarger, fullskjerm, luftrom og kartlagene. |
 | `film.js` | Film av avspillingen i 3D til nedlasting. |
-| `snapshare.js` | Del som bilde: 3D, grafene og kortene med grafer, med fellespakkens `share.js`. |
+| `snapshare.js` | Del som bilde: 3D, turkartet (`mapShot`), grafene og kortene med grafer, med fellespakkens `share.js`. |
 | `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
 | `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
 | `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |

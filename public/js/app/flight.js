@@ -18,7 +18,7 @@ import { pgCompareCard } from './pgapp.js';
 import { EXT_CLS, extDate } from './source.js';
 import { download } from './settings.js';
 import { filmButton } from './film.js';
-import { addShare, canvasImage, shot3d } from './snapshare.js';
+import { addShare, canvasImage, mapShot, shot3d } from './snapshare.js';
 
 // ---------- Én tur ----------
 const PHASE_LABEL = { termikk: 'Termikk', soaring: 'Soaring', glid: 'Glid', 'forsøk': 'Sirkling uten løft' };
@@ -387,8 +387,13 @@ async function pageFlight(id) {
       const title = () => [fmtDate(f.date), f.siteId ? siteName(f.siteId) : startLabel(f.launchName)].filter(Boolean).join(' · ');
       const sub = () => [an.hasTime ? `${fmtClock(an.takeoff.t)}–${fmtClock(an.landing.t)}` : '', fmtDur(an.duration), `${num(xc.best.km, 1)} km`, `maks ${num(an.maxAlt)} moh`].filter(Boolean).join(' · ');
       const S = window.Src;
-      addShare({ btnHost: $('.viz .viz-tabs'), host: $('.viz'), label: '📷 Bilde', what: 'tur', make: async (m) => {
-        if (!v3d || $('#v3d').hidden) throw new Error('bytt til 3D for å lage bilde');
+      // Samme knapp for 3D og kartet: bildet er det som vises. På kartet hentes flisene på nytt (mapShot).
+      addShare({ btnHost: $('.viz .viz-tabs'), host: $('.viz'), label: 'Del bilde', what: 'tur', make: async (m) => {
+        if (map && !$('#map').hidden) {
+          const { canvas, credit } = await mapShot(m, map);
+          return m.pngBlob(m.framed(canvas, { title: title(), sub: sub(), credit, scale: 2 }));
+        }
+        if (!v3d || $('#v3d').hidden) throw new Error('bytt til 3D eller Kart for å lage bilde');
         if (playing) $('#play').click();
         const credit = [S?.attr('tiles.' + ($('#tex')?.value || 'sat')), S?.attr('tiles.elev'), $('#places3')?.checked ? S?.attr('geo.names') : ''].filter(Boolean).join(' · ');
         const cv = await shot3d(v3d, $('#v3d'), $('#names3')?.checked ?? true);
