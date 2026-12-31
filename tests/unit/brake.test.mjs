@@ -88,3 +88,12 @@ test('en side regner ikke ut gamle summer mens bremsen er på, men piloter uten 
   await refreshSums(db, s.owner, { budget: 1500 });
   assert.equal(n('stale = 1'), 0);
 });
+
+test('analysen av sporene står over mens timesjobben for summene går', async () => {
+  const { sumsRunning } = await import('../../src/worker.js');
+  const db = kvDb(), t = 1_800_000_000_000;
+  assert.equal(await sumsRunning(db, t), false);
+  db.raw.prepare(`INSERT INTO app_kv (key, value) VALUES ('lock:sums', ?)`).run(String(t - 60e3));
+  assert.equal(await sumsRunning(db, t), true);
+  assert.equal(await sumsRunning(db, t + 11 * 60e3), false, 'en gammel lås teller ikke');
+});
