@@ -4,7 +4,7 @@ import './ready.js';
 import { $, $$, CATS, MONTHS, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, siteMain, siteName, startLabel } from './sites.js';
 import { wingById } from './wings.js';
-import { mapFullscreen, topoLayer } from './layers.js';
+import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, REG_CLUBS, REG_CLUBS_URL, kontoLink, ownOnly } from './links.js';
 import { cleanup, keepFocus, pageToken, route } from './router.js';
 import { catBadge, clubTabs, extPilotOf, flightKm, flightTitle, hasExtPilots, isMine, pilotTabs, nameLink, pilotHrefOf, siteHrefOf, sortFlights, totals, tripLink, usersTable } from './common.js';
@@ -509,7 +509,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
   const xs = $('#xclub');
   if (xs) xs.onchange = () => { const c = xclubs.find((v) => String(v.id) === xs.value); Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extClub: c ? String(c.id) : '' }); route(); };
   const map = L.map('cmap');
-  topoLayer().addTo(map);
+  standardLayers(map);
   addKnownSites(map);
   const pts = used.filter((u) => u.lat != null).map((u) => {
     L.circleMarker([u.lat, u.lon], { radius: 5 + Math.min(12, Math.sqrt(u.n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 })
@@ -642,7 +642,7 @@ async function pageClub(yearArg) {
   $('#cyear').onchange = (e) => { location.hash = '#/klubb/' + e.target.value; };
   bindClubSrc(); bindClubEdit(cl); bindJoin(); autoDarkLogos(); clubStatsNote(stale);
   const map = L.map('cmap');
-  topoLayer().addTo(map);
+  standardLayers(map);
   addKnownSites(map);
   const pts = topSites.filter(([s]) => siteMain(s)?.lat != null).map(([s, n]) => { const m = siteMain(s); L.circleMarker([m.lat, m.lon], { radius: 5 + Math.min(12, Math.sqrt(n) * 2.5), color: '#12354A', weight: 1.5, fillColor: '#F28B3D', fillOpacity: 0.9 }).bindTooltip(`${esc(m.siteName)}: ${nOf(n, 'tur', 'turer')}`).addTo(map); return [m.lat, m.lon]; });
   clubMapFit(map, pts);

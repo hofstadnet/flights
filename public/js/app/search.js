@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, $$, MONTHS, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LANDINGS, LAUNCHES, SITE_IDS, START_NAMES, loadSites, siteMain, siteName, startArea, startLabel } from './sites.js';
-import { mapFullscreen, topoLayer } from './layers.js';
+import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, WX_BASE, WX_TGT, wxStationHref } from './links.js';
 import { cleanup, pageToken, route } from './router.js';
 import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, sortFlights, tripLink } from './common.js';
@@ -11,6 +11,7 @@ import { pilotKey, pilotName } from './club.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
 import { EXT_CLS, extDate, flCountry, flSiteMap, flStartUrl, noTags } from './source.js';
+import { siteContacts } from './towers.js';
 
 // ---------- Søk: piloter og flysteder på ett sted (#/sok?q=) ----------
 // Brukerne som viser statistikken sin for deg, flystedene du kjenner, og (når du har hentet dem) klubbpilotene og
@@ -160,6 +161,7 @@ async function pageSite(id) {
     <div id="stnow"></div>
     <div id="stfit"></div>
     <div class="st-two"><div id="sthaz"></div><div id="stair"></div></div>
+    <div id="sttwr"></div>
     <section class="card flush st-mapcard" id="stmapcard"><div id="stmap" class="cmap st-bigmap"></div><div id="stlegend" class="st-legend"></div></section>
     <div class="st-two"><div id="ststart"></div><div id="staccess"></div></div>
     <div id="stphotos"></div>
@@ -296,7 +298,7 @@ async function pageSite(id) {
   press($$('#stf button'), (x) => x.dataset.f === filt);
   $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; setQs(); shown = 100; drawStat(); });
   const map = L.map('stmap');
-  topoLayer().addTo(map);
+  standardLayers(map);
   mapFullscreen($('#stmap'), map);
   // Kartet endrer størrelse når delene over det fylles inn (toppbildet, «Nå», varslene): da tegnes det og tilpasses på nytt
   const ro = new ResizeObserver(() => { map.invalidateSize({ animate: false }); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14, animate: false }); });
@@ -309,6 +311,7 @@ async function pageSite(id) {
   LANDINGS.filter((x) => x.site === id).forEach((x) => { pts.push([x.lat, x.lon]); L.circleMarker([x.lat, x.lon], { radius: 6, color: '#12354A', weight: 1.5, fillColor: '#fff', fillOpacity: 0.95 }).bindTooltip(esc(x.name) + ' (landing)').addTo(map.stBase); });
   if (pts.length > 1) { map.stBounds = L.latLngBounds(pts); map.fitBounds(map.stBounds, { padding: [30, 30], maxZoom: 13 }); } else map.setView(pts[0] || [m.lat, m.lon], 12);
   siteAirspace(m, pageToken());
+  siteContacts(m, pageToken());
   siteNow(m, pageToken());
   stFit = null;
   stOwn = m.custom ? { m, stale: pageToken(), asked: null } : null;
@@ -333,7 +336,7 @@ async function pageSite(id) {
     xsDrop(); xsDrop = () => {}; $('#xsite')?.remove();
     return ExtSite.show($('#stxanchor'), flIds, { year: y, alive: () => !!$('#stmap') && req === xsReq, map: () => {
       const el = $('#xsmap'); if (!el) return null;
-      const xm = L.map(el, { scrollWheelZoom: false }); topoLayer().addTo(xm); xm.setView([m.lat, m.lon], 13);
+      const xm = L.map(el, { scrollWheelZoom: false }); standardLayers(xm); xm.setView([m.lat, m.lon], 13);
       const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
       ro.observe(el); xsDrop = () => { ro.disconnect(); xm.remove(); };
       return xm;

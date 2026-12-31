@@ -10,16 +10,22 @@
 // - flytid der kilden mangler den, og kvalitetsflagg når kilden og sporet er uenige (SEC_SQL og TRACK_FLAGS i src/quality.js)
 // - posisjonen for startsteder uten koordinater (/ext/sites/estimate i src/ext.js)
 // - startretning, termikk og flytid per startsted (GET /ext/track-stats/site, siteSummary under)
+// - turer på samme rute, til Sammenlign turer (GET /ext/track-stats/route, routeMatches under)
 
+import '../public/js/routes.js';
 import { MOVING } from './ext.js';
 import { viewSeen } from './extview.js';
 import { SEC_SQL } from './quality.js';
+
+const { Routes } = globalThis;
 
 export function extStatsSchema(db) {
   return db.prepare('CREATE TABLE IF NOT EXISTS ext_track_stats (owner TEXT NOT NULL, id TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER, PRIMARY KEY (owner, id)) WITHOUT ROWID').run();
 }
 
 const MAX_ITEM = 8192, MAX_PUT = 100, MAX_SITES = 20, MAX_SITE_ROWS = 2000;
+// Samme rute: høyst så mange av de nyeste turene fra startstedene nær avgangen leses, og så mange av de likeste gis ut
+const MAX_ROUTE_ROWS = 3000, MAX_ROUTE_OUT = 40;
 const MAX_DEV_ROWS = 5000; // Utvikling: de nyeste klubbturene med analysert spor i perioden
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const median = (l) => { if (!l.length) return null; const a = [...l].sort((x, y) => x - y), k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
@@ -148,6 +154,17 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     return h.json({ records: results.map((r) => ({ k: r.k, cls: r.cls || 'ANNET', trip: String(r.id).replace(/^fl-/, ''), date: r.date, time: r.time || '',
       pilotId: r.pid, pilot: r.name, val: r.val })), older: n });
   }
+  // Klubbturer på samme rute som ruta i ?r= (Routes.encode i public/js/routes.js), de likeste først. Startstedene innen
+  // grensen fra avgangen finnes i flystedsdatabasen (fl_sites og fl_nocoord i hoveddatabasen), og turene derfra leses med
+  // indeksen på startsted (ext_flights_site), med landingen innenfor grensen. Skjulte piloter og kopier er ikke med.
+  if (path === '/ext/track-stats/route' && m === 'GET') {
+    const pts = Routes.decode(url.searchParams.get('r') || '');
+    if (!pts) return h.err(400, 'Mangler rute');
+    const starts = await routeStarts(env.DB, pts[0], Routes.base(pts).lim);
+    if (!starts.length) return h.json({ flights: [], sites: 0, read: 0 });
+    const { flights, read } = await routeMatches(db, me, starts, pts);
+    return h.json({ flights, sites: starts.length, read, limit: read >= MAX_ROUTE_ROWS ? MAX_ROUTE_ROWS : null });
+  }
   // Stig i termikk, XC og flytid per klubbtur med analysert spor i en periode (?from=&to=, ÅÅÅÅ-MM-DD), for Utvikling.
   // Følger indeksen over lagrede spor. Skjulte piloter og kopier er ikke med. Bare tall, ingen navn.
   if (path === '/ext/track-stats/flights' && m === 'GET') {
@@ -173,6 +190,52 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     return h.json({ saved: await saveStats(db, me.id, ver, rows) });
   }
   return null;
+}
+
+// Grader for en avstand i meter rundt et punkt
+const box = (p, m) => { const dLat = m / 111320, dLon = m / (111320 * Math.max(0.1, Math.cos((p.lat * Math.PI) / 180))); return [p.lat - dLat, p.lat + dLat, p.lon - dLon, p.lon + dLon]; };
+
+/** Startstedene hos kilden innen lim meter (og 1 km for posisjonen til startstedet) fra p, de nærmeste først (høyst MAX_SITES). */
+export async function routeStarts(main, p, lim) {
+  if (!main) return [];
+  const r = lim + 1000, [a, b, c, d] = box(p, r), best = new Map();
+  for (const t of ['fl_sites', 'fl_nocoord']) {
+    const { results } = await main.prepare(`SELECT start_id, lat, lon FROM ${t} WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 AND start_id IS NOT NULL LIMIT 500`)
+      .bind(a, b, c, d).all();
+    for (const x of results) {
+      const k = Routes.dist(p, { lat: x.lat, lon: x.lon });
+      if (k <= r && !(best.get(String(x.start_id)) <= k)) best.set(String(x.start_id), k);
+    }
+  }
+  return [...best].sort((x, y) => x[1] - y[1]).slice(0, MAX_SITES).map(([id]) => id);
+}
+
+/**
+ * Turene fra startstedene som er på samme rute som pts (punkter fra Routes.decode), de likeste først. Bare tall,
+ * posisjonene for avgang og landing, og navnet på piloten og vingen, som i lista over klubbturer.
+ */
+export async function routeMatches(db, me, starts, pts) {
+  const b = Routes.base(pts), [a, z, c, d] = box(pts[pts.length - 1], b.lim);
+  const { results } = await db.prepare(`SELECT f.id, f.date, f.time, f.pilot_id AS pid, p.name AS pilot, f.takeoff, json_extract(f.data, '$.glider') AS glider,
+      json_extract(s.data, '$.to') AS "to", json_extract(s.data, '$.ld') AS ld, json_extract(s.data, '$.th') AS th,
+      json_extract(s.data, '$.dur') AS dur, json_extract(s.data, '$.xc.km') AS km
+    FROM json_each(?2) n CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = n.value
+    JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+    JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+    WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL
+      AND json_extract(s.data, '$.ld[0]') BETWEEN ?3 AND ?4 AND json_extract(s.data, '$.ld[1]') BETWEEN ?5 AND ?6${viewSeen(me)}
+    ORDER BY f.date DESC LIMIT ?7`).bind(me.id, JSON.stringify(starts), a, z, c, d, MAX_ROUTE_ROWS).all();
+  const json = (v) => { try { return v == null ? null : JSON.parse(v); } catch { return null; } };
+  const out = [];
+  for (const x of results) {
+    const to = json(x.to), ld = json(x.ld), l = Routes.line({ to, ld, th: json(x.th) }), hit = Routes.match(b, l);
+    if (!hit) continue;
+    out.push({ trip: String(x.id).replace(/^fl-/, ''), date: x.date, time: x.time || null, pilotId: x.pid, pilot: x.pilot, takeoff: x.takeoff || '',
+      glider: typeof x.glider === 'string' ? x.glider.slice(0, 120) : '', dur: fin(x.dur) ? x.dur : null, km: fin(x.km) ? x.km : null,
+      to: [rnd(to[0], 5), rnd(to[1], 5)], ld: [rnd(ld[0], 5), rnd(ld[1], 5)], d: hit.d, score: rnd(hit.score, 3) });
+  }
+  out.sort((x, y) => x.score - y.score || (x.date < y.date ? 1 : -1));
+  return { flights: out.slice(0, MAX_ROUTE_OUT), read: results.length };
 }
 
 /**

@@ -246,6 +246,8 @@ dialog::backdrop { background: rgb(18 53 74 / .5); }
 .cmp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; margin: 10px 0; max-height: 340px; overflow-y: auto; }
 .cmp-pick { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; cursor: pointer; flex-wrap: wrap; }
 .cmp-pick input:disabled + span { opacity: .5; }
+.cmp-h { margin: 12px 0 0; font-size: 1rem; }
+.cmp-h.small { font-size: .9rem; color: var(--muted, inherit); }
 .cmptbl .cmp-best { color: var(--accent, inherit); }
 .cmptbl .cmp-wind { min-width: 150px; }
 .cmptbl .cmp-wind > span { display: block; }
@@ -1687,3 +1689,20 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .fit-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--soft); }
 .fit-chip.fit-yes { background: var(--fit-yes); border-color: var(--fit-yes); color: var(--fit-yes-t); }
 .fit-chip.fit-maybe { background: var(--fit-maybe); border-color: var(--fit-maybe); color: var(--fit-maybe-t); }
+/* Tårn og AFIS (#/tarn) og «Ring før du flyr» på stedssiden (js/app/towers.js) */
+.tw-h { margin: 22px 0 10px; font-size: 16px; }
+.tw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.tw-unit { margin: 0; }
+.tw-unit h3 { margin: 0 0 2px; font-size: 16px; }
+.tw-top { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.tw-phones { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tw-call { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tw-none { font-size: 13px; font-weight: 600; color: var(--warn-t); }
+.tw-sites { margin: 6px 0 0; }
+.tw-note p { margin: 0 0 6px; }
+.tw-miss { margin: 0; padding-left: 18px; columns: 2 280px; }
+.tw-miss li { margin: 2px 0; break-inside: avoid; }
+.tw-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+.tw-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--rule); }
+.tw-row:first-child { border-top: 0; }
+#twq { min-width: 240px; }

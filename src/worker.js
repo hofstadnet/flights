@@ -48,12 +48,13 @@ import { extStatsRoutes } from './extstats.js';
 import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
-import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
+import { airspaceRoute, airspaceGeo, notamsRoute, contactsRoute, unitsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { startNamesJob } from './startnames.js';
 import { loadSources, pick as cfgAt } from './sources.js';
+import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { produktRoutes } from './produkt.js';
@@ -396,6 +397,9 @@ async function api(req, env, url) {
   const pgr = await appRoutes(path, m, req, env, url, me, { json, err });
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
+  // Kartflisene på nytt fra egen opprinnelse, så «Del bilde» av et kart kan lese dem (src/basemap.js)
+  const bmr = await basemapRoute(path, m, await loadSources(env), { err });
+  if (bmr) return bmr;
 
   // «Spør om turene» (src/ask.js): et spørsmål tolkes av en språkmodell, svaret kommer fra databasen. Prøve, bare eieren.
   const ask = await askRoutes(path, m, req, env, me, realOwner, h, isExtViewer(xenv, me, realOwner));
@@ -418,6 +422,9 @@ async function api(req, env, url) {
   // over et punkt til oppgavene og termikken, og som GeoJSON til kartene
   if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
   if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
+  // Hvem man ringer før man flyr i en kontrollsone: tårnene og AFIS fra AIP (siden #/tarn og stedssidene)
+  if (path === '/airspace/contacts' && m === 'GET') return contactsRoute(env, url, { json, err });
+  if (path === '/airspace/units' && m === 'GET') return unitsRoute(env, url, { json, err });
   if (path === '/notams' && m === 'GET') return notamsRoute(env, url, { json, err });
   // Teksten om flystedene fra startstedsregisteret, og bildene derfra (src/sitetext.js)
   // Startretningene per sted i registeret, til Kart i Flylogg (src/launchsectors.js): bare id og sektorer
