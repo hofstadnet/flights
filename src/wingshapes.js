@@ -36,6 +36,15 @@ export const PATTERNS = {
     { t: 'seg', z: 1, w: 0.15, p: [[0.6, 0], [0.6, 0.23], [0.69, 0.6]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.84, 0.88], [0.985, 0.93]] },
   ],
+  // Ozone 2022– (Rush 6, Buzz Z7, Zeno 2, Photon): hovedfarge med en kort bit i farge 2 og 3 ved bakkanten nær
+  // midten, et bredt bånd i farge 2 midt i korden ut til omtrent halve spennet og en tynn stripe foran det, og et
+  // trappet bånd i farge 3 bak midt i korden ytterst mot tuppen. Speilet. Etter Ozones fargetegninger og flybilder.
+  ozswoosh: [
+    { t: 'box', z: 2, a: [0.03, 0.09], v: [0.72, 1.01] },
+    { t: 'poly', z: 1, p: [[0.1, 1.01], [0.1, 0.5], [0.42, 0.46], [0.46, 0.62], [0.2, 0.66], [0.17, 1.01]] },
+    { t: 'seg', z: 1, w: 0.1, p: [[0.16, 0.36], [0.4, 0.33], [0.62, 0.38]] },
+    { t: 'poly', z: 2, p: [[0.55, 0.48], [0.7, 0.44], [0.72, 0.52], [0.84, 0.5], [0.86, 0.6], [0.96, 0.6], [1.01, 0.62], [1.01, 0.95], [0.9, 0.92], [0.88, 0.82], [0.75, 0.82], [0.73, 0.74], [0.57, 0.74]] },
+  ],
   // Ozone Alpina 4: én hovedfarge med et bølget bånd langs spennet (farge 2), med en spiss mot bakkanten midt på og en
   // mot framkanten på hver halvdel, og en smal stripe (farge 3) langs baksiden av båndet. Speilet. Etter Ozones
   // tegning på modellsiden.
@@ -986,7 +995,120 @@ export const SHAPES = {
       { n: 'OWWY', c: ['#FF9204', '#FFFFFF', '#FFFFFF', '#FFFD36'], u: '#F4F4F4' },
       { n: 'MWWO', c: ['#6B232E', '#FFFFFF', '#FFFFFF', '#FF9204'], u: '#F4F4F4' },
     ],
+  },  'ozone.photon': {
+    cells: 71, def: 'MS', design: 'ozswoosh', src: OZ + 'photon (31.12.2026)',
+    sizes: { XS: [19.1, 11.1, 8.7, 2.17], S: [20.7, 11.6, 9, 2.25], MS: [22.3, 12, 9.4, 2.34], ML: [23.9, 12.5, 9.7, 2.43], L: [25.5, 12.9, 10.1, 2.5], XL: [27.3, 13.3, 10.4, 2.59] },
+    colors: [
+      { n: 'RAI-R', c: ['#FE0006', '#506D85', '#008AB5'], u: '#FE0006' },
+      { n: 'UIA-U', c: ['#FFCB00', '#008AB5', '#506D85'], u: '#FFCB00' },
+    ],
   },
+  'ozone.zeno-2': {
+    cells: 78, def: 'MS', design: 'ozswoosh', src: OZ + 'zeno-2 (31.12.2026)',
+    sizes: { XS: [19.4, 11.6, 9.1, 2.1], S: [21, 12, 9.5, 2.19], MS: [22.5, 12.5, 9.8, 2.26], ML: [24.1, 12.9, 10.2, 2.3], L: [26.5, 13.5, 10.7, 2.46] },
+    colors: [
+      { n: 'LOU-L', c: ['#0697DE', '#FF9304', '#FFCB00'], u: '#0697DE' },
+      { n: 'RUY-R', c: ['#FE0006', '#FFCB00', '#FFFD36'], u: '#FE0006' },
+      { n: 'YAI-Y', c: ['#FFFD36', '#506D85', '#008AB5'], u: '#FFFD36' },
+    ],
+  },
+  'ozone.buzz-z7': {
+    cells: 48, def: 'MS', design: 'ozswoosh', src: OZ + 'buzz-z7 (31.12.2026)',
+    sizes: { XS: [22.1, 10.67, 8.21, 2.61], S: [24.1, 11.14, 8.58, 2.73], MS: [25.7, 11.5, 8.85, 2.82], ML: [27.3, 11.85, 9.12, 2.91], L: [29, 12.21, 9.4, 2.99], XL: [31.2, 12.68, 9.76, 3.11] },
+    colors: [
+      { n: 'HIB-H', c: ['#C6F42B', '#008AB5', '#1900D2'], u: '#C6F42B' },
+      { n: 'IOU-I', c: ['#008AB5', '#FF9304', '#FFCB00'], u: '#008AB5' },
+      { n: 'IOU-W', c: ['#008AB5', '#FF9304', '#FFCB00'], u: '#FFFFFF' },
+      { n: 'YPA-Y', c: ['#FFFD36', '#9501D0', '#506D85'], u: '#FFFD36' },
+    ],
+  },
+  'ozone.rush-6': {
+    cells: 62, def: 'MS', design: 'ozswoosh', src: OZ + 'rush-6 (31.12.2026)',
+    sizes: { XS: [20.05, 10.69, 8.43, 2.36], S: [22.54, 11.34, 8.94, 2.51], MS: [24.04, 11.71, 9.23, 2.59], ML: [25.38, 12.03, 9.49, 2.66], L: [26.7, 12.34, 9.73, 2.73], XL: [28.67, 12.79, 10.09, 2.83] },
+    colors: [
+      { n: 'HALC', c: ['#C6F42B', '#506D85', '#0697DE'], u: '#178722' },
+      { n: 'HIB-H', c: ['#C6F42B', '#008AB5', '#1900D2'], u: '#C6F42B' },
+      { n: 'IHK-I', c: ['#008AB5', '#C6F42B', '#000000'], u: '#008AB5' },
+      { n: 'LWGB', c: ['#0697DE', '#FFFFFF', '#73866F'], u: '#1900D2' },
+      { n: 'OAWU', c: ['#FF9304', '#506D85', '#FFFFFF'], u: '#FFCB00' },
+      { n: 'RUA-R', c: ['#FE0006', '#FFCB00', '#506D85'], u: '#FE0006' },
+      { n: 'RYGA', c: ['#FE0006', '#FFFD36', '#73866F'], u: '#506D85' },
+    ],
+  },
+  'ozone.mantra-m7': {
+    cells: 78, def: 'MS', design: 'ozsplit', src: OZ + 'mantra-m7 (31.12.2026)',
+    sizes: { XS: [19.3, 11.2, 8.8, 2.2], S: [20.9, 11.6, 9.1, 2.28], MS: [22.6, 12.1, 9.5, 2.35], ML: [24.2, 12.5, 9.8, 2.44], L: [25.7, 12.9, 10.1, 2.51], XL: [27.6, 13.35, 10.5, 2.6] },
+    colors: [
+      { n: 'CWKH', c: ['#178722', '#FFFFFF', '#000000', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'GWKI', c: ['#73866F', '#FFFFFF', '#000000', '#008AB5'], u: '#F4F4F4' },
+      { n: 'PWKB', c: ['#9501D0', '#FFFFFF', '#000000', '#1900D2'], u: '#F4F4F4' },
+      { n: 'RWOY', c: ['#FE0006', '#FFFFFF', '#FF9304', '#FFFD36'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.atom-3': {
+    cells: 31, def: 'M', design: 'ozsplit', src: OZ + 'atom-3 (31.12.2026)',
+    sizes: { XXS: [20, 9.25, 7.25, 2.82], XS: [22, 9.7, 7.6, 2.95], S: [24.1, 10.13, 7.94, 3.09], M: [26.1, 10.54, 8.26, 3.21], L: [29.5, 11.21, 8.79, 3.42] },
+    colors: [
+      { n: 'HWC', c: ['#C6F42B', '#FFFFFF', '#FFFFFF', '#178722'], u: '#F4F4F4' },
+      { n: 'LWP', c: ['#0697DE', '#FFFFFF', '#FFFFFF', '#9501D0'], u: '#F4F4F4' },
+      { n: 'RYO', c: ['#FE0006', '#FFFD36', '#FFFD36', '#FF9304'], u: '#F4F4F4' },
+      { n: 'YWR', c: ['#FFFD36', '#FFFFFF', '#FFFFFF', '#FE0006'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.magnum-2': {
+    cells: 52, def: '41', design: 'ozsplit', src: OZ + 'magnum-2 (31.12.2026)',
+    sizes: { '41': [41, 14.67, 11.55, 3.5], '38': [38, 14.12, 11.12, 3.4] },
+    colors: [
+      { n: 'AWAO', c: ['#506D85', '#FFFFFF', '#506D85', '#FF9304'], u: '#F4F4F4' },
+      { n: 'KWKH', c: ['#000000', '#FFFFFF', '#000000', '#C6F42B'], u: '#F4F4F4' },
+      { n: 'RYOC', c: ['#FE0006', '#FFFD36', '#FF9304', '#178722'], u: '#F4F4F4' },
+      { n: 'RYRO', c: ['#FE0006', '#FFFD36', '#FE0006', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.zeno': {
+    cells: 78, def: 'MS', design: 'ozsplit', src: OZ + 'zeno (31.12.2026)',
+    sizes: { S: [21, 12, 9.6, 2.19], MS: [22.5, 12.5, 9.9, 2.26], ML: [24.1, 12.9, 10.3, 2.3], L: [26.5, 13.5, 10.8, 2.45] },
+    colors: [
+      { n: 'AW', c: ['#506D85', '#FFFFFF', '#506D85', '#FFFFFF'], u: '#F4F4F4' },
+      { n: 'HP', c: ['#C6F42B', '#FFFFFF', '#C6F42B', '#9501D0'], u: '#F4F4F4' },
+      { n: 'IR', c: ['#008AB5', '#FFFFFF', '#008AB5', '#FE0006'], u: '#F4F4F4' },
+      { n: 'RO', c: ['#FE0006', '#FFFFFF', '#FE0006', '#FF9304'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.enzo-3': {
+    cells: 101, def: 'M', design: 'ozsplit', src: OZ + 'enzo-3 (31.12.2026)',
+    sizes: { XXS: [19.1, 12, 9.4, 2], XS: [20.3, 12.4, 9.7, 2.05], S: [22, 12.9, 10.1, 2.14], M: [23.7, 13.4, 10.5, 2.22], L: [25.7, 13.9, 10.9, 2.31], XL: [26.7, 14.2, 11.1, 2.36] },
+    colors: [
+      { n: 'Orange', c: ['#FF9304', '#F4F4F4', '#FF9304', '#F4F4F4'], u: '#F4F4F4' },
+    ],
+  },
+  'ozone.geo-4': {
+    cells: 45, def: 'MS', src: OZ + 'geo-4 (31.12.2026)',
+    sizes: { XS: [22.2, 10.69, 8.47, 2.63], S: [24.1, 11.14, 8.82, 2.74], MS: [25.8, 11.52, 9.13, 2.83], ML: [27.3, 11.85, 9.39, 2.92], L: [29.3, 12.28, 9.73, 3.02] },
+    colors: [],
+  },
+  'ozone.delta': {
+    cells: 58, def: 'M', src: OZ + 'delta (31.12.2026)',
+    sizes: { XS: [21.9, 11.33, 9.12, 2.44], S: [24, 11.86, 9.54, 2.55], M: [26, 12.33, 9.93, 2.66], L: [28.3, 12.86, 10.35, 2.77], XL: [31.1, 13.5, 10.87, 2.91] },
+    colors: [],
+  },
+  'ozone.element': {
+    cells: 35, def: 'M', src: OZ + 'element (31.12.2026)',
+    sizes: { XXS: [19.05, 9.29, 7.62, 2.54], XS: [22.89, 10.2, 8.8, 2.79], S: [25, 10.6, 9.3, 2.91], M: [27.5, 11.1, 9.6, 3.06], L: [30.2, 11.7, 10, 3.2] },
+    colors: [],
+  },
+  'ozone.vibe': {
+    cells: 44, def: 'MS', src: OZ + 'vibe (31.12.2026)',
+    sizes: { XS: [22.3, 10.59, 8.33, 2.62], S: [24.17, 11.02, 8.67, 2.72], MS: [25.84, 11.4, 8.97, 2.82], ML: [27.7, 11.8, 9.28, 2.92], L: [29.56, 12.19, 9.59, 3.01], XL: [31.9, 12.66, 9.96, 3.13] },
+    colors: [],
+  },
+  'ozone.enzo': {
+    cells: 82, def: 'M', src: OZ + 'enzo (31.12.2026)',
+    sizes: { S: [22, 12.9, 10.1, 2.14], M: [23.7, 13.4, 10.5, 2.22], L: [25.7, 13.9, 10.9, 2.31] },
+    colors: [],
+  },
+
+
 
 };
 
