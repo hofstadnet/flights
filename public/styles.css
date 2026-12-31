@@ -829,6 +829,13 @@ img.avatar { object-fit: cover; padding: 0; }
 .gear-tbl td { vertical-align: middle; }
 .gear-tbl tr.retired td { color: var(--soft); }
 .gear-tbl tr.retired b { font-weight: 600; }
+/* Utstyr: neste sjekk som er forfalt eller snart, og påminnelsene øverst (js/app/gearplan.js) */
+.gear-tbl td.due-forfalt { color: #B4380B; font-weight: 600; } .gear-tbl td.due-snart { color: #8A4310; }
+:root[data-theme="dark"] .gear-tbl td.due-forfalt { color: #FF9B7A; } :root[data-theme="dark"] .gear-tbl td.due-snart { color: #F5B47E; }
+.remlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.remlist li { padding: 6px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-t); }
+.remlist li.due-forfalt { box-shadow: inset 3px 0 0 #B4380B; } .remlist li.due-snart { box-shadow: inset 3px 0 0 var(--orange); }
+.remlist li .muted { color: inherit; opacity: .85; }
 
 /* Fanene mellom sider som hører sammen (lenker med utseendet til .tab) */
 .grid2.lastrow { align-items: start; }
