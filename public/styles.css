@@ -1730,3 +1730,5 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .tw-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--rule); }
 .tw-row:first-child { border-top: 0; }
 #twq { min-width: 240px; }
+.tw-extra { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.tw-lbl { font-size: 11px; font-weight: 500; color: var(--soft); }

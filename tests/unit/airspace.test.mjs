@@ -137,7 +137,7 @@ test('NOTAM: bare feltene siden trenger, og mangler de, sies det, aldri at det i
 });
 
 // Telefonlista: oppdiktede enheter og numre fra tjenesten (RPC contacts og units)
-const UNIT = { icao: 'XXTA', name: 'Prøve', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }, { text: 'tull', tel: 'javascript:x' }], via: 'aip' };
+const UNIT = { icao: 'XXTA', name: 'Prøve', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }, { text: 'tull', tel: 'javascript:x' }], extra: [{ text: '+47 00 00 00 09', tel: '+4700000009', label: 'Oppgitt til klubben' }, { text: 'x', tel: 'nei' }], via: 'aip' };
 const contactsSvc = (extra = {}) => ({
   async contacts(p) { return { ...META, coverage: 'full', km: p.km, contactNotice: 'Sjekk AIP.', sources: { NO: { edition: 'E1', at: 5, units: 1 } },
     contacts: [{ zone: { id: 'c', name: 'Prøve CTR', type: 'CTR', typeLabel: 'Kontrollsone', cls: 'D', lo: 0, hi: 762, loGnd: true }, inside: true, km: 0, country: 'NO', unit: UNIT },
@@ -151,6 +151,7 @@ test('hvem man ringer: numrene kommer fra tjenesten, og et nummer som mangler, s
   const r = await contactsRoute(env, new URL('https://x/api/airspace/contacts?lat=60.5&lon=10.5&km=15'), h, { caches: cacheStore() });
   assert.equal(r.contacts.length, 2);
   assert.deepEqual(r.contacts[0].unit.phones, [{ text: '+47 00 00 00 01', tel: '+4700000001' }]); // bare ekte numre
+  assert.deepEqual(r.contacts[0].unit.extra, [{ text: '+47 00 00 00 09', tel: '+4700000009', label: 'Oppgitt til klubben' }]);
   assert.equal(r.contacts[1].unit, null);
   assert.equal(r.km, 15);
   assert.equal(r.sources.NO.edition, 'E1');

@@ -107,6 +107,6 @@
     "inside": "true når punktet ligger i sonen",
     "km": "avstand fra punktet til kanten av sonen (0 inni)",
     "country": "ISO-landkode",
-    "unit": "enheten man ringer: { icao, name, type: TWR | AFIS | APP …, phones: [{ text, tel }], via: aip | navn }, eller null når AIP-utgaven vi har lest, ikke har noen. Da skal siden si at nummeret mangler, aldri gjette. via aip: koblet med flyplassens side i AIP; navn: koblet med navnet på sonen."
+    "unit": "enheten man ringer: { icao, name, type: TWR | AFIS | APP …, phones: [{ text, tel }], extra?: [{ text, tel, label }] (numre som ikke står i AIP, fra app_kv contacts_extra i D1, vises ved siden av AIP-numrene med label, aldri i stedet), via: aip | navn }, eller null når AIP-utgaven vi har lest, ikke har noen. Da skal siden si at nummeret mangler, aldri gjette. via aip: koblet med flyplassens side i AIP; navn: koblet med navnet på sonen."
   }
 }

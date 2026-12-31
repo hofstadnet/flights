@@ -153,19 +153,9 @@ async function buildCandidate(name, text, fromZip, hints = {}, parsed = null) {
 const CAPPED = { duration: 'flytida', starts: 'antall starter', 'stats.score': 'XC-poengene', 'stats.trackLength': 'sporlengden', 'stats.straight': 'avstanden fra start til landing',
   'stats.maxDist': 'største avstand fra start', 'stats.glideKm': 'glidedistansen', 'stats.maxAlt': 'makshøyden', 'stats.takeoffAlt': 'starthøyden', 'stats.landingAlt': 'landingshøyden' };
 // Nøkkeltallene som lagres på turen (public/js/summary.js)
-const { summarize, STATS_VERSION } = window.Summary;
-// Turer lagret med en eldre analyse regnes om når statistikken åpnes
-async function ensureStats(list) {
-  const todo = list.filter((f) => f.track && !(f.stats && f.stats.v === STATS_VERSION));
-  let k = 0, t = 0;
-  for (const f of todo) {
-    if (todo.length > 10 && performance.now() - t > 150) { view.innerHTML = `<section class="card progress"><div class="prog-head"><b>Regner om turene med ny analyse</b><span class="muted">${k} av ${todo.length}</span></div><div class="pbar"><i style="width:${(k / todo.length) * 100}%"></i></div></section>`; await new Promise((r) => setTimeout(r)); t = performance.now(); }
-    k++;
-    const tr = await Store.getTrack(f.id); if (!tr) continue;
-    try { f.stats = summarize(Analysis.analyze(Parsers.parse(tr.name, tr.text), { altSource: f.altSource, baroOffset: f.baroOffset })); await Store.putFlight(f); } catch (e) { console.error(e); }
-  }
-  return list;
-}
+const { summarize } = window.Summary;
+// Turer lagret med en eldre analyse regnes om på serveren (src/ownstats.js, beslutning 0043), ikke her: sidene viser de
+// gamle tallene til de nye er lagret.
 
 // En egen tur uten spor som et nytt spor hører til: samme dag, én start, og starttid innen en halvtime. Uten
 // starttid må flytida være omtrent den samme, og det må være den eneste slike turen den dagen. Turer som allerede
@@ -215,4 +205,4 @@ async function saveCandidate(c) {
   }
 }
 
-export { EXT, fromWeb, clean, placeHint, cleanFileSiteNames, fileHints, mergeHints, buildCandidate, CAPPED, summarize, ensureStats, manualMatch, attachNote, savedVis, saveCandidate };
+export { EXT, fromWeb, clean, placeHint, cleanFileSiteNames, fileHints, mergeHints, buildCandidate, CAPPED, summarize, manualMatch, attachNote, savedVis, saveCandidate };

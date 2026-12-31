@@ -7,7 +7,7 @@ test.beforeAll(() => resetData());
 
 const sq = (x, y, d) => [[x, y], [x + d, y], [x + d, y + d], [x, y + d]];
 const SRC = { NO: { edition: '2026-11-26-AIRAC/html/index.html', at: Date.parse('2026-12-31T06:40:00Z'), units: 2 } };
-const PROVE = { icao: 'XXPR', name: 'Prøveby', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }], via: 'aip' };
+const PROVE = { icao: 'XXPR', name: 'Prøveby', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }], extra: [{ text: '+47 00 00 00 09', tel: '+4700000009', label: 'Oppgitt til klubben' }], via: 'aip' };
 const UNITS = { at: 1, coverage: 'full', contactNotice: 'Numrene er fra AIP.', sources: SRC,
   units: [{ ...PROVE, zones: [{ name: 'PRØVEBY CTR', type: 'CTR', typeLabel: 'Kontrollsone', cls: 'D', lo: 0, hi: 762, loGnd: true, poly: sq(10.4, 61.3, 0.2) }] },
     { icao: 'XXAN', name: 'Annenby', type: 'AFIS', phones: [{ text: '+47 00 00 00 02', tel: '+4700000002' }], via: 'aip', zones: [] }],
@@ -33,7 +33,10 @@ test('tårnlista: tårnet ved flystedet står først med nummer, og en sone uten
   await expect(page.locator('#view h1')).toHaveText('Tårn og AFIS');
   const first = page.locator('.tw-list').first().locator('.tw-unit').first();
   await expect(first.locator('h3')).toHaveText('Prøveby tårn');
-  await expect(first.locator('a.tw-call')).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(first.locator('a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
+  // Klubbens nummer står etter AIP-nummeret, merket
+  await expect(first.locator('a.tw-extra')).toHaveAttribute('href', 'tel:+4700000009');
+  await expect(first.locator('a.tw-extra')).toContainText('Oppgitt til klubben');
   await expect(first.locator('.tw-sites')).toContainText('Tårntoppen');
   await expect(page.locator('.tw-note')).toContainText('utgaven fra 2026-11-26');
   await expect(page.locator('.tw-miss')).toContainText('UTENNUMMER TIZ');
@@ -50,7 +53,8 @@ test('stedssiden: «Ring før du flyr» med tårnet og en sone uten nummer', asy
   const rows = card.locator('.tw-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('starten ligger i sonen');
-  await expect(rows.nth(0).locator('a.tw-call')).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(rows.nth(0).locator('a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(rows.nth(0).locator('a.tw-extra')).toContainText('Oppgitt til klubben');
   await expect(rows.nth(1)).toContainText('Nummer mangler i AIP');
   await expect(card.locator('a[href="#/tarn"]')).toBeVisible();
 });

@@ -44,6 +44,7 @@ import { fcSchema, forecastRoute, forecastJob } from './forecast.js';
 import { klaffJob, fitDaysJob } from './klaff.js';
 import { stationsRoute } from './stations.js';
 import { trackStatsJob } from './trackstats.js';
+import { ownStatsJob } from './ownstats.js';
 import { extStatsRoutes } from './extstats.js';
 import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
@@ -725,7 +726,8 @@ export default {
   // Hver sjette time i tillegg: posisjon på startsteder uten koordinater (sitesJob i src/ext.js), kommende konkurranser (src/competitions.js), måling av størrelsen (src/status.js),
   // sletting av gamle rader i revisjonsloggen (src/audit.js) og sikkerhetskopi (src/backup.js). Utfallet vises på Status. Én om gangen, så de ikke belaster databasen samtidig.
   // Hvert minutt: flyttingen av klubbdataene til en egen database (src/extdb.js), til den er ferdig, og deretter nye
-  // tunge migreringer (src/migrate.js). Ellers analyseres noen klubbspor (src/trackstats.js). Alle gjør ingenting når det
+  // tunge migreringer (src/migrate.js). Ellers analyseres noen klubbspor (src/trackstats.js). Ved siden av regnes egne
+  // turer om når analysen er endret (src/ownstats.js). Alle gjør ingenting når det
   // ikke er noe å gjøre.
   async scheduled(event, env, ctx) {
     await loadClubs(env);
@@ -734,6 +736,9 @@ export default {
       if (new Date(event.scheduledTime).getUTCMinutes() % 5 === 4 && env.STATUS) ctx.waitUntil(runJob(env.DB, 'report', () => sendStatus(env), { deadline: 30e3 }).catch(() => {}));
       // En bestilt prøve av «Spør om turene» (app_kv 'ask_trial', src/ask.js), bare når nøkkelen finnes
       if (env.ASK_KEY && new Date(event.scheduledTime).getUTCMinutes() % 5 === 2) ctx.waitUntil(runJob(env.DB, 'ask', () => askTrialJob(env), { deadline: 120e3 }).catch(() => {}));
+      // Egne turer med en eldre analyse regnes om (src/ownstats.js), noen hvert minutt, så nettleseren slipper. Bare
+      // hoveddatabasen, så den går også mens bremsen for klubbdatabasen er på. Gjør ingenting når alt er regnet om.
+      if (!(await pending(env.DB, MAIN))) ctx.waitUntil(runJob(env.DB, 'ownstats', () => ownStatsJob(env)).catch(() => {}));
       if (env.EXT_DB && (await extDb(env)).db !== env.EXT_DB) ctx.waitUntil(runJob(env.DB, 'move', async () => { await schema(env.DB, env.EXT_DB); return moveStep(env); }));
       // En ny tung migrering kjøres innen et minutt etter publiseringen, ikke først ved neste hele time
       else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
