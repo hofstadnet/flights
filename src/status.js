@@ -100,7 +100,7 @@ export async function measure(env, { files = false, now = Date.now() } = {}) {
 // De faste jobbene (cron, src/worker.js), og hvor lenge det kan gå mellom to vellykkede kjøringer før noe er galt.
 // Siste kjøring ligger i app_kv under «job:<id>»: { at, ok, ms, error, info }.
 // move: flyttingen av klubbdataene (src/extdb.js), som slutter å gå når den er ferdig. Den meldes bare når den feiler.
-export const JOBS = { migrate: 3, copies: 3, sums: 3, classes: 3, gzip: 3, raw: 3, weather: 3, forecast: 3, klaff: 26, sites: 13, competitions: 13, status: 13, audit: 13, backup: 13, trackstats: 3, ownstats: 3, sitetext: 26, market: 13, trash: 3, move: 24 * 365 * 100 }; // timer
+export const JOBS = { migrate: 3, copies: 3, sums: 3, classes: 3, gzip: 3, raw: 3, weather: 3, forecast: 3, klaff: 26, sites: 13, competitions: 13, status: 13, audit: 13, backup: 13, trackstats: 3, ownstats: 3, sitetext: 26, market: 13, trash: 3, orphans: 13, move: 24 * 365 * 100 }; // timer
 // Hver jobb har en frist. Går den over fristen, noteres den som feilet, og de neste jobbene kjøres, så en jobb som henger
 // ikke stopper resten (for eksempel sikkerhetskopien, som går sist). Låsen i app_kv «lock:<id>» hindrer at samme jobb
 // kjører to ganger samtidig. Den gjelder til jobben er ferdig, eller høyst to ganger fristen.
@@ -123,7 +123,9 @@ export async function runJob(db, id, run, { deadline = deadlineOf(id), now = Dat
   } catch (e) { error = String((e && e.message) || e).slice(0, 160); logError(`Fast jobb «${id}» feilet`, { 'event.name': 'job.failed', 'job.name': id, 'error.type': e?.name }); }
   finally { clearTimeout(timer); }
   if (info === SKIP) return SKIP;
-  const done = { at, ms: now() - at, error, info: id === 'backup' ? info || null : null };
+  // Svaret fra jobben når det er en kort tekst («venter: …», «allerede sendt i dag»), så det synes hvorfor en jobb ikke gjorde
+  // noe. 31.12.2026 hadde sammendraget til værtjenesten ikke blitt sendt siden 29.12. uten at noe viste hvorfor.
+  const done = { at, ms: now() - at, error, info: id === 'backup' ? info || null : typeof info === 'string' ? info.slice(0, 160) : null };
   try {
     const before = await db.prepare('SELECT value FROM app_kv WHERE key = ?').bind(key).first();
     const ok = error ? (before ? JSON.parse(before.value).ok : null) : at;

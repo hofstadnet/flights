@@ -72,7 +72,7 @@ async function pageFlight(id) {
   const wing = wingById(f.wingId);
   const head = `
     <header class="page-head flight-head">
-      <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Piloter</a> / <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : `<a href="${esc(appState.flightsState?.hash || '#/turer')}">Turer</a> /`}</div>
+      <div><div class="crumbs">${f.ext ? `<a href="#/klubbpiloter">Piloter</a> › <a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a> /` : `<a href="${esc(appState.flightsState?.hash || '#/turer')}">Turer</a> /`}</div>
         <h1>${catBadge(f.category)}${hikeBadge(f)} ${f.siteId ? siteLink(f.siteId) : f.ext ? nameLink(extStartHref(f.startId), flightTitle(f)) : flightTitle(f)}${f.landingName ? ` <span class="arrow">→</span> <span class="land">${esc(f.landingName)}</span>` : ''}</h1>
         <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${nameLink(dayHrefOf(f), extDate(f.date))}` : nameLink(dayHrefOf(f), fmtDate(f.date))}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
           ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
@@ -162,7 +162,7 @@ async function pageFlight(id) {
         <select id="col3" title="Farge på sporet"><option value="vario">Farge: stig/synk</option><option value="alt">Farge: høyde</option></select>
         <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
         <select id="exag" title="Overdriv høyden"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
-        <select id="tex" aria-label="Kartlag i 3D"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
+        <select id="tex" aria-label="Kartlag i 3D"><option value="sat">Flyfoto</option><option value="topo">Kart</option></select>
         <button class="btn sm" id="reset3d">Nullstill</button></div></div>
       <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
         <div class="live-stack"><div class="live" id="live"></div><div class="live-others" id="liveo"></div></div></div>
@@ -184,7 +184,7 @@ async function pageFlight(id) {
       ${kpi('Maks høyde', num(an.maxAlt) + ' moh', `+${num(an.maxAboveTakeoff)} m over start`)}
       ${kpi('Arbeidsstigning', an.avgThermalClimb != null ? num(an.avgThermalClimb, 1) + ' m/s' : '–', `${an.thermals.length} ${an.thermals.length === 1 ? 'gang' : 'ganger'} i termikk · ${num(an.thermalShare * 100)} % av tiden`)}
       ${kpi('Glidetall', an.avgGlideRatio ? num(an.avgGlideRatio, 1) + ' : 1' : '–', `median · ${num(an.glideKm, 0)} km glid`)}
-      ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed * 3.6)} km/t` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), beregnet fra ${nOf(an.wind.n, 'sirkling', 'sirklinger')}` : 'trenger sirkling')}
+      ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed, 1)} m/s` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), beregnet fra ${nOf(an.wind.n, 'sirkling', 'sirklinger')}` : 'trenger sirkling')}
     </section>
     ${narrow ? compsHtml + peersHtml : compsHtml + peersHtml + vizHtml}
 
@@ -223,9 +223,9 @@ async function pageFlight(id) {
         <div class="scroll tall"><ol class="timeline">${an.phases.map((p) => phaseRow(p, A)).join('')}</ol></div>
       </section>
       <section class="card"><h2>Vind og vær</h2>
-        ${an.wind ? `<p>Estimert fra hvordan sirklene drev: <b>${num(an.wind.speed * 3.6)} km/t fra ${compass(an.wind.from)}</b> (${num(an.wind.speed, 1)} m/s, ${num(an.wind.from)}°).</p>` : ''}
+        ${an.wind ? `<p>Estimert fra hvordan sirklene drev: <b>${num(an.wind.speed, 1)} m/s fra ${compass(an.wind.from)}</b> (${num(an.wind.speed * 3.6)} km/t, ${num(an.wind.from)}°).</p>` : ''}
         <div class="scroll"><table class="tbl small"><thead><tr><th>Termikk</th><th>Tid</th><th class="r">Høyde</th><th class="r">Vind</th><th>Fra</th></tr></thead><tbody>
-          ${an.thermals.filter((t) => t.wind).map((t) => `<tr data-t="${A + t.s}"><td>nr. ${t.no}</td><td>${fmtClock(t.startT)}</td><td class="r">${num((t.startAlt + t.endAlt) / 2)} m</td><td class="r">${num(t.wind.speed * 3.6)} km/t</td><td><span class="arrow-dir" style="transform:rotate(${t.wind.from + 180}deg)">↑</span> ${compass(t.wind.from)}</td></tr>`).join('')}
+          ${an.thermals.filter((t) => t.wind).map((t) => `<tr data-t="${A + t.s}"><td>nr. ${t.no}</td><td>${fmtClock(t.startT)}</td><td class="r">${num((t.startAlt + t.endAlt) / 2)} m</td><td class="r">${num(t.wind.speed, 1)} m/s</td><td><span class="arrow-dir" style="transform:rotate(${t.wind.from + 180}deg)">↑</span> ${compass(t.wind.from)}</td></tr>`).join('')}
         </tbody></table></div>
         <div id="wxtrip" class="wxday"></div>
         <div id="wxday" class="wxday"></div>
@@ -889,12 +889,12 @@ async function loadWeather(an, f) {
     const h0 = +fmtClock(an.takeoff.t).slice(0, 2), h1 = +fmtClock(an.landing.t).slice(0, 2);
     const hrs = j.hourly.time.map((t, i) => [t, i]).filter(([t]) => { const h = +t.slice(11, 13); return h >= h0 - 1 && h <= h1 + 1; });
     const cell = (l, i) => { const sp = j.hourly[`wind_speed_${l}`][i], dr = j.hourly[`wind_direction_${l}`][i];
-      return sp == null ? '<td>–</td>' : `<td class="wxc" style="background:${windBg(sp)}"><span class="arrow-dir" style="transform:rotate(${dr + 180}deg)">↑</span> ${num(sp * 3.6)}</td>`; };
+      return sp == null ? '<td>–</td>' : `<td class="wxc" style="background:${windBg(sp)}"><span class="arrow-dir" style="transform:rotate(${dr + 180}deg)">↑</span> ${num(sp, 1)}</td>`; };
     box.innerHTML = `<div class="scroll"><table class="tbl small wx"><thead><tr><th>Høyde</th>${hrs.map(([t]) => `<th class="r">${t.slice(11, 13)}</th>`).join('')}</tr></thead><tbody>
       ${[...levels].reverse().map(([l, name]) => `<tr><td>${name}</td>${hrs.map(([, i]) => cell(l, i)).join('')}</tr>`).join('')}
       <tr><td>Lavt skydekke</td>${hrs.map(([, i]) => `<td class="r">${num(j.hourly.cloud_cover_low[i])} %</td>`).join('')}</tr>
       <tr><td>Temperatur</td>${hrs.map(([, i]) => `<td class="r">${num(j.hourly.temperature_2m[i])}°</td>`).join('')}</tr>
-    </tbody></table></div><p class="muted small">km/t, pila viser hvor vinden blåser. Kilde: ${esc(window.Src.label('wx.hist', 'historisk modellvarsel'))}, historisk modellvarsel for stedet.</p>`;
+    </tbody></table></div><p class="muted small">m/s, pila viser hvor vinden blåser. Kilde: ${esc(window.Src.label('wx.hist', 'historisk modellvarsel'))}, historisk modellvarsel for stedet.</p>`;
   } catch (e) { box.innerHTML = `<p class="muted">Fikk ikke hentet varselet (${esc(e.message)}).</p>`; }
 }
 const windBg = (ms) => ms < 4 ? '#E6F4D7' : ms < 7 ? '#FFF1B8' : ms < 10 ? '#FDD9B5' : '#F6B3A8';

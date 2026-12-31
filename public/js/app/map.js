@@ -6,7 +6,7 @@ import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain, siteName, startLabel 
 import { liveAirspace, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { creditsHtml } from './links.js';
 import { cleanup, pageToken } from './router.js';
-import { isMine, pageTabs, press, siteHrefOf } from './common.js';
+import { isMine, pageTabs, press, scopeSeg, siteHrefOf } from './common.js';
 import { COMP_COLORS, mapPool } from './flight.js';
 import { ME_COLOR } from './day.js';
 
@@ -84,7 +84,7 @@ async function pageMap() {
   view.innerHTML = `${pageTabs('steder', 'kart')}
     <header class="page-head"><div><h1>Kart</h1><div class="muted">Startsteder og turer${club ? ' · ' + esc(club) : ''}</div></div>
       <div class="kart-filters">
-        <div class="seg" id="kvis" role="group" aria-label="Turer"><button data-v="mine">Mine turer</button><button data-v="alle" title="${withExt ? 'Dine, de andre har delt med deg, og klubbturene' : 'Dine og turene andre har delt med deg'}">Alle turer</button></div>
+        ${scopeSeg('kvis', state.vis, { alle: 'alle', mine: 'mine' }, { titles: { alle: withExt ? 'Dine, de andre har delt med deg, og klubbturene' : 'Dine og turene andre har delt med deg' } })}
         <select id="kyear" aria-label="År"><option value="">Alle år</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}</select>
         <select id="karea" aria-label="Område"><option value="klubb">${club ? 'Klubbens område' : 'Mitt område'}</option><option value="mine">Alle turene</option><option value="norge">Hele Norge</option></select>
         <div class="seg"><button id="ktrk" title="Sporene hentes når høyst ${KART_TRACKS} turer er i utsnittet">Spor</button></div>
@@ -160,7 +160,7 @@ async function pageMap() {
     shown = all.filter((f) => (pinned.size ? pinned.has(f.id) : (state.vis === 'alle' || isMine(f)) && (!state.year || f.date.startsWith(state.year)))).map((f) => ({ f, p: posOf(f) })).filter((x) => x.p);
     const u = '#/kart' + (() => { const q = new URLSearchParams(); if (pinned.size) q.set('t', [...pinned].join(',')); if (state.vis !== defVis) q.set('vis', state.vis); if (state.year) q.set('ar', state.year); if (state.area !== 'klubb') q.set('omrade', state.area); if (state.tracks && !pinned.size) q.set('spor', '1'); const s = q.toString(); return s ? '?' + s : ''; })();
     if (location.hash !== u) history.replaceState(null, '', u);
-    press($$('#kvis button'), (x) => x.dataset.v === state.vis);
+    press($$('#kvis button'), (x) => x.dataset.vis === state.vis);
     $('#kwhat').textContent = `(${state.vis === 'mine' ? 'dine turer' : withExt ? 'dine, delte og klubbturene' : 'dine og delte turer'}, ${state.year || 'alle år'})`;
     // Termikken fra turene i utvalget
     thermalsLayer.clearLayers();
@@ -270,7 +270,7 @@ async function pageMap() {
   map.on('overlayremove', (e) => { if (e.layer === tracksLayer) { trackGen++; syncTracks(); note(''); } });
   $('#ktrk').onclick = () => { if (map.hasLayer(tracksLayer)) map.removeLayer(tracksLayer); else map.addLayer(tracksLayer); };
   const redo = () => { picked = ''; pick(); drawFlights(); drawTracks(); loadExt().then(() => { if (alive) drawFlights(); }); };
-  $$('#kvis button').forEach((b) => b.onclick = () => { state.vis = b.dataset.v; redo(); if (state.area === 'mine') place(); });
+  $$('#kvis button').forEach((b) => b.onclick = () => { state.vis = b.dataset.vis; redo(); if (state.area === 'mine') place(); });
   $('#kyear').onchange = (e) => { state.year = e.target.value; redo(); if (state.area === 'mine') place(); };
   $('#karea').onchange = (e) => { state.area = e.target.value; pick(); place(); };
   pick();

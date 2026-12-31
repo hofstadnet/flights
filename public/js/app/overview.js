@@ -11,6 +11,7 @@ import { agg, averagesHtml, bindDist, recordsHtml } from './stats.js';
 import { ownOf, siteLink } from './takeoffs.js';
 import { IN_APP } from './links.js';
 import { sortHead } from './source.js';
+import { reminders } from './gearplan.js';
 
 // ---------- Oversikt: nøkkeltall, rekorder, fordeling og sesong for et år eller alle år ----------
 // #/oversikt/<år> eller #/oversikt/alle. Uten valg vises året med den siste turen. #/statistikk/<år> sendes hit.
@@ -123,7 +124,8 @@ async function pageOverview(periodArg) {
   const last90 = all.filter((f) => Date.now() - Date.parse(f.date) < 90 * 864e5);
   const best6 = (l, key) => [...l].filter((f) => f.stats?.score).sort((a, b) => (b.stats.score[key] || 0) - (a.stats.score[key] || 0)).slice(0, 6);
   const sum6 = (l, key) => best6(l, key).reduce((s, f) => s + (f.stats.score[key] || 0), 0);
-  const warn = wings().filter((w) => w.active && ownOf(w) === 'egen' && w.lastCheck).map((w) => ({ w, due: addMonths(w.lastCheck, w.checkMonths) })).filter((x) => x.due < new Date().toISOString().slice(0, 10));
+  // Utstyr som er forfalt eller snart skal sjekkes eller pakkes om (js/app/gearplan.js)
+  const warn = reminders(wings().filter((w) => ownOf(w) === 'egen'), Store.LS.get('gear', []), (id) => all.filter((f) => f.wingId === id), new Date().toISOString().slice(0, 10));
   const label = isAll ? 'alle år' : period;
   const recs = recordsHtml(list);
   // Hull i loggen i perioden: antallet turer per gruppe (js/gaps.js), og lenken til utvalget under Turer
@@ -148,7 +150,7 @@ async function pageOverview(periodArg) {
     </section>
     <p class="muted small ov-more" id="ovmore">Dette er dine turer. Det samme for klubben og alle:
       <a href="#/klubb/${isAll ? 'alle' : esc(period)}">Klubb, ${esc(label)}</a> · <a href="#/utvikling/${isAll ? 'all' : period === nowY ? 'year' : 'all'}?vis=alle">Utvikling for alle</a> · <a href="#/flysteder">Flysteder</a></p>
-    ${warn.length ? `<div class="alert">⚠ ${warn.map((x) => `<b>${esc(x.w.name)}</b>: sjekk var forfalt ${fmtDate(x.due)}`).join(' · ')} <a href="#/utstyr">Utstyr</a></div>` : ''}
+    ${warn.length ? `<div class="alert">⚠ ${warn.slice(0, 4).map((x) => `<b>${esc(x.title)}</b>: ${esc(x.note)}`).join(' · ')}${warn.length > 4 ? ` · ${nOf(warn.length - 4, 'til', 'til')}` : ''} <a href="#/utstyr">Utstyr</a></div>` : ''}
     ${gaps.total ? `<p class="gaptodo"><span aria-hidden="true">⚠</span> ${nOf(gaps.total, 'tur', 'turer')} ${isAll ? '' : 'i ' + period + ' '}har hull i loggen (${gapText}). <a href="#/turer/hull${isAll ? '' : '/' + period}">Rett hullene</a></p>` : ''}
     ${milestonesHtml(all)}
     ${recs ? `<section class="records one-row" id="recs">${recs}</section>
@@ -197,7 +199,6 @@ function milestonesHtml(all) {
       <progress max="${x.need}" value="${Math.min(x.have, x.need)}" aria-label="${esc(x.title)}: ${fmtHave(x)} av ${num(x.need)} ${x.unit}"></progress></li>`).join('')}</ul>
   </div><p class="muted small">${nOf(done.length, 'milepæl', 'milepæler')} nådd i alt.</p></section>`;
 }
-function addMonths(d, m) { const x = new Date(d + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + (m || 24)); return x.toISOString().slice(0, 10); }
 
 // Hvem andre var i lufta samtidig med turene: delte turer og klubbpiloter fra kilden (bare synlige piloter).
 // Regnes ut fra starttid og flytid, uten å laste sporene. Bare piloter som startet innen 25 km teller (eller fra samme
@@ -282,4 +283,4 @@ view.addEventListener('click', (e) => {
   if (tr && !e.target.closest('a,button,input,select')) location.hash = tr.dataset.href;
 });
 
-export { whereFiles, takeShared, installHint, bindInstall, pageOverview, addMonths, realFlight, rememberAirMany, airTogether, togetherCell, mHide, flightRow, flightTable };
+export { whereFiles, takeShared, installHint, bindInstall, pageOverview, realFlight, rememberAirMany, airTogether, togetherCell, mHide, flightRow, flightTable };

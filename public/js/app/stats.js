@@ -6,7 +6,7 @@ import { siteMain, siteName } from './sites.js';
 import { wingById } from './wings.js';
 import { BASE, SAT_LABEL, attrOf, tile } from './layers.js';
 import { pageToken } from './router.js';
-import { catBadge, flightTitle, hasExtPilots, isHike, isMine, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
+import { catBadge, flightTitle, scopeSeg, hasExtPilots, isHike, isMine, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
 import { pilotKey } from './club.js';
 
 // ---------- Statistikk ----------
@@ -58,13 +58,13 @@ const classLd = (w) => { const m = String(w?.cls || '').toUpperCase().match(/CCC
 const devSelect = (period) => `<select id="devp" aria-label="Periode">${Object.entries(DEV_PERIODS).map(([k, v]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 // Hvem grafene gjelder (?vis=klubb eller ?vis=alle, standard dine egne). Rådene gjelder bare dine.
 const DEV_WHO = { '': 'Mine', klubb: 'Klubb', alle: 'Alle' };
-const devWho = (who) => `<div class="seg" id="devw" role="group" aria-label="Hvem sine turer">${Object.entries(DEV_WHO).map(([k, v]) => `<button type="button" data-w="${k}" class="${k === who ? 'on' : ''}" aria-pressed="${k === who}" ${k === 'klubb' && who !== 'klubb' && !Store.me?.owner && !Store.me?.extRead ? 'hidden' : ''}>${v}</button>`).join('')}</div>`;
+const devWho = (who) => scopeSeg('devw', who, { alle: 'alle', klubb: 'klubb', mine: '' }, { klubb: !!Store.me?.owner || !!Store.me?.extRead });
 const devHash = (period, who) => '#/utvikling/' + period + (who ? '?vis=' + who : '');
 function bindDevHead(period, who) {
   $('#devp').onchange = (e) => { location.hash = devHash(e.target.value, who); };
-  $$('#devw [data-w]').forEach((b) => b.onclick = () => { location.hash = devHash(period, b.dataset.w); });
+  $$('#devw [data-vis]').forEach((b) => b.onclick = () => { location.hash = devHash(period, b.dataset.vis); });
   // Klubbknappen for den som har hentet klubbpiloter selv
-  const kb = $('#devw [data-w="klubb"]');
+  const kb = $('#devw [data-vis="klubb"]');
   if (kb?.hidden) Store.ext.clubs().then((c) => { if (hasExtPilots(c)) kb.hidden = false; }).catch(() => {});
 }
 
@@ -336,7 +336,7 @@ async function pageGlide() {
     view.innerHTML = `
       <header class="page-head"><h1><a class="crumb" href="#/utstyr">Utstyr</a> › Glidetall</h1></header>
       <section class="card filters">
-        <div class="seg" role="group" aria-label="Mål">${Object.entries(GLIDE_METRICS).map(([k, [n]]) => `<button class="btn sm ${k === st.metric ? 'primary' : ''}" aria-pressed="${k === st.metric}" data-m="${k}">${n}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="Mål">${Object.entries(GLIDE_METRICS).map(([k, [n]]) => `<button type="button" class="${k === st.metric ? 'on' : ''}" aria-pressed="${k === st.metric}" data-m="${k}">${n}</button>`).join('')}</div>
         <select id="gcat" aria-label="Gren">${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === st.cat ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <select id="gtype" title="Vingetype"><option value="alle" ${st.type === 'alle' ? 'selected' : ''}>Alle vingetyper</option>${Object.entries(WING_TYPES).map(([k, v]) => `<option value="${k}" ${k === st.type ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <select id="gsite" aria-label="Startsted"><option value="">Alle startsteder</option>${siteOpts.map(([id, n]) => `<option value="${esc(id)}" ${id === st.site ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>

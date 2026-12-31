@@ -9,7 +9,7 @@ import { EXT_NAME, REG_NAME } from './links.js';
 import { clean } from './import.js';
 import { cleanup, pageToken, route } from './router.js';
 import { catBadge, cbx, myFlights, totals } from './common.js';
-import { addMonths } from './overview.js';
+import { KINDS, LIMITS as LOG_LIMITS, addLog, gearStatus, kindsFor, logOf, reminders, removeLog, wingStatus } from './gearplan.js';
 import { parseCoords, pickLayers, quant } from './stats.js';
 
 // ---------- Bygg opp startsteder fra sporene ----------
@@ -230,36 +230,113 @@ async function pageTakeoffs() {
 
 // Annet utstyr: reserve (pakkes om), sele, instrumenter, hjelm, radio
 const GEAR_TYPES = { reserve: 'Reserve', sele: 'Sele', vario: 'Vario/instrument', radio: 'Radio', hjelm: 'Hjelm', annet: 'Annet' };
+const DUE_TEXT = { forfalt: ' – forfalt', snart: ' – snart' };
+const dueCls = (st) => (st && st.status !== 'ok' ? 'due-' + st.status : '');
+// Lenke til håndbok eller dokumenter: bare https, og åpnes uten å sende hvor brukeren kom fra
+const safeUrl = (u) => (/^https:\/\/[^\s<>"']+$/i.test(String(u || '')) ? String(u) : '');
+const docLink = (u) => (safeUrl(u) ? ` <a class="muted small" href="${esc(safeUrl(u))}" target="_blank" rel="noopener noreferrer">Dokumenter ↗</a>` : '');
 function gearCard(today) {
   const g = Store.LS.get('gear', []);
   return `<section class="card flush"><div class="card-head flushhead pad"><h2>Annet utstyr</h2><span class="sp"></span><button class="btn sm" id="gadd">＋ Legg til</button></div>
-    ${g.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Type</th><th>Navn</th><th>I bruk siden</th><th>Pakket / sjekket</th><th>Neste</th><th></th></tr></thead><tbody>
-    ${g.map((x) => { const due = x.packed ? addMonths(x.packed, x.months || (x.type === 'reserve' ? 6 : 24)) : null; const late = due && due < today;
-      return `<tr><td>${GEAR_TYPES[x.type] || x.type}</td><td>${esc(x.name)}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td>${x.since ? fmtDate(x.since) : '–'}</td>
-        <td>${x.packed ? fmtDate(x.packed) : '–'}</td><td class="${late ? 'bad' : ''}">${due ? fmtDate(due) + (late ? ' – forfalt' : '') : '–'}</td>
-        <td class="nowrap"><button class="btn sm" data-gpack="${x.id}">${x.type === 'reserve' ? 'Pakket i dag' : 'Sjekket i dag'}</button> <button class="btn sm" data-gdel="${x.id}">Fjern</button></td></tr>`; }).join('')}
-    </tbody></table></div>` : '<p class="muted pad">Legg inn reserve, sele og instrumenter. Reserven får varsel når den skal pakkes om (standard hvert halvår).</p>'}
-    <dialog id="gdlg"><form method="dialog" class="fgrid" id="gf"><h2 class="wide">Nytt utstyr</h2>
+    ${g.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Type</th><th>Navn</th><th>I bruk siden</th><th>Pakket / sjekket</th><th>Neste</th><th></th></tr></thead><tbody>
+    ${g.map((x) => { const st = gearStatus(x, today), n = logOf(x, 'packed').length;
+      return `<tr><td>${GEAR_TYPES[x.type] || esc(x.type)}</td><td>${esc(x.name)}${x.serial ? ` <span class="muted small">nr. ${esc(x.serial)}</span>` : ''}${docLink(x.docs)}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td>${x.since ? fmtDate(x.since) : '–'}</td>
+        <td>${x.packed ? fmtDate(x.packed) : '–'}${n ? `<div class="muted small">${nOf(n, 'linje', 'linjer')} i loggen</div>` : ''}</td><td class="nowrap ${dueCls(st)}">${st ? fmtDate(st.dueDate) + (DUE_TEXT[st.status] || '') : '–'}</td>
+        <td class="nowrap r"><button class="btn sm" data-glog="${esc(x.id)}">${x.type === 'reserve' ? 'Logg ompakking' : 'Logg sjekk'}</button> <button class="btn sm" data-gedit="${esc(x.id)}">Endre</button></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<p class="muted pad">Legg inn reserve, sele og instrumenter. Reserven får påminnelse når den skal pakkes om (standard hvert halvår).</p>'}
+    <dialog id="gdlg"><form method="dialog" class="fgrid" id="gf"><h2 class="wide" id="gft">Nytt utstyr</h2>
       <label>Type<select name="type">${Object.entries(GEAR_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-      <label>Navn<input name="gname" required placeholder="F.eks. Companion SQR 100"></label>
+      <label>Navn<input name="gname" required maxlength="80" placeholder="F.eks. Companion SQR 100"></label>
       <label>I bruk siden<input type="date" name="since"></label>
       <label>Sist pakket / sjekket<input type="date" name="packed"></label>
       <label>Intervall (måneder)<input type="number" name="months" min="1" max="60" placeholder="6 for reserve, ellers 24"></label>
-      <label class="wide">Notat<input name="note" placeholder="Størrelse, maks vekt, serienummer …"></label>
-      <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Avbryt</button><button class="btn primary" value="ok">Lagre</button></div></form></dialog>
+      <label>Serienummer<input name="serial" maxlength="40"></label>
+      <label class="wide">Håndbok eller dokumenter (lenke)<input type="url" name="docs" maxlength="300" pattern="https://.*" placeholder="https://…"></label>
+      <label class="wide">Notat<input name="note" maxlength="300" placeholder="Størrelse, maks vekt …"></label>
+      <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Avbryt</button><button class="btn" value="del" formnovalidate id="gdel">Fjern</button><span class="sp"></span><button class="btn primary" value="ok">Lagre</button></div></form></dialog>
   </section>`;
 }
-function bindGear() {
-  const today = new Date().toISOString().slice(0, 10);
+function bindGear(openLog) {
   const save = (g) => { Store.LS.set('gear', g); route(); };
-  $('#gadd').onclick = () => $('#gdlg').showModal();
-  $('#gf').onsubmit = (e) => {
-    if (e.submitter && e.submitter.value === 'cancel') return;
-    const d = Object.fromEntries(new FormData(e.target));
-    save([...Store.LS.get('gear', []), { id: 'g-' + Store.uid(), type: d.type, name: d.gname.trim(), since: d.since || '', packed: d.packed || '', months: d.months ? +d.months : null, note: d.note.trim() }]);
+  const form = $('#gf');
+  let editing = null;
+  const open = (x) => {
+    editing = x ? x.id : null;
+    $('#gft').textContent = x ? 'Endre utstyr' : 'Nytt utstyr';
+    $('#gdel').hidden = !x;
+    const v = x || { type: 'reserve' };
+    form.elements.type.value = v.type || 'annet'; form.elements.gname.value = v.name || '';
+    for (const k of ['since', 'packed', 'months', 'serial', 'docs', 'note']) form.elements[k].value = v[k] ?? '';
+    $('#gdlg').showModal();
   };
-  $$('[data-gpack]').forEach((b) => b.onclick = () => { const g = Store.LS.get('gear', []); g.find((x) => x.id === b.dataset.gpack).packed = today; save(g); });
-  $$('[data-gdel]').forEach((b) => b.onclick = () => { if (confirm('Fjerne utstyret fra listen?')) save(Store.LS.get('gear', []).filter((x) => x.id !== b.dataset.gdel)); });
+  $('#gadd').onclick = () => open(null);
+  form.onsubmit = (e) => {
+    const how = e.submitter && e.submitter.value;
+    if (how === 'cancel') return;
+    const g = Store.LS.get('gear', []);
+    if (how === 'del') { if (editing && confirm('Fjerne utstyret fra listen? Loggen forsvinner også.')) save(g.filter((x) => x.id !== editing)); return; }
+    const d = Object.fromEntries(new FormData(e.target));
+    let x = editing && g.find((y) => y.id === editing);
+    if (!x) { x = { id: 'g-' + Store.uid() }; g.push(x); }
+    Object.assign(x, { type: d.type, name: d.gname.trim(), since: d.since || '', packed: d.packed || '', months: d.months ? +d.months : null,
+      serial: d.serial.trim(), docs: safeUrl(d.docs.trim()), note: d.note.trim() });
+    save(g);
+  };
+  $$('[data-gedit]').forEach((b) => b.onclick = () => open(Store.LS.get('gear', []).find((x) => x.id === b.dataset.gedit)));
+  $$('[data-glog]').forEach((b) => b.onclick = () => openLog('gear', b.dataset.glog));
+}
+
+// Loggen over sjekker og vedlikehold for en vinge eller annet utstyr (js/app/gearplan.js). Én dialog for begge.
+const logDialog = () => `<dialog id="ldlg"><form method="dialog" class="fgrid" id="lf"><h2 class="wide" id="lft">Logg</h2>
+    <label>Dato<input type="date" name="date" required></label>
+    <label>Hva<select name="kind"></select></label>
+    <label class="wide">Utført av<input name="by" maxlength="${LOG_LIMITS.by}" placeholder="Meg selv, verksted, kontrollør …"></label>
+    <label class="wide">Notat<input name="note" maxlength="${LOG_LIMITS.note}" placeholder="Hva ble gjort, målinger, deler som er byttet …"></label>
+    <p class="wide muted small" id="lhint"></p>
+    <div class="wide row-actions"><button class="btn" value="cancel" formnovalidate>Lukk</button><span class="sp"></span><button class="btn primary" value="ok">Legg til i loggen</button></div>
+    <div class="wide" id="lhist"></div>
+  </form></dialog>`;
+function bindLog(today) {
+  const form = $('#lf');
+  let cur = null; // { kind: 'wing' | 'gear', id }
+  let dirty = false;
+  const listOf = () => (cur.kind === 'wing' ? wings() : Store.LS.get('gear', []));
+  const keyOf = () => (cur.kind === 'wing' ? 'lastCheck' : 'packed');
+  const store = (l) => { if (cur.kind === 'wing') Store.saveWings(l); else Store.LS.set('gear', l); dirty = true; };
+  const draw = () => {
+    const item = listOf().find((x) => x.id === cur.id); if (!item) return;
+    const log = logOf(item, keyOf());
+    $('#lhist').innerHTML = log.length ? `<h3>Historikk</h3><div class="hscroll"><table class="tbl"><thead><tr><th>Dato</th><th>Hva</th><th>Utført av</th><th>Notat</th><th></th></tr></thead><tbody>
+      ${log.map((e) => `<tr><td class="nowrap">${fmtDate(e.date)}</td><td>${esc(KINDS[e.kind]?.label || e.kind)}</td><td>${esc(e.by || '')}</td><td>${e.old ? '<span class="muted small">Registrert før loggen fantes</span>' : esc(e.note || '')}</td>
+        <td class="r"><button type="button" class="btn sm" data-ldel="${esc(e.id)}" aria-label="Fjern linjen ${fmtDate(e.date)}">Fjern</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted small">Ingen linjer i loggen ennå.</p>';
+    $$('[data-ldel]', $('#lhist')).forEach((b) => b.onclick = () => {
+      if (!confirm('Fjerne linjen fra loggen?')) return;
+      const l = listOf(); removeLog(l.find((x) => x.id === cur.id), b.dataset.ldel, keyOf(), Store.uid); store(l); draw();
+    });
+  };
+  $('#ldlg').addEventListener('close', () => { if (dirty) { dirty = false; route(); } });
+  form.onsubmit = (e) => {
+    if (e.submitter && e.submitter.value === 'cancel') return;
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form));
+    const l = listOf(), item = l.find((x) => x.id === cur.id); if (!item) return;
+    try { addLog(item, d, keyOf(), Store.uid); } catch (err) { toast(err.message); return; }
+    store(l);
+    toast(KINDS[d.kind].resets ? `${KINDS[d.kind].label} registrert ${fmtDate(d.date)}. Neste frist er flyttet.` : 'Lagt til i loggen');
+    form.elements.note.value = ''; draw();
+  };
+  return (kind, id) => {
+    cur = { kind, id };
+    const item = listOf().find((x) => x.id === id); if (!item) return;
+    const reserve = kind === 'gear' && item.type === 'reserve';
+    $('#lft').textContent = `Logg for ${item.name || 'utstyret'}`;
+    form.elements.kind.replaceChildren(...kindsFor(reserve).map((k) => new Option(KINDS[k].label, k)));
+    form.elements.kind.value = reserve ? 'ompakking' : 'sjekk';
+    form.elements.date.value = today; form.elements.date.max = today; form.elements.by.value = ''; form.elements.note.value = '';
+    $('#lhint').textContent = `${reserve ? 'Ompakking og sjekk' : 'Sjekk'} flytter neste frist. Trimming, reparasjon og annet står bare i loggen.`;
+    draw(); $('#ldlg').showModal();
+  };
 }
 
 // Utstyr: egne vinger i én tabell (i bruk først, så pensjonerte), lånte og demovinger for seg, og annet utstyr.
@@ -300,7 +377,7 @@ async function pageGear() {
     // Første og siste tur med vingen, til lenkene
     const byWhen = [...l].sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.start || 0) - (b.start || 0));
     return { t, first: d[0], last: d[d.length - 1], firstF: byWhen[0] || null, lastF: byWhen[byWhen.length - 1] || null, myLd: airs.length >= 3 ? airs[airs.length >> 1] : null,
-      since: totals(l.filter((f) => f.date >= (w.lastCheck || '0'))), due: w.lastCheck ? addMonths(w.lastCheck, w.checkMonths || 24) : '' };
+      st: wingStatus(w, l, today) };
   };
   const own = ws.filter((w) => ownOf(w) === 'egen').sort((a, b) => (b.active - a.active) || String(b.since || '').localeCompare(String(a.since || '')));
   const other = ws.filter((w) => ownOf(w) !== 'egen').map((w) => ({ w, i: info(w) })).sort((a, b) => String(b.i.last || '').localeCompare(String(a.i.last || '')));
@@ -324,22 +401,35 @@ async function pageGear() {
   // Datoen for en tur, med lenke til turen
   const tripAt = (f) => `<a href="#/tur/${esc(f.id)}">${fmtDate(f.date)}</a>`;
   const tripSpan = (i) => (i.firstF ? `<div class="muted small">Turer ${tripAt(i.firstF)}${i.lastF !== i.firstF ? ' – ' + tripAt(i.lastF) : ''}</div>` : '');
-  const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}${regLink(w)}`;
+  const nameCell = (w) => `<a href="#/turer/vinge/${encodeURIComponent(w.id)}" title="Turene med denne vingen"><b>${esc(w.name)}</b></a> ${catBadge(w.category)}${w.type ? ` <span class="badge">${WING_TYPES[w.type]}</span>` : ''}${w.cls ? ` <span class="muted small">${esc(w.cls)}</span>` : ''}${regLink(w)}${w.serial ? ` <span class="muted small">nr. ${esc(w.serial)}</span>` : ''}${docLink(w.docs)}`;
+  // Neste sjekk: datoen, og flytid og starter siden forrige sjekk (og grensen i timer, når vingen har en)
+  const dueCell = (w, i) => {
+    const st = i.st;
+    if (!st) return w.active && !w.lastCheck ? '<span class="muted small">Ingen sjekk registrert</span>' : '<span class="muted">–</span>';
+    const h = hours(st.used.sec);
+    return `${fmtDate(st.dueDate)}${st.why === 'dato' ? DUE_TEXT[st.status] || '' : ''}<div class="muted small">${h}${st.dueHours ? ` av ${num(st.dueHours)}` : ''} t · ${nOf(st.used.starts, 'start', 'starter')} siden sist${st.why === 'timer' ? DUE_TEXT[st.status] || '' : ''}</div>`;
+  };
+  const logCount = (w) => { const n = logOf(w).length; return n ? `<div class="muted small">${nOf(n, 'linje', 'linjer')} i loggen</div>` : ''; };
   const ownRows = own.map((w) => {
-    const i = info(w), late = w.active && i.due && i.due < today;
+    const i = info(w);
     return `<tr class="${w.active ? '' : 'retired'}"><td>${nameCell(w)}${w.active ? '' : ' <span class="badge">pensjonert</span>'}</td>
       <td class="nowrap">${w.since ? fmtDate(w.since) : '–'} – ${w.until ? fmtDate(w.until) : w.active ? 'nå' : i.last ? fmtDate(i.last) : '–'}${tripSpan(i)}</td>
       <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
       <td class="r nowrap">${w.ld ? num(w.ld, 1) : '–'} / ${i.myLd ? num(i.myLd, 1) : '–'}</td>
-      <td class="nowrap ${late ? 'bad' : ''}">${w.active && i.due ? `${fmtDate(i.due)}${late ? ' – forfalt' : ''}<div class="muted small">${hours(i.since.sec)} t siden sist</div>` : '<span class="muted">–</span>'}</td>
-      <td class="nowrap r">${w.active ? `<button class="btn sm" data-check="${w.id}" title="Registrer sjekk i dag">Sjekket</button> ` : ''}<button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`;
+      <td class="nowrap ${dueCls(i.st)}">${dueCell(w, i)}${logCount(w)}</td>
+      <td class="nowrap r"><button class="btn sm" data-wlog="${esc(w.id)}" title="Sjekk, trimming og reparasjoner">Logg</button> <button class="btn sm" data-edit="${esc(w.id)}">Endre</button></td></tr>`;
   }).join('');
   const otherRows = other.map(({ w, i }) => `<tr><td>${nameCell(w)}</td>
       <td class="nowrap">${i.firstF ? tripAt(i.firstF) + (i.lastF !== i.firstF ? ' – ' + tripAt(i.lastF) : '') : '–'}</td>
       <td class="r">${i.t.n}</td><td class="r">${hours(i.t.sec)}</td><td class="r">${num(i.t.km, 0)}</td>
       <td class="nowrap r"><button class="btn sm" data-edit="${w.id}">Endre</button></td></tr>`).join('');
+  // Påminnelsene: det som er forfalt eller snart skal sjekkes (samme regler som varslene på app.hofstad.net)
+  const rem = reminders(own, Store.LS.get('gear', []), (id) => all.filter((f) => f.wingId === id), today);
+  const remCard = rem.length ? `<section class="card" id="rem"><div class="card-head"><h2>Påminnelser</h2></div><ul class="remlist">
+      ${rem.map((r) => `<li class="due-${r.tone === 'bad' ? 'forfalt' : 'snart'}"><b>${esc(r.title)}</b> <span class="muted small">${esc(r.note)}</span></li>`).join('')}</ul></section>` : '';
   view.innerHTML = `
     <header class="page-head"><h1>Utstyr</h1><div class="actions"><a class="btn" href="#/glid">Sammenlign glidetall</a><button class="btn primary" id="add">＋ Ny vinge</button></div></header>
+    ${remCard}
     ${looseCard}
     <section class="card flush"><div class="card-head pad"><h2>Mine vinger</h2><span class="sp"></span><span class="muted small">${own.filter((w) => w.active).length} i bruk · ${own.filter((w) => !w.active).length} pensjonert</span></div>
       ${own.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>I bruk</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th>
@@ -349,6 +439,7 @@ async function pageGear() {
       ${other.length ? `<div class="hscroll"><table class="tbl gear-tbl"><thead><tr><th>Vinge</th><th>Brukt</th><th class="r">Turer</th><th class="r">Timer</th><th class="r">XC km</th><th></th></tr></thead><tbody>${otherRows}</tbody></table></div>` : ''}
       <p class="muted small pad">Vinger du har fløyet, men ikke eid (lånt, demo o.l.). De har ikke sjekk eller «i bruk»-periode. Velg «Endre» for å flytte en vinge mellom delene.</p></section>
     ${gearCard(today)}
+    ${logDialog()}
     <section class="card"><div class="card-head"><h2>Figuren i 3D</h2></div>
       <label class="inline">Du vises som<select id="fig3d"><option value="">Etter navnet</option><option value="f">Kvinne</option><option value="m">Mann</option><option value="n">Nøytral</option></select></label>
       <p class="muted small">Figuren under vingen i 3D-avspillingen. «Etter navnet» foreslår ut fra fornavnet, ellers nøytral. Valget brukes bare der.</p></section>
@@ -365,6 +456,9 @@ async function pageGear() {
       <label data-own>I bruk til<input type="date" name="until" title="Tomt = fortsatt i bruk"></label>
       <label data-own>Siste sjekk<input type="date" name="lastCheck"></label>
       <label data-own>Sjekk hver (måneder)<input type="number" name="checkMonths" min="1" max="60"></label>
+      <label data-own>eller etter (flytimer)<input type="number" name="checkHours" min="10" max="1000" placeholder="Tomt = bare dato" title="Mange produsenter vil ha sjekk etter et antall timer, f.eks. 100, eller etter to år, det som kommer først"></label>
+      <label data-own>Serienummer<input name="serial" maxlength="40"></label>
+      <label class="wide" data-own>Håndbok eller dokumenter (lenke)<input type="url" name="docs" maxlength="300" pattern="https://.*" placeholder="https://…"></label>
       <label>Produsentens glidetall<input type="number" step="0.1" min="3" max="15" name="ld"></label>
       <label class="wide">Navn i sporfiler (kommaseparert)<input name="aliases"></label>
       <label>Seletøy i 3D<select name="harness3d"><option value="">Etter vingen</option><option value="pod">Pod</option><option value="open">Åpent seletøy</option><option value="light">Lett seletøy</option><option value="tandem">Tandem</option></select></label>
@@ -425,7 +519,7 @@ async function pageGear() {
     editing = w ? w.id : null;
     $('#wft').textContent = w ? 'Endre vinge' : 'Ny vinge';
     const v = w || { ownership: 'egen', category: 'PG', since: today, lastCheck: today, checkMonths: 24, aliases: [] };
-    form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'ld', 'harness3d']) form.elements[k].value = v[k] ?? '';
+    form.elements.wname.value = v.name || ''; for (const k of ['category', 'cls', 'type', 'since', 'until', 'lastCheck', 'checkMonths', 'checkHours', 'serial', 'docs', 'ld', 'harness3d']) form.elements[k].value = v[k] ?? '';
     form.elements.ownership.value = ownOf(v); form.elements.aliases.value = (v.aliases || []).join(', ');
     const cur = v.model && regModels.find((x) => x.id === v.model);
     form.elements.wmodel.value = cur ? regName(cur) : '';
@@ -459,13 +553,20 @@ async function pageGear() {
       aliases: d.aliases.split(',').map((x) => x.trim()).filter(Boolean),
       since: egen ? d.since || null : null, until: egen ? d.until || '' : '', lastCheck: egen ? d.lastCheck || d.since || null : null,
       checkMonths: +d.checkMonths || 24, active: egen && !d.until });
+    // Flytimer, serienummer og lenke bare på egne vinger
+    if (egen && +d.checkHours > 0) w.checkHours = +d.checkHours; else delete w.checkHours;
+    if (egen && d.serial.trim()) w.serial = d.serial.trim().slice(0, 40); else delete w.serial;
+    if (egen && safeUrl(d.docs.trim())) w.docs = safeUrl(d.docs.trim()); else delete w.docs;
+    // Endret datoen for siste sjekk i skjemaet, kommer den i loggen som en sjekk, så historikken stemmer
+    if (egen && w.lastCheck && Array.isArray(w.log) && w.log.length && !w.log.some((e) => e.date === w.lastCheck)) addLog(w, { date: w.lastCheck, kind: 'sjekk', note: 'Ført inn under Endre' }, 'lastCheck', Store.uid);
     if (d.size3d) w.size3d = d.size3d; else delete w.size3d;
     if (['pod', 'open', 'light', 'tandem'].includes(d.harness3d)) w.harness3d = d.harness3d; else delete w.harness3d;
     if (d.col3d === '__own') w.colors3d = { c: [d.col3a, d.col3b] }; else if (d.col3d) w.colors3d = d.col3d; else delete w.colors3d;
     Store.saveWings(list); route();
   };
-  $$('[data-check]').forEach((b) => b.onclick = () => { const l = wings(); l.find((w) => w.id === b.dataset.check).lastCheck = today; Store.saveWings(l); toast('Sjekk registrert i dag'); route(); });
-  bindGear();
+  const openLog = bindLog(today);
+  $$('[data-wlog]').forEach((b) => b.onclick = () => openLog('wing', b.dataset.wlog));
+  bindGear(openLog);
   linkModels(stale);
 }
 
