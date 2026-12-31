@@ -1420,6 +1420,14 @@ Beslutning 0026. Koden er i `src/stations.js`.
   uenige om klasse eller nedre grense, er merket (`check`), og siden ber om å sjekke AIP. Geometrien er felles for
   nettleseren og Workeren (`public/js/airspace.js`: `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
   Høydene vises med meter i tillegg til fot og FL (rundet til 10, «ca.» for FL).
+- Tårn og AFIS (`#/tarn`, lenke fra Flysteder): hvem man ringer før man flyr i en kontrollsone (CTR) eller
+  informasjonssone (TIZ). Numrene kommer fra den samme tjenesten, som leser dem fra AIP ved hver utgave og kobler hver
+  enhet til sonene den har ansvaret for (RPC `units` og `contacts`). `GET /api/airspace/units?country=NO` gir hele lista
+  med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
+  flystedene»). Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
+  På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
+  (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Flylogg har ingen egen liste over numre
+  (`public/js/app/towers.js`).
 - NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
   oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
   tjenesten. Mangler de (`missing`), er de ikke slått på (`available: false`) eller gamle (`stale`), står det, aldri at
@@ -1626,6 +1634,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `club.js`, `source.js`, `wingfacts.js`, `market.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden og «Nytt på markedet». |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
+| `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
 
 Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som

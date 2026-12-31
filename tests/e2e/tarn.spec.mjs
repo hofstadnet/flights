@@ -1,0 +1,56 @@
+// Tårn og AFIS (#/tarn) og «Ring før du flyr» på stedssiden: numrene fra luftromstjenesten (GET /api/airspace/units og
+// /api/airspace/contacts), og en sone uten nummer sier at nummeret mangler. Oppdiktede enheter, numre, soner og sted.
+import { test, expect } from '@playwright/test';
+import { resetData } from './reset.mjs';
+
+test.beforeAll(() => resetData());
+
+const sq = (x, y, d) => [[x, y], [x + d, y], [x + d, y + d], [x, y + d]];
+const SRC = { NO: { edition: '2026-11-26-AIRAC/html/index.html', at: Date.parse('2026-12-31T06:40:00Z'), units: 2 } };
+const PROVE = { icao: 'XXPR', name: 'Prøveby', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }], via: 'aip' };
+const UNITS = { at: 1, coverage: 'full', contactNotice: 'Numrene er fra AIP.', sources: SRC,
+  units: [{ ...PROVE, zones: [{ name: 'PRØVEBY CTR', type: 'CTR', typeLabel: 'Kontrollsone', cls: 'D', lo: 0, hi: 762, loGnd: true, poly: sq(10.4, 61.3, 0.2) }] },
+    { icao: 'XXAN', name: 'Annenby', type: 'AFIS', phones: [{ text: '+47 00 00 00 02', tel: '+4700000002' }], via: 'aip', zones: [] }],
+  missingZones: [{ name: 'UTENNUMMER TIZ', type: 'TIZ', typeLabel: 'Trafikkinformasjonssone', cls: 'G', lo: 0, hi: 300, poly: sq(10.5, 61.2, 0.1) }] };
+const CONTACTS = { at: 1, coverage: 'full', km: 10, contactNotice: 'Numrene er fra AIP.', sources: SRC,
+  contacts: [{ zone: { name: 'PRØVEBY CTR', type: 'CTR', cls: 'D', lo: 0, hi: 762 }, inside: true, km: 0, country: 'NO', unit: PROVE },
+    { zone: { name: 'UTENNUMMER TIZ', type: 'TIZ', cls: 'G', lo: 0, hi: 300 }, inside: false, km: 3.4, country: 'NO', unit: null }] };
+
+async function open(page, hash) {
+  await page.route((url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route(/\/api\/airspace\/units/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNITS) }));
+  await page.route(/\/api\/airspace\/contacts\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CONTACTS) }));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate(() => Store.LS.set('sites', [...Store.LS.get('sites', []).filter((s) => s.site !== 'tarntoppen'), { site: 'tarntoppen', siteName: 'Tårntoppen', lat: 61.4, lon: 10.5, ele: 610, kind: 'launch', main: true }]));
+  await page.goto(hash);
+}
+
+test('tårnlista: tårnet ved flystedet står først med nummer, og en sone uten nummer sier det', async ({ page }) => {
+  await open(page, '/#/tarn');
+  await expect(page.locator('#view h1')).toHaveText('Tårn og AFIS');
+  const first = page.locator('.tw-list').first().locator('.tw-unit').first();
+  await expect(first.locator('h3')).toHaveText('Prøveby tårn');
+  await expect(first.locator('a.tw-call')).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(first.locator('.tw-sites')).toContainText('Tårntoppen');
+  await expect(page.locator('.tw-note')).toContainText('utgaven fra 2026-11-26');
+  await expect(page.locator('.tw-miss')).toContainText('UTENNUMMER TIZ');
+  // Søket skjuler det som ikke passer
+  await page.fill('#twq', 'annenby');
+  await expect(page.locator('.tw-unit:visible')).toHaveCount(1);
+  await expect(page.locator('.tw-unit:visible h3')).toHaveText('Annenby AFIS');
+});
+
+test('stedssiden: «Ring før du flyr» med tårnet og en sone uten nummer', async ({ page }) => {
+  await open(page, '/#/flysted/tarntoppen?fane=info');
+  const card = page.locator('#sttwr .tw-site');
+  await expect(card.locator('h2')).toHaveText('Ring før du flyr');
+  const rows = card.locator('.tw-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('starten ligger i sonen');
+  await expect(rows.nth(0).locator('a.tw-call')).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(rows.nth(1)).toContainText('Nummer mangler i AIP');
+  await expect(card.locator('a[href="#/tarn"]')).toBeVisible();
+});

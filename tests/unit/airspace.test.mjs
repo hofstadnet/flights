@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { airspaceRoute, airspaceGeo, notamsRoute, toTask, Airspace } from '../../src/airspace.js';
+import { airspaceRoute, airspaceGeo, notamsRoute, contactsRoute, unitsRoute, toTask, Airspace } from '../../src/airspace.js';
 
 // Oppdiktede soner i formatet til luftromstjenesten: en TMA fra 1372 m over et kvadrat, en CTR fra bakken i midten,
 // og et fareområde ved siden av
@@ -134,4 +134,31 @@ test('NOTAM: bare feltene siden trenger, og mangler de, sies det, aldri at det i
   const down = await notamsRoute({ AIRSPACE: { notams: async () => { throw new Error('nede'); } } }, u('bbox=16,68,17,69'), h);
   assert.equal(down.missing, true);
   assert.equal((await notamsRoute({}, u('bbox=0,0,20,20'), h)).status, 400);
+});
+
+// Telefonlista: oppdiktede enheter og numre fra tjenesten (RPC contacts og units)
+const UNIT = { icao: 'XXTA', name: 'Prøve', type: 'TWR', phones: [{ text: '+47 00 00 00 01', tel: '+4700000001' }, { text: 'tull', tel: 'javascript:x' }], via: 'aip' };
+const contactsSvc = (extra = {}) => ({
+  async contacts(p) { return { ...META, coverage: 'full', km: p.km, contactNotice: 'Sjekk AIP.', sources: { NO: { edition: 'E1', at: 5, units: 1 } },
+    contacts: [{ zone: { id: 'c', name: 'Prøve CTR', type: 'CTR', typeLabel: 'Kontrollsone', cls: 'D', lo: 0, hi: 762, loGnd: true }, inside: true, km: 0, country: 'NO', unit: UNIT },
+      { zone: { id: 'z', name: 'Annen TIZ', type: 'TIZ', cls: 'G', lo: 0, hi: 300 }, inside: false, km: 4.2, country: 'NO', unit: null }] }; },
+  async units() { return { ...META, contactNotice: 'Sjekk AIP.', sources: {}, units: [{ ...UNIT, zones: [{ name: 'Prøve CTR', type: 'CTR', poly: sq(10.4, 60.4, 10.6, 60.6) }] }], missing: [{ name: 'Annen TIZ', type: 'TIZ', poly: [] }] }; },
+  ...extra,
+});
+
+test('hvem man ringer: numrene kommer fra tjenesten, og et nummer som mangler, sies å mangle', async () => {
+  const env = { AIRSPACE: contactsSvc() };
+  const r = await contactsRoute(env, new URL('https://x/api/airspace/contacts?lat=60.5&lon=10.5&km=15'), h, { caches: cacheStore() });
+  assert.equal(r.contacts.length, 2);
+  assert.deepEqual(r.contacts[0].unit.phones, [{ text: '+47 00 00 00 01', tel: '+4700000001' }]); // bare ekte numre
+  assert.equal(r.contacts[1].unit, null);
+  assert.equal(r.km, 15);
+  assert.equal(r.sources.NO.edition, 'E1');
+  assert.equal((await contactsRoute(env, new URL('https://x/api/airspace/contacts?lat=x'), h)).status, 400);
+  const un = await unitsRoute(env, new URL('https://x/api/airspace/units'), h, { caches: cacheStore() });
+  assert.deepEqual([un.units[0].name, un.units[0].zones[0].poly.length, un.missingZones[0].name], ['Prøve', 4, 'Annen TIZ']);
+  assert.equal((await unitsRoute(env, new URL('https://x/api/airspace/units?country=xyz'), h)).status, 400);
+  // En eldre tjeneste uten metodene: svaret sier at lista mangler
+  const old = await contactsRoute({ AIRSPACE: {} }, new URL('https://x/api/airspace/contacts?lat=60&lon=10'), h, { caches: cacheStore() });
+  assert.equal(old.missing, true);
 });
