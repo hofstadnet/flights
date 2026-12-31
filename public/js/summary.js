@@ -1,6 +1,6 @@
 // Nøkkeltallene som lagres på en egen tur (stats), regnet ut av analysen i public/js/analysis.js.
 // Egen fil, så den kan testes uten resten av appen (tests/unit/summary.test.mjs). Endres det som regnes ut, økes
-// STATS_VERSION, og turene regnes om når statistikken åpnes (ensureStats i js/app/import.js).
+// STATS_VERSION, og turene regnes om på serveren (src/ownstats.js).
 (function () {
   'use strict';
   const { Analysis } = window;

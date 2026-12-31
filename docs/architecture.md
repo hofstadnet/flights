@@ -110,7 +110,7 @@ ikke belaster databasen samtidig, og utfallet vises på Status.
 
 | Når | Hva |
 |---|---|
-| Hvert minutt | Nye tunge migreringer. Ellers analyseres noen klubbspor (`trackstats.js`), til alle er analysert. |
+| Hvert minutt | Nye tunge migreringer. Ellers analyseres noen klubbspor (`trackstats.js`), til alle er analysert. Ved siden av regnes egne turer om når analysen er endret (`ownstats.js`). |
 | Hver time | Summer og klasser for klubbpilotene, pakking av gamle spor, og vær til turene. Kl. 20 også varselet for i morgen (`forecast.js`). Én gang i døgnet også tall per startsted og dag til «dager som kan klaffe» i værtjenesten (`klaff.js`) |
 | Hver 6. time | Posisjon på startsteder, konkurranser, måling av størrelsen, opprydding i revisjonsloggen og sikkerhetskopi. Én gang i uka også nytt utstyr i testlista og hos produsentene (`market.js`) |
 

@@ -55,6 +55,11 @@ Serveren:
   sporlengde og avstand fra start høyst sporlengden, XC-poengene høyst faktoren ganger distansen). Et tall utenfor
   lagres ikke (null), navnet står i `capped`, og eieren ser det på tursiden. Turen lagres alltid. Varigheten sjekkes
   bare mot 24 timer, fordi eieren kan rette den selv
+- regner om tallene på egne turer med spor når analysen endres (`STATS_VERSION` i `public/js/summary.js`): den faste
+  jobben «ownstats» hvert minutt (`src/ownstats.js`, beslutning 0043) tar høyst 30 turer eller 12 s om gangen, med den
+  samme koden som nettleseren bruker ved import, og sjekker tallene som over. Turen lagres bare hvis den ikke er endret
+  imens, og får ny versjon, så nettleserne henter den på nytt. Nettleseren regner ikke om selv og venter ikke: sidene
+  viser de gamle tallene til de nye er lagret. Status viser jobben som «Omregning av egne turer»
 - sender bare feltene i lista `SHARED` (`src/worker.js`) til andre enn eieren. Et nytt felt på turen deles ikke av seg selv.
 - sender aldri notater, «lærte», vinge-id, hendelser eller vurdering til andre enn eieren. Vingenavnet får alle som kan se
   turen. Sporet får de som et nytt spor med bare tid, posisjon og høyde (også før avgang og etter landing), laget av
@@ -1612,6 +1617,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/forecast.js` | Værvarsel per rute og dag fra i dag til seks døgn fram, termikktopp fra soundingen, det som var varslet, og jobben «forecast» (beslutning 0023). |
 | `src/stations.js` | Målt skybase og temperaturfall fra værstasjonene, fra værtjenesten (`GET /api/stations`, beslutning 0026). |
 | `src/trackstats.js` | Analysen av klubbsporene på serveren, den faste jobben «trackstats» hvert minutt (beslutning 0027). |
+| `src/ownstats.js` | Omregningen av egne turer når analysen endres, den faste jobben «ownstats» hvert minutt (beslutning 0043). |
 | `src/browserglobals.js` | Lar Workeren bruke analysekoden fra `public/js/` (window og XML med xmldom). |
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/applink.js` | Appkoblingen: OAuth, krypterte tokener, turer, IGC og startsteder. |

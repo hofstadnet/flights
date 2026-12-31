@@ -4,7 +4,6 @@ import './ready.js';
 import { $, $$, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { siteMain } from './sites.js';
 import { wingById, wingLink, wings } from './wings.js';
-import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
 import { VIS_TEXT, bindFolds, catBadge, defaultVis, flightTitle, foldCard, hikeBadge, isMine, myFlights, pageTabs, saveDefaultVis, sortFlights, totals, tripLink, visBadge, visOpts } from './common.js';
 import { gapCtx, gapOwn } from './flights.js';
@@ -109,7 +108,7 @@ function welcomeHtml() {
 }
 async function pageOverview(periodArg) {
   const stale = pageToken();
-  const all = sortFlights(await ensureStats(await myFlights()));
+  const all = sortFlights(await myFlights());
   if (stale()) return;
   const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
   const nowY = String(new Date().getFullYear());
