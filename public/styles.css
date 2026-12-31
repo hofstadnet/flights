@@ -90,6 +90,12 @@ main { padding: 24px 28px 60px; min-width: 0; max-width: 1400px; }
 .tbl tr[data-href], .tbl tr[data-t] { cursor: pointer; }
 .tbl tr[data-href]:hover, .tbl tr[data-t]:hover { background: var(--lime-soft); }
 .tbl.small td { padding: 5px 10px; font-size: 13px; }
+/* «Bli med i en klubb» på smal skjerm: knappen får egen linje under klubbnavnet, så den ikke klippes av kortet */
+@media (max-width: 600px) {
+  .jointbl tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; border-bottom: 1px solid var(--rule); }
+  .jointbl td { border-bottom: 0; }
+  .jointbl td:last-child { grid-column: 1 / -1; text-align: left; padding-top: 0; }
+}
 .tbl tr.best td { background: var(--lime-soft); }
 .tbl tr.off td { color: var(--soft); }
 .tbl tr.off :is(select, .input, .btn) { opacity: .6; }

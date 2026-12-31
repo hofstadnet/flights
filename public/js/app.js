@@ -22,7 +22,7 @@ async function start() {
     $('#login').hidden = false; $('#app').hidden = true;
     $('#login-dev').hidden = !Store.local; $('#login-google').hidden = Store.local;
     $('#login-denied').hidden = !Store.denied;
-    $('#login-failed').hidden = !Store.failed; $('#login-retry').onclick = () => location.reload();
+    $('#login-failed').hidden = !Store.failed; if (Store.failedKonto) $('#login-failed-msg').textContent = 'Får ikke sjekket tilgangen hos Konto akkurat nå.'; $('#login-retry').onclick = () => location.reload();
     $('#login-google').onclick = saveNext;
     $$('#login [data-user]').forEach((b) => b.onclick = async () => {
       b.disabled = true;

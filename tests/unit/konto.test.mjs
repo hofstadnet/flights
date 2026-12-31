@@ -65,3 +65,13 @@ test('fellespakken v1 får også tomme filer når Konto svikter, og siden har re
   assert.match(js, /typeof mod\.mountShell !== 'function'/);
   assert.match(js, /classList\.contains\('hn-shell'\)/);
 });
+
+test('Konto-siden når Konto ikke svarer: en side som sier det (503), ikke en uventet feil', async () => {
+  const env = { ACCOUNT: { handle: async () => { throw new Error('nede'); } } };
+  const r = await konto(req('/konto/'), env);
+  assert.equal(r.status, 503);
+  assert.match(r.headers.get('Content-Type'), /text\/html/);
+  const html = await r.text();
+  assert.match(html, /Konto svarer ikke akkurat nå/);
+  assert.doesNotMatch(html, /<script|style=/);
+});

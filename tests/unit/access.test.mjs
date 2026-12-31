@@ -145,7 +145,9 @@ test('uten ja fra Konto, med feil fra Konto eller uten Konto slipper ingen andre
   assert.equal(await accessUser(req(t), kontoEnv(db, {})), null, 'tilgangen er tatt i Konto');
   clearKontoCache();
   for (const ACCOUNT of [undefined, { access: async () => { throw new Error('nede'); } }, { access: async () => ({ ok: false, allowed: true }) }]) {
-    assert.equal(await accessUser(req(t), { ...env(), DB: db, ACCOUNT }), null);
+    // Uten Konto: ingen tilgang. Svarer ikke Konto: en feil (503) som siden viser, aldri tilgang
+    if (ACCOUNT) await assert.rejects(accessUser(req(t), { ...env(), DB: db, ACCOUNT }), (e) => e.status === 503 && e.konto === true);
+    else assert.equal(await accessUser(req(t), { ...env(), DB: db, ACCOUNT }), null);
     assert.equal((await accessUser(req(await sign(good())), { ...env(), DB: db, ACCOUNT })).id, 'eier');
   }
 });

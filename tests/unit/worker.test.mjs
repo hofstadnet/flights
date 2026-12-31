@@ -344,7 +344,10 @@ test('svarer ikke Konto, eller svarer den med en feil, slipper bare eieren inn',
     env.ACCOUNT = account;
     clearKontoCache();
     try {
-      assert.equal((await call(PERSON, '/me')).status, 403);
+      // Uten Konto: 403. Svarer ikke Konto: 503 med konto: true, så siden sier «får ikke sjekket tilgangen» og ikke
+      // viser seg som utlogget. Aldri tilgang.
+      const r = await call(PERSON, '/me');
+      if (account) { assert.equal(r.status, 503); assert.equal(r.json.konto, true); } else assert.equal(r.status, 403);
       assert.equal((await call(EIER, '/me')).status, 200);
     } finally { env.ACCOUNT = was; }
   }

@@ -197,7 +197,9 @@ export async function appRoutes(path, m, req, env, url, me, h) {
   if (sub === '/takeoffs' && m === 'GET') {
     const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
     if (lat == null || lon == null) return h.err(400, 'Ugyldig posisjon');
-    const res = await fetchOut(`${await baseOf(env)}/api/takeoffs/nearby?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}`, { cf: { cacheTtl: 86400 } });
+    // Svarer ikke appen (nettfeil, tidsavbrudd), er det 502 som når den svarer med feil, ikke en uventet feil hos oss
+    const res = await fetchOut(`${await baseOf(env)}/api/takeoffs/nearby?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}`, { cf: { cacheTtl: 86400 } }).catch(() => null);
+    if (!res) return h.err(502, 'Appen svarer ikke');
     if (!res.ok) return h.err(502, 'Appen svarte ' + res.status);
     const j = await res.json();
     return h.json({ sites: (j.sites || []).slice(0, 10).map((s) => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lng, ele: s.altitude, distance: s.distance_m, country: s.country_code, wind: s.wind_directions || null })) });

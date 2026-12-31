@@ -111,6 +111,8 @@ function bindCalendar(date, act) {
 async function pageDay(date, site, mode = {}) {
   const deb = !!mode.debrief, base = deb ? 'debrief' : 'dag', cmp = mode.compare || null;
   const stale = pageToken();
+  // Dagen henter kalenderen, sporene og klubbturene etter hverandre. På tregt nett står det her imens, ikke en tom side.
+  if (!cmp) view.innerHTML = `<section class="card"><p class="muted" role="status">${deb ? 'Henter debriefen …' : 'Henter dagen …'}</p></section>`;
   const act = cmp ? null : await activityDays();
   if (stale()) return;
   const days = act ? act.days : [];

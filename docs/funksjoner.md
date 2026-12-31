@@ -867,6 +867,8 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Koden til 3D (ca. 200 kB) hentes først når en tur eller Dagsvisning åpnes, mens sporene analyseres. På Turer, et
   flysted og Klubbpiloter hentes den på forhånd når nettleseren er ledig, unntatt når brukeren sparer data. Kommer den
   ikke, står det en melding med «Prøv igjen» i rammen, og resten av siden og kartet virker.
+- Dagsvisningen henter kalenderen, sporene og klubbturene etter hverandre. Mens den gjør det, står «Henter dagen …»
+  (eller «Henter debriefen …»), så siden ikke er tom på tregt nett.
 - Når siden forlates, frigis hele 3D-kartet. Analysene som huskes, er begrenset: 8 turer, og 400 spor eller 600 000
   punkter (ca. 80 MB) fra andre piloter.
 - Lista til høyre i 3D er klikkbar: et klikk på navnet følger piloten. Turen som vises, står øverst («Meg»), så et klikk
@@ -909,6 +911,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
   og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
   deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
+  Vinduet med valgene lukkes når siden byttes (også med Tilbake), så det ikke blir stående over neste side.
 - **Del som bilde.** «Del bilde» ved 3D og Kart på egne turer lager et bilde av det som vises: 3D slik det står nå, med
   høydeprofilen under, eller kartet med sporet, termikken og merkene (uten knapper, lagvalg og navnelapper), med
   dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Kartflisene fra kilden kan ikke leses av
@@ -944,6 +947,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   åpner den (flystedet åpnes fra tursiden), men avkrysning, knapper og lenker ut av siden virker for seg.
   Overskriftene som sorterer, er knapper over lista. Kolonner som er skjult på mobil, f.eks. maks høyde, vises når
   lista er sortert på dem.
+  «Bli med i en klubb» på Klubb har knappen på egen linje under klubbnavnet.
   Det er den samme tabellen som på bred skjerm: klassen `rows` og attributtene `data-m`, `data-l`, `data-u` og
   `data-go` på cellene styrer plasseringen (forklart ved `flightTable` i `js/app/overview.js`). Andre brede tabeller rulles
   sidelengs i kortet. I tabellene per måned og år, og i «Per»-visningene av turene, står første kolonne fast.

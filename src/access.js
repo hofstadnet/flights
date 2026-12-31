@@ -91,14 +91,18 @@ const KONTO_TTL_MS = 60 * 1000;
 const kontoCache = new Map();
 /** Bare for testene. */
 export const clearKontoCache = () => kontoCache.clear();
-export async function kontoAccess(env, email) {
+// strict: svarer ikke Konto (feil i kallet, eller ok: false), kastes en feil med status 503 i stedet for null, så siden kan
+// si «får ikke sjekket tilgangen» og ikke vise seg som utlogget. Et nei fra Konto gir fortsatt null.
+export async function kontoAccess(env, email, { strict = false } = {}) {
   if (!env.ACCOUNT?.access) return null;
   email = String(email || '').trim().toLowerCase();
   const hit = kontoCache.get(email);
   if (hit && Date.now() - hit.at < KONTO_TTL_MS) return hit.r;
   let r;
-  try { r = await env.ACCOUNT.access(email, 'flylogg'); } catch { return null; }
-  if (!r?.ok || !r.allowed) { kontoCache.delete(email); return null; }
+  const down = () => { if (strict) throw Object.assign(new Error('Får ikke sjekket tilgangen akkurat nå. Prøv igjen om litt.'), { status: 503, konto: true }); return null; };
+  try { r = await env.ACCOUNT.access(email, 'flylogg'); } catch { return down(); }
+  if (!r?.ok) { kontoCache.delete(email); return down(); }
+  if (!r.allowed) { kontoCache.delete(email); return null; }
   if (kontoCache.size > 500) kontoCache.clear();
   kontoCache.set(email, { at: Date.now(), r });
   return r;
@@ -147,7 +151,7 @@ export async function accessUser(req, env) {
   }
 
   // Ellers den felles kontoen. Klubben styres i appen (Innstillinger › Brukere), ikke her.
-  const k = await kontoAccess(env, email);
+  const k = await kontoAccess(env, email, { strict: true });
   if (!k) return null;
   const hash = await sha256(email);
   const name = typeof k.name === 'string' && k.name.trim() ? k.name.trim().slice(0, 80) : null;

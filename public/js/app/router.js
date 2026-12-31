@@ -157,6 +157,9 @@ function pageUnknown() {
 async function showPage(gen) {
   cleanup.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
   cleanup = [];
+  // Vinduer over siden (Film, bildet i stort format) ligger utenfor #view og lukkes her, så de ikke blir stående over
+  // neste side når piloten går tilbake eller bytter side mens et vindu er åpent
+  document.querySelectorAll('body > dialog[open]').forEach((d) => d.close());
   const [, page = 'oversikt', arg, arg2] = (location.hash || '#/oversikt').split('?')[0].split('/');
   markNav(page);
   if (!/^(turer|tur|dag|flysted)$/.test(page)) appState.flightsState = null;

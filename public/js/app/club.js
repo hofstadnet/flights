@@ -36,7 +36,7 @@ async function joinCard() {
   return `<section class="card"><h2>Bli med i en klubb</h2>
     ${rq ? `<p>Du har bedt om å bli med i <b>${esc(rq.name)}</b>. Eieren av siden må godkjenne det.</p><button class="btn sm" id="jcancel">Trekk forespørselen</button>`
       : `<p class="muted">Klubbmedlemmer ser turene som er delt med klubben. Eieren av siden godkjenner forespørselen.</p>
-        ${c.clubs.length ? `<table class="tbl small"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}${x.reg ? ' · ' + esc(x.reg.city) : ''}</span></td>
+        ${c.clubs.length ? `<table class="tbl small jointbl"><tbody>${c.clubs.map((x) => `<tr><td>${x.logo ? `<img class="club-logo sm" src="api/img/club/${x.id}?v=${x.logo}" alt="">` : ''}</td><td><b>${esc(x.name)}</b> <span class="muted">${esc(x.short)}${x.reg ? ' · ' + esc(x.reg.city) : ''}</span></td>
           <td class="r muted">${nOf(x.members, 'medlem', 'medlemmer')}</td><td class="r"><button class="btn sm" data-join="${esc(x.id)}">Be om å bli med</button></td></tr>`).join('')}</tbody></table>` : ''}
         ${reg.length ? `<h3>Andre klubber i ${esc(REG_CLUBS)}</h3>
           <p class="muted small">Klubbene i ${esc(REG_CLUBS)}. Klubben legges til her når du ber om å bli med.</p>

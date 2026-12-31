@@ -58,7 +58,9 @@ gjennom eieren eller Konto som en vanlig innlogging (`accessUser` i `src/access.
 - Ingen åpen registrering: bare eieren og de som har Flylogg i den felles kontoen
   ([hofstadnet/account](https://github.com/hofstadnet/account), binding `ACCOUNT`, `src/konto.js`) slipper inn. Konto
   vises under `/konto/`, og nivåmerket ved navnet i sidemenyen kommer derfra (`konto/shell/chip.js`, delt med Været og
-  Status, utenom summene i `dist/`). Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. Tilgang og
+  Status, utenom summene i `dist/`). Et ja huskes høyst 60 s, og svarer ikke Konto, slipper bare eieren inn. De andre får 503 med
+  `konto: true`, og siden sier «Får ikke sjekket tilgangen hos Konto akkurat nå» med Prøv igjen, i stedet for å se
+  utlogget ut. `/konto/` gir da en enkel side om at Konto ikke svarer. Tilgang og
   nye tokener gis bare i Konto (Konto › Admin og Konto › Tokener). De gamle listene (`ALLOWED_USERS`, tilgangene i
   appen) er fjernet ([0037](docs/decisions/0037-konto-avgjor-tilgangen.md)).
 - Administrasjonen (klubben, registeret, stedene, konkurransene, brukerne) brukes bare på flights.hofstad.net. Fra den
