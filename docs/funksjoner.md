@@ -1163,14 +1163,21 @@ det vurderes på nytt mot beslutning 0004.
   når det finnes klubbturer, og kortet med klubbsporene er skjult under «Mine». Valget står i adressen
   (`?fane=statistikk&vis=mine&ar=2025`). Info viser alltid alle turer og alle år.
 - «Rekorder herfra» under tallene på Statistikk (`public/js/siterecords.js`): de beste turene herfra i hver kategori,
-  per klasse (Paraglider, Tandem, Speed, Hang, Paramotor …, paraglider først): lengste flytid (bare turer med én start),
-  fri distanse (den lengste av ruten fra sporet og distansen hos kilden), flat trekant, FAI-trekant, firkant, høyeste,
+  per klasse (Paraglider, Tandem, Speed, Hang, Paramotor …, paraglider først), for alle piloter. Bare turer med spor og
+  kjent dato er med: turer uten spor er bare for antall turer og flytid (ført for hånd hos kilden, ofte summen av en dag).
+  Kategoriene: lengste flytid (bare turer med én start), fri distanse (den lengste av ruten fra sporet og distansen hos
+  kilden, den siste bare med én start), flat trekant, FAI-trekant, firkant, høyeste,
   høyest over start og mest høydevinning. Hver boks har den beste med lenke til turen og piloten, og «Topp 5». Følger
   valget av hvem og år. Turene i Flylogg regnes ut fra analysen (`stats.score.kms`, `STATS_VERSION` 11), og klubbturene
   kommer fra `GET /api/ext/track-stats/records?start=<id,…>&ar=<år>` (`src/extstats.js`): de fem beste per klasse og
-  kategori for alle klubbturene herfra, også de uten spor, ikke bare de 5 000 nyeste i lista. Svaret har `older`:
-  klubbspor som ikke er analysert med versjon 3 ennå. For dem brukes den beste typen fra den gamle analysen, og kortet
-  sier at firkanten og noen trekanter mangler til de er regnet om.
+  kategori for alle klubbturene herfra med spor, ikke bare de 5 000 nyeste i lista. Svaret har `basis` (turer og piloter
+  rekordene bygger på, vist under overskriften) og `older`: klubbspor som ikke er analysert med versjon 3 ennå. For dem
+  brukes den beste typen fra den gamle analysen, og kortet sier at firkanten og noen trekanter mangler til de er regnet om.
+  Svaret lagres et kvarter i `app_kv` i hoveddatabasen (`rec:<eier>:<o|v>:<steder>:<år>`). Er klubbdatabasen opptatt
+  (bokmerket henter), sendes det sist lagrede med `stale`, og kortet sier fra hvilket tidspunkt rekordene er. Feiler det
+  helt, står en advarsel øverst i kortet om at bare turene i Flylogg er med, med «Prøv igjen», og siden prøver selv én
+  gang til etter et halvt minutt.
+- Tallene øverst på Statistikk: turer, flytid, piloter og siste tur. Lengste tur og distanse står bare i rekordene.
 - Firkanten (`quadOf` i `public/js/analysis.js`): lukket rute med fire vendepunkter, lukket som trekantene (høyst 20 %
   åpen), hver side minst 15 % av omkretsen og hvert hjørne et ekte hjørne (omvei minst 5 %). Den teller bare når den er
   lengre enn den beste flate trekanten. Ikke med i poengreglene (XContest og Leonardo har den ikke).
