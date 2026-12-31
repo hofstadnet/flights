@@ -54,7 +54,7 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
 
 ## Den samlede siden
 
-Skallet på app.hofstad.net henter meny, kort til «I dag» og treff i søket fra hver del, etter kontrakten i
+Skallet på app.hofstad.net henter meny, kort til «I dag», treff i søket og varsler fra hver del, etter kontrakten i
 hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produkt.js`, og svarene følger skjemaet i
 `contracts/produkt/v1.json` (`tests/unit/produkt.test.mjs`):
 
@@ -63,6 +63,7 @@ hofstadnet/app (`docs/produkt.md`, beslutning 0003). Flylogg svarer i `src/produ
 | `api/produkt/v1/meny` | Som sidemenyen: Meg (Oversikt, Logg tur som pluss-knappen, Turer, Utstyr, Oppgaver, Innstillinger i Flylogg) og Fellesskap (Søk, Dagsvisning, Klubb, Konkurranser, Flysteder), med ikon og gruppe |
 | `api/produkt/v1/kort` | Mine siste turer, Fløyet i dag (antall piloter og lengste tur per startsted, uten navn) og Oppgaver. `steps` til «Kom i gang»: hvem ser turene (ferdig når valget for nye turer er lagret, standarden er uendret), første tur og klubben (bare når det finnes klubber; ferdig som medlem eller med forespørsel) |
 | `api/produkt/v1/sok?q=` | Flysteder (egne og fra startstedsregisteret, `#/flysted/fl-<id>`), piloter og turer, høyst 8 treff |
+| `api/produkt/v1/varsler` | Påminnelsene om utstyret til Varsler i Konto (kategori `utstyr`): egne vinger som skal sjekkes og reserven og annet utstyr som skal pakkes om eller sjekkes, forfalt eller innen 30 dager / 10 flytimer, med samme regler som Utstyr (`public/js/app/gearplan.js`), høyst 20 |
 
 - Bare innlogget med tilgang (Access og økten, aldri token). Uten tilgang er svarene tomme, ikke feil.
 - Det samme brukeren ser i Flylogg: turene etter synligheten på hver tur, pilotene etter valget for statistikken, og

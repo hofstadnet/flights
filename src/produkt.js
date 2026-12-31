@@ -11,6 +11,7 @@ import { canSeeStats, profileOf } from './members.js';
 import { extDb } from './extdb.js';
 import { extOf, viewSeen } from './extview.js';
 import { displayNames } from './startnames.js';
+import { reminders } from '../public/js/app/gearplan.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
@@ -35,7 +36,7 @@ const MENU = [
 ];
 
 /** Tomme svar: brukeren har ikke tilgang til Flylogg. */
-export const EMPTY = { meny: { v: 1, items: [] }, kort: { v: 1, cards: [] }, sok: { v: 1, hits: [] } };
+export const EMPTY = { meny: { v: 1, items: [] }, kort: { v: 1, cards: [] }, sok: { v: 1, hits: [] }, varsler: { v: 1, part: 'flylogg', items: [] } };
 
 // Datoen i dag i Norge (turene har lokal dato)
 export const osloDay = (now = Date.now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date(now));
@@ -273,14 +274,38 @@ export async function search(env, me, q) {
   return { v: 1, hits: hits.slice(0, LIMITS.hits) };
 }
 
-/** /api/produkt/v1/meny, kort og sok. me: innlogget bruker med tilgang, eller null. null for andre adresser. */
+// Varsler i Konto (kontrakten «varsler»): påminnelsene om utstyret, med samme regler som Utstyr i nettleseren
+// (public/js/app/gearplan.js). Bare egne vinger og eget utstyr, og flytiden fra egne turer etter den eldste sjekken.
+async function alerts(env, me) {
+  const { results } = await env.DB.prepare("SELECT key, value FROM kv WHERE user_id = ?1 AND key IN ('wings', 'gear')").bind(me.id).all();
+  const kv = Object.fromEntries(results.map((r) => [r.key, json(r.value)]));
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+  const wings = list(kv.wings).filter((w) => w.active && (!w.ownership || w.ownership === 'egen') && /^\d{4}-\d{2}-\d{2}$/.test(w.lastCheck || ''));
+  const byWing = new Map();
+  if (wings.length) {
+    const from = wings.map((w) => w.lastCheck).sort()[0];
+    const { results: fl } = await env.DB.prepare(`SELECT date, json_extract(data, '$.wingId') AS wing, json_extract(data, '$.duration') AS duration, json_extract(data, '$.starts') AS starts
+      FROM flights WHERE owner = ?1 AND date >= ?2`).bind(me.id, from).all();
+    for (const f of fl) {
+      if (!f.wing) continue;
+      if (!byWing.has(f.wing)) byWing.set(f.wing, []);
+      byWing.get(f.wing).push({ date: f.date, duration: +f.duration || 0, starts: +f.starts || 0 });
+    }
+  }
+  const items = reminders(wings, list(kv.gear), (id) => byWing.get(id) || [], osloDay())
+    .slice(0, 20).map((x) => ({ ...x, title: text(x.title), note: text(x.note, 160) }));
+  return { v: 1, part: 'flylogg', items };
+}
+
+/** /api/produkt/v1/meny, kort, sok og varsler. me: innlogget bruker med tilgang, eller null. null for andre adresser. */
 export async function produktRoutes(path, m, env, url, me, h) {
-  const r = /^\/produkt\/v1\/(meny|kort|sok)$/.exec(path);
+  const r = /^\/produkt\/v1\/(meny|kort|sok|varsler)$/.exec(path);
   if (!r) return null;
   if (m !== 'GET') return h.err(405, 'Bare lesing');
   if (!me) return h.json(EMPTY[r[1]], 200, HEADERS);
   // Punkter merket admin bare for Admin: eieren eller Admin i Konto (ingen nå; Debrief er en fane i Dagsvisning)
   if (r[1] === 'meny') return h.json({ v: 1, items: MENU.filter((x) => !x.admin || me.admin).map(({ admin, ...x }) => x).slice(0, LIMITS.items) }, 200, HEADERS);
   if (r[1] === 'kort') return h.json(await cards(env, me), 200, HEADERS);
+  if (r[1] === 'varsler') return h.json(await alerts(env, me), 200, HEADERS);
   return h.json(await search(env, me, url.searchParams.get('q')), 200, HEADERS);
 }

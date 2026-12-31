@@ -1559,7 +1559,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - «Vingenavn som ikke er koblet» står øverst når turer har et vingenavn fra sporfila, men ingen vinge (eldre importer,
   eller valgt bort i gjennomgangen). «Koble» oppretter vingen eller legger navnet til en vinge du har, og setter vingen
   på turene.
-- Vinger er dine eller andres (lånt, demo o.l.). Bare dine vinger har «i bruk fra–til», sjekk og varsel. Andre vinger kan
+- Vinger er dine eller andres (lånt, demo o.l.). Bare dine vinger har «i bruk fra–til», sjekk, logg og påminnelser. Andre vinger kan
   velges på turer, og viser bare turene de er brukt på.
 - Bokmerket leser vingelista din hos kilden («Edit my wings») med periodene. Vingene der blir egne, med perioden
   derfra, også når navnet er litt lengre enn det på turene (en størrelse bak, for eksempel). Alle andre vinger blir «andre
@@ -1569,7 +1569,19 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
   vinge som ikke havner blant dine egne.
 - Glidetallet fra produsenten kan legges inn, men trengs ikke: Utvikling sammenligner med dine egne beste glid.
 - «Annet utstyr»: reserve, sele, instrumenter, hjelm, radio. Reserven skal pakkes om hvert halvår, annet sjekkes hvert
-  andre år, eller etter intervallet du velger.
+  andre år, eller etter intervallet du velger. Utstyret kan endres («Endre»), og har serienummer og en lenke til håndbok
+  eller dokumenter (bare `https://`, åpnes uten `Referer`).
+- Oppfølging (`public/js/app/gearplan.js`, testene i `tests/unit/gearplan.test.mjs` og `tests/e2e/utstyr.spec.mjs`):
+  - Egne vinger i bruk har frist etter dato (`checkMonths`, standard 24) og eventuelt flytimer (`checkHours`), det som
+    kommer først. «Neste sjekk» viser datoen, og flytid og starter siden siste sjekk (fra turene med vingen).
+  - «Logg» på en vinge og «Logg sjekk» / «Logg ompakking» på annet utstyr åpner loggen: dato, hva (sjekk, ompakking for
+    reserven, trimming, reparasjon, annet), utført av og notat. Sjekk og ompakking flytter fristen (`lastCheck` /
+    `packed` blir datoen for den nyeste), resten står bare i loggen. Loggen ligger på vingen og utstyret (`log`, nyeste
+    først, høyst 200 linjer) i de samme listene som før (kv `wings` og `gear`), og kommer med i «Last ned alt». En sjekk
+    registrert før loggen fantes, vises som en linje uten detaljer og skrives inn i loggen ved neste endring.
+  - Påminnelser: det som er forfalt, eller som forfaller innen 30 dager eller 10 flytimer, står øverst på Utstyr og som
+    varsel på Oversikt, forfalte først. De samme påminnelsene gis til Varsler i Konto (`api/produkt/v1/varsler`,
+    [grunnsti.md](grunnsti.md)).
 - Innstillinger › Pilotprofil: profilbilde, sertifikatene som hos kilden (IPPI-nivå for paraglider, speedflying og hang, og ja/nei for stiv hang, paramotor, motorhang, seilfly og ballong), og «om meg». Profilen lagres
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til
