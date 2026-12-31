@@ -77,6 +77,23 @@ export const PATTERNS = {
     { t: 'poly', z: 1, p: [[-0.01, -0.01], [-0.01, 0.08], [0.3, 0.09], [0.55, 0.12], [0.66, 0.15], [0.7, 0.32], [0.72, 0.2], [0.78, 0.4], [0.8, 0.26], [0.88, 0.24], [0.96, 0.16], [1.01, 0.1], [1.01, -0.01]], s: 'tb' },
     { t: 'seg', z: 2, w: 0.05, p: [[-0.01, 0.11], [0.3, 0.12], [0.55, 0.15], [0.66, 0.18], [0.7, 0.35], [0.72, 0.23], [0.78, 0.43], [0.8, 0.29], [0.88, 0.27], [0.96, 0.19], [1.01, 0.13]] },
   ],
+  // Nova 2008 (Factor): som novate, med en stripe i farge 3 langs den takkede grensen
+  novateline: [
+    { t: 'poly', z: 1, p: [[0, 0.8], [0.12, 0.76], [0.2, 0.82], [0.32, 0.74], [0.42, 0.8], [0.55, 0.7], [0.65, 0.77], [0.78, 0.66], [0.88, 0.72], [1.01, 0.6], [1.01, 1.01], [0, 1.01]] },
+    { t: 'seg', z: 2, w: 0.05, p: [[0, 0.79], [0.12, 0.75], [0.2, 0.81], [0.32, 0.73], [0.42, 0.79], [0.55, 0.69], [0.65, 0.76], [0.78, 0.65], [0.88, 0.71], [1.01, 0.59]] },
+  ],
+  // Nova 2015–2022 (Ion 5, Mentor 5, Mentor 7 Light): hovedfargen foran, et jevnt bånd i farge 2 langs bakkanten og en
+  // tynn linje i farge 3 mellom dem. Etter bildene på Novas arkivsider.
+  novateband: [
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [0.74, 1.01] },
+    { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.7, 0.75] },
+  ],
+  // Advance Epsilon DLS: hovedfargen over midten, aksentfargen ut mot begge tuppene med skrå grense, og en lys bit
+  // langs framkanten midt på. Etter fargesiden i produktpresentasjonen fra Advance.
+  advdls: [
+    { t: 'poly', z: 1, p: [[0.62, -0.01], [1.01, -0.01], [1.01, 1.01], [0.5, 1.01]] },
+    { t: 'box', z: 2, a: [-0.01, 0.18], v: [-0.01, 0.05] },
+  ],
   // Nova Mentor 3 og Ion 3: aksentfargen ut mot tuppene med en takket grense (lyn), og en lys stripe langs den
   novatips: [
     { t: 'poly', z: 1, p: [[0.5, -0.01], [0.42, 0.35], [0.55, 0.42], [0.47, 0.75], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
@@ -1113,24 +1130,34 @@ export const SHAPES = {
   // Kartlagt 31.12.2026 (vingekartlegging): mål fra produsentens side, uten mønster. Fargene står bare der produsenten
   // oppgir dem i tekst; ellers er vingen ensfarget til fargene er lagt inn.
   'nova.factor': {
-    cells: 61, def: '21', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor (31.12.2026)',
+    cells: 61, def: '21', design: 'novateline', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor (31.12.2026)',
     sizes: { 19: [22.6, 11.64, 9.04, 2.44, 6.67, 0.63], 21: [25.03, 12.24, 9.51, 2.55, 7.02, 0.66], 23: [27.39, 12.81, 9.95, 2.68, 7.34, 0.69], 25: [29.75, 13.35, 10.37, 2.8, 7.65, 0.72] },
-    colors: [],
+    colors: [
+      { n: 'Blue', c: ['#1E4FC8', '#F4F4F4', '#F2C21B'], u: '#F4F4F4' },
+    ],
   },
   'nova.mentor-5': {
-    cells: 59, def: 'S', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-5 (31.12.2026)',
+    cells: 59, def: 'S', design: 'novateband', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-5 (31.12.2026)',
     sizes: { XS: [24.16, 11.42, 8.87, 2.61, 6.76, 0.47], S: [26.49, 11.96, 9.29, 2.73, 7.08, 0.49], M: [28.88, 12.48, 9.7, 2.85, 7.39, 0.51], L: [31.24, 12.99, 10.09, 2.97, 7.69, 0.53] },
-    colors: [],
+    colors: [
+      { n: 'Lime', c: ['#A8CF2A', '#F4F4F4', '#11808A'], u: '#F4F4F4' },
+    ],
   },
   'nova.ion-5': {
-    def: 'S', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-5 (31.12.2026)',
+    def: 'S', design: 'novateband', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-5 (31.12.2026)',
     sizes: { XS: [24.31, 11.2, 8.5, 2.7, 6.57, 0.5], S: [26.69, 11.74, 8.9, 2.82, 6.87, 0.52], M: [29.12, 12.26, 9.29, 2.95, 7.17, 0.54], L: [31.44, 12.74, 9.66, 3.05, 7.46, 0.56] },
-    colors: [],
+    colors: [
+      { n: 'Steel', c: ['#3C5560', '#BDE6DE', '#F0715A'], u: '#BDE6DE' },
+    ],
   },
   'nova.mentor-7-light': {
-    cells: 66, def: 'S', src: 'https://www.nova.eu/en/gliders/mentor-7-light (31.12.2026)',
+    cells: 66, def: 'S', design: 'novateband', src: 'https://www.nova.eu/en/gliders/mentor-7-light (31.12.2026)',
     sizes: { XXS: [21.12, 10.78, 8.65, 2.47, 6.47, null], XS: [23.36, 11.34, 9.1, 2.6, 6.81, null], S: [25.69, 11.89, 9.54, 2.72, 7.14, null], M: [27.99, 12.41, 9.96, 2.84, 7.45, null], L: [30.33, 12.92, 10.37, 2.96, 7.76, null] },
-    colors: [],
+    colors: [
+      { n: 'Lime', c: ['#C2E234', '#F4F4F4', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Red', c: ['#E2173A', '#F4F4F4', '#F4F4F4'], u: '#F4F4F4' },
+      { n: 'Blue', c: ['#1F6BD8', '#F4F4F4', '#F4F4F4'], u: '#F4F4F4' },
+    ],
   },
   'sky.atis-2': {
     cells: 53, def: 'M', src: 'https://sky-cz.com/en/atis-2-(2006-2010) (31.12.2026)',
@@ -1163,9 +1190,14 @@ export const SHAPES = {
     colors: [],
   },
   'advance.epsilon-dls': {
-    cells: 47, def: '26', src: 'https://app.advance.ch/upload/product/documents/221115%20PPR%20EPSILON%20DLS_EN.pdf (31.12.2026)',
+    cells: 47, def: '26', design: 'advdls', src: 'https://app.advance.ch/upload/product/documents/221115%20PPR%20EPSILON%20DLS_EN.pdf (31.12.2026)',
     sizes: { 22: [22, 10.63, 8.23, 2.59, null, null], 24: [23.7, 11.05, 8.56, 2.7, null, null], 26: [25.7, 11.5, 8.91, 2.81, null, null], 28: [27.6, 11.92, 9.23, 2.91, null, null], 30: [29.6, 12.34, 9.56, 3.01, null, null] },
-    colors: [],
+    colors: [
+      { n: 'Spectra', c: ['#17A396', '#EE7420', '#F4F4F4'], u: '#E6E6E6' },
+      { n: 'Royal', c: ['#2066AE', '#D8186B', '#F4F4F4'], u: '#E6E6E6' },
+      { n: 'Gold', c: ['#EDB327', '#17A396', '#F4F4F4'], u: '#E6E6E6' },
+      { n: 'Fire', c: ['#E8471E', '#146B6E', '#F4F4F4'], u: '#E6E6E6' },
+    ],
   },
 };
 
