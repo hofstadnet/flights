@@ -76,3 +76,15 @@ test('dagsvisningen har også film, med pilotene på dagen', async () => {
   await expect(dlg).toHaveCount(0);
   await expect(page.locator('.film-veil')).toHaveCount(0);
 });
+
+// Funnet i testen før produksjon: vinduet ble stående over neste side når piloten gikk tilbake (også tilbake-gesten på
+// Android), og «Lag film» der filmet en tur som ikke var på skjermen lenger
+test('vinduet for film lukkes når piloten går tilbake', async () => {
+  await page.evaluate((h) => { location.hash = h; }, flightHash);
+  await expect(page.locator('#v3d canvas')).toHaveCount(1, { timeout: 30000 });
+  await page.locator('.filmbtn').click();
+  await expect(page.locator('dialog.film-dlg')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('dialog.film-dlg')).toHaveCount(0);
+  await expect(page.locator('.film-veil')).toHaveCount(0);
+});
