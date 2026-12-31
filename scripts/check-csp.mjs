@@ -90,15 +90,16 @@ if (/https?:\/\//.test(csp)) errors.push('public/_headers: CSP har en adresse. K
 for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", ' *;', 'http:']) {
   if (csp.includes(bad)) errors.push(`public/_headers: CSP har ${bad.trim()}`);
 }
-// Service workeren (beslutning 0019): én fast fil som bare tar imot filer som deles til Flylogg. Den skal ikke hente eller
-// mellomlagre noe, og ikke laste annen kode.
+// Service workeren (beslutning 0019 og 0045): én fast fil som tar imot filer som deles til Flylogg og lagrer siden for
+// bruk uten nett. Den skal ikke laste annen kode eller sende varsler, og API-et skal aldri mellomlagres der.
 const workerSrc = (csp.match(/worker-src ([^;]+)/) || [])[1] || '';
 if (workerSrc.trim() !== "'self'") errors.push(`public/_headers: worker-src skal være 'self', er «${workerSrc}»`);
 const sw = existsSync(join(pub, 'sw.js')) ? readFileSync(join(pub, 'sw.js'), 'utf8') : '';
 if (!sw) errors.push('public/sw.js finnes ikke');
-for (const [re, what] of [[/\bimportScripts\b|\bimport\s*\(/, 'laster annen kode'], [/\bfetch\s*\(/, 'henter fra nettet'], [/\bcaches\b/, 'mellomlagrer'], [/pushManager|['"]push['"]|showNotification/i, 'sender varsler']]) {
+for (const [re, what] of [[/\bimportScripts\b|\bimport\s*\(/, 'laster annen kode'], [/pushManager|['"]push['"]|showNotification/i, 'sender varsler']]) {
   if (re.test(sw.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1'))) errors.push(`public/sw.js ${what}`);
 }
+if (sw && !/url\.pathname\.startsWith\(`\$\{BASE\}api\/`\)/.test(sw)) errors.push('public/sw.js skal slippe API-et (/api/) rett til nettet');
 const scriptSrc = (csp.match(/script-src ([^;]+)/) || [])[1] || '';
 if (scriptSrc.trim() !== "'self'") errors.push(`public/_headers: script-src skal bare være 'self', er «${scriptSrc}»`);
 

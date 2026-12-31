@@ -36,6 +36,7 @@ async function start() {
     if (next.startsWith('#/') && !location.hash.startsWith('#/')) history.replaceState(null, '', next);
   }
   $('#app').hidden = false;
+  if (Store.offline) showOffline(Store.offline.at);
   // Debrief er bare for Admin (eieren eller Admin i Konto). Lenken tas bort før menylinja nederst kopierer menyen.
   if (!me.admin) $('.side [data-nav="debrief"]')?.remove();
   $('#me-name').textContent = me.name;
@@ -66,6 +67,24 @@ async function start() {
   route();
   checkShared();
   cleanFileSiteNames().then((n) => { if (n) { toast(`${nOf(n, 'startsted', 'startsteder')} hadde filnavnet som navn og har fått stedsnavn i stedet`); if (!/^(logg|innstillinger)$/.test(pageOf(location.hash))) route(); } }, (e) => console.warn('Startstedsnavn', e.message));
+}
+
+// Uten nett (beslutning 0045): stripen øverst sier hvor gamle turene er, og at ingenting kan lagres. Når nettet er
+// tilbake, kan siden lastes på nytt med ett trykk. Den lastes ikke av seg selv, så et halvferdig skjema ikke forsvinner.
+function showOffline(at) {
+  const bar = document.createElement('div');
+  bar.className = 'offline-bar alert';
+  bar.setAttribute('role', 'status');
+  const d = new Date(at);
+  const when = d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', timeZone: 'Europe/Oslo' }) + ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' });
+  const text = document.createElement('span');
+  text.textContent = `Uten nett. Viser turene dine slik de var ${when}. Spor, kart, klubben og lagring trenger nett.`;
+  const again = document.createElement('button');
+  again.type = 'button'; again.className = 'btn sm'; again.textContent = 'Prøv igjen';
+  again.onclick = () => { if (mayLeave()) location.reload(); };
+  bar.append(text, ' ', again);
+  $('#view').before(bar);
+  window.addEventListener('online', () => { text.textContent = 'Nettet er tilbake. Last siden på nytt for å hente det siste.'; again.textContent = 'Last på nytt'; });
 }
 
 window.App = { fmtClock, num, esc };

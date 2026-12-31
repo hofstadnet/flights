@@ -47,6 +47,20 @@ Fallgruver i testdataene:
 - En tur med et ukjent startsted skal ikke knekke siden: bruk `siteMain(x)?.` i ny kode.
 - Feil som ble funnet i drift, får en nettlesertest med oppdiktede data i samme pull request.
 
+Fallgruver når hele Flylogg testes som piloten bruker den (målinger, mobil og PC, treg og nede tjeneste):
+
+- Mål med én nettleser om gangen. Flere samtidig på samme maskin ga 3–5 ganger for høye tall.
+- «Klar» er en bestemt ting på siden (`#list tbody tr`, `#v3d canvas`), ikke at teksten står stille: lister som tegnes i
+  bolker og sider med lite tekst gir ellers tall som ikke stemmer.
+- `page.goto` til samme adresse med bare ny hash bytter ikke side. Gå via en annen side, ellers blir vinduer og
+  fullskjerm stående, og resten av stegene feiler.
+- Test Tilbake mens et vindu (`dialog`) er åpent, og hver side med `/api/` gjort treg (+3 s) og nede (503): siden skal
+  si at den henter eller hva som er galt, aldri være tom.
+- Uten Konto koblet til (Flylogg alene i `wrangler dev`) mangler Del-knappene og menyen fra fellespakken. Det er ikke
+  en feil; mål det «normale» med hele stakken koblet sammen.
+- En tjeneste som ikke svarer, skal gi 502/503, ikke 500, og «får ikke sjekket» skal skilles fra «nei» (503 mot 403).
+- Bredde-sjekker på dokumentet fanger ikke knapper som klippes inne i et kort: sjekk at knappene ligger innenfor kortet.
+
 ## 3. Spørringer mot databasene
 
 De fleste driftsproblemene har kommet fra spørringer som leste mye mer enn ventet mot klubbdatabasen.

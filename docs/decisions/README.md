@@ -47,3 +47,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0042](0042-sporsmal-om-turene.md) | Spørsmål om turene tolkes av en språkmodell, svaret kommer fra databasen | Vedtatt |
 | [0043](0043-omregning-av-egne-turer-pa-serveren.md) | Egne turer regnes om på serveren når analysen endres | Vedtatt |
 | [0044](0044-spor-i-versjoner.md) | Nye spor lagres som versjoner, og turen peker på den gjeldende | Vedtatt |
+| [0045](0045-egne-turer-uten-nett.md) | Egne turer kan leses uten nett | Vedtatt |

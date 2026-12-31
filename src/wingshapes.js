@@ -1110,6 +1110,63 @@ export const SHAPES = {
 
 
 
+  // Kartlagt 31.12.2026 (vingekartlegging): mål fra produsentens side, uten mønster. Fargene står bare der produsenten
+  // oppgir dem i tekst; ellers er vingen ensfarget til fargene er lagt inn.
+  'nova.factor': {
+    cells: 61, def: '21', src: 'https://www.nova.eu/en/gliders/previous-gliders/factor (31.12.2026)',
+    sizes: { 19: [22.6, 11.64, 9.04, 2.44, 6.67, 0.63], 21: [25.03, 12.24, 9.51, 2.55, 7.02, 0.66], 23: [27.39, 12.81, 9.95, 2.68, 7.34, 0.69], 25: [29.75, 13.35, 10.37, 2.8, 7.65, 0.72] },
+    colors: [],
+  },
+  'nova.mentor-5': {
+    cells: 59, def: 'S', src: 'https://www.nova.eu/en/gliders/previous-gliders/mentor-5 (31.12.2026)',
+    sizes: { XS: [24.16, 11.42, 8.87, 2.61, 6.76, 0.47], S: [26.49, 11.96, 9.29, 2.73, 7.08, 0.49], M: [28.88, 12.48, 9.7, 2.85, 7.39, 0.51], L: [31.24, 12.99, 10.09, 2.97, 7.69, 0.53] },
+    colors: [],
+  },
+  'nova.ion-5': {
+    def: 'S', src: 'https://www.nova.eu/en/gliders/previous-gliders/ion-5 (31.12.2026)',
+    sizes: { XS: [24.31, 11.2, 8.5, 2.7, 6.57, 0.5], S: [26.69, 11.74, 8.9, 2.82, 6.87, 0.52], M: [29.12, 12.26, 9.29, 2.95, 7.17, 0.54], L: [31.44, 12.74, 9.66, 3.05, 7.46, 0.56] },
+    colors: [],
+  },
+  'nova.mentor-7-light': {
+    cells: 66, def: 'S', src: 'https://www.nova.eu/en/gliders/mentor-7-light (31.12.2026)',
+    sizes: { XXS: [21.12, 10.78, 8.65, 2.47, 6.47, null], XS: [23.36, 11.34, 9.1, 2.6, 6.81, null], S: [25.69, 11.89, 9.54, 2.72, 7.14, null], M: [27.99, 12.41, 9.96, 2.84, 7.45, null], L: [30.33, 12.92, 10.37, 2.96, 7.76, null] },
+    colors: [],
+  },
+  'sky.atis-2': {
+    cells: 53, def: 'M', src: 'https://sky-cz.com/en/atis-2-(2006-2010) (31.12.2026)',
+    sizes: { S: [23.11, 10.86, 9.1, null, null, null], M: [25, 11.29, 9.47, null, null, null], L: [26.65, 11.66, 9.77, null, null, null], XL: [28.83, 12.12, 10.16, null, null, null] },
+    colors: [],
+  },
+  'swing.mirage-rs-plus': {
+    cells: 27, def: '11', src: 'https://www.swing.de/produkte/mirage-rs-plus/?lang=en (31.12.2026)',
+    sizes: { 11: [11, 6.31, 5.18, null, null, null], 13: [13, 6.86, 5.63, null, null, null], '8.5': [8.5, 5.55, 4.57, null, null, null], '9.5': [9.5, 5.86, 4.82, null, null, null], '15.5': [15.5, 7.49, 6.12, null, null, null], '17.5': [17.5, 8, 6.6, null, null, null] },
+    colors: [],
+  },
+  'advance.sigma-11': {
+    cells: 65, def: '24', src: 'https://app.advance.ch/upload/product/documents/20210310_Handbuch_SIGMA11_EN.pdf (31.12.2026)',
+    sizes: { 20: [20.4, 11.12, 8.87, 2.3, null, null], 22: [22, 11.56, 9.17, 2.39, null, null], 24: [23.6, 11.97, 9.49, 2.47, null, null], 26: [25.5, 12.45, 9.87, 2.57, null, null], 28: [27.4, 12.9, 10.23, 2.66, null, null] },
+    colors: [],
+  },
+  'advance.pi-3': {
+    cells: 38, def: '21', src: 'https://app.advance.ch/upload/product/documents/210222%20Handbuch%20PI3_EN.pdf (31.12.2026)',
+    sizes: { 16: [16, 8.5, 7, null, null, null], 19: [19, 9.3, 7.6, null, null, null], 21: [21, 9.8, 8, null, null, null], 23: [23, 10.2, 8.4, null, null, null], 25: [25, 10.7, 8.7, null, null, null], 27: [27, 11.1, 9.1, null, null, null] },
+    colors: [],
+  },
+  'advance.omega-xalps-2': {
+    cells: 69, def: '23', src: 'https://app.advance.ch/upload/product/documents/171107_HB_OXA2_EN.pdf (31.12.2026)',
+    sizes: { 22: [22, 12.45, 9.94, 2.22, null, 0.45], 23: [23, 12.73, 10.16, 2.27, null, 0.46], 24: [24.55, 13.15, 10.5, 2.34, null, 0.47] },
+    colors: [],
+  },
+  'advance.omega-xalps-3': {
+    cells: 63, def: '23', src: 'https://app.advance.ch/upload/product/documents/190703_Handbuch_OMEGA-XALPS3_Enduser_EN.pdf (31.12.2026)',
+    sizes: { 22: [21.8, 12.31, 9.91, 2.22, null, 0.36], 23: [22.8, 12.59, 10.135, 2.27, null, 0.37], 24: [24.4, 13.03, 10.48, 2.35, null, 0.385] },
+    colors: [],
+  },
+  'advance.epsilon-dls': {
+    cells: 47, def: '26', src: 'https://app.advance.ch/upload/product/documents/221115%20PPR%20EPSILON%20DLS_EN.pdf (31.12.2026)',
+    sizes: { 22: [22, 10.63, 8.23, 2.59, null, null], 24: [23.7, 11.05, 8.56, 2.7, null, null], 26: [25.7, 11.5, 8.91, 2.81, null, null], 28: [27.6, 11.92, 9.23, 2.91, null, null], 30: [29.6, 12.34, 9.56, 3.01, null, null] },
+    colors: [],
+  },
 };
 
 // Vinger uten mål: en vanlig form for klassen (sideforhold og celler som er typiske for klassen), tydelig som standard.
