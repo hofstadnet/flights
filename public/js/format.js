@@ -35,5 +35,23 @@
     return (words.slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
   };
 
-  root.Format = { TZ, MONTHS, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, initials };
+  // Tidspunktet (ms) for et klokkeslett på en dato i en tidssone (Codex F07). Forskyvningen leses før og etter
+  // klokkeslettet, så overgangen mellom sommer- og vintertid treffer riktig. Et klokkeslett som ikke finnes (02:30 når
+  // klokka stilles fram), flyttes like mye fram (03:30 sommertid). Et klokkeslett som finnes to ganger (02:30 når klokka
+  // stilles tilbake), blir det første (sommertid). Samme valg som «compatible» i Temporal. date: «ÅÅÅÅ-MM-DD», hhmm: «TT:MM».
+  const fmts = new Map();
+  const offsetAt = (t, tz) => {
+    if (!fmts.has(tz)) fmts.set(tz, new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    const p = Object.fromEntries(fmts.get(tz).formatToParts(t).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
+  };
+  function zonedTime(date, hhmm, tz = TZ) {
+    const [y, m, d] = date.split('-').map(Number), [h, mi] = hhmm.split(':').map(Number);
+    const wall = Date.UTC(y, m - 1, d, h, mi);
+    const before = offsetAt(wall - 864e5, tz), after = offsetAt(wall + 864e5, tz);
+    const ok = [before, after].map((o) => wall - o).filter((t) => offsetAt(t, tz) === wall - t);
+    return ok.length ? Math.min(...ok) : wall - before;
+  }
+
+  root.Format = { TZ, MONTHS, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, initials, zonedTime };
 })(typeof window !== 'undefined' ? window : globalThis);

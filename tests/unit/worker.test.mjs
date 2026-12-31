@@ -15,7 +15,9 @@ let keys, realFetch, env, pgCalls = [];
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
   const val = (v) => (typeof v === 'boolean' ? Number(v) : v);
-  const run = (sql, a) => { const r = db.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; };
+  // fail: et mønster for spørringer som skal feile, for å simulere at databasen svikter midt i en operasjon
+  const self = { fail: null };
+  const run = (sql, a) => { if (self.fail && self.fail.test(sql)) throw new Error('Simulert brudd i D1'); const r = db.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; };
   const stmt = (sql, a = []) => ({
     sql, a,
     // D1 tillater høyst 100 parametere i én spørring
@@ -24,14 +26,14 @@ function fakeD1() {
     all: async () => ({ results: db.prepare(sql).all(...a) }),
     run: async () => run(sql, a),
   });
-  return {
+  return Object.assign(self, {
     prepare: (sql) => stmt(sql),
     batch: async (list) => {
       db.exec('BEGIN');
       try { const out = list.map((s) => run(s.sql, s.a)); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
     raw: db,
-  };
+  });
 }
 
 // R2: head/get/put/delete. failDelete simulerer at lagringen er utilgjengelig under sletting.
@@ -131,14 +133,80 @@ const flight = (id, visibility = 'privat') => ({ id, date: '2025-07-15', visibil
 const inD1 = (id) => !!env.DB.raw.prepare('SELECT id FROM flights WHERE id = ?').get(id);
 const inR2 = (id) => env.TRACKS.m.has('t/' + id);
 
-test('sletting: feiler R2, står både tur og spor igjen, og et nytt forsøk sletter begge', async () => {
-  assert.equal((await call(EIER, '/tracks/slett1', { method: 'PUT', body: { id: 'slett1', name: 'a.igc', text: 'AXXX\r\n' } })).status, 200);
-  assert.equal((await call(EIER, '/flights/slett1', { method: 'PUT', body: flight('slett1') })).status, 200);
+const trash = (id) => !!env.DB.raw.prepare('SELECT key FROM app_kv WHERE key = ?').get('trash:' + id);
+const withTrack = async (id) => {
+  assert.equal((await call(EIER, '/tracks/' + id, { method: 'PUT', body: { id, name: 'a.igc', text: 'AXXX\r\n' } })).status, 200);
+  assert.equal((await call(EIER, '/flights/' + id, { method: 'PUT', body: flight(id) })).status, 200);
+};
+
+// F01: turen slettes før sporet, så en feil underveis aldri etterlater en tur uten spor
+test('sletting: feiler D1, står både tur og spor igjen, og et nytt forsøk sletter begge', async () => {
+  await withTrack('slett0');
+  env.DB.fail = /DELETE FROM flights/;
+  try { assert.equal((await call(EIER, '/flights/slett0', { method: 'DELETE' })).status, 500); } finally { env.DB.fail = null; }
+  assert.deepEqual([inD1('slett0'), inR2('slett0'), trash('slett0')], [true, true, false], 'ingenting er endret');
+  assert.equal((await call(EIER, '/flights/slett0', { method: 'DELETE' })).status, 200);
+  assert.deepEqual([inD1('slett0'), inR2('slett0'), trash('slett0')], [false, false, false], 'begge er borte');
+});
+
+test('sletting: feiler R2, er turen borte, og et nytt forsøk rydder sporet', async () => {
+  await withTrack('slett1');
   env.TRACKS.failDelete = true;
-  try { assert.equal((await call(EIER, '/flights/slett1', { method: 'DELETE' })).status, 500); } finally { env.TRACKS.failDelete = false; }
-  assert.deepEqual([inD1('slett1'), inR2('slett1')], [true, true], 'begge står igjen');
+  try { assert.equal((await call(EIER, '/flights/slett1', { method: 'DELETE' })).status, 200); } finally { env.TRACKS.failDelete = false; }
+  assert.deepEqual([inD1('slett1'), inR2('slett1'), trash('slett1')], [false, true, true], 'turen er borte, sporet er merket');
+  assert.equal((await call(EIER, '/flights/slett1')).status, 404);
+  assert.equal((await call(EIER, '/tracks/slett1')).status, 404, 'sporet kan ikke hentes');
   assert.equal((await call(EIER, '/flights/slett1', { method: 'DELETE' })).status, 200);
-  assert.deepEqual([inD1('slett1'), inR2('slett1')], [false, false], 'begge er borte');
+  assert.deepEqual([inD1('slett1'), inR2('slett1'), trash('slett1')], [false, false, false]);
+});
+
+test('sletting: jobben «trash» rydder sporene etter et avbrutt forsøk, og lar en tur med samme id være', async () => {
+  const { finishDeletes } = await import('../../src/flightdelete.js');
+  await withTrack('slett2');
+  env.TRACKS.failDelete = true;
+  try { assert.equal((await call(EIER, '/flights/slett2', { method: 'DELETE' })).status, 200); } finally { env.TRACKS.failDelete = false; }
+  // Merket fjernes ikke når R2 svikter også i jobben
+  env.TRACKS.failDelete = true;
+  try { assert.equal(await finishDeletes(env), 0); } finally { env.TRACKS.failDelete = false; }
+  assert.deepEqual([inR2('slett2'), trash('slett2')], [true, true]);
+  assert.equal(await finishDeletes(env), 1);
+  assert.deepEqual([inR2('slett2'), trash('slett2')], [false, false]);
+  // Feiler fjerningen av merket, gjentas ryddingen uten skade
+  await withTrack('slett3');
+  env.DB.fail = /DELETE FROM app_kv/;
+  try { assert.equal((await call(EIER, '/flights/slett3', { method: 'DELETE' })).status, 200); } finally { env.DB.fail = null; }
+  assert.deepEqual([inD1('slett3'), inR2('slett3'), trash('slett3')], [false, false, true]);
+  assert.equal(await finishDeletes(env), 1);
+  assert.equal(trash('slett3'), false);
+  // Er en tur lagret på nytt med samme id, hører sporet til den nye turen
+  await withTrack('slett4');
+  env.TRACKS.failDelete = true;
+  try { await call(EIER, '/flights/slett4', { method: 'DELETE' }); } finally { env.TRACKS.failDelete = false; }
+  assert.equal((await call(EIER, '/flights/slett4', { method: 'PUT', body: flight('slett4') })).status, 200);
+  await finishDeletes(env);
+  assert.deepEqual([inD1('slett4'), inR2('slett4'), trash('slett4')], [true, true, false]);
+});
+
+test('sletting: en annen bruker kan verken slette turen eller rydde sporet', async () => {
+  await withTrack('slett5');
+  assert.equal((await call(MEDLEM, '/flights/slett5', { method: 'DELETE' })).status, 403);
+  assert.deepEqual([inD1('slett5'), inR2('slett5')], [true, true]);
+  env.TRACKS.failDelete = true;
+  try { await call(EIER, '/flights/slett5', { method: 'DELETE' }); } finally { env.TRACKS.failDelete = false; }
+  assert.equal((await call(MEDLEM, '/flights/slett5', { method: 'DELETE' })).status, 200);
+  assert.deepEqual([inR2('slett5'), trash('slett5')], [true, true], 'merket er eierens');
+});
+
+test('sletting: med X-Versjon slettes ikke en tur som er endret et annet sted', async () => {
+  await withTrack('slett6');
+  const rev = (await call(EIER, '/flights/slett6')).json.rev;
+  assert.equal((await call(EIER, '/flights/slett6', { method: 'PUT', body: { ...flight('slett6'), notes: 'endret' }, headers: { 'X-Versjon': String(rev) } })).status, 200);
+  const r = await call(EIER, '/flights/slett6', { method: 'DELETE', headers: { 'X-Versjon': String(rev) } });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.current.notes, 'endret');
+  assert.deepEqual([inD1('slett6'), inR2('slett6')], [true, true]);
+  assert.equal((await call(EIER, '/flights/slett6', { method: 'DELETE', headers: { 'X-Versjon': String(r.json.current.rev) } })).status, 200);
+  assert.deepEqual([inD1('slett6'), inR2('slett6')], [false, false]);
 });
 
 test('spor i versjoner: turen bytter spor først når turen er lagret, og en avbrutt import etterlater det gamle (F04)', async () => {

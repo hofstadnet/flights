@@ -60,6 +60,7 @@ import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { trackKey, trackKeyOf, validV, sweepTracks } from './trackkey.js';
+import { removeFlight, trashOwner, finishDelete, finishDeletes } from './flightdelete.js';
 import { produktRoutes } from './produkt.js';
 import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
@@ -597,17 +598,27 @@ async function api(req, env, url) {
       return json({ ok: true, rev, ...(capped.length ? { capped, stats: f.stats ?? null, duration: f.duration ?? null, starts: f.starts ?? null } : {}) });
     }
     if (m === 'DELETE') {
-      // Sporet slettes før turen. Feiler R2, står begge igjen og et nytt forsøk fullfører (ASVS V2.3.3). Uten tur
-      // ryddes et spor som er blitt liggende etter et avbrutt forsøk, men bare når sporet er merket med samme eier.
+      // Turen slettes først, sammen med et merke om at sporene skal ryddes, og så sporene (src/flightdelete.js, Codex F01).
+      // Feiler R2, er turen likevel borte, og et nytt forsøk eller jobben «trash» rydder sporene. Turen blir aldri stående
+      // uten spor. X-Versjon som ved lagring: er turen endret et annet sted, svarer serveren 409 med turen slik den er nå.
       if (!row) {
-        await sweepTracks(env.TRACKS, id, me.id, null, { orphan: true });
+        // Et avbrutt forsøk: merket viser at turen var brukerens, og sporene ryddes. Uten merke ryddes bare spor merket
+        // med samme eier.
+        if (await trashOwner(env.DB, id) === me.id) await finishDelete(env, id, me.id);
+        else await sweepTracks(env.TRACKS, id, me.id, null, { orphan: true });
         return json({ ok: true });
       }
       if (row.owner !== me.id) return err(403, 'Turen tilhører en annen bruker');
-      await env.TRACKS.delete(trackKeyOf(id, row.data));
-      await sweepTracks(env.TRACKS, id, me.id, null);
-      await env.DB.prepare('DELETE FROM flights WHERE id = ?').bind(id).run();
+      const base = req.headers.get('X-Versjon'), cur = row.updated_at || 0;
+      const changed = () => json({ error: 'Turen er endret et annet sted', current: { ...JSON.parse(row.data), own: true, rev: cur } }, 409);
+      if (base != null && String(cur) !== base) return changed();
+      if (!(await removeFlight(env.DB, id, me.id, base)).gone) {
+        const now = await env.DB.prepare('SELECT data, updated_at FROM flights WHERE id = ? AND owner = ?').bind(id, me.id).first();
+        return now ? json({ error: 'Turen er endret et annet sted', current: { ...JSON.parse(now.data), own: true, rev: now.updated_at || 0 } }, 409) : json({ ok: true });
+      }
       note(req, JSON.parse(row.data).date);
+      // Sporene ryddes etter at turen er borte. Feiler det, gjør jobben «trash» resten (merket står igjen).
+      await finishDelete(env, id, me.id).catch(() => {});
       return json({ ok: true });
     }
     if (m === 'GET') {
@@ -760,6 +771,8 @@ export default {
     // og står over mens bremsen er på (src/brake.js)
     const later = (run) => braking(env, async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : run(x.db); });
     const jobs = [['migrate', () => migrateAll(env)], ['copies', later((db) => markAllCopies(db, 500, env.DB))], ['sums', later((db) => refreshAllSums(db))], ['classes', later((db) => fixClasses(db, 500, env.DB))], ['gzip', () => compressOld(env)], ['raw', () => scrubRaw(env)],
+      // Slettinger av turer der sporene ikke ble ryddet (src/flightdelete.js)
+      ['trash', () => finishDeletes(env)],
       ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],
       ['forecast', () => forecastJob(env)],
       // Sammendraget per startsted og dag til «dager som kan klaffe» i værtjenesten, én gang i døgnet (src/klaff.js)

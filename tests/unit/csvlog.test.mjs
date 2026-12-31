@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = globalThis;
+await import('../../public/js/format.js');
 await import('../../public/js/csvlog.js');
 const { CsvLog } = globalThis;
 
@@ -72,4 +73,43 @@ test('høyst MAX_ROWS rader', () => {
 test('starttid i norsk tid, med og uten sommertid', () => {
   assert.equal(new Date(CsvLog.osloTime('2020-07-01', '12:30')).toISOString(), '2020-07-01T10:30:00.000Z');
   assert.equal(new Date(CsvLog.osloTime('2020-01-15', '12:30')).toISOString(), '2020-01-15T11:30:00.000Z');
+});
+
+// F07: forskyvningen leses ved selve klokkeslettet, ikke ved et foreløpig tidspunkt
+test('norsk tid rundt overgangene mellom sommer- og vintertid', () => {
+  const iso = (d, t) => new Date(CsvLog.osloTime(d, t)).toISOString();
+  const oslo = (d, t) => new Date(CsvLog.osloTime(d, t)).toLocaleString('sv-SE', { timeZone: 'Europe/Oslo' }).slice(0, 16);
+  // Våren: klokka går fra 02:00 til 03:00
+  assert.equal(iso('2026-03-29', '01:30'), '2026-03-29T00:30:00.000Z');
+  assert.equal(oslo('2026-03-29', '01:30'), '2026-03-29 01:30');
+  assert.equal(oslo('2026-03-29', '02:30'), '2026-03-29 03:30', '02:30 finnes ikke og flyttes en time fram');
+  assert.equal(iso('2026-03-29', '03:30'), '2026-03-29T01:30:00.000Z');
+  // Høsten: 02:00–03:00 finnes to ganger, og den første (sommertid) velges
+  assert.equal(iso('2026-10-25', '01:30'), '2026-10-24T23:30:00.000Z');
+  assert.equal(iso('2026-10-25', '02:30'), '2026-10-25T00:30:00.000Z');
+  assert.equal(iso('2026-10-25', '03:30'), '2026-10-25T02:30:00.000Z');
+  assert.equal(oslo('2026-10-25', '03:30'), '2026-10-25 03:30');
+  // Midnatt, skuddår og årsskiftet
+  assert.equal(iso('2026-03-29', '00:00'), '2026-03-28T23:00:00.000Z');
+  assert.equal(iso('2026-10-25', '00:00'), '2026-10-24T22:00:00.000Z');
+  assert.equal(iso('2028-02-29', '23:59'), '2028-02-29T22:59:00.000Z');
+  assert.equal(iso('2027-01-01', '00:30'), '2026-12-31T23:30:00.000Z');
+  // Alle klokkeslett hele året gir samme klokkeslett tilbake, utenom timen som ikke finnes om våren
+  for (let day = Date.UTC(2026, 0, 1); day < Date.UTC(2027, 0, 1); day += 864e5) {
+    const d = new Date(day).toISOString().slice(0, 10);
+    for (let h = 0; h < 24; h++) {
+      const t = `${String(h).padStart(2, '0')}:15`;
+      if (d === '2026-03-29' && h === 2) continue;
+      assert.equal(oslo(d, t), `${d} ${t}`);
+    }
+  }
+});
+
+test('andre tidssoner, også sør for ekvator og med halve timer', () => {
+  const at = (d, t, tz) => new Date(window.Format.zonedTime(d, t, tz)).toISOString();
+  assert.equal(at('2026-03-08', '02:30', 'America/New_York'), '2026-03-08T07:30:00.000Z', 'finnes ikke, flyttes fram');
+  assert.equal(at('2026-11-01', '01:30', 'America/New_York'), '2026-11-01T05:30:00.000Z', 'finnes to ganger, den første');
+  assert.equal(at('2026-04-05', '02:30', 'Australia/Sydney'), '2026-04-04T15:30:00.000Z');
+  assert.equal(at('2026-07-01', '12:00', 'Asia/Kolkata'), '2026-07-01T06:30:00.000Z');
+  assert.equal(at('2026-07-01', '12:00', 'UTC'), '2026-07-01T12:00:00.000Z');
 });
