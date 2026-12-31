@@ -1,7 +1,7 @@
 // Været nå på stedssiden (src/sitewx.js), med oppdiktede stasjoner og kameraer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trimNow, siteWxRoutes, trimFit, trimTrack, placeOf } from '../../src/sitewx.js';
+import { trimNow, trimSitesNow, siteWxRoutes, trimFit, trimTrack, placeOf } from '../../src/sitewx.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const iso = (minAgo) => new Date(NOW - minAgo * 60e3).toISOString();
@@ -136,5 +136,23 @@ test('eget startsted: posisjonen rundes, retningene kontrolleres, og svaret går
   assert.deepEqual(got, { lat: 61, lon: 10, elevation_m: null, sectors: [{ from: 200, to: 280, quality: 'good' }] });
   assert.equal((await siteWxRoutes(env, '/sitewx/fit', new URL('https://example.invalid/api/sitewx/fit?lat=61&lon=10'), h, NOW)).status, 400);
   const down = await siteWxRoutes({ WX: {} }, '/sitewx/fit', new URL('https://example.invalid/api/sitewx/fit?lat=61&lon=10&sec=1-20'), h, NOW);
+  assert.deepEqual(await down.json(), { down: true });
+});
+
+test('kan det passe nå for mange flysteder: bare stedene vi spurte om og gyldige verdier, og Været nede', async () => {
+  const r = { v: 1, generated: '2026-07-01T08:00:00Z', sites: [
+    { takeoff: 'provestart', now: 'yes', state: 'yes', from: '2026-07-01T09:00:00Z', to: '2026-07-01T14:00:00Z', issued: '2026-07-01T06:00:00Z' },
+    { takeoff: 'annet', now: 'yes', state: 'yes', from: null, to: null, issued: '2026-07-01T06:00:00Z' },
+    { takeoff: 'rart', now: 'trygt', state: 'yes', from: null, to: null, issued: '2026-07-01T06:00:00Z' },
+  ] };
+  assert.deepEqual(trimSitesNow(r, ['provestart', 'rart']), { provestart: { now: 'yes', state: 'yes', from: '2026-07-01T09:00:00Z', to: '2026-07-01T14:00:00Z' } });
+  assert.deepEqual(trimSitesNow(null, ['x']), {});
+  let asked = null;
+  const env = { WX: { takeoffsNow: async (ids) => { asked = ids; return r; } } };
+  const ok = await siteWxRoutes(env, '/sitewx/now', new URL('https://example.invalid/api/sitewx/now?sites=provestart,../x,provestart'), h, NOW);
+  assert.deepEqual(asked, ['provestart']);
+  assert.deepEqual(Object.keys((await ok.json()).sites), ['provestart']);
+  assert.equal((await siteWxRoutes(env, '/sitewx/now', new URL('https://example.invalid/api/sitewx/now?sites='), h, NOW)).status, 400);
+  const down = await siteWxRoutes({ WX: { takeoffsNow: async () => { throw new Error('nede'); } } }, '/sitewx/now', new URL('https://example.invalid/api/sitewx/now?sites=a'), h, NOW);
   assert.deepEqual(await down.json(), { down: true });
 });

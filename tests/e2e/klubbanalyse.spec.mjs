@@ -61,6 +61,12 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await expect(page.locator('#strows tbody tr').first()).toContainText('12. juni 2025');
   await expect(page.locator('#strows a[href="#/klubbpiloter/fl-870001"]').first()).toHaveText('Analyse Testpilot');
   await expect(page.locator('#strows a[href="#/tur/x-970003"]')).toHaveCount(1);
+  // Rekordene herfra for alle klubbturene: flytid, fri distanse og høyde fra sporene, med lenke til turen og piloten
+  await expect(page.locator('#strec')).toContainText('Rekorder herfra');
+  await expect(page.locator('#strec [data-rec="sec"]')).toContainText('Analyse Testpilot');
+  await expect(page.locator('#strec [data-rec="free"] .srec-v a')).toHaveAttribute('href', /^#\/tur\/x-97000\d$/);
+  await expect(page.locator('#strec [data-rec="alt"]')).toContainText('moh');
+  await expect(page.locator('#strec')).not.toContainText('ikke regnet ut på nytt');
   // Valget øverst styrer hele Statistikk: «Mine» viser bare dine turer, og klubbsporene gjelder ikke dem
   await expect(page.locator('#stpick')).toBeVisible();
   await page.locator('#stf [data-f="mine"]').click();
@@ -138,4 +144,27 @@ test('klubbsiden viser hvor mange klubbspor som mangler analyse, og forsvinner n
   await page.goto('/#/klubb');
   await expect(page.locator('.tabs').first()).toBeVisible();
   await expect(page.locator('#xsclub')).toHaveCount(0);
+});
+
+test('turene herfra viser hvor mange som var i lufta samtidig', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('klubbvenn', 'Test'))]);
+  await page.waitForFunction(() => window.Store && Store.me);
+  await page.evaluate(async () => {
+    const f = (trip, pilot, time, sec) => ({ tripId: trip, pilotExtId: pilot, date: '2025-06-20', time, durationSec: sec, starts: 1, distanceKm: 2, cls: 'PG', takeoff: 'Samtidigstart', startId: '870199', countryId: '160', hasTrack: false });
+    await Store.ext.import([{ extId: '870011', name: 'Samtidig Testpilot A', club: 'Testklubb' }, { extId: '870012', name: 'Samtidig Testpilot B', club: 'Testklubb' }, { extId: '870013', name: 'Samtidig Testpilot C', club: 'Testklubb' }],
+      [f('970101', '870011', '12:00', 3600), f('970102', '870012', '12:30', 3600), f('970103', '870013', '15:00', 600)]);
+    Store.LS.set('sites', [...Store.LS.get('sites', []), { site: 'samtidigheia', siteName: 'Samtidigheia', lat: 61.5, lon: 10.9, ele: 800, source: 'eget', custom: true }]);
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { ...(Store.LS.get('prefs', {}).extSites || {}), 870199: 'samtidigheia' } });
+  });
+  await page.goto('/#/flysted/samtidigheia?fane=statistikk');
+  await expect(page.locator('#strows tbody tr')).toHaveCount(3);
+  const row = (trip) => page.locator('#strows tbody tr', { has: page.locator(`a[href="#/tur/x-${trip}"]`) });
+  await expect(row('970101').locator('td').last()).toHaveText('+1');
+  await expect(row('970102').locator('td').last().locator('a')).toHaveAttribute('href', '#/dag/2025-06-20/samtidigheia');
+  await expect(row('970103').locator('td').last()).toHaveText('');
+  // Uten spor: rekorden for flytid og distansen hos kilden er med
+  await expect(page.locator('#strec [data-rec="sec"]')).toContainText('Samtidig Testpilot');
+  await expect(page.locator('#strec [data-rec="free"]')).toContainText('2,0 km');
 });

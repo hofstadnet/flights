@@ -157,6 +157,7 @@ async function pageSite(id) {
       <select id="styr" aria-label="År"><option value="">Alle år</option></select></div></div>
     <div id="st-info" role="tabpanel">
     <div id="stlead"></div>
+    <div id="stnew"></div>
     <div id="stnow"></div>
     <div id="stfit"></div>
     <div class="st-two"><div id="sthaz"></div><div id="stair"></div></div>
@@ -172,6 +173,7 @@ async function pageSite(id) {
     <div id="st-stat" role="tabpanel" hidden>
     <div id="stdirs"></div>
     <section class="kpis" id="stkpis"></section>
+    <section class="card" id="strec" hidden></section>
     <div class="grid2">
       <section class="card"><h2>Turer per år</h2><div id="styears"></div></section>
       <section class="card"><h2 id="stmonthsh">Turer per måned</h2><div id="stmonths"></div></section>
@@ -194,13 +196,43 @@ async function pageSite(id) {
   const inYear = (f) => (!year || f.date.startsWith(year + '-')) && pick(f);
   const when = (f) => (f.ext ? (f.time || '') : f.start ? fmtClock(f.start) : '');
   const dateOf = (f) => (f.ext ? extDate(f.date) : fmtDate(f.date));
-  const rowsHtml = (list) => '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th></tr></thead><tbody>' + list.slice(0, shown).map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, dateOf(f) + (when(f) ? ' ' + esc(when(f)) : ''))}</td>
+  // Hvor mange andre som var i lufta herfra samtidig: turer samme dag der tida fra start til landing overlapper.
+  // Turer uten klokkeslett telles ikke (manuelle turer trenger ikke klokkeslett).
+  const together = (list) => {
+    const span = (f) => { const c = /^(\d{1,2})[:.](\d{2})/.exec(when(f)); if (!c) return null; const a = +c[1] * 60 + +c[2]; return [a, a + Math.max(1, (f.duration || 0) / 60)]; };
+    const byDay = new Map(), out = new Map();
+    for (const f of list) { const sp = span(f); if (!sp) continue; if (!byDay.has(f.date)) byDay.set(f.date, []); byDay.get(f.date).push([f, sp]); }
+    for (const day of byDay.values()) for (const [f, [a, b]] of day) out.set(f, day.filter(([g, [c, d]]) => g !== f && c < b && a < d).length);
+    return out;
+  };
+  const rowsHtml = (list) => { const tog = together(all); return '<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Type</th><th class="r">Tid</th><th class="r">km</th><th class="r">Maks høyde</th><th class="r" title="Andre i lufta herfra samtidig">Samtidig</th></tr></thead><tbody>' + list.slice(0, shown).map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, dateOf(f) + (when(f) ? ' ' + esc(when(f)) : ''))}</td>
       <td>${f.ext && pilotHrefOf(f) ? `<a href="${pilotHrefOf(f)}">${esc(pilotName(f))}</a>` : esc(pilotName(f))}${f.ext && f.club ? ` <span class="muted small">${esc(f.club)}</span>` : ''}</td><td>${f.category ? catBadge(f.category) : ''}${hikeBadge(f)} ${esc(f.stats?.score?.type || '')}</td><td class="r">${f.duration ? fmtDur(f.duration) : ''}</td>
-      <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="6" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>'
-    + (list.length > shown ? `<p class="pad2"><button class="btn sm" id="stmore">Vis alle ${num(list.length)}</button></p>` : '');
+      <td class="r">${flightKm(f) ? num(flightKm(f), 1) : ''}</td><td class="r">${f.stats?.maxAlt ? num(f.stats.maxAlt) + ' m' : ''}</td>
+      <td class="r">${tog.get(f) ? `<a href="#/dag/${esc(f.date)}/${encodeURIComponent(id)}" title="${esc(nOf(tog.get(f), 'annen', 'andre'))} i lufta herfra samtidig. Vis dagen">+${num(tog.get(f))}</a>` : ''}</td></tr>`).join('') + (list.length ? '' : '<tr><td colspan="7" class="muted">Ingen turer herfra ennå.</td></tr>') + '</tbody></table>'
+    + (list.length > shown ? `<p class="pad2"><button class="btn sm" id="stmore">Vis alle ${num(list.length)}</button></p>` : ''); };
   const drawRows = () => {
     $('#strows').innerHTML = rowsHtml(all.filter(inYear));
     const more = $('#stmore'); if (more) more.onclick = () => { shown = Infinity; drawRows(); };
+  };
+  // Rekordene herfra (js/siterecords.js): turene i Flylogg regnes ut her, og klubbturene kommer fra serveren for alle
+  // turene herfra (ikke bare de nyeste i lista). Klubbturene hentes på nytt når året endres.
+  let recCls = '', recClub = null, recReq = 0, stFlIds = [];
+  const loadRecords = () => {
+    const req = ++recReq;
+    recClub = null;
+    if (!stFlIds.length) { drawRecords(); return; }
+    Store.ext.siteRecords(stFlIds.slice(0, 20), year).then((r) => { if (req === recReq && $('#strec')) { recClub = r; drawRecords(); } })
+      .catch(() => { if (req === recReq && $('#strec')) { recClub = { records: [], failed: true }; drawRecords(); } });
+  };
+  const drawRecords = () => {
+    const box = $('#strec'); if (!box) return;
+    const local = filt === 'klubb' ? [] : l.filter(inYear);
+    const known = new Set(l.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
+    const club = filt === 'mine' ? [] : (recClub?.records || []).filter((r) => !known.has(r.trip));
+    const html = SiteRecords.card({ local, club, cls: recCls, loading: !!stFlIds.length && !recClub && filt !== 'mine', failed: !!recClub?.failed && filt !== 'mine',
+      older: filt === 'mine' ? 0 : recClub?.older || 0, who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf, clubDate: extDate });
+    box.hidden = !html; box.innerHTML = html;
+    $$('#strec [data-rc]').forEach((b) => b.onclick = () => { recCls = b.dataset.rc; drawRecords(); });
   };
   const longestOf = (list) => list.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
   const drawStat = () => {
@@ -234,6 +266,7 @@ async function pageSite(id) {
     const xs = $('#xsite'); if (xs) xs.hidden = filt === 'mine';
     $('#stmonths').innerHTML = Charts.bars(MONTHS.map((x, i) => ({ label: x, value: sel.filter((f) => +f.date.slice(5, 7) === i + 1).length })), { unit: 'turer', decimals: 0, name: year ? `Turer per måned i ${year}` : 'Turer per måned' });
     drawRows();
+    drawRecords();
   };
   drawStat();
   // Fanene Info og Statistikk. Fra Flysteder og søket åpnes Info (?fane=info), ellers Statistikk.
@@ -261,7 +294,7 @@ async function pageSite(id) {
     if (filt) sp.set('vis', filt); else sp.delete('vis');
     history.replaceState(history.state, '', path + (sp.toString() ? '?' + sp : ''));
   };
-  $('#styr').onchange = (e) => { year = /^\d{4}$/.test(e.target.value) ? e.target.value : ''; setQs(); shown = 100; drawStat(); showXs(); };
+  $('#styr').onchange = (e) => { year = /^\d{4}$/.test(e.target.value) ? e.target.value : ''; setQs(); shown = 100; loadRecords(); drawStat(); showXs(); };
   press($$('#stf button'), (x) => x.dataset.f === filt);
   $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; setQs(); shown = 100; drawStat(); });
   const map = L.map('stmap');
@@ -286,6 +319,9 @@ async function pageSite(id) {
   else ownFit();
   // Startretning og termikk fra klubbsporene, for startstedene hos kilden som er koblet til flystedet (js/extsite.js)
   const flIds = [...new Set([...Object.entries(flSiteMap()).filter(([, s]) => s === id).map(([k]) => k), ...(place?.starts || []).map((s) => s.startId)])];
+  // Rekordene fra klubbturene som personen ser (serveren avgjør: egne hentede, eller eierens med rettigheten i Konto)
+  stFlIds = flIds.map(String).filter((x) => /^\d{1,9}$/.test(x));
+  loadRecords();
   placeDirs(place, pageToken());
   // Teksten om stedet fra startstedsregisteret (src/sitetext.js): ingress og «Før du starter» øverst, resten nederst.
   // Har registeret lite tekst, kommer beskrivelsen fra startstedsdatabasen i tillegg.
@@ -329,6 +365,25 @@ async function pageSite(id) {
   if (!g) lookupRegions([id], { done: (n) => { if (n) pageSite(encodeURIComponent(id)); } });
 }
 
+// «Ny her?» øverst på Info: nivå og kategori, retningene, veien til start, farene, luftrommet og landingen, hver med
+// hopp til delen lenger ned. Bare det teksten har; uten noe av det står kortet ikke.
+function newHere(t, { launches, routes, park, glide, landing }) {
+  const chips = t.hero?.chips || [];
+  const lvl = chips.find((c) => /\bPP\s?[2-5]\b/.test(c)), cats = [...new Set(launches.flatMap((l) => (l.ok ? l.cats || [] : [])))];
+  const main = [...new Set(launches.flatMap((l) => (l.ok ? l.dirs.filter((_, i) => (l.q?.[i] || 'p') === 'p') : [])))];
+  const walk = routes.filter((r) => r.walkMin || r.km).sort((a, b) => (a.walkMin || 1e9) - (b.walkMin || 1e9))[0];
+  const rows = [];
+  if (lvl || cats.length) rows.push(['Hvem', [lvl && `Anbefalt nivå ${lvl}`, cats.length && cats.join('/')].filter(Boolean).join(' · '), 'ststart']);
+  if (main.length) rows.push(['Vind', `Best i ${main.map((d) => WIND_NO[d] || d).join(', ')}`, 'ststart']);
+  if (walk || park) rows.push(['Kom deg dit', [park && 'Parkering', walk && [walk.km != null && num(walk.km, 1) + ' km', walk.up != null && '↑ ' + num(walk.up) + ' m', walk.walkMin && 'ca. ' + walk.walkMin + ' min gange'].filter(Boolean).join(' · ')].filter(Boolean).join(', '), 'staccess']);
+  if (t.hazards?.length) rows.push(['Vær klar over', t.hazards.map((h) => h.title).filter(Boolean).slice(0, 3).join(' · ') + (t.hazards.length > 3 ? ` (+${t.hazards.length - 3})` : ''), 'sthaz']);
+  if (rows.length) rows.push(['Luftrom', 'Sjekk luftrommet og NOTAM før du flyr', 'stair']);
+  if (landing || glide) rows.push(['Landing', [landing, glide && 'glid ' + glide].filter(Boolean).join(' · '), 'ststart']);
+  if (rows.length < 2) return '';
+  return `<section class="card st-new" aria-labelledby="stnewh"><h2 id="stnewh">Ny her?</h2><p class="muted small">Det viktigste før første tur herfra.</p>
+    <dl class="st-new-l">${rows.map(([k, v, to]) => `<div><dt>${esc(k)}</dt><dd><button type="button" class="link" data-jump="${to}">${esc(v)}</button></dd></div>`).join('')}</dl></section>`;
+}
+
 // Teksten om et flysted fra startstedsregisteret. Bare tekst og tall kommer fra API-et, og alt settes inn med esc().
 // Siden er bygd i den rekkefølgen en pilot trenger: toppen med nøkkelfakta, «Nå», «Før du starter» og luftrommet,
 // kartet, start og landing, adkomsten med gangrutene, og bildene. Teksten redigeres i registeret, men siden lenker
@@ -363,6 +418,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   const parts = [['stnow', 'Nå'], ['stfit', 'Kan det passe'], ['sthaz', 'Før du starter'], ['stmapcard', 'Kart'], ['ststart', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder']];
   const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#stnew')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
   // Før du starter: farene med hele teksten, ved siden av luftrommet
@@ -403,6 +459,8 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (ph.length) $('#stphotos').innerHTML = `<section class="card"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
     <div class="st-photos">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
+  // «Ny her?»: det viktigste for en som ikke har vært her før, på ett sted øverst, med hopp til delene under
+  $('#stnew').innerHTML = newHere(t, { launches, routes, park: park || pt.parking?.length, glide: t.landing?.glide, landing: pt.landings?.[0]?.name });
   const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
   $('#stmeta').textContent = `${when ? 'Beskrivelsen er ' + when + '. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
   jump(); setTimeout(jump, 2500);

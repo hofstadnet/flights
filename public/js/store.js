@@ -304,6 +304,7 @@
       statsTodo: (v, limit) => call('GET', `/ext/track-stats/todo?v=${v}&limit=${limit}`), statsCount: (v) => call('GET', `/ext/track-stats/count?v=${v}`),
       putStats: (v, stats) => call('PUT', '/ext/track-stats', { v, stats }),
       devStats: (from, to) => call('GET', '/ext/track-stats/flights?' + new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })),
+      siteRecords: (startIds, year = '') => call('GET', '/ext/track-stats/records?start=' + startIds.join(',') + (/^\d{4}$/.test(year) ? '&ar=' + year : '')),
       // Klubbturer på samme rute (ruta fra Routes.encode i js/routes.js), de likeste først
       routeFlights: (r) => call('GET', '/ext/track-stats/route?r=' + encodeURIComponent(r)),
       siteTrackStats: (startIds, year = '') => call('GET', '/ext/track-stats/site?start=' + startIds.join(',') + (/^\d{4}$/.test(year) ? '&ar=' + year : '')),
@@ -325,6 +326,10 @@
     ask: (q) => call('POST', '/ask', { q }),
     // Startretningene per sted i registeret (GET /sitetext/sectors): [{ id, sectors: [{ from, to, quality }] }]
     siteSectors: () => call('GET', '/sitetext/sectors'),
+    // Sammendraget av teksten per sted (retninger, kategorier, nivå, farer, gangrute) til filtrene på Flysteder
+    siteSummaries: () => call('GET', '/sitetext/list'),
+    // «Kan det passe nå?» for mange flysteder fra varselet Været har lagret (GET /sitewx/now): { sites: { id: { now, state, from, to } } }
+    sitesNow: (ids) => call('GET', '/sitewx/now?sites=' + ids.map(encodeURIComponent).join(',')),
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), box: (b, z) => call('GET', `/flsites?bbox=${b.map((v) => v.toFixed(3)).join(',')}&z=${z}`), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),
