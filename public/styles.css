@@ -339,7 +339,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .me .fine { color: var(--soft); }
 .avatar { background: linear-gradient(135deg, var(--ice), var(--blue)); color: #fff; font-size: 13px; }
 .reset { color: var(--soft); font-size: 12px; padding-left: 10px; }
-main { padding: 32px 40px 80px; max-width: 1480px; }
+main { padding: 32px 40px 80px; max-width: var(--hn-max, 1480px); }
 /* Innstillinger › Konto: tema, design, Logg ut og personvern */
 .acct-look { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0 4px; }
 .acct-look > div { display: flex; align-items: center; gap: 8px; }

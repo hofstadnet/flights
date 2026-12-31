@@ -980,6 +980,19 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 Statistikken har ingen egen side. Den er fordelt på Oversikt, Turer og Utvikling (en fane på Oversikt), så hver side er kort og ingenting vises to steder.
 Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 
+Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
+[docs/like-funksjoner.md i account](https://github.com/hofstadnet/account/blob/main/docs/like-funksjoner.md)):
+
+- **Hvem sine turer** er alltid knappene Alle, Klubb, Mine i den rekkefølgen (`scopeSeg` i `js/app/common.js`), i adressen
+  som `?vis=`. Klubb vises for eieren og den med `clubflights`. Standard er Alle på sider om steder, kart og rekorder, og
+  Mine på sider om egen logg (Utvikling).
+- **Periode** som knapper er korte («14 d», «30 d»), i en liste hele ord («Siste 30 dager», «Alle år»). Valget står i
+  adressen eller i `prefs`, så det er det samme når du kommer tilbake (også periode og sortering i lista over delte turer
+  på Klubb, `prefs.clubList`).
+- **Brødsmuler** over overskriften har › mellom leddene.
+- **Vind** står i m/s overalt (også vinden anslått fra sirklene og modellvinden time for time), fart over bakken i km/t.
+- Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
+
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur
   over 10, 25, 50, 100 og 200 km XC, antall startsteder (5 til 100) og turer i hver måned av ett år. De regnes ut i
@@ -1119,8 +1132,8 @@ det vurderes på nytt mot beslutning 0004.
   registeret kommer retningene fra teksten om stedet (`GET /api/sitetext/sectors`, `launchSectors` i
   `src/launchsectors.js`, samme som Flyvær i Været får), for de andre fra startstedsdatabasen (`dirs` i svaret over).
   Steder uten kjent retning får ingen vifte.
-- Turene er de du kan se («Mine turer», eller «Alle turer»: også de andre har delt med klubben eller alle), samlet per
-  startsted med antall. For eieren er «Alle turer» standard og tar også med de hentede klubbturene, som antall per
+- Turene er de du kan se («Mine», eller «Alle»: også de andre har delt med klubben eller alle), samlet per
+  startsted med antall. For eieren er «Alle» standard og tar også med de hentede klubbturene, som antall per
   startsted (`POST /api/ext/site-stats` med året og tur-ID-ene hos kilden for turene som alt er i Flylogg, så ingen tur
   telles to ganger), uten spor. Klubbturene legges på det kjente flystedet innen 400 m. Trykk på et sted viser
   fordelingen (dine, delte, klubbturer) under kartet og i kortet. En tur som er lastet opp i Flylogg uten tur-ID-en fra kilden, kan
