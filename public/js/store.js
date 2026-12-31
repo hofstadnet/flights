@@ -378,6 +378,8 @@
     forecast: (lat, lon, date, hour) => call('GET', '/forecast?' + new URLSearchParams({ lat: (+lat).toFixed(2), lon: (+lon).toFixed(2), date, hour })),
     // Målt temperaturfall og skybase fra værstasjonene rundt et punkt (src/stations.js); at er et tidspunkt i ms, eller nå
     stations: (lat, lon, at) => call('GET', '/stations?' + new URLSearchParams({ lat: (+lat).toFixed(3), lon: (+lon).toFixed(3), ...(at ? { at: new Date(at).toISOString() } : {}) })),
+    // Målt ved værstasjonene fra tre timer før avgang til timen etter landing (src/tripwx.js); from og to i ms, ele i moh
+    tripWx: (lat, lon, from, to, ele) => call('GET', '/tripwx?' + new URLSearchParams({ lat: (+lat).toFixed(3), lon: (+lon).toFixed(3), from: new Date(from).toISOString(), to: new Date(to).toISOString(), ...(Number.isFinite(ele) ? { ele: String(Math.round(ele)) } : {}) })),
     wings: () => kv.wings || [],
     saveWings: (w) => LS.set('wings', w),
     async flush() { await Promise.allSettled([...pending]); },

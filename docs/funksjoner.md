@@ -1396,6 +1396,21 @@ Beslutning 0026. Koden er i `src/stations.js`.
 - Prøven mot Kråbøl 2024–2026 (58 dager): målt skybase traff beste høyde innen 300 m på 30–33 dager, varselet på 21.
   Temperaturfallet sa lite. Detaljene står i beslutningsnotatet.
 
+## Været før og under turen
+
+Koden er i `src/tripwx.js` (serveren) og `public/js/tripwx.js` (radene og oppsummeringen).
+
+- `GET /api/tripwx?lat=&lon=&from=&to=[&ele=]` (innloggede) spør værtjenesten over bindingen (RPC `stationsNear` og
+  `hours`) om timeverdiene ved stasjonene innen 20 km fra avgangen, fra timen tre timer før avgang (`from`) til timen
+  etter landing (`to`, høyst 12 timer etter `from`). Bare posisjon, tidsrom og høyden på startstedet sendes, aldri hvem
+  som spør eller hvilken tur det er. Svaret har høyst tre stasjoner med målinger, nærmest først, og en stasjon på høyde
+  med startstedet (innen 300 m, `level`) når en slik har målinger. Uten værtjenesten `{ stations: [], down: true }`.
+- Tursiden viser «Målt før og under turen» øverst under «Vind og vær»: en kort oppsummering for den nærmeste
+  stasjonen (vind og kast ved avgang, timene før, om vinden økte, avtok eller dreide, høyeste vind og kast under turen),
+  og en tabell per stasjon med middelvind, kast, retning og temperatur time for time. Timene i lufta er uthevet.
+- Turer uten spor eller klokkeslett spør ikke, og uten målinger vises ingenting: det er ingen beskjed om at noe mangler.
+- Varselet som forelå (`Varslet kvelden før`), modellværet og målt skybase står under, som før.
+
 ## Oppgaver for lokal flying
 
 - `#/oppgaver` (under «Meg» i menyen) har oppgaver som i en konkurranse: avgang, start (SSS), vendepunkter og mål,
@@ -1629,6 +1644,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/weather.js` | Modellvær til turene fra værtjenesten: dagene til køen der, flyttingen og `GET /api/wx` (beslutning 0021 og 0025). |
 | `src/forecast.js` | Værvarsel per rute og dag fra i dag til seks døgn fram, termikktopp fra soundingen, det som var varslet, og jobben «forecast» (beslutning 0023). |
 | `src/stations.js` | Målt skybase og temperaturfall fra værstasjonene, fra værtjenesten (`GET /api/stations`, beslutning 0026). |
+| `src/tripwx.js` | Vinden ved værstasjonene før og under en tur, timeverdiene fra værtjenesten (`GET /api/tripwx`). |
 | `src/trackstats.js` | Analysen av klubbsporene på serveren, den faste jobben «trackstats» hvert minutt (beslutning 0027). |
 | `src/ownstats.js` | Omregningen av egne turer når analysen endres, den faste jobben «ownstats» hvert minutt (beslutning 0043). |
 | `src/browserglobals.js` | Lar Workeren bruke analysekoden fra `public/js/` (window og XML med xmldom). |

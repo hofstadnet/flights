@@ -227,6 +227,7 @@ async function pageFlight(id) {
         <div class="scroll"><table class="tbl small"><thead><tr><th>Termikk</th><th>Tid</th><th class="r">Høyde</th><th class="r">Vind</th><th>Fra</th></tr></thead><tbody>
           ${an.thermals.filter((t) => t.wind).map((t) => `<tr data-t="${A + t.s}"><td>nr. ${t.no}</td><td>${fmtClock(t.startT)}</td><td class="r">${num((t.startAlt + t.endAlt) / 2)} m</td><td class="r">${num(t.wind.speed * 3.6)} km/t</td><td><span class="arrow-dir" style="transform:rotate(${t.wind.from + 180}deg)">↑</span> ${compass(t.wind.from)}</td></tr>`).join('')}
         </tbody></table></div>
+        <div id="wxtrip" class="wxday"></div>
         <div id="wxday" class="wxday"></div>
         <div id="wx"><button class="btn sm" id="wxbtn">Hent modellvarsel for turen</button>
           <p class="muted small">Henter timesvind fra værmodellen ved startstedet for dagen, i flere høyder, så du kan sammenligne med det du målte.</p></div>
@@ -451,6 +452,7 @@ async function pageFlight(id) {
     } catch { toast('Kunne ikke hente stedsnavn'); }
   };
   $('#wxbtn').onclick = () => loadWeather(an, f);
+  showTripWx(an);
   showWxDay(an, f);
   showCeilingExits(an);
   const refreshComps = () => {
@@ -763,6 +765,50 @@ async function showWxDay(an, f) {
     <div id="fcday"></div><div id="stday"></div>`;
   showFcDay(an, f, h0);
   showStDay(an);
+}
+
+// Målt før og under turen (src/tripwx.js, timeverdiene fra værtjenesten): vinden ved de nærmeste stasjonene fra tre
+// timer før avgang til timen etter landing, med en kort oppsummering for den nærmeste. Uten målinger vises ingenting.
+async function showTripWx(an) {
+  const to = an.takeoff, ld = an.landing;
+  if (!to?.t || !ld?.t || to.t < Date.UTC(2016, 3, 1) || !Number.isFinite(to.lat) || !window.TripWx) return;
+  let r;
+  try { r = await Store.tripWx(to.lat, to.lon, to.t, ld.t, to.alt); } catch { return; }
+  const box = $('#wxtrip');
+  if (!box || !box.isConnected || !r?.stations?.length) return;
+  box.innerHTML = tripWxHtml(r.stations, to.t, ld.t);
+}
+
+const WHEN_LABEL = { avgang: 'avgang', landing: 'landing' };
+function tripWxHtml(stations, takeoff, landing) {
+  const ms = (x) => (x == null ? '–' : num(x, 1));
+  const arrow = (d) => (d == null ? '' : `<svg class="tw-dir" viewBox="-6 -6 12 12" aria-hidden="true"><path d="M0 -5 L3.5 4 L0 2 L-3.5 4 Z" transform="rotate(${Math.round(d + 180)})"/></svg>`);
+  const sumText = (st) => {
+    const s = TripWx.summary(st, takeoff, landing);
+    if (!s) return '';
+    const w = (h) => `${num(h.w, 1)} m/s${h.d != null ? ' fra ' + TripWx.compass(h.d) : ''}`;
+    const parts = [`Ved avgang: <b>${w(s.at)}</b>${s.at.g != null ? `, kast ${num(s.at.g, 1)} m/s` : ''}.`];
+    if (s.before) {
+      const hrs = Math.round((takeoff - s.before.ms) / 3600e3);
+      parts.push(`${hrs > 1 ? `${hrs} timer` : 'En time'} før: ${w(s.before)}.`);
+      const tr = s.trend === 'økte' ? 'Vinden økte' : s.trend === 'avtok' ? 'Vinden avtok' : 'Vinden holdt seg jevn';
+      parts.push(`${tr}${s.turned ? ` og dreide fra ${s.turned[0]} til ${s.turned[1]}` : ''} fram mot avgang.`);
+    }
+    if (s.maxW != null) parts.push(`Under turen: inntil ${num(s.maxW, 1)} m/s${s.maxG != null ? `, kast inntil ${num(s.maxG, 1)} m/s` : ''}.`);
+    if (s.spread != null) parts.push(`Kastene var ${num(s.spread, 1)} m/s over middelvinden ved avgang.`);
+    return `<p class="small tw-sum">${parts.join(' ')}</p>`;
+  };
+  const table = (st) => `<div class="scroll"><table class="tbl small tw-tbl"><thead><tr><th>Kl.</th><th class="r">Vind</th><th class="r">Kast</th><th>Fra</th><th class="r">Temp.</th></tr></thead><tbody>
+    ${TripWx.rows(st, takeoff, landing).map((h) => `<tr class="tw-${h.when === 'før' || h.when === 'etter' ? 'out' : 'fly'}"><td>${esc(fmtClock(h.ms))}${WHEN_LABEL[h.when] ? ` <span class="tw-tag">${WHEN_LABEL[h.when]}</span>` : ''}</td>
+      <td class="r">${ms(h.w)}</td><td class="r">${ms(h.g)}</td><td>${arrow(h.d)} ${h.d == null ? '–' : TripWx.compass(h.d)}</td><td class="r">${h.temp == null ? '–' : num(h.temp, 1) + '°'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  const head = (st) => `${wxStationLink(st, esc(st.name))} <span class="muted">(${num(st.masl)} moh, ${num(st.km, 0)} km unna${st.level ? ', på høyde med startstedet' : ''})</span>`;
+  const credits = [...new Map(stations.filter((s) => s.credit).map((s) => [s.credit, s])).values()]
+    .map((s) => (s.credit_url ? `<a href="${esc(s.credit_url)}" target="_blank" rel="noopener">${esc(s.credit)}</a>` : esc(s.credit))).join(', ');
+  return `<h3 class="small">Målt før og under turen</h3>
+    ${sumText(stations[0])}
+    ${stations.map((st, i) => `<details class="tw-st"${i === 0 ? ' open' : ''}><summary>${head(st)}</summary>${table(st)}</details>`).join('')}
+    <p class="muted small">Timeverdier fra værstasjonene, hentet og lagret av værtjenesten: middelvind og høyeste kast i timen, fra tre timer før avgang til timen etter landing. Stasjonene står ikke alltid der du startet, så vinden på startstedet kan ha vært en annen.${credits ? ` Data: ${credits}.` : ''}</p>`;
 }
 
 // Målt ved værstasjonene rundt avgangen (src/stations.js, fra værtjenesten): skybasen fra duggpunktet i dalen og
