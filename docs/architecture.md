@@ -106,7 +106,8 @@ Skjemaet lages av Workeren selv når koden er endret. Steg som skal kjøres én 
 ## Faste jobber
 
 Tidene står i `triggers` i `wrangler.jsonc`, og rekkefølgen i `scheduled` i `src/worker.js`. Jobbene går én om gangen, så de
-ikke belaster databasen samtidig, og utfallet vises på Status.
+ikke belaster databasen samtidig, og utfallet vises på Status. Siste kjøring ligger i `app_kv` under `job:<id>`, med
+jobbens korte svar i `info` når den ikke gjorde noe (for eksempel «allerede sendt i dag» eller «venter: …»).
 
 | Når | Hva |
 |---|---|

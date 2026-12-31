@@ -123,7 +123,9 @@ export async function runJob(db, id, run, { deadline = deadlineOf(id), now = Dat
   } catch (e) { error = String((e && e.message) || e).slice(0, 160); logError(`Fast jobb «${id}» feilet`, { 'event.name': 'job.failed', 'job.name': id, 'error.type': e?.name }); }
   finally { clearTimeout(timer); }
   if (info === SKIP) return SKIP;
-  const done = { at, ms: now() - at, error, info: id === 'backup' ? info || null : null };
+  // Svaret fra jobben når det er en kort tekst («venter: …», «allerede sendt i dag»), så det synes hvorfor en jobb ikke gjorde
+  // noe. 31.12.2026 hadde sammendraget til værtjenesten ikke blitt sendt siden 29.12. uten at noe viste hvorfor.
+  const done = { at, ms: now() - at, error, info: id === 'backup' ? info || null : typeof info === 'string' ? info.slice(0, 160) : null };
   try {
     const before = await db.prepare('SELECT value FROM app_kv WHERE key = ?').bind(key).first();
     const ok = error ? (before ? JSON.parse(before.value).ok : null) : at;
