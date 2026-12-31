@@ -104,3 +104,16 @@ test('id-ene holder mønsteret også med rare id-er', () => {
   const r = reminders([wing({ id: 'W_ÆØÅ:1/2'.repeat(5), lastCheck: '2020-01-01' })], [], () => [], '2027-01-01');
   assert.match(r[0].id, /^[a-z0-9][a-z0-9-]{0,39}$/);
 });
+
+test('ugyldige datoer og intervaller hoppes over i stedet for å feile', () => {
+  assert.equal(addMonths('x', 6), null);
+  assert.equal(addMonths('2026-13-45', 6), null);
+  assert.equal(addMonths('2026-01-10', 1e7), '2028-01-10', 'urimelig intervall gir standarden');
+  assert.equal(wingStatus(wing({ lastCheck: 'x' }), [], '2027-01-01'), null);
+  assert.equal(wingStatus(wing({ checkMonths: 1e7 }), [], '2027-01-01').dueDate, '2028-01-10');
+  assert.equal(gearStatus({ id: 'g1', type: 'reserve', name: 'R', packed: 'x' }, '2027-01-01'), null);
+  assert.equal(gearStatus({ id: 'g1', type: 'reserve', name: 'R', packed: '2026-01-01', months: -5 }, '2026-09-01').dueDate, '2026-07-01');
+  assert.equal(usageSince([{ date: '2026-02-01', duration: 'abc', starts: -3 }], '2026-01-01').sec, 0);
+  const r = reminders([wing({ lastCheck: '9999-99-99' }), { id: 'w2', active: true, lastCheck: 7 }], [{ id: 'g1', packed: {} }, null], () => [], '2027-01-01');
+  assert.deepEqual(r, []);
+});
