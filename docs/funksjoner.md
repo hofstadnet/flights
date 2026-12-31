@@ -631,6 +631,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Analysene brukes til: flytid der kilden mangler den (`SEC_SQL` i `src/quality.js`, i summene, turlistene og
   flystedene, og `durationFrom: 'spor'` i `GET /api/ext/flights`), kvalitetsflagg når kilden og sporet er uenige, avgangen
   som posisjon for været og for startsteder uten koordinater (`/api/ext/sites/estimate`, før første punkt i sporet), og
+  rekordene per startsted (`/api/ext/track-stats/records`, se Flysteder), og
   startretning, vind, flytid og termikk per startsted (`GET /api/ext/track-stats/site?start=<id,…>&ar=<år>`, høyst 20 startsteder
   og de siste 2000 sporene, `ar` valgfritt, uten skjulte piloter og kopier). Flystedsiden viser kortet «Fra klubbsporene»
   (`js/extsite.js`) på fanen Statistikk for startstedene hos kilden som er koblet til flystedet: tallene på én linje,
@@ -1131,6 +1132,34 @@ det vurderes på nytt mot beslutning 0004.
   og turlista følger valget; «Turer per år» viser alle år (høyst de siste 15) for valget av hvem. «Klubb» vises bare
   når det finnes klubbturer, og kortet med klubbsporene er skjult under «Mine». Valget står i adressen
   (`?fane=statistikk&vis=mine&ar=2025`). Info viser alltid alle turer og alle år.
+- «Rekorder herfra» under tallene på Statistikk (`public/js/siterecords.js`): de beste turene herfra i hver kategori,
+  per klasse (Paraglider, Tandem, Speed, Hang, Paramotor …, paraglider først): lengste flytid (bare turer med én start),
+  fri distanse (den lengste av ruten fra sporet og distansen hos kilden), flat trekant, FAI-trekant, firkant, høyeste,
+  høyest over start og mest høydevinning. Hver boks har den beste med lenke til turen og piloten, og «Topp 5». Følger
+  valget av hvem og år. Turene i Flylogg regnes ut fra analysen (`stats.score.kms`, `STATS_VERSION` 11), og klubbturene
+  kommer fra `GET /api/ext/track-stats/records?start=<id,…>&ar=<år>` (`src/extstats.js`): de fem beste per klasse og
+  kategori for alle klubbturene herfra, også de uten spor, ikke bare de 5 000 nyeste i lista. Svaret har `older`:
+  klubbspor som ikke er analysert med versjon 3 ennå. For dem brukes den beste typen fra den gamle analysen, og kortet
+  sier at firkanten og noen trekanter mangler til de er regnet om.
+- Firkanten (`quadOf` i `public/js/analysis.js`): lukket rute med fire vendepunkter, lukket som trekantene (høyst 20 %
+  åpen), hver side minst 15 % av omkretsen og hvert hjørne et ekte hjørne (omvei minst 5 %). Den teller bare når den er
+  lengre enn den beste flate trekanten. Ikke med i poengreglene (XContest og Leonardo har den ikke).
+- «Samtidig» i «Alle turer herfra»: hvor mange andre som var i lufta herfra samme dag med overlappende tid fra start til
+  landing, med lenke til dagen. Turer uten klokkeslett telles ikke.
+- «Ny her?» øverst på Info, under ingressen (`newHere` i `public/js/app/search.js`): det viktigste for en som ikke har
+  vært på stedet før, fra teksten i registeret: anbefalt nivå og kategori, hovedretningene, veien til start (parkering og
+  raskeste gangrute), farene, en påminnelse om luftrom og NOTAM, og landingen med glidet. Hver linje hopper ned til delen.
+  Kortet står bare når teksten har minst to av dem.
+- Filtrene på Flysteder, som på flystedssiden: vindretning (flere kan velges), kategori (PG, SPG, PPG, hang, vinsj) og
+  nivå («PP3 og lavere»), med «Nullstill filtre». Under navnet i lista står hovedretningene (sterke) og de mulige
+  (dempet), nivået, gangtiden og antall farer. Sammendraget kommer fra `GET /api/sitetext/list` (`siteSummaryOf` i
+  `src/sitetext.js`, bare retninger, kategorier, nivå, antall farer og gangruten). Egne steder har retningene fra appen de
+  kom fra. Steder uten opplysningen er borte mens filteret er på, og det står over lista.
+- «Bare steder som kan passe nå» på Flysteder: svaret fra Været for stedene i registeret (`GET /api/sitewx/now?sites=`,
+  RPC `WxApi.takeoffsNow`, høyst 100), samme regel som «Kan det passe nå?» på stedssiden, men bare fra varselet Været har
+  lagret (høyst seks timer gammelt), så lista aldri henter varsler. Hentes første gang filteret slås på, og merket
+  («Kan passe nå», «Usikkert nå», «Passer ikke nå», «Ikke flytid nå») står da under navnet. Steder uten lagret varsel er
+  borte mens filteret er på.
 - Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk

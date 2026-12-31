@@ -1,7 +1,7 @@
 // Teksten om flystedene fra startstedsregisteret (src/sitetext.js). Oppdiktede steder og adresser på example.invalid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoutes, parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, PER_RUN } from '../../src/sitetext.js';
+import { parseRoutes, parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, siteSummaryOf, PER_RUN } from '../../src/sitetext.js';
 
 const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], categories: ['PG'], text: 'Fra toppen.', lat: 61.10012, lon: 10.10034 }, { directions: ['N'], categories: null, text: 'Ikke egnet.' }],
   landings: [{ name: 'Jordet', lat: 61.09, lon: 10.12, primary: true }], parking: [{ name: 'Parkering', lat: 61.091, lon: 10.121 }],
@@ -151,4 +151,19 @@ test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () =
   const none = await (await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=zz'), { json, err })).json();
   assert.equal(none.text, null);
   assert.equal(await siteTextRoutes('/sitetext/img/../x.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err }), null);
+});
+
+test('sammendraget til filtrene: retninger med vurdering, kategorier, nivå, farer og korteste gangrute', () => {
+  const t = {
+    hero: { area: 'Prøvekommune', chips: ['475 moh', '396 m ned', 'PP2', 'PG', 'Sommer og høst'] },
+    hazards: [{ title: 'Kabel' }, { title: 'Luftrom' }],
+    points: { launches: [
+      { dirs: ['S', 'SE'], q: 'pm', cats: ['PG', 'SPG'], ok: true },
+      { dirs: ['SE'], q: 'p', cats: [], ok: true },
+      { dirs: ['N'], q: 'n', cats: [], ok: false },
+    ] },
+    routes: [{ km: 3.7, up: 440, walkMin: 60 }, { km: 2.1, up: 300, walkMin: 40 }],
+  };
+  assert.deepEqual(siteSummaryOf(t), { dirs: { S: 'p', SE: 'p' }, cats: ['PG', 'SPG'], level: 'PP2', area: 'Prøvekommune', hazards: 2, walk: { min: 40, km: 2.1, up: 300 } });
+  assert.deepEqual(siteSummaryOf({}), { dirs: {}, cats: [], level: null, area: null, hazards: 0, walk: null });
 });

@@ -78,6 +78,13 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await expect(page.locator('#stlegend')).toContainText('Gangrute 2');
   await expect(page.locator('#ststart')).toContainText('2 km, 400 m ned');
   await expect(page.locator('#staccess .st-drive a')).toHaveAttribute('href', /destination=61\.3,10\.5$/);
+  // «Ny her?» øverst: vinden, veien til start (raskeste gangrute), farene, luftrommet og landingen, med hopp ned
+  const nh = page.locator('#stnew .st-new');
+  await expect(nh.locator('dt')).toHaveText(['Vind', 'Kom deg dit', 'Vær klar over', 'Luftrom', 'Landing']);
+  await expect(nh).toContainText('Best i S');
+  await expect(nh).toContainText('Parkering, 3,0 km · ↑ 409 m · ca. 45 min gange');
+  await expect(nh).toContainText('Kabel');
+  await expect(nh.locator('[data-jump="staccess"]')).toHaveCount(1);
   await expect(page.locator('#stjump [data-jump]')).toHaveText(['Før du starter', 'Kart', 'Start og landing', 'Adkomst']);
   const order = await page.evaluate(() => ['sthaz', 'stmapcard', 'ststart', 'staccess'].map((id) => document.getElementById(id).getBoundingClientRect().top));
   expect(order[0]).toBeLessThan(order[1]);
@@ -95,4 +102,51 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await page.locator('#stflowngo').click();
   await expect(page.locator('#xsmap .xs-maplabel')).toHaveText(['1', '2']);
   await expect(page.locator('#stjump')).toBeHidden();
+});
+
+test('Flysteder kan filtreres på vindretning, kategori og nivå, med retningene og nivået i lista', async ({ page }) => {
+  await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route(/\/api\/sitetext\/list/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sites: {
+    sorheia: { dirs: { S: 'p', SW: 'm' }, cats: ['PG'], level: 'PP2', area: null, hazards: 1, walk: { min: 30, km: 1.2, up: 200 } },
+    nordheia: { dirs: { N: 'p' }, cats: ['PG', 'SPG'], level: 'PP4', area: null, hazards: 0, walk: null },
+  } }) }));
+  await page.goto('/');
+  await page.waitForFunction(() => window.Store);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await page.waitForFunction(() => window.Store?.me);
+  await page.evaluate(() => {
+    Store.LS.set('sites', [...Store.LS.get('sites', []),
+      { site: 'sorheia', siteName: 'Sørheia', lat: 61.4, lon: 10.6, ele: 500, kind: 'launch', main: true },
+      { site: 'nordheia', siteName: 'Nordheia', lat: 61.45, lon: 10.65, ele: 700, kind: 'launch', main: true }]);
+  });
+  await page.route(/\/api\/sitewx\/now/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sites: {
+    sorheia: { now: 'yes', state: 'yes', from: null, to: null }, nordheia: { now: 'dark', state: 'no', from: null, to: null } } }) }));
+  await page.goto('/#/flysteder');
+  const row = (n) => page.locator('#srows tbody tr', { hasText: n });
+  await expect(row('Sørheia').locator('.site-facts')).toContainText('PP2');
+  await expect(row('Sørheia').locator('.site-facts')).toContainText('30 min gange');
+  await expect(row('Sørheia').locator('.site-dirs b')).toHaveText(['S']);
+  await page.locator('#sdir [data-dir="N"]').click();
+  await expect(row('Nordheia')).toHaveCount(1);
+  await expect(row('Sørheia')).toHaveCount(0);
+  await expect(page.locator('#sfilnote')).toContainText('1 flysted passer');
+  await page.locator('#sdir [data-dir="SW"]').click();
+  await expect(row('Sørheia')).toHaveCount(1);
+  await page.locator('#slvl').selectOption('PP3');
+  await expect(row('Nordheia')).toHaveCount(0);
+  await expect(row('Sørheia')).toHaveCount(1);
+  await page.locator('#sreset').click();
+  await page.locator('#scat').selectOption('SPG');
+  await expect(row('Nordheia')).toHaveCount(1);
+  await expect(row('Sørheia')).toHaveCount(0);
+  await page.locator('#sreset').click();
+  await expect(row('Sørheia')).toHaveCount(1);
+  await expect(page.locator('#sfilnote')).toBeHidden();
+  // «Bare steder som kan passe nå»: svaret fra Været for stedene i registeret, med merket i lista
+  await page.locator('#snow').check();
+  await expect(row('Nordheia')).toHaveCount(0);
+  await expect(row('Sørheia').locator('.fit-chip')).toHaveText('Kan passe nå');
+  await page.locator('#sreset').click();
+  await expect(row('Nordheia').locator('.fit-chip')).toHaveText('Ikke flytid nå');
+  await expect(page.locator('#snow')).not.toBeChecked();
 });

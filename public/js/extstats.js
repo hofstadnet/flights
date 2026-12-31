@@ -5,7 +5,8 @@
 (function () {
   'use strict';
   // 2: farten gjennom lufta per glid (ga), til anslaget av trimfart og fart med speed per vinge
-  const V = 2, BATCH = 20, TODO = 60;
+  // 3: lengden på hver type rute i xc.all (fri, flat trekant, FAI-trekant, firkant), til rekordene per startsted
+  const V = 3, BATCH = 20, TODO = 60;
   const fix = (x, d = 0) => (Number.isFinite(x) ? +(+x).toFixed(d) : null);
   const pos = (p) => (p ? [fix(p.lat, 5), fix(p.lon, 5), fix(p.alt)] : null);
 
@@ -25,7 +26,8 @@
       nTh: th.length, avgClimb: fix(an.avgThermalClimb, 2),
       // Termikk med minst 30 m vinning: [lat, lon, snitt m/s, vinning m, topp m]
       th: th.filter((t) => t.gain >= 30).slice(0, 60).map((t) => [fix(t.lat, 5), fix(t.lon, 5), fix(t.avg, 2), fix(t.gain), fix(t.endAlt)]),
-      xc: best ? { type: best.type, km: fix(best.km, 2), p: fix(best.points, 1), leo: fix(an.score.rules?.leonardo?.best?.points, 1) } : null,
+      xc: best ? { type: best.type, km: fix(best.km, 2), p: fix(best.points, 1), leo: fix(an.score.rules?.leonardo?.best?.points, 1),
+        all: Object.fromEntries([...(an.score.all || []), ...(an.score.quad ? [an.score.quad] : [])].map((x) => [x.key, fix(x.km, 2)])) } : null,
       wind: an.wind ? { from: fix(an.wind.from), speed: fix(an.wind.speed, 1) } : null,
       time: !!an.hasTime,
       // Glid med fart gjennom lufta: [km/t, sekunder, synk m/s], høyst 60, bare når vinden er målt i termikken

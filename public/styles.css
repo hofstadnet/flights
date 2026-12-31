@@ -1653,6 +1653,42 @@ details.hn-fold { overflow-x: auto; }
 /* Andelen av turene på vingesiden (statistikken og landene) */
 meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 
+/* Rekorder herfra på Statistikk (js/siterecords.js): samme blå glød og lime tall som rekordene ellers */
+#strec .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+#strec .card-head h2 { margin: 0; }
+.srec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+@media (max-width: 560px) { .srec-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .srec { padding: 10px 11px; } .srec-v { font-size: 20px; } .srec .kpi-s { font-size: 12px; } }
+.srec { border-radius: 10px; padding: 12px 14px; background: radial-gradient(120% 140% at 100% 0%, var(--rec-a) 0%, var(--rec-b) 55%, var(--rec-c) 100%); color: var(--rec-text); box-shadow: var(--shadow); }
+.srec .kpi-l, .srec .kpi-s { color: var(--rec-text); }
+.srec .kpi-s a, .srec-more a { color: #CFE0EA; }
+.srec-v { font-family: var(--display); font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.srec-v a { color: var(--lime); text-decoration: none; }
+.srec-v a:hover { text-decoration: underline; }
+.srec-more { margin-top: 6px; font-size: var(--fs-sm); }
+.srec-more summary { cursor: pointer; color: #CFE0EA; }
+.srec-more ol { margin: 6px 0 0; padding-left: 20px; }
+.srec-more li { margin: 2px 0; }
+.srec-how { margin-top: 10px; }
+.srec-how summary { cursor: pointer; }
+
+/* Filtrene på Flysteder (vindretning, kategori, nivå) og linja med retninger, nivå, gangtid og farer under navnet */
+.site-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.site-filter select { max-width: 100%; }
+.site-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: var(--fs-sm); }
+.site-dirs b { color: var(--ink); font-weight: 700; }
+
+/* «Ny her?» øverst på Info på flystedsiden */
+.st-new h2 { margin-bottom: 2px; }
+.st-new-l { display: grid; gap: 6px; margin: 10px 0 0; }
+.st-new-l > div { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; align-items: baseline; }
+.st-new-l dt { color: var(--soft); font-size: var(--fs-sm); }
+.st-new-l dd { margin: 0; }
+.st-new-l .link { text-align: left; padding: 0; }
+@media (max-width: 560px) { .st-new-l > div { grid-template-columns: 1fr; gap: 0; } }
+.site-now { display: inline-flex; align-items: center; gap: 6px; }
+.fit-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--soft); }
+.fit-chip.fit-yes { background: var(--fit-yes); border-color: var(--fit-yes); color: var(--fit-yes-t); }
+.fit-chip.fit-maybe { background: var(--fit-maybe); border-color: var(--fit-maybe); color: var(--fit-maybe-t); }
 /* Tårn og AFIS (#/tarn) og «Ring før du flyr» på stedssiden (js/app/towers.js) */
 .tw-h { margin: 22px 0 10px; font-size: 16px; }
 .tw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }

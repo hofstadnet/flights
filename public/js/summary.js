@@ -11,7 +11,7 @@
       maxAlt: an.maxAlt, takeoffAlt: an.takeoff.alt, maxAboveTakeoff: an.maxAboveTakeoff, altGain: an.altGain,
       maxClimb: an.maxClimb, maxSink: an.maxSink, maxSpeed: an.maxSpeed, avgSpeed: an.avgSpeed,
       thermals: an.thermals.length, circlingShare: an.circlingShare, avgThermalClimb: an.avgThermalClimb, avgGlideRatio: an.avgGlideRatio,
-      score: an.score ? { type: an.score.best.type, key: an.score.best.key, km: an.score.best.km, points: an.score.best.points, leonardo: an.score.rules.leonardo.best.points } : null,
+      score: an.score ? { type: an.score.best.type, key: an.score.best.key, km: an.score.best.km, points: an.score.best.points, leonardo: an.score.rules.leonardo.best.points, kms: kmsOf(an.score) } : null,
       workingClimb: an.avgThermalClimb, glideRatio: an.avgGlideRatio,
       v: STATS_VERSION,
       thermalSec: an.thermals.reduce((x, t) => x + t.duration, 0), thermalGain: an.thermals.reduce((x, t) => x + t.gain, 0),
@@ -44,7 +44,14 @@
       earlyExits: (an.insights.find((x) => x.key === 'early') || { refs: [] }).refs.length,
     };
   }
-  const STATS_VERSION = 10; // 10: gåturen før start (hike & fly) // 9: start- og landingspunkt med startretning // 8: 8: glidetall over bakken, gjennom lufta og start til landing // 7: termikkene lagres for termikkartet // 3: filter mot høydehopp i GPS, 4–5: ødelagt baro
+  // Lengden på hver type rute (fri, flat trekant, FAI-trekant, firkant) i km, til rekordene per startsted
+  function kmsOf(sc) {
+    const out = {};
+    for (const x of sc.all || []) out[x.key] = +x.km.toFixed(2);
+    if (sc.quad) out.quad = +sc.quad.km.toFixed(2);
+    return out;
+  }
+  const STATS_VERSION = 11; // 11: lengden på hver type rute (score.kms) med firkant // 10: gåturen før start (hike & fly) // 9: start- og landingspunkt med startretning // 8: 8: glidetall over bakken, gjennom lufta og start til landing // 7: termikkene lagres for termikkartet // 3: filter mot høydehopp i GPS, 4–5: ødelagt baro
 
   window.Summary = { summarize, STATS_VERSION };
 })();

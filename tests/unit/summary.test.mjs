@@ -56,7 +56,8 @@ test('summarize: tallene som lagres, med versjon, start, landing og termikk', ()
   const an = Analysis.analyze(track([[5000, 0]], { circle: 600 }));
   const s = Summary.summarize(an);
   assert.equal(s.v, Summary.STATS_VERSION);
-  assert.deepEqual(s.score, { type: an.score.best.type, key: an.score.best.key, km: an.score.best.km, points: an.score.best.points, leonardo: an.score.rules.leonardo.best.points });
+  assert.deepEqual(s.score, { type: an.score.best.type, key: an.score.best.key, km: an.score.best.km, points: an.score.best.points, leonardo: an.score.rules.leonardo.best.points,
+    kms: Object.fromEntries(an.score.all.map((x) => [x.key, +x.km.toFixed(2)])) });
   near(s.trackLength, an.trackLength, 1e-9, 'sporlengde');
   assert.ok(s.trackLength > 5000 && s.trackLength < 5000 + 600 * 16 + 500, 'sporlengden er sirklingen og glidet');
   near(s.maxAlt, 1500 + 900, 15, 'makshøyde etter 600 s med 1,5 m/s');
