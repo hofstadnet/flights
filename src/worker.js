@@ -703,6 +703,8 @@ async function api(req, env, url) {
 const RETRY_S = 15;
 async function answer(req, env, url) {
   try { return await api(req, env, url); } catch (e) {
+    // Konto svarer ikke da tilgangen skulle sjekkes (src/access.js): siden sier det i stedet for å vise seg som utlogget
+    if (e.konto) return json({ error: e.message, konto: true }, 503, { 'Retry-After': '30' });
     if (e.status) return err(e.status, e.message);
     // Databasen er overbelastet: appen prøver igjen om litt (public/js/store.js)
     const route = '/api/' + (areaOf(url.pathname.slice(4)) || ''); // «ext/pilots», aldri id-er eller spørrestreng

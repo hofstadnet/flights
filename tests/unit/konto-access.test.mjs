@@ -52,3 +52,12 @@ test('en ukjent nøkkel-id henter nøklene til Access høyst én gang i minuttet
   assert.equal(await accessEmail(req('ukjent-5'), env), null);
   assert.equal(fetches, 2, 'etter et minutt hentes de igjen');
 });
+
+test('strict: svarer ikke Konto, er det 503 og ikke et nei', async () => {
+  clearKontoCache();
+  const env = { DB, ACCOUNT: { access: async () => { throw new Error('nede'); } } };
+  await assert.rejects(kontoAccess(env, 'pilot@example.invalid', { strict: true }), (e) => e.status === 503 && e.konto === true);
+  await assert.rejects(kontoAccess({ DB, ACCOUNT: { access: async () => ({ ok: false, allowed: false }) } }, 'pilot@example.invalid', { strict: true }), (e) => e.status === 503);
+  // Et nei er fortsatt et nei
+  assert.equal(await kontoAccess({ DB, ACCOUNT: { access: async () => ({ ok: true, allowed: false }) } }, 'pilot@example.invalid', { strict: true }), null);
+});
