@@ -276,7 +276,7 @@ async function pageTask(id) {
   let savedOnce = !!saved, sel = -1, timer = 0, chain = Promise.resolve();
   const opt = (v, cur, text) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(text)}</option>`;
   view.innerHTML = `
-    <header class="page-head"><div><div class="crumbs"><a href="#/oppgaver">Oppgaver</a> /</div><h1 id="th">${esc(t.name || 'Ny oppgave')}</h1></div>
+    <header class="page-head"><div><div class="crumbs"><a href="#/oppgaver">Oppgaver</a></div><h1 id="th">${esc(t.name || 'Ny oppgave')}</h1></div>
       <div class="actions"><span id="tstate" class="tstate muted small" aria-live="polite"></span><button class="btn" id="tdel" ${savedOnce ? '' : 'hidden'}>Slett</button></div></header>
     <section class="card"><form id="tform" class="fgrid tform">
       <label class="wide">Navn<input name="tname" required maxlength="${Tasks.LIMITS.name}" value="${esc(t.name)}" placeholder="F.eks. Trekanten over dalen"></label>

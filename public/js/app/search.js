@@ -6,7 +6,7 @@ import { LANDINGS, LAUNCHES, SITE_IDS, START_NAMES, loadSites, siteMain, siteNam
 import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, WX_BASE, WX_TGT, wxStationHref } from './links.js';
 import { cleanup, pageToken, route } from './router.js';
-import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, sortFlights, tripLink } from './common.js';
+import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, scopeSeg, sortFlights, tripLink } from './common.js';
 import { pilotKey, pilotName } from './club.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
@@ -99,7 +99,7 @@ async function pageExtStart(startId) {
   const pilots = totals ? totals.pilots : new Set(flights.map((f) => f.pilotId)).size, sec = totals ? totals.sec : flights.reduce((a, f) => a + (f.durationSec || 0), 0);
   const best = totals ? (totals.best && { distanceKm: totals.best.km, pilot: totals.best.pilot })
     : flights.reduce((b, f) => ((f.distanceKm || 0) > (b?.distanceKm || 0) ? f : b), null);
-  view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' · ' + esc(flCountry(f0.countryId)) : ''}</div>
+  view.innerHTML = `<header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a>${f0?.countryId ? ' › ' + esc(flCountry(f0.countryId)) : ''}</div>
       <h1>${esc(name)}${areaHtml}</h1>${rawHtml}<div class="muted">${place ? `${num(place.starts.length)} ${place.starts.length === 1 ? 'start' : 'starter'} hos ${EXT_NAME}` : `Startsted hos ${EXT_NAME}, ikke koblet til et flysted i Flylogg`}. ${Store.me?.extRead ? 'Klubbturene er hentet av eieren.' : 'Klubbturene er bare synlige for deg og de som har fått dem i Konto.'}</div></div>
       <div class="actions"><a class="btn" href="${esc(flStartUrl(startId, f0?.countryId || ''))}" target="_blank" rel="noopener">${EXT_NAME} ↗</a></div></header>
     <section class="kpis">${kpi('Turer', num(totals ? totals.flights : flights.length), '')}${kpi('Piloter', num(pilots), '')}${kpi('Flytid', hours(sec) + ' t', '')}
@@ -149,11 +149,11 @@ async function pageSite(id) {
   const mine = l.filter(isMine);
   const g = regionOf(id);
   view.innerHTML = `
-    <header class="page-head st-head" id="sthead"><div class="st-head-text"><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` · ${esc(g.country)}${g.county ? ' · ' + esc(g.county) : ''}${g.muni ? ' · ' + esc(g.muni) : ''}` : ''}</div>
+    <header class="page-head st-head" id="sthead"><div class="st-head-text"><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` › ${esc(g.country)}${g.county ? ' › ' + esc(g.county) : ''}${g.muni ? ' › ' + esc(g.muni) : ''}` : ''}</div>
       <h1>${esc(m.siteName)}${Places.area(place)}</h1><div class="muted" id="stsub">${m.ele != null ? num(m.ele) + ' moh' : ''}${m.custom ? (m.ele != null ? ' · ' : '') + esc(m.source || 'eget sted') : ''}${windText(m.wind)}</div></div><div id="strose" class="st-head-rose"></div></header>
     <div class="st-bar"><div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
       <nav class="st-jump" id="stjump" aria-label="Gå til på siden" hidden></nav>
-      <div class="st-pick" id="stpick" hidden><div class="seg" id="stf" role="group" aria-label="Hvem sine turer"><button class="on" data-f="" aria-pressed="true" title="Dine, de andre har delt med deg, og klubbturene">Alle</button><button data-f="klubb" aria-pressed="false" hidden>Klubb</button><button data-f="mine" aria-pressed="false">Mine</button></div>
+      <div class="st-pick" id="stpick" hidden>${scopeSeg('stf', '', { alle: '', klubb: 'klubb', mine: 'mine' }, { titles: { alle: 'Dine, de andre har delt med deg, og klubbturene' } })}
       <select id="styr" aria-label="År"><option value="">Alle år</option></select></div></div>
     <div id="st-info" role="tabpanel">
     <div id="stlead"></div>
@@ -237,7 +237,7 @@ async function pageSite(id) {
   const longestOf = (list) => list.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
   const drawStat = () => {
     const sel = all.filter(inYear), selMine = sel.filter(isMine);
-    $('#stf [data-f="klubb"]').hidden = !all.some((f) => f.ext) && filt !== 'klubb';
+    $('#stf [data-vis="klubb"]').hidden = !all.some((f) => f.ext) && filt !== 'klubb';
     const pilots = new Set(sel.map((f) => (f.ext ? 'x:' + (f.pilotId || f.pilot?.name) : pilotKey(f)))).size;
     const longest = longestOf(sel);
     const longestT = sel.reduce((b, f) => ((f.duration || 0) > (b?.duration || 0) ? f : b), null);
@@ -295,8 +295,8 @@ async function pageSite(id) {
     history.replaceState(history.state, '', path + (sp.toString() ? '?' + sp : ''));
   };
   $('#styr').onchange = (e) => { year = /^\d{4}$/.test(e.target.value) ? e.target.value : ''; setQs(); shown = 100; loadRecords(); drawStat(); showXs(); };
-  press($$('#stf button'), (x) => x.dataset.f === filt);
-  $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; setQs(); shown = 100; drawStat(); });
+  press($$('#stf button'), (x) => x.dataset.vis === filt);
+  $$('#stf [data-vis]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.vis; setQs(); shown = 100; drawStat(); });
   const map = L.map('stmap');
   standardLayers(map);
   mapFullscreen($('#stmap'), map);
