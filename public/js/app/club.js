@@ -15,8 +15,13 @@ import { avatarHtml, ratingsLine, shrinkImage } from './settings.js';
 const shared = (f) => f.visibility && f.visibility !== 'privat';
 const pilotName = (f) => (isMine(f) ? (Store.LS.get('session')?.fullName || 'Meg') : f.pilot?.name || 'Ukjent');
 const pilotKey = (f) => (isMine(f) ? '__me' : f.pilot?.name || '?');
-const PERIODS = { '7': 'Siste 7 dager', '30': 'Siste 30 dager', season: 'Sesongen', all: 'Alt' };
+const PERIODS = { '7': 'Siste 7 dager', '30': 'Siste 30 dager', season: 'Sesongen', all: 'Alle år' };
 let clubState = { period: 'season', cat: '', site: '', pilot: '', sort: 'date', dir: -1, shown: 40 };
+// Periode og sortering i lista over delte turer huskes i prefs.clubList, som sorteringen på Turer og Vinger
+let clubLoaded = false;
+const loadClubList = () => { if (clubLoaded) return; clubLoaded = true; const c = Store.LS.get('prefs', {}).clubList || {};
+  if (PERIODS[c.period]) clubState.period = c.period; if (typeof c.sort === 'string') clubState.sort = c.sort; if (c.dir === 1 || c.dir === -1) clubState.dir = c.dir; };
+const saveClubList = () => { const p = Store.LS.get('prefs', {}); Store.LS.set('prefs', { ...p, clubList: { period: clubState.period, sort: clubState.sort, dir: clubState.dir } }); };
 
 // ---------- Medlemskap og piloter ----------
 const STATS_VIS = { privat: 'Bare meg', klubb: 'Klubben', alle: 'Alle som har tilgang til siden' };
@@ -127,7 +132,7 @@ async function pageStatus() {
   const broken = s.jobs.filter((j) => j.state === 'failed' || j.state === 'late');
   const jobRow = (j) => `<tr><td>${esc(JOB_TEXT[j.id] || j.id)}</td><td><span class="badge job-${JOB_STATE[j.state][0]}">${JOB_STATE[j.state][1]}</span></td><td class="nowrap muted">${j.ok ? when(j.ok) : '–'}</td><td class="muted">${jobInfo(j)}</td></tr>`;
   view.innerHTML = `
-    <header class="page-head"><div><div class="crumbs"><a href="konto/admin">Admin</a> /</div><h1>Status</h1></div><span class="sp"></span>
+    <header class="page-head"><div><div class="crumbs"><a href="konto/admin">Admin</a></div><h1>Status</h1></div><span class="sp"></span>
       <span class="muted small">${now ? 'Målt ' + when(now.at) : 'Ikke målt ennå'}</span><button class="btn sm" id="stmeasure">Mål nå</button></header>
     <p class="muted small">Driften for alle delene står samlet i <a href="https://status.hofstad.net/#/avansert" target="_blank" rel="noopener">Status › Avansert ↗</a>. Her står det bare Flylogg har i tillegg: klubbdataene, revisjonsloggen og «Mål nå».</p>
     ${broken.length ? `<p class="alert" role="alert">${broken.map((j) => `${esc(JOB_TEXT[j.id] || j.id)}: ${JOB_STATE[j.state][1].toLowerCase()}`).join(' · ')}. Se «Faste jobber» under.</p>` : ''}
@@ -144,7 +149,7 @@ async function pageStatus() {
     </section>
     <p class="muted small">Databasen: ${plus(grow, mb)}.${left ? ` Med samme fart er den full om ${left > 730 ? num(left / 365, 0) + ' år' : num(left, 0) + ' dager'}.` : ''} Størrelsen måles hver sjette time, sporlageret én gang per dag.</p>
     ` : '<section class="card"><p>Ingen målinger ennå. Velg «Mål nå», eller vent til neste planlagte måling.</p></section>'}
-    <section class="card"><h2>Utvikling</h2><div class="trend-tools">${segs('stdays', [14, 30, 90].map((d) => [d, d + ' dager']), pick.days, 'Periode')}${segs('stmetric', Object.entries(METRICS).map(([k, x]) => [k, x[0]]), pick.m, 'Hva grafen viser')}</div>
+    <section class="card"><h2>Utvikling</h2><div class="trend-tools">${segs('stdays', [14, 30, 90].map((d) => [d, d + ' d']), pick.days, 'Periode')}${segs('stmetric', Object.entries(METRICS).map(([k, x]) => [k, x[0]]), pick.m, 'Hva grafen viser')}</div>
       <div id="sttrend"></div><details><summary class="small">Vis tallene</summary><div class="hscroll" id="sttable"></div></details></section>
     <section class="card flush"><div class="card-head"><h2>Mål for tjenesten, siste 28 dager</h2></div><div class="hscroll"><table class="tbl small" id="stslo"><thead><tr><th>Måling</th><th class="r">Mål</th><th class="r">Nå</th><th></th><th></th></tr></thead><tbody>${s.slo.map(sloRow).join('')}</tbody></table></div></section>
     <section class="card flush"><div class="card-head"><h2>Faste jobber</h2></div><div class="hscroll"><table class="tbl small" id="stjobs"><thead><tr><th>Jobb</th><th>Tilstand</th><th>Sist fullført</th><th></th></tr></thead><tbody>${s.jobs.map(jobRow).join('')}</tbody></table></div></section>
@@ -208,7 +213,7 @@ async function pagePilot(id) {
   let year = (new URLSearchParams(location.hash.split('?')[1] || '').get('ar') || '').match(/^\d{4}$/)?.[0] || '';
   if (year && !ys.some((y) => String(y.year) === year)) year = '';
   view.innerHTML = `
-    <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/piloter">Piloter</a>${p.club ? ' · ' + esc(p.club) : ''}</div>
+    <header class="page-head"><div class="club-id">${avatarHtml(p.id, p.avatar, p.name, 'lg')}<div><div class="crumbs"><a href="#/klubb">Klubb</a> › <a href="#/piloter">Piloter</a>${p.club ? ' › ' + esc(p.club) : ''}</div>
       <h1>${esc(p.name)}</h1>${rat ? `<div class="muted">${esc(rat)}</div>` : ''}</div></div>
       ${ys.length ? `<div class="actions"><select id="pyear" aria-label="År"><option value="">Alle år</option>${[...ys].sort((a, b) => String(b.year).localeCompare(String(a.year))).map((y) => `<option value="${esc(y.year)}" ${String(y.year) === year ? 'selected' : ''}>${esc(y.year)}</option>`).join('')}</select></div>` : ''}</header>
     ${p.bio ? `<p>${esc(p.bio)}</p>` : ''}
@@ -329,7 +334,7 @@ function autoDarkLogos() {
 }
 // Toppen av Klubb: logo, navn og opplysninger fra klubbregisteret, med valgene til høyre
 const clubHead = (cl, actions) => `<header class="page-head"><div class="club-id">${clubLogo(cl.club)}
-      <div><div class="crumbs">Klubb${cl.club ? ' · ' + esc(cl.club.short) : ' · ikke medlem ennå'}</div><h1>${esc(cl.club?.name || 'Alle i Flylogg')}</h1>
+      <div><div class="crumbs">Klubb${cl.club ? ' › ' + esc(cl.club.short) : ' › ikke medlem ennå'}</div><h1>${esc(cl.club?.name || 'Alle i Flylogg')}</h1>
         ${cl.club?.reg ? `<div class="muted small">${esc(cl.club.reg.city)}${cl.club.reg.training ? ' · har opplæring' : ''}${cl.club.reg.web ? ` · <a href="${esc(cl.club.reg.web)}" target="_blank" rel="noopener">Nettsiden</a>` : ''}${REG_CLUBS_URL ? ` · <a href="${esc(REG_CLUBS_URL)}" target="_blank" rel="noopener">${esc(REG_CLUBS)}</a>` : ''}</div>` : ''}</div></div>
       <div class="actions">${actions}</div></header>`;
 // Valget mellom delte turer i Flylogg og klubbpilotene fra kilden. Vises bare for den som har hentet klubbpiloter.
@@ -453,7 +458,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
   const yList = !year && F.length ? (() => { const ys = F.map((f) => f.date.slice(0, 4)).filter((y) => y > '1900').sort(); const a = +ys[0], b = +ys[ys.length - 1]; return Array.from({ length: Math.min(15, b - a + 1) }, (_, i) => String(b - Math.min(15, b - a + 1) + 1 + i)); })() : [];
 
   view.innerHTML = `${clubTabs('klubb', xclubs)}
-    ${x === mine ? clubHead(cl, actions) : `<header class="page-head"><div><div class="crumbs">Klubb · klubbpiloter</div><h1>${esc(clubName)}</h1></div><div class="actions">${actions}</div></header>`}
+    ${x === mine ? clubHead(cl, actions) : `<header class="page-head"><div><div class="crumbs">Klubb › Klubbpiloter</div><h1>${esc(clubName)}</h1></div><div class="actions">${actions}</div></header>`}
     <section class="kpis">
       ${kpi('Turer', num(T.n), year ? `sesongen ${year}` : 'alle år')}
       ${kpi('Flytid', hours(T.sec) + ' t', x === mine && year ? goalHtml(cl.club, year, T.sec) : 'alle piloter')}
@@ -548,6 +553,7 @@ function goalHtml(club, year, sec) {
 }
 async function pageClub(yearArg) {
   const stale = pageToken();
+  loadClubList();
   let cl = { club: null, members: [] };
   const allP = Store.allFlights(), xP = Store.ext.clubs().catch(() => []);
   allP.catch(() => {}); // brukes ikke når klubbpilotene vises
@@ -667,10 +673,10 @@ async function pageClub(yearArg) {
         <td>${esc(val.glider(f))}</td><td class="nowrap"><a href="#/tur/${f.id}">Åpne</a>${f.track ? ` · <a href="#/dag/${f.date}">Dagen</a>` : ''}</td></tr>`).join('')}
       </tbody></table></div>
       ${l.length > clubState.shown ? `<p class="pad2"><button class="btn sm" id="more">Vis ${Math.min(40, l.length - clubState.shown)} til</button></p>` : ''}`;
-    $$('#clist [data-s]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#clist')); sortClick(clubState, b.dataset.s, ['pilot', 'site', 'glider', 'type']); renderList(); focus(); });
+    $$('#clist [data-s]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#clist')); sortClick(clubState, b.dataset.s, ['pilot', 'site', 'glider', 'type']); saveClubList(); renderList(); focus(); });
     const more = $('#more'); if (more) more.onclick = () => { clubState.shown += 40; renderList(); };
   }
-  [['#fper', 'period'], ['#fcat', 'cat'], ['#fsite', 'site'], ['#fpil', 'pilot']].forEach(([s, k]) => $(s).onchange = (e) => { clubState[k] = e.target.value; clubState.shown = 40; renderList(); });
+  [['#fper', 'period'], ['#fcat', 'cat'], ['#fsite', 'site'], ['#fpil', 'pilot']].forEach(([s, k]) => $(s).onchange = (e) => { clubState[k] = e.target.value; clubState.shown = 40; if (k === 'period') saveClubList(); renderList(); });
   renderList();
 }
 

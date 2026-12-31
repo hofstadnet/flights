@@ -60,7 +60,7 @@ import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { trackKey, trackKeyOf, validV, sweepTracks } from './trackkey.js';
-import { removeFlight, trashOwner, finishDelete, finishDeletes } from './flightdelete.js';
+import { removeFlight, trashOwner, finishDelete, finishDeletes, sweepOrphans } from './flightdelete.js';
 import { produktRoutes } from './produkt.js';
 import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
@@ -246,9 +246,11 @@ const VISIBLE = `f.owner = ?1 OR f.visibility = 'offentlig' OR (f.visibility = '
 // versjonen av vingene og flystedene deres, uten å lese selve turene. Alt som endrer svaret fra listFlights, endrer merket:
 // en ny, endret eller slettet tur, endret deling (updated_at og antallet), en annen klubb (antallet), nytt navn, nye vinger
 // eller steder. Kildekoden til listFlights og sanitize er med, så et nytt format etter publisering gir et nytt merke.
+// Merket har to deler, «m2:<andre>.<turer>»: andre er koden og de andre eierne, turer er turene. Er bare turene endret,
+// kan nettleseren få bare endringene (listChanges, Codex F17).
 let codeMark = null;
 async function flightsMark(me, env) {
-  codeMark ??= await sha256(String(listFlights) + String(sanitize) + JSON.stringify([SHARED, SHARED_TRACK]));
+  codeMark ??= await sha256(String(listFlights) + String(listChanges) + String(sanitize) + JSON.stringify([SHARED, SHARED_TRACK]));
   const [a, b] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(f.updated_at), 0) AS s, COALESCE(MAX(f.updated_at), 0) AS mx, COALESCE(SUM(LENGTH(f.id) * f.updated_at % 1000003), 0) AS x
       FROM flights f JOIN users u ON u.id = f.owner WHERE ${VISIBLE}`).bind(me.id, me.club).first(),
@@ -256,15 +258,29 @@ async function flightsMark(me, env) {
       (SELECT u2.id, u2.name, u2.full_name, (SELECT SUM(COALESCE(k.rev, 0) + LENGTH(k.value)) FROM kv k WHERE k.user_id = u2.id AND k.key IN ('wings', 'sites')) AS r
          FROM users u2 WHERE u2.id IN (SELECT DISTINCT f.owner FROM flights f JOIN users u ON u.id = f.owner WHERE (${VISIBLE}) AND f.owner <> ?1) ORDER BY u2.id) o`).bind(me.id, me.club).first(),
   ]);
-  return 'm1:' + await sha256(JSON.stringify([codeMark, a, b]));
+  const others = (await sha256(JSON.stringify([codeMark, b, me.club ?? null]))).slice(0, 32);
+  return { v: `m2:${others}.${(await sha256(JSON.stringify(a))).slice(0, 32)}`, others, mx: a.mx };
 }
 
-async function listFlights(me, env) {
+// Turer endret innen så lenge før det nettleseren sist så, sendes på nytt, så en lagring med litt skjev klokke ikke
+// går tapt. Versjonene (revs) avgjør uansett om nettleseren har riktig versjon.
+const SINCE_MARGIN = 10 * 60e3;
+// Bare endringene siden `since` (ms): turene som er endret, og id og versjon for alle turene brukeren ser nå, så
+// nettleseren fjerner turene som er borte eller ikke deles lenger, og henter hele lista hvis den mangler noe.
+// Tilgangen sjekkes på samme måte som i listFlights.
+async function listChanges(me, env, since) {
+  const { flights, sites } = await listFlights(me, env, since - SINCE_MARGIN);
+  const { results } = await env.DB.prepare(`SELECT f.id, COALESCE(f.updated_at, 0) AS r FROM flights f JOIN users u ON u.id = f.owner WHERE ${VISIBLE}`).bind(me.id, me.club).all();
+  return { flights, sites, revs: results.map((x) => [x.id, x.r]) };
+}
+
+// after: bare turene endret etter dette tidspunktet (ms), for listChanges. Uten after alle.
+async function listFlights(me, env, after = null) {
   const { results } = await env.DB.prepare(
     `SELECT f.id, f.owner, f.visibility, f.data, f.updated_at, u.name AS owner_name, u.full_name AS owner_full, u.club AS owner_club
        FROM flights f JOIN users u ON u.id = f.owner
-      WHERE ${VISIBLE}`,
-  ).bind(me.id, me.club).all();
+      WHERE (${VISIBLE}) AND (?3 IS NULL OR COALESCE(f.updated_at, 0) > ?3)`,
+  ).bind(me.id, me.club, after).all();
   const others = [...new Set(results.filter((r) => r.owner !== me.id).map((r) => r.owner))];
   // Vingenavn og egne flysteder hos de andre eierne, så turene deres kan vises med navn. Eierne sendes som én JSON-liste,
   // fordi D1 tillater høyst 100 parametere i en spørring, og det kan være flere eiere enn det
@@ -284,7 +300,7 @@ async function listFlights(me, env) {
     }
     return sanitize(f, { id: r.owner, name: r.owner_name, full_name: r.owner_full }, wing && wing.name);
   });
-  return { flights, sites: [...sites.values()] };
+  return { flights, sites: [...sites.values()], revs: results.map((r) => [r.id, r.updated_at || 0]) };
 }
 
 const listOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
@@ -402,7 +418,7 @@ async function api(req, env, url) {
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
   // Kartflisene på nytt fra egen opprinnelse, så «Del bilde» av et kart kan lese dem (src/basemap.js)
-  const bmr = await basemapRoute(path, m, await loadSources(env), { err });
+  const bmr = await basemapRoute(path, m, await loadSources(env), { err, limiter: env.TILE_LIMIT, who: me.id });
   if (bmr) return bmr;
 
   // «Spør om turene» (src/ask.js): et spørsmål tolkes av en språkmodell, svaret kommer fra databasen. Prøve, bare eieren.
@@ -534,10 +550,14 @@ async function api(req, env, url) {
 
   // v er endringsmerket for lista (flightsMark). Har nettleseren alt den samme versjonen (?have=), leses ikke turene, og
   // svaret er bare { v, same }.
+  // Har nettleseren en kopi med samme andre-del av merket og sier når den er fra (?since=, mx fra forrige svar), får den
+  // bare endringene (delta: true), ellers hele lista (Codex F17).
   if (path === '/flights' && m === 'GET') {
-    const v = await flightsMark(me, env);
-    if (url.searchParams.get('have') === v) return json({ v, same: true });
-    return json({ v, ...(await listFlights(me, env)) });
+    const { v, others, mx } = await flightsMark(me, env);
+    const have = url.searchParams.get('have'), since = Number(url.searchParams.get('since'));
+    if (have === v) return json({ v, mx, same: true });
+    if (have?.startsWith(`m2:${others}.`) && Number.isSafeInteger(since) && since > 0) return json({ v, mx, delta: true, ...(await listChanges(me, env, since)) });
+    return json({ v, mx, ...(await listFlights(me, env)) });
   }
 
   let r = path.match(/^\/flights\/([A-Za-z0-9_-]{1,64})$/);
@@ -787,7 +807,9 @@ export default {
       ['startnames', () => startNamesJob(env)]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)],
       // Nytt utstyr i testlista og hos produsentene, én gang i uka (src/market.js)
-      ['market', () => marketJob(env)]);
+      ['market', () => marketJob(env)],
+      // Spor uten tur etter en import som ikke ble lagret (src/flightdelete.js)
+      ['orphans', () => sweepOrphans(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });
     })());

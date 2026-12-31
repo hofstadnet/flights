@@ -69,15 +69,15 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   await expect(page.locator('#strec')).not.toContainText('ikke regnet ut på nytt');
   // Valget øverst styrer hele Statistikk: «Mine» viser bare dine turer, og klubbsporene gjelder ikke dem
   await expect(page.locator('#stpick')).toBeVisible();
-  await page.locator('#stf [data-f="mine"]').click();
+  await page.locator('#stf [data-vis="mine"]').click();
   await expect(page.locator('#strows tbody tr')).toHaveText(['Ingen turer herfra ennå.']);
   await expect(page.locator('#stkpis .kpi').first()).toContainText('0');
   await expect(page.locator('#xsite')).toBeHidden();
   expect(await page.evaluate(() => location.hash)).toContain('vis=mine');
-  await page.locator('#stf [data-f="klubb"]').click();
+  await page.locator('#stf [data-vis="klubb"]').click();
   await expect(page.locator('#strows tbody tr')).toHaveCount(3);
   await expect(page.locator('#xsite')).toBeVisible();
-  await page.locator('#stf [data-f=""]').click();
+  await page.locator('#stf [data-vis=""]').click();
   await expect(page.locator('#strows tbody tr')).toHaveCount(3);
   expect(await page.evaluate(() => location.hash)).not.toContain('vis=');
   // Én søyle i «Turer per år» fyller ikke hele bredden
@@ -100,12 +100,12 @@ test('klubbsporene analyseres én gang, og resultatet har avgang, høyde og term
   expect(await page.evaluate(() => location.hash)).not.toContain('ar=');
   // Utvikling for klubben: turene med spor fra klubbpilotene, med dine tall ved siden av. Mine er standard.
   await page.goto('/#/utvikling/all');
-  await expect(page.locator('#devw [data-w=""]')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('#devw [data-w="alle"]').click();
+  await expect(page.locator('#devw [data-vis=""]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#devw [data-vis="alle"]').click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/utvikling/all?vis=alle');
   await expect(page.locator('#devg .kpi').first()).toContainText('3');
   await page.goto('/#/utvikling/all?vis=klubb');
-  await expect(page.locator('#devw [data-w="klubb"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#devw [data-vis="klubb"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#devg .kpi').first()).toContainText('3');
   await expect(page.locator('#devg .trends')).toBeVisible();
   await page.locator('#devp').selectOption('12m');
@@ -164,7 +164,13 @@ test('turene herfra viser hvor mange som var i lufta samtidig', async ({ page })
   await expect(row('970101').locator('td').last()).toHaveText('+1');
   await expect(row('970102').locator('td').last().locator('a')).toHaveAttribute('href', '#/dag/2025-06-20/samtidigheia');
   await expect(row('970103').locator('td').last()).toHaveText('');
-  // Uten spor: rekorden for flytid og distansen hos kilden er med
-  await expect(page.locator('#strec [data-rec="sec"]')).toContainText('Samtidig Testpilot');
-  await expect(page.locator('#strec [data-rec="free"]')).toContainText('2,0 km');
+  // Uten spor: ingen rekorder (turer uten spor er bare for antall turer og flytid)
+  await expect(page.locator('#strec')).toBeHidden();
+  await expect(page.locator('#stkpis .kpi', { hasText: 'Piloter' }).locator('.kpi-v')).toHaveText('3');
+  // Feil fra drift: når klubbdatabasen er opptatt, sier kortet tydelig fra øverst at rekordene ikke gjelder alle, og kan prøve igjen
+  await page.route('**/api/ext/track-stats/records*', (r) => r.fulfill({ status: 503, contentType: 'application/json', headers: { 'Retry-After': '1' }, body: '{"error":"Databasen er opptatt"}' }));
+  await page.reload();
+  const warn = page.locator('#strec .srec-warn');
+  await expect(warn).toContainText('ikke alle herfra', { timeout: 20000 });
+  await expect(warn.locator('[data-rretry]')).toBeVisible();
 });

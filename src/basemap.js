@@ -6,6 +6,8 @@
 //   adresser: dette er ingen åpen mellomtjener. Adressene står bare i oppsettet (src/sources.js).
 // - Bare innloggede (ruten ligger etter innloggingen i src/worker.js). Svaret er et bilde og ingenting annet.
 // - Ingen logger med koordinater eller hvem som spør.
+// - Høyst 600 fliser i minuttet per bruker (bindingen TILE_LIMIT, per Cloudflare-sted), godt over det ett bilde
+//   trenger. Over grensen svares 429, og bildet lages uten de flisene.
 
 import { fill } from './sources.js';
 
@@ -24,11 +26,16 @@ export function tileUrl(cfg, k, z, x, y) {
 }
 
 /** GET /api/basemap/<nøkkel>/<z>/<x>/<y>: flisa som bilde, eller null når stien ikke er en flis. */
-export async function basemapRoute(path, method, cfg, { err, fetcher = fetch } = {}) {
+export async function basemapRoute(path, method, cfg, { err, fetcher = fetch, limiter = null, who = '' } = {}) {
   const m = method === 'GET' ? PATH.exec(path) : null;
   if (!m) return null;
   const url = tileUrl(cfg, m[1], +m[2], +m[3], +m[4]);
   if (!url) return err(404, 'Ukjent kartflis');
+  if (limiter && who) {
+    let ok = true;
+    try { ok = (await limiter.limit({ key: `tiles:${who}` })).success; } catch { ok = true; }
+    if (!ok) return err(429, 'For mange kartfliser nå');
+  }
   let r;
   try {
     r = await fetcher(url, { cf: { cacheTtl: 86400, cacheEverything: true } });

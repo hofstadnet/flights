@@ -57,3 +57,37 @@ export async function finishDeletes(env, max = 50) {
   }
   return done;
 }
+
+// Spor uten tur: en import lagrer sporet (t/<id>/<v>) før turen. Feiler lagringen av en ny tur for godt (nettet borte,
+// fanen lukket), finnes det ingen tur med id-en, og ingen ny lagring eller sletting rydder den. Den faste jobben
+// «orphans» (én gang i døgnet) sletter slike spor når de er eldre enn ORPHAN_MS (godt over PENDING_MS i
+// src/trackkey.js), bare når de er merket med en eier, og når det verken finnes en tur eller et slettemerke med id-en.
+// Høyst ORPHAN_PAGES sider per kjøring; markøren i app_kv «orphans:cursor» tar resten neste døgn.
+export const ORPHAN_MS = 2 * 864e5, ORPHAN_PAGES = 5;
+const ORPHAN_CURSOR = 'orphans:cursor';
+
+export async function sweepOrphans(env, { now = Date.now(), pages = ORPHAN_PAGES } = {}) {
+  const db = env.DB;
+  let cursor = (await db.prepare('SELECT value FROM app_kv WHERE key = ?').bind(ORPHAN_CURSOR).first())?.value || undefined;
+  let seen = 0, gone = 0, done = false;
+  for (let i = 0; i < pages; i++) {
+    const page = await env.TRACKS.list({ prefix: 't/', include: ['customMetadata'], cursor, limit: 1000 });
+    seen += page.objects.length;
+    const cand = page.objects.filter((o) => o.customMetadata?.owner && o.uploaded != null && now - new Date(o.uploaded).getTime() > ORPHAN_MS);
+    const idOf = (k) => k.split('/')[1];
+    const ids = [...new Set(cand.map((o) => idOf(o.key)).filter(Boolean))];
+    if (ids.length) {
+      const { results } = await db.prepare(`SELECT id FROM flights WHERE id IN (SELECT value FROM json_each(?1))
+        UNION SELECT substr(key, ${TRASH.length + 1}) FROM app_kv WHERE key IN (SELECT ?2 || value FROM json_each(?1))`)
+        .bind(JSON.stringify(ids), TRASH).all();
+      const kept = new Set(results.map((r) => r.id));
+      const del = cand.filter((o) => !kept.has(idOf(o.key))).map((o) => o.key);
+      if (del.length) { await env.TRACKS.delete(del); gone += del.length; }
+    }
+    if (!page.truncated) { done = true; break; }
+    cursor = page.cursor;
+  }
+  if (done) await db.prepare('DELETE FROM app_kv WHERE key = ?').bind(ORPHAN_CURSOR).run();
+  else await db.prepare('INSERT INTO app_kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(ORPHAN_CURSOR, cursor).run();
+  return { seen, gone, done };
+}

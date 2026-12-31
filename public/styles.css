@@ -345,7 +345,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .me .fine { color: var(--soft); }
 .avatar { background: linear-gradient(135deg, var(--ice), var(--blue)); color: #fff; font-size: 13px; }
 .reset { color: var(--soft); font-size: 12px; padding-left: 10px; }
-main { padding: 32px 40px 80px; max-width: 1480px; }
+main { padding: 32px 40px 80px; max-width: var(--hn-max, 1480px); }
 /* Innstillinger › Konto: tema, design, Logg ut og personvern */
 .acct-look { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0 4px; }
 .acct-look > div { display: flex; align-items: center; gap: 8px; }
@@ -835,6 +835,13 @@ img.avatar { object-fit: cover; padding: 0; }
 .gear-tbl td { vertical-align: middle; }
 .gear-tbl tr.retired td { color: var(--soft); }
 .gear-tbl tr.retired b { font-weight: 600; }
+/* Utstyr: neste sjekk som er forfalt eller snart, og påminnelsene øverst (js/app/gearplan.js) */
+.gear-tbl td.due-forfalt { color: #B4380B; font-weight: 600; } .gear-tbl td.due-snart { color: #8A4310; }
+:root[data-theme="dark"] .gear-tbl td.due-forfalt { color: #FF9B7A; } :root[data-theme="dark"] .gear-tbl td.due-snart { color: #F5B47E; }
+.remlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.remlist li { padding: 6px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-t); }
+.remlist li.due-forfalt { box-shadow: inset 3px 0 0 #B4380B; } .remlist li.due-snart { box-shadow: inset 3px 0 0 var(--orange); }
+.remlist li .muted { color: inherit; opacity: .85; }
 
 /* Fanene mellom sider som hører sammen (lenker med utseendet til .tab) */
 .grid2.lastrow { align-items: start; }
@@ -1747,3 +1754,10 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .tw-tbl tr.tw-fly td:first-child { font-weight: 600; }
 .tw-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 11px; font-weight: 500; background: var(--lime-soft); }
 .tw-dir { width: 12px; height: 12px; vertical-align: -1px; fill: currentColor; }
+
+/* Advarsel øverst i Rekorder herfra når klubbturene mangler eller er gamle (js/siterecords.js), og grunnlaget under */
+.srec-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-t); font-weight: 600; }
+.srec-basis { margin: -4px 0 12px; }
+
+/* Brede skjermer: bruk mer av bredden */
+@media (min-width: 2000px) { main { max-width: 1880px; } }

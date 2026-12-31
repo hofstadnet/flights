@@ -234,7 +234,7 @@ async function pageDay(date, site, mode = {}) {
         <label class="chk" title="Stedsnavn i 3D (der tjenesten for stedsnavn dekker)"><input type="checkbox" id="places3" checked> Steder</label>
         <label class="chk" title="${esc(AS_NOTE)}"><input type="checkbox" id="asp"> Luftrom</label>
         <select id="exag" aria-label="Overdriv høyden"><option value="1">Høyde 1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
-        <select id="tex" aria-label="Kartlag i 3D"><option value="sat">Flyfoto</option><option value="topo">Topokart</option></select>
+        <select id="tex" aria-label="Kartlag i 3D"><option value="sat">Flyfoto</option><option value="topo">Kart</option></select>
         <button class="btn sm" id="reset3d">Nullstill</button></div></div>
       <p class="muted small viz-note" id="area3d" hidden></p>
       <div class="viz-body"><div id="v3d" class="v3d"></div><div id="map" class="map" hidden></div>
@@ -603,7 +603,7 @@ async function pageCompare() {
   const facts = (dur, kmv, extra = '') => `${dur ? fmtDur(dur) : ''}${kmv ? ' · ' + num(kmv, 1) + ' km' : ''}${extra}`;
   const row = (f) => `<label class="cmp-pick"><input type="checkbox" data-pick="${esc(f.id)}" ${ids.includes(f.id) ? 'checked' : ''}>
       <span>${fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''}</span><span class="muted">${facts(f.duration, flightKm(f))}${f.stats?.maxAlt ? ' · ' + num(f.stats.maxAlt) + ' moh' : ''}${site ? '' : ' · ' + flightTitle(f)}</span></label>`;
-  const head = `<header class="page-head"><div><div class="crumbs"><a href="#/turer">Turer</a> /</div>
+  const head = `<header class="page-head"><div><div class="crumbs"><a href="#/turer">Turer</a></div>
       <h1>Sammenlign turer${site ? ' · ' + esc(siteName(site)) : ''}</h1><div class="muted">Turer med spor, side om side</div></div>
       <div class="actions"><select id="cmpsite" aria-label="Flysted"><option value="">Alle steder</option>${sites.map(([s, n]) => `<option value="${esc(s)}" ${s === site ? 'selected' : ''}>${esc(siteName(s))} (${n})</option>`).join('')}</select>
         ${site ? `<a class="btn" href="${esc(siteHrefOf(site))}">Flystedet</a>` : ''}</div></header>

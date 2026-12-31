@@ -18,6 +18,8 @@ async function setup() {
   const ext = memD1(), main = memD1();
   await extSchema(ext); await flSchema(main); // fl_sites ligger i hoveddatabasen, som i drift
   main.raw.exec('CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT)');
+  ext.raw.exec('CREATE TABLE IF NOT EXISTS ext_sync (owner TEXT PRIMARY KEY, club_id TEXT NOT NULL, country_id TEXT NOT NULL)');
+  ext.raw.exec("INSERT INTO ext_sync (owner, club_id, country_id) VALUES ('eier', '1', '160')");
   main.raw.exec(`INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon, ele) VALUES ('fl:9001', '9001', '160', 'Testfjellet', 61.3, 10.4, 700)`);
   const add = (id, pilot, date, km, th) => {
     ext.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, track_saved) VALUES (?, 'eier', ?, ?, '12:00', ?, 1, 1)`)
@@ -64,9 +66,7 @@ test('flydagene til «Kan det passe nå?»: antall piloter per flysted og dag si
   const { fitDays, fitDaysJob } = await import('../../src/klaff.js');
   main.raw.exec('CREATE TABLE site_texts (site TEXT PRIMARY KEY, url TEXT NOT NULL, data TEXT)');
   main.raw.prepare("INSERT INTO site_texts (site, url, data) VALUES ('testfjellet', 'https://example.invalid/a', ?), ('uten', 'https://example.invalid/b', '{}')").run(JSON.stringify({ startIds: ['9001'] }));
-  ext.raw.exec('CREATE TABLE IF NOT EXISTS ext_sync (owner TEXT PRIMARY KEY, club_id TEXT NOT NULL, country_id TEXT NOT NULL)');
-  ext.raw.exec("INSERT INTO ext_sync (owner, club_id, country_id) VALUES ('eier', '1', '160')");
-  const now = Date.UTC(2025, 5, 20);
+    const now = Date.UTC(2025, 5, 20);
   const list = await fitDays(main, ext, { now });
   assert.deepEqual(list, [{ takeoff: 'testfjellet', days: [{ date: '2025-06-01', pilots: 2 }, { date: '2025-06-02', pilots: 1 }] }]);
   assert.doesNotMatch(JSON.stringify(list), /fl-p|fl-\d|eier|Testfjellet/);

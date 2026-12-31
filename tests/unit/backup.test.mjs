@@ -70,10 +70,10 @@ test('kopien: filene i takt med kilden over flere kjøringer, også klubbsporene
   const env = env0();
   for (const k of ['t/a', 't/b', 't/c', 'img/u/u1', 'x/u1/1', 'x/u1/2', 'x/u1/3', 'x/u1/4', 'x/u2/1']) await env.TRACKS.put(k, 'innhold ' + k, { customMetadata: { owner: 'u1' } });
   // Lite budsjett: arbeidet fordeles på flere kjøringer og fortsetter der det slapp
-  const first = await backup(env, { now: at(T0), ops: 20 });
+  const first = await backup(env, { now: at(T0), ops: 24 });
   assert.ok(first.pending && first.copied > 0 && first.copied < 9, JSON.stringify(first));
   let total = first.copied;
-  for (let i = 0; i < 20 && total < 9; i++) total += (await backup(env, { now: at(T0 + i * 1000), ops: 20 })).copied;
+  for (let i = 0; i < 20 && total < 9; i++) total += (await backup(env, { now: at(T0 + i * 1000), ops: 24 })).copied;
   assert.equal(total, 9);
   const done = await backup(env, { now: at(T0 + 60e3) });
   assert.deepEqual([done.copied, done.left, done.pending, done.failed], [0, 0, false, 0]);
@@ -89,6 +89,15 @@ test('kopien: filene i takt med kilden over flere kjøringer, også klubbsporene
   await env.TRACKS.put('x/u1/3', 'innhold x/u1/3'); // kom tilbake: merket fjernes
   assert.equal((await backup(env, { now: at(T0 + 32 * DAY) })).removed, 1);
   assert.deepEqual([env.BACKUP.m.has('t/b'), env.BACKUP.m.has('gone/t/b'), env.BACKUP.m.has('x/u1/3'), env.BACKUP.m.has('gone/x/u1/3')], [false, false, true, false]);
+});
+
+test('kopien: rådataene kopieres selv om klubbsporene ikke er ferdige (raw/ før x/)', async () => {
+  const env = env0();
+  for (let i = 0; i < 30; i++) await env.TRACKS.put('x/u1/' + String(i).padStart(2, '0'), 'spor ' + i);
+  await env.TRACKS.put('raw/u1/pilot/p1/0', 'rådata');
+  const r = await backup(env, { now: at(T0), ops: 24 });
+  assert.ok(r.pending, 'klubbsporene er ikke ferdige');
+  assert.equal(Buffer.from(env.BACKUP.m.get('raw/u1/pilot/p1/0')?.value || '').toString(), 'rådata');
 });
 
 test('kopien: en fil som ikke kan kopieres, prøves først neste kjøring, og feiler jobben bare når den feiler igjen', async () => {
@@ -120,7 +129,7 @@ test('kopien: filene stopper når tiden er brukt, etter klubbdataene, og resten 
   const env = env0(), keys = Array.from({ length: 9 }, (_, i) => 'x/u1/' + i);
   for (const k of keys) await env.TRACKS.put(k, 'innhold ' + k);
   let t = 0;
-  const slow = { budget: 100, clock: () => (t += 30) };
+  const slow = { budget: 130, clock: () => (t += 30) }; // ett kall til over() per prefiks før x/
   const a = await backup(env, { now: at(T0), ...slow });
   assert.equal(a.ext, '2026-01-10', 'klubbdataene er hele selv om tiden går ut');
   assert.ok(a.pending && a.copied < 9, JSON.stringify(a));
