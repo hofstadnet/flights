@@ -5,7 +5,7 @@ import { appState } from './state.js';
 import { $, $$, CATS, NARROW, esc, fmtClock, fmtClockS, fmtDate, fmtDur, km, kpi, nOf, num, toast, view } from './base.js';
 import { SITE_IDS, siteMain, siteName, startLabel } from './sites.js';
 import { matchGliders, wing3d, wingById, wingLink, wings, wings3d } from './wings.js';
-import { AS_NOTE, SAT_LABEL, TOPO_LABEL, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, climbLegend, fullscreenButton, keepInView, satLayer, thermalMarker, topoLayer } from './layers.js';
+import { AS_NOTE, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, climbLegend, fullscreenButton, keepInView, standardLayers, thermalMarker } from './layers.js';
 import { EXT_NAME, wxStationLink } from './links.js';
 import { CAPPED, summarize } from './import.js';
 import { cleanup, keepFocus, pageToken, route } from './router.js';
@@ -856,7 +856,6 @@ const windBg = (ms) => ms < 4 ? '#E6F4D7' : ms < 7 ? '#FFF1B8' : ms < 10 ? '#FDD
 function buildMap(el, an, others = []) {
   el.hidden = false;
   const map = L.map(el, { zoomControl: true });
-  const topo = topoLayer().addTo(map), sat = satLayer();
   const pts = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
   map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lon])), { padding: [20, 20] });
   // Del sporet i biter med samme farge
@@ -884,14 +883,13 @@ function buildMap(el, an, others = []) {
   L.marker([an.takeoff.lat, an.takeoff.lon], { title: 'Start' }).addTo(map);
   const asLayer = L.layerGroup();
   airspaceFor(bboxOf(an.points)).then((fs) => airspaceLayer(fs).addTo(asLayer));
-  L.control.layers({ [TOPO_LABEL]: topo, [SAT_LABEL]: sat }, { Termikk: thermals, [best.type]: xc, Spor: layer, Luftrom: asLayer }).addTo(map);
   const mapOthers = {};
   const og = L.layerGroup().addTo(map);
   others.forEach((c) => {
     L.polyline(c.points.filter((_, i) => i % 3 === 0).map((p) => [p.lat, p.lon]), { color: c.color, weight: 2.5, opacity: 0.85 }).bindTooltip(esc(c.name)).addTo(og);
     mapOthers[c.f.id] = L.circleMarker([c.points[0].lat, c.points[0].lon], { radius: 6, color: '#fff', fillColor: c.color, fillOpacity: 1, weight: 2 }).bindTooltip(esc(c.name), { permanent: true, direction: 'right', className: 'maplbl' }).addTo(og);
   });
-  if (others.length) L.control.layers(null, { 'Andre piloter': og }, { position: 'bottomleft' }).addTo(map);
+  standardLayers(map, { airspace: false, overlays: { Termikk: thermals, [best.type]: xc, Spor: layer, ...(others.length ? { 'Andre piloter': og } : {}), Luftrom: asLayer } });
   const mapMarker = L.circleMarker([pts[0].lat, pts[0].lon], { radius: 7, color: '#12354A', fillColor: '#C8F238', fillOpacity: 1, weight: 2 }).addTo(map);
   return { map, mapMarker, mapOthers };
 }

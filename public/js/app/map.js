@@ -101,10 +101,10 @@ async function pageMap() {
   const sitesLayer = L.layerGroup().addTo(map), flightsLayer = L.layerGroup().addTo(map), tracksLayer = L.layerGroup();
   if (state.tracks) tracksLayer.addTo(map);
   const thermalsLayer = L.layerGroup({ pane: 'markerPane' }), asLayer = L.layerGroup();
-  const narrow = matchMedia('(max-width: 700px)').matches, touch = matchMedia('(pointer: coarse)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
   // Større treffområde rundt de små startstedene med finger
   const canvas = L.canvas({ padding: 0.3, tolerance: touch ? 10 : 3 });
-  standardLayers(map, { overlays: { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, collapsed: narrow, airspace: false });
+  standardLayers(map, { overlays: { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, airspace: false });
   liveAirspace(map, asLayer);
   mapFullscreen($('#kmap'), map, $('.kart-card'));
   // Teksten under kartet: meldinger, ellers fordelingen for stedet du sist trykket på

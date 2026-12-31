@@ -273,7 +273,7 @@ async function pageSites() {
     m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
   });
   const tlegend = climbLegend(`Termikk fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
-  standardLayers(map, { overlays: { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer }, collapsed: false });
+  standardLayers(map, { overlays: { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer } });
   map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
   map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
   mapFullscreen($('#smap'), map, $('.sites .card'));

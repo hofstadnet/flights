@@ -5,7 +5,7 @@ import { appState } from './state.js';
 import { $, $$, TZ, esc, fmtClock, fmtClockS, fmtDate, fmtDur, km, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, nearest, siteName, startLabel } from './sites.js';
 import { wing3d, wingById, wings3d } from './wings.js';
-import { AS_NOTE, SAT_LABEL, TOPO_LABEL, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, fullscreenButton, keepInView, satLayer, topoLayer } from './layers.js';
+import { AS_NOTE, VIZ_OPTS_BTN, airspaceFor, airspaceLayer, bboxOf, fullscreenButton, keepInView, standardLayers } from './layers.js';
 import { cleanup, pageToken } from './router.js';
 import { cbx, flightKm, flightTitle, isMine, nameLink, pilotHrefOf, press, siteHrefOf, sortFlights } from './common.js';
 import { COMP_COLORS, EXT_BATCH, LITE3D, aglSpan, kmh, atTime, breathe, compass, firstIdxAt, groundState, liveOthersHtml, mapPool, ready3d, signed } from './flight.js';
@@ -331,7 +331,6 @@ async function pageDay(date, site, mode = {}) {
   function buildMapDay() {
     $('#map').hidden = false;
     map = L.map('map');
-    const topo = topoLayer().addTo(map), sat = satLayer();
     fitDayMap(!!$('#follow').value);
     markers = {};
     on().forEach((c) => {
@@ -341,7 +340,7 @@ async function pageDay(date, site, mode = {}) {
     });
     const asLayer = L.layerGroup();
     airspaceFor(bboxOf(on().flatMap((c) => c.points.filter((_, i) => i % 50 === 0)))).then((fs) => airspaceLayer(fs).addTo(asLayer));
-    L.control.layers({ [TOPO_LABEL]: topo, [SAT_LABEL]: sat }, { Luftrom: asLayer }).addTo(map);
+    standardLayers(map, { airspace: false, overlays: { Luftrom: asLayer } });
     gmarks = null;
     if (gd) debriefMarks();
   }
