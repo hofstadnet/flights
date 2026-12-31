@@ -12,11 +12,11 @@
 export const REGISTER = `
 Ozone = ozon, osone, ozone paragliders
 A: Mojo, Mojo 2-6, Element 3, Atom, Atom 3, Moxie, Electron, Ultralite 5, Jomo, Jomo 2, Alta GT
-B: Element, Element 2, Atom 2, Ultralite, Ultralite 3, Buzz, Buzz Z, Buzz Z3 / Buzz 3, Buzz Z4 / Buzz 4, Buzz Z5 / Buzz 5, Buzz Z6 / Buzz 6, Buzz Z7 / Buzz 7, Rush, Rush 2-6, Swift, Swift 2-6, Geo, Geo 2-7, Vibe, Vibe GT
+B: Element, Element 2, Atom 2, Ultralite, Ultralite 3, Buzz, Buzz Z, Buzz Z3 / Buzz 3 / Buz Z 3, Buzz Z4 / Buzz 4, Buzz Z5 / Buzz 5, Buzz Z6 / Buzz 6, Buzz Z7 / Buzz 7, Rush, Rush 2-6, Swift, Swift 2-6, Geo, Geo 2-7, Vibe, Vibe GT
 C: Alpina, Alpina 2-5, Alpina 4 GT, Delta, Delta 2-5, Lyght, Photon, Vulcan, Octane, Octane 2, Proton GT, Addict, Addict 2, Swift 2
 D: Zeno, Zeno 2, Zeolite / Zeolight, Zeolite 2 / Zeolight 2, Zeolite GT / Zeolight GT, Zeolite 2 GT / Zeolight 2 GT, Mantra, Mantra M3, Mantra M4 / M4 / Mantra 4, Mantra M6 / M6 / Mantra 6, Mantra M7 / M7 / Mantra 7, LM4, LM5, LM6, LM7, Z-Alps, Enzo
 CCC: Enzo 2, Enzo 3, R10 / Mantra R10, R10.2 / Mantra R10.2, R11 / Mantra R11, R12 / Mantra R12
-T: Magnum, Magnum 2-4, Mag2lite, Swiftmax / Swift Max, Swiftmax 2, Wisp, Wisp 2
+T: Magnum, Magnum 2-4, Mag2lite, Swiftmax / Swift Max, Swiftmax 2, Wisp, Wisp 2, McDaddy / Mc Daddy / Mac Daddy
 S: Rapido, Rapido 2-4, Rapi-Dos, Fazer, Fazer 2, Fazer 3, Litespeed, Firefly, Firefly 2, Firefly 3
 M: XXLite, XXLite 2
 X: Addict R, Trickster, Trickster 2
@@ -24,7 +24,7 @@ P: Viper, Viper 2-6, Spyder, Spyder 2, Spyder 3, Roadster, Roadster 2-4, Speedst
 ?: Proton, Ultralite 4, Mantra 2 / Mantra M2, Mantra 3
 
 Advance = advanced
-A: Alpha / Alfa, Alpha 2 / Alfa 2, Alpha 3 / Alfa 3, Alpha 4 / Alfa 4, Alpha 5 / Alfa 5, Alpha 6 / Alfa 6, Alpha 7 / Alfa 7, Alpha 8 / Alfa 8, Pi, Pi 2, Pi 3
+A: Alpha / Alfa, Alpha 2 / Alfa 2, Alpha 3 / Alfa 3, Alpha 4 / Alfa 4, Alpha 5 / Alfa 5, Alpha 6 / Alfa 6 / Apha 6, Alpha 7 / Alfa 7, Alpha 8 / Alfa 8, Pi, Pi 2, Pi 3
 B: Epsilon, Epsilon 3-9, Epsilon DLS, Iota, Iota 2, Iota DLS, Xi
 C: Sigma, Sigma 3-11, Sigma DLS
 D: Omega, Omega 3-8, Omega ULS, Omega XAlps, Omega XAlps 2 / Omega XAlp 2, Omega XAlps 3, Omega XAlps 4
@@ -54,7 +54,7 @@ P: Vantage, Vantage 2-4, Pegasus 4, Falcon 2, Carve 2, Condor 2
 Niviuk = niuvik
 A: Koyot, Koyot 2-6
 B: Hook, Hook 2-6, Hook 4P, Hook 5P, Ikuma, Ikuma 2, Ikuma 2P, Ikuma 3, Kode, Kode P
-C: Artik, Artik 2 / A2, Artik 3 / A3, Artik 4 / A4, Artik 5 / A5, Artik 6, Artik P, Artik R
+C: Artik, Artik 2 / A2, Artik 3 / A3 / Arctic 3, Artik 4 / A4, Artik 5 / A5, Artik 6, Artik P, Artik R
 D: Peak, Peak 2-6
 CCC: Icepeak, Icepeak 2, Icepeak 3, Icepeak 4 / IP4, Icepeak 5 / IP5, Icepeak 6 / IP6, Icepeak 7 / IP7, Icepeak 8 / IP8, Icepeak 9, Icepeak X-One
 T: Takoo, Takoo 2-5
@@ -91,7 +91,7 @@ B: Arcus, Arcus 2-8, Arcus RS, Arcus RS Lite, Sensis, Nexus, Astral, Astral 2-7
 C: Sinus
 T: Twin, Twin 2-4, Twin RS, Twinlite
 S: Spitfire, Spitfire 2, Spitfire 3, Spitfire 2 RS, Mirage, Mirage 2, Mirage RS, Mirage RS Plus, Mirage 2 RS
-?: Discus, Mito, Mistral, Mistral 2-8, Nyos, Nyos RS, Agera, Agera RS, Mythos, Stratus, Stratus 2-10
+?: Discus, Mito, Mistral, Mistral 2-8, Nyos, Nyos RS, Agera, Agera RS, Mythos, Stratus, Stratus 2-10, Cirrus, Cirrus 3, Cirrus 4, Core 2, Core 3, Everest, Nimbus, Savage, Apus
 
 BGD = bdg, bruce goldsmith design, bruce goldsmith
 A: Adam, Hope, Hope 2, Echo, Echo 2
@@ -117,7 +117,7 @@ B: Atis, Atis 2-6
 
 U-Turn = uturn, u turn
 A: Bodyguard
-B: Blacklight, Blacklight 2, Infinity, Infinity 2-6
+B: Blacklight / Blakclight, Blacklight 2, Infinity, Infinity 2-6
 C: Blackout
 T: Twinforce, Twinforce 2-4
 X: Freeforce, G-Force, G-Force 360
