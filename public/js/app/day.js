@@ -534,84 +534,171 @@ function bindDayNav(date, act) {
   const d = $('#ddate'); if (d) d.onchange = () => { if (/^\d{4}-\d\d-\d\d$/.test(d.value)) location.hash = `#/dag/${d.value}`; };
 }
 
-// ---------- Sammenlign egne turer ----------
-// To til seks av dine egne turer med spor, gjerne fra samme sted på ulike dager, i samme 3D, kart og høydegraf, med
-// nøkkeltallene side om side. #/sammenlign?t=<id>,<id>…&sted=<flysted>. Tiden regnes fra avgangen på hver tur, så
-// turene starter samtidig i avspillingen. Kart, 3D og graf er dagsvisningen (pageDay med mode.compare). Bare dine egne
-// turer (isMine), og ingenting lagres.
-const CMP_MAX = 6, CMP_LIST = 60;
+// ---------- Sammenlign turer ----------
+// To til seks turer med spor i samme 3D, kart og høydegraf, med nøkkeltallene side om side:
+// #/sammenlign?t=<id>,<id>…&x=<tur hos kilden>,…&sted=<flysted>. t er turer i Flylogg (dine egne og de andre har delt
+// med deg), x er klubbturer fra kilden (bare for den som ser dem, src/extview.js). Tiden regnes fra avgangen på hver tur,
+// så turene starter samtidig i avspillingen. Kart, 3D og graf er dagsvisningen (pageDay med mode.compare).
+// «Velg turer» har dine turer fra samme sted, og turene på samme rute som den første turen (js/routes.js): dine egne, de
+// andre har delt med deg og klubbturene, også fra andre startsteder. Ingenting lagres.
+const CMP_MAX = 6, CMP_LIST = 60, ROUTE_LIST = 15;
 const DAY_NOTE = 'Klokka går fra første start til siste landing. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.';
 const CMP_NOTE = 'Tiden regnes fra avgangen på hver tur, så turene starter samtidig. Lista til høyre er sortert etter høyde. Dra i grafen for å hoppe i tid.';
 const hms = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]; };
 const p2 = (n) => String(n).padStart(2, '0');
 const sinceStart = (ms) => { const [h, m, x] = hms(ms); return `${h}:${p2(m)}:${p2(x)}`; };
 const sinceStartShort = (ms) => { const [h, m] = hms(ms); return `${h}:${p2(m)}`; };
-const cmpHref = (ids, site) => '#/sammenlign?' + new URLSearchParams([['t', ids.join(',')], ['sted', site || '']].filter(([, v]) => v));
+const cmpHref = (ids, site, xids = []) => '#/sammenlign?' + new URLSearchParams([['t', ids.join(',')], ['x', xids.join(',')], ['sted', site || '']].filter(([, v]) => v));
+const TRIP = /^\d{1,9}$/;
+const kmOf = (m) => (m < 1000 ? num(Math.round(m / 10) * 10) + ' m' : num(m / 1000, 1) + ' km');
+
+// Turene på samme rute som base (en tur i Flylogg med analysert spor): { log: [{ f, d }], ext: [{ x, d }] }, de likeste først.
+// Klubbturene som alt er i Flylogg (samme tur hos kilden, eller samme dag med avgang og landing på samme sted), er ikke med.
+async function routeCandidates(base, all) {
+  const b = Routes.base(Routes.line(base.stats));
+  if (!b) return null;
+  const log = [];
+  for (const f of all) {
+    if (f.id === base.id) continue;
+    const hit = Routes.match(b, Routes.line(f.stats));
+    if (hit) log.push({ f, d: hit.d, score: hit.score });
+  }
+  log.sort((x, y) => x.score - y.score);
+  let ext = [];
+  try { ext = (await Store.ext.routeFlights(Routes.encode(b.pts))).flights || []; } catch { /* ingen klubbturer */ }
+  const refs = new Set(all.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
+  const near = (p, q, m) => Array.isArray(p) && Array.isArray(q) && Routes.dist({ lat: p[0], lon: p[1] }, { lat: q[0], lon: q[1] }) <= m;
+  const sameAs = (x) => [base, ...log.map((c) => c.f)].some((f) => f.date === x.date && near(f.stats?.to, x.to, 300) && near(f.stats?.ld, x.ld, 500));
+  ext = ext.filter((x) => TRIP.test(String(x.trip)) && !refs.has(String(x.trip)) && !sameAs(x)).map((x) => ({ x, d: x.d }));
+  return { log, ext };
+}
+
 async function pageCompare() {
   const stale = pageToken();
   const hp = new URLSearchParams(location.hash.split('?')[1] || '');
-  const mine = sortFlights((await Store.allFlights()).filter((f) => f.track && isMine(f) && !f.ext));
+  // Turer i Flylogg med spor: dine egne og de andre har delt med deg
+  const all = sortFlights((await Store.allFlights()).filter((f) => f.track && !f.ext));
   if (stale()) return;
-  const byId = new Map(mine.map((f) => [f.id, f]));
+  const mine = all.filter(isMine);
+  const byId = new Map(all.map((f) => [f.id, f]));
   const ids = [...new Set((hp.get('t') || '').split(',').filter((id) => byId.has(id)))].slice(0, CMP_MAX);
+  const xids = [...new Set((hp.get('x') || '').split(',').filter((x) => TRIP.test(x)))].slice(0, CMP_MAX - ids.length);
   const site = hp.has('sted') ? hp.get('sted') : byId.get(ids[0])?.siteId || '';
   const here = site ? mine.filter((f) => f.siteId === site) : mine;
   // Med bare én tur valgt (fra tursiden) eller ingen (fra flystedet): de nyeste fra samme sted, til sammen tre
-  if (ids.length < 2) {
-    for (const f of here) { if (ids.length >= 3) break; if (!ids.includes(f.id)) ids.push(f.id); }
-    if (ids.length) { history.replaceState(null, '', cmpHref(ids, site)); appState.hashNow = location.hash; }
+  if (ids.length + xids.length < 2) {
+    for (const f of here) { if (ids.length + xids.length >= 3) break; if (!ids.includes(f.id)) ids.push(f.id); }
+    if (ids.length) { history.replaceState(null, '', cmpHref(ids, site, xids)); appState.hashNow = location.hash; }
   }
   // Stedene der du har minst to turer med spor, med flest turer først
   const count = new Map();
   mine.forEach((f) => { if (f.siteId) count.set(f.siteId, (count.get(f.siteId) || 0) + 1); });
   const sites = [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || siteName(a[0]).localeCompare(siteName(b[0]), 'nb'));
   const shown = here.slice(0, CMP_LIST);
-  ids.forEach((id) => { if (!shown.some((f) => f.id === id)) shown.push(byId.get(id)); });
+  ids.forEach((id) => { const f = byId.get(id); if (isMine(f) && !shown.includes(f)) shown.push(f); });
+  // Turen ruta sammenlignes med: den første valgte turen i Flylogg som har analyse av ruta
+  const base = ids.map((id) => byId.get(id)).find((f) => Routes.line(f.stats));
+  const who = (f) => (isMine(f) ? '' : (f.pilot?.name || 'Ukjent pilot') + ' · ');
+  const facts = (dur, kmv, extra = '') => `${dur ? fmtDur(dur) : ''}${kmv ? ' · ' + num(kmv, 1) + ' km' : ''}${extra}`;
   const row = (f) => `<label class="cmp-pick"><input type="checkbox" data-pick="${esc(f.id)}" ${ids.includes(f.id) ? 'checked' : ''}>
-      <span>${fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''}</span><span class="muted">${fmtDur(f.duration)}${flightKm(f) ? ' · ' + num(flightKm(f), 1) + ' km' : ''}${f.stats?.maxAlt ? ' · ' + num(f.stats.maxAlt) + ' moh' : ''}${site ? '' : ' · ' + flightTitle(f)}</span></label>`;
+      <span>${fmtDate(f.date)}${f.start ? ' · ' + fmtClock(f.start) : ''}</span><span class="muted">${facts(f.duration, flightKm(f))}${f.stats?.maxAlt ? ' · ' + num(f.stats.maxAlt) + ' moh' : ''}${site ? '' : ' · ' + flightTitle(f)}</span></label>`;
   const head = `<header class="page-head"><div><div class="crumbs"><a href="#/turer">Turer</a> /</div>
-      <h1>Sammenlign turer${site ? ' · ' + esc(siteName(site)) : ''}</h1><div class="muted">Dine egne turer med spor, side om side</div></div>
+      <h1>Sammenlign turer${site ? ' · ' + esc(siteName(site)) : ''}</h1><div class="muted">Turer med spor, side om side</div></div>
       <div class="actions"><select id="cmpsite" aria-label="Flysted"><option value="">Alle steder</option>${sites.map(([s, n]) => `<option value="${esc(s)}" ${s === site ? 'selected' : ''}>${esc(siteName(s))} (${n})</option>`).join('')}</select>
         ${site ? `<a class="btn" href="${esc(siteHrefOf(site))}">Flystedet</a>` : ''}</div></header>
-    <details class="card cmp-choose" id="cmpchoose"${ids.length < 2 ? ' open' : ''}><summary><b>Velg turer</b> <span class="muted small" id="cmpn">${nOf(ids.length, 'valgt', 'valgt')} av høyst ${CMP_MAX}</span></summary>
-      ${here.length ? `<div class="cmp-list">${shown.map(row).join('')}</div>${here.length > CMP_LIST ? `<p class="muted small">De ${CMP_LIST} nyeste. Velg et flysted for å se de andre.</p>` : ''}
-      <div class="actions"><button class="btn primary" id="cmpgo">Sammenlign valgte</button></div>` : '<p class="muted">Ingen turer med spor her.</p>'}</details>`;
-  const bind = () => {
-    const s = $('#cmpsite'); if (s) s.onchange = () => { location.hash = '#/sammenlign?sted=' + encodeURIComponent(s.value); };
-    const picks = $$('[data-pick]');
+    <details class="card cmp-choose" id="cmpchoose"${ids.length + xids.length < 2 ? ' open' : ''}><summary><b>Velg turer</b> <span class="muted small" id="cmpn">${nOf(ids.length + xids.length, 'valgt', 'valgt')} av høyst ${CMP_MAX}</span></summary>
+      <h3 class="cmp-h">Dine turer${site ? ' herfra' : ''}</h3>
+      ${here.length ? `<div class="cmp-list">${shown.map(row).join('')}</div>${here.length > CMP_LIST ? `<p class="muted small">De ${CMP_LIST} nyeste. Velg et flysted for å se de andre.</p>` : ''}` : '<p class="muted">Ingen egne turer med spor her.</p>'}
+      <section id="cmproute" aria-live="polite">${base ? `<h3 class="cmp-h">Samme rute som ${esc(who(base) + fmtDate(base.date))}</h3><p class="muted small" id="cmprst">Åpne «Velg turer» for å finne turer på samme rute.</p>`
+        : ''}</section>
+      <div class="actions"><button class="btn primary" id="cmpgo">Sammenlign valgte</button></div></details>`;
+  // Ruta: lages første gang «Velg turer» er åpen, så sammenligningen ikke venter på den
+  let routeP = null;
+  const routeRow = (key, val, checked, date, name, rest) => `<label class="cmp-pick"><input type="checkbox" ${key}="${esc(val)}" ${checked ? 'checked' : ''}>
+      <span>${esc(name)}${fmtDate(date)}</span><span class="muted">${rest}</span></label>`;
+  const loadRoute = async () => {
+    const box0 = $('#cmproute');
+    if (!base || !box0 || box0.dataset.done) return;
+    box0.dataset.done = '1';
+    const st = $('#cmprst'); if (st) st.textContent = 'Finner turer på samme rute …';
+    // Svaret gjenbrukes når siden tegnes på nytt (etter at sporene er lest)
+    routeP ||= routeCandidates(base, all);
+    const r = await routeP;
+    const box = $('#cmproute');
+    if (stale() || !box) return;
+    if (!r) { box.querySelector('#cmprst').textContent = 'Ruta til turen er ikke analysert ennå.'; return; }
+    const group = (title, list, html) => (list.length ? `<h4 class="cmp-h small">${title} (${list.length > ROUTE_LIST ? `${ROUTE_LIST} av ${list.length}` : list.length})</h4><div class="cmp-list">${list.slice(0, ROUTE_LIST).map(html).join('')}</div>` : '');
+    const off = (d) => ` · avvik ${kmOf(d)}`;
+    const logRow = ({ f, d }) => routeRow('data-pick', f.id, ids.includes(f.id), f.date, who(f), facts(f.duration, flightKm(f), (f.siteId && f.siteId !== base.siteId ? ' · ' + esc(siteName(f.siteId)) : '') + off(d)));
+    const extRow = ({ x, d }) => routeRow('data-xpick', x.trip, xids.includes(String(x.trip)), x.date, (x.pilot || 'Klubbpilot') + ' · ', facts(x.dur, x.km, (x.takeoff ? ' · ' + esc(startLabel(x.takeoff) || x.takeoff) : '') + off(d)));
+    const own = r.log.filter((c) => isMine(c.f)), others = r.log.filter((c) => !isMine(c.f));
+    const html = group('Dine', own, logRow) + group('Andre i Flylogg', others, logRow) + group('Klubbpiloter', r.ext, extRow);
+    box.innerHTML = box.querySelector('h3').outerHTML + (html || '<p class="muted small">Ingen andre turer med spor på samme rute ennå.</p>')
+      + `<p class="muted small">Samme rute: avgang, termikkene og landing følger hverandre innen ${kmOf(Routes.limit(Routes.resample(Routes.line(base.stats))))} (en firedel av hvor langt turen gikk, og minst ${kmOf(Routes.MIN_M)}). Startstedet kan være et annet.</p>`;
+    bindPicks();
+  };
+  const bindPicks = () => {
+    const picks = $$('[data-pick],[data-xpick]');
+    const key = (x) => (x.dataset.pick ? 't:' + x.dataset.pick : 'x:' + x.dataset.xpick);
+    const chosen = () => [...new Set(picks.filter((x) => x.checked).map(key))];
     const sync = () => {
-      const n = picks.filter((x) => x.checked).length;
+      const n = chosen().length;
       picks.forEach((x) => { x.disabled = !x.checked && n >= CMP_MAX; });
       $('#cmpn').textContent = `${n} valgt av høyst ${CMP_MAX}`;
       if ($('#cmpgo')) $('#cmpgo').disabled = n < 2;
     };
-    picks.forEach((x) => { x.onchange = sync; }); if (picks.length) sync();
-    const go = $('#cmpgo'); if (go) go.onclick = () => { location.hash = cmpHref(picks.filter((x) => x.checked).map((x) => x.dataset.pick), site); };
+    // Samme tur kan stå både blant dine herfra og på samme rute: avkryssingen følger med
+    picks.forEach((x) => { x.onchange = () => { picks.forEach((y) => { if (y !== x && key(y) === key(x)) y.checked = x.checked; }); sync(); }; });
+    if (picks.length) sync();
+    const go = $('#cmpgo');
+    // Turen ruta gjelder, står først også i neste sammenligning, så samme rute vises igjen
+    if (go) go.onclick = () => { const c = chosen().sort((a, b) => (b === 't:' + base?.id) - (a === 't:' + base?.id)); location.hash = cmpHref(c.filter((k) => k[0] === 't').map((k) => k.slice(2)), site, c.filter((k) => k[0] === 'x').map((k) => k.slice(2))); };
   };
-  if (ids.length < 2) {
-    view.innerHTML = head + `<section class="card"><p>Du trenger minst to egne turer med spor ${site ? 'herfra' : ''} for å sammenligne. Turer uten spor, og turer andre har delt med deg, er ikke med.</p></section>`;
+  const bind = () => {
+    const s = $('#cmpsite'); if (s) s.onchange = () => { location.hash = '#/sammenlign?sted=' + encodeURIComponent(s.value); };
+    bindPicks();
+    const d = $('#cmpchoose');
+    if (d) { d.addEventListener('toggle', () => { if (d.open) loadRoute(); }); if (d.open) loadRoute(); }
+  };
+  if (ids.length + xids.length < 2) {
+    view.innerHTML = head + `<section class="card"><p>Du trenger minst to turer med spor for å sammenligne. Velg turer over: dine egne${site ? ' herfra' : ''}, eller turer på samme rute.</p></section>`;
     bind(); return;
   }
   view.innerHTML = head + '<p class="muted" role="status">Leser sporene …</p>';
   bind();
   const sel = ids.map((id) => byId.get(id));
-  const trs = await mapPool(sel, 4, (f) => Store.getTrack(f.id).catch(() => null));
+  const [trs, xs] = await Promise.all([
+    mapPool(sel, 4, (f) => Store.getTrack(f.id).catch(() => null)),
+    // Klubbturene: turen (pilot, vinge, flytid) og sporene i én forespørsel
+    xids.length ? Promise.all([mapPool(xids, 3, (t) => Store.ext.flights({ trip: t, all: '1' }).then((r) => (r.flights || [])[0] || null).catch(() => null)),
+      Store.ext.tracks(xids).catch(() => new Map())]) : [[], new Map()],
+  ]);
   if (stale()) return;
+  const items = [...sel.map((f, i) => ({ f, tr: trs[i], ext: false })),
+    ...xids.map((t, i) => { const x = xs[0][i], kml = xs[1].get(t); return x && kml ? { x, tr: { name: t + '.kml', text: kml }, ext: true } : null; }).filter(Boolean)];
   const perDay = {};
-  sel.forEach((f) => { perDay[f.date] = (perDay[f.date] || 0) + 1; });
-  const colors = [ME_COLOR, ...COMP_COLORS], tracks = [];
-  for (const [i, f] of sel.entries()) {
-    if (!trs[i]) continue;
+  items.forEach((it) => { const d = it.ext ? it.x.date : it.f.date; perDay[d] = (perDay[d] || 0) + 1; });
+  const colors = [ME_COLOR, ...COMP_COLORS];
+  let tracks = [];
+  for (const it of items) {
+    if (!it.tr) continue;
     await breathe();
     let an;
-    try { an = Analysis.analyze(Parsers.parse(trs[i].name, trs[i].text), { altSource: f.altSource, baroOffset: f.baroOffset, light: true }); } catch { continue; }
+    try { an = Analysis.analyze(Parsers.parse(it.tr.name, it.tr.text), it.ext ? { light: true } : { altSource: it.f.altSource, baroOffset: it.f.baroOffset, light: true }); } catch { continue; }
     if (!an.hasTime) continue;
     const raw = an.points.slice(an.takeoffIdx, an.landingIdx + 1);
     if (raw.length < 2) continue;
-    const t0 = raw[0].t;
-    tracks.push({ f, me: false, name: fmtDate(f.date) + (perDay[f.date] > 1 ? ' kl. ' + fmtClock(t0) : ''), href: '#/tur/' + encodeURIComponent(f.id),
-      color: colors[tracks.length % colors.length], points: raw.map((p) => ({ ...p, t: p.t - t0 })), an, t0, on: true });
+    const t0 = raw[0].t, x = it.x;
+    const f = it.ext ? (() => { const s = nearest(LAUNCHES, raw[0], 1500);
+      return { id: 'x-' + x.tripId, date: x.date, siteId: s ? s.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec,
+        gliderInFile: x.glider, pilot: { name: x.pilot }, pilotId: x.pilotId, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } }; })() : it.f;
+    const date = fmtDate(f.date) + (perDay[f.date] > 1 ? ' kl. ' + fmtClock(t0) : '');
+    tracks.push({ f, me: false, name: (it.ext ? (x.pilot || 'Klubbpilot') + ' · ' : who(f)) + date, href: '#/tur/' + encodeURIComponent(f.id),
+      color: colors[tracks.length % colors.length], points: raw.map((p) => ({ ...p, t: p.t - t0 })), an, t0, on: true, abs: raw });
   }
+  // Samme flytur både i Flylogg og hos kilden tegnes bare én gang (den i Flylogg står først og beholdes)
+  tracks = Peers.uniqueFlights(tracks, (c) => c.abs);
+  tracks.forEach((c, i) => { c.color = colors[i % colors.length]; delete c.abs; });
   if (stale()) return;
   if (tracks.length < 2) {
     view.innerHTML = head + '<section class="card"><p>Sporene til turene kunne ikke leses, så de kan ikke sammenlignes. Velg andre turer.</p></section>';
