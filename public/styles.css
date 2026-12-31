@@ -1741,3 +1741,10 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .tw-tbl tr.tw-fly td:first-child { font-weight: 600; }
 .tw-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 11px; font-weight: 500; background: var(--lime-soft); }
 .tw-dir { width: 12px; height: 12px; vertical-align: -1px; fill: currentColor; }
+
+/* Advarsel øverst i Rekorder herfra når klubbturene mangler eller er gamle (js/siterecords.js), og grunnlaget under */
+.srec-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-t); font-weight: 600; }
+.srec-basis { margin: -4px 0 12px; }
+
+/* Brede skjermer: bruk mer av bredden */
+@media (min-width: 2000px) { main { max-width: 1880px; } }

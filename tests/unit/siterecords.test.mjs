@@ -44,3 +44,19 @@ test('tomt uten turer, og navn escapes', () => {
   const html = card({ local: [], club: [{ k: 'sec', cls: 'PG', trip: '1', date: '2025-01-01', pilot: '<b>x</b>', val: 60 }], who, dateOf });
   assert.doesNotMatch(html, /<b>x<\/b>/);
 });
+
+test('turer uten spor gir ingen rekorder, og kortet sier hva rekordene gjelder', () => {
+  assert.deepEqual(localValues({ duration: 72000, distanceKm: 100 }), {});
+  const club = [{ k: 'free', cls: 'PG', trip: '601', date: '2025-07-02', pilotId: 'fl-9', pilot: 'Testpilot B', val: 40 }];
+  const ok = card({ local: [], club, who, dateOf, basis: { n: 12, pilots: 4 } });
+  assert.match(ok, /Gjelder alle piloter: 12 turer med spor fra 4 piloter herfra/);
+  assert.doesNotMatch(ok, /srec-warn/);
+  const failed = card({ local: [{ id: 'a', date: '2026-06-01', duration: 600, stats: { maxAlt: 900 } }], club: [], who, dateOf, failed: true });
+  assert.match(failed, /class="srec-warn"[\s\S]*bare turene i Flylogg[\s\S]*data-rretry/);
+  assert.match(card({ local: [], club, who, dateOf, stale: '31. des. 21:00' }), /rekordene fra 31\. des\. 21:00/);
+});
+
+test('kortet vises med feilen også uten turer, og overskriften kan byttes', () => {
+  assert.match(card({ local: [], club: [], who, dateOf, failed: true }), /srec-warn/);
+  assert.match(card({ local: [], club: [{ k: 'free', cls: 'PG', trip: '1', val: 5 }], who, dateOf, title: 'Rekorder <alle>' }), /<h2>Rekorder &lt;alle&gt;<\/h2>/);
+});

@@ -164,7 +164,13 @@ test('turene herfra viser hvor mange som var i lufta samtidig', async ({ page })
   await expect(row('970101').locator('td').last()).toHaveText('+1');
   await expect(row('970102').locator('td').last().locator('a')).toHaveAttribute('href', '#/dag/2025-06-20/samtidigheia');
   await expect(row('970103').locator('td').last()).toHaveText('');
-  // Uten spor: rekorden for flytid og distansen hos kilden er med
-  await expect(page.locator('#strec [data-rec="sec"]')).toContainText('Samtidig Testpilot');
-  await expect(page.locator('#strec [data-rec="free"]')).toContainText('2,0 km');
+  // Uten spor: ingen rekorder (turer uten spor er bare for antall turer og flytid)
+  await expect(page.locator('#strec')).toBeHidden();
+  await expect(page.locator('#stkpis .kpi', { hasText: 'Piloter' }).locator('.kpi-v')).toHaveText('3');
+  // Feil fra drift: når klubbdatabasen er opptatt, sier kortet tydelig fra øverst at rekordene ikke gjelder alle, og kan prøve igjen
+  await page.route('**/api/ext/track-stats/records*', (r) => r.fulfill({ status: 503, contentType: 'application/json', headers: { 'Retry-After': '1' }, body: '{"error":"Databasen er opptatt"}' }));
+  await page.reload();
+  const warn = page.locator('#strec .srec-warn');
+  await expect(warn).toContainText('ikke alle herfra', { timeout: 20000 });
+  await expect(warn.locator('[data-rretry]')).toBeVisible();
 });

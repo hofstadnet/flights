@@ -217,43 +217,51 @@ async function pageSite(id) {
   // Rekordene herfra (js/siterecords.js): turene i Flylogg regnes ut her, og klubbturene kommer fra serveren for alle
   // turene herfra (ikke bare de nyeste i lista). Klubbturene hentes på nytt når året endres.
   let recCls = '', recClub = null, recReq = 0, stFlIds = [];
-  const loadRecords = () => {
+  // Når klubbdatabasen er opptatt (bokmerket henter), prøves det igjen én gang etter et halvt minutt, og med knappen
+  const loadRecords = (again = 0) => {
     const req = ++recReq;
     recClub = null;
     if (!stFlIds.length) { drawRecords(); return; }
-    Store.ext.siteRecords(stFlIds.slice(0, 20), year).then((r) => { if (req === recReq && $('#strec')) { recClub = r; drawRecords(); } })
-      .catch(() => { if (req === recReq && $('#strec')) { recClub = { records: [], failed: true }; drawRecords(); } });
+    const live = () => req === recReq && $('#strec');
+    Store.ext.siteRecords(stFlIds.slice(0, 20), year).then((r) => { if (live()) { recClub = r; drawRecords(); } })
+      .catch(() => {
+        if (!live()) return;
+        recClub = { records: [], failed: true }; drawRecords();
+        if (!again) setTimeout(() => { if (live() && recClub?.failed) loadRecords(1); }, 30e3);
+      });
   };
+  const clock = (ms) => new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
   const drawRecords = () => {
     const box = $('#strec'); if (!box) return;
     const local = filt === 'klubb' ? [] : l.filter(inYear);
     const known = new Set(l.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
     const club = filt === 'mine' ? [] : (recClub?.records || []).filter((r) => !known.has(r.trip));
     const html = SiteRecords.card({ local, club, cls: recCls, loading: !!stFlIds.length && !recClub && filt !== 'mine', failed: !!recClub?.failed && filt !== 'mine',
-      older: filt === 'mine' ? 0 : recClub?.older || 0, who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf, clubDate: extDate });
+      older: filt === 'mine' ? 0 : recClub?.older || 0, basis: filt === 'mine' ? null : recClub?.basis || null,
+      stale: filt !== 'mine' && recClub?.stale && recClub.at ? clock(recClub.at) : '', who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf, clubDate: extDate });
     box.hidden = !html; box.innerHTML = html;
     $$('#strec [data-rc]').forEach((b) => b.onclick = () => { recCls = b.dataset.rc; drawRecords(); });
+    const retry = $('#strec [data-rretry]'); if (retry) retry.onclick = () => loadRecords(1);
   };
-  const longestOf = (list) => list.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
   const drawStat = () => {
     const sel = all.filter(inYear), selMine = sel.filter(isMine);
     $('#stf [data-f="klubb"]').hidden = !all.some((f) => f.ext) && filt !== 'klubb';
     const pilots = new Set(sel.map((f) => (f.ext ? 'x:' + (f.pilotId || f.pilot?.name) : pilotKey(f)))).size;
-    const longest = longestOf(sel);
-    const longestT = sel.reduce((b, f) => ((f.duration || 0) > (b?.duration || 0) ? f : b), null);
+    // Lengste tur og distanse står i rekordene under (bare turer med spor), ikke her: turer ført for hånd kan ha summen av en dag
+    const lastSel = sel.find((f) => f.date > '0000');
     const years = [...new Set(all.map((f) => f.date.slice(0, 4)).filter((y) => y > '0000'))].sort();
     $('#stkpis').innerHTML = `${kpi('Turer', num(sel.length), `${num(selMine.length)} av dem dine`)}
-      ${kpi('Flytid', hours(sel.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', `${pilots} ${pilots === 1 ? 'pilot' : 'piloter'}`)}
-      ${kpi('Lengste XC', longest && flightKm(longest) ? num(flightKm(longest), 1) + ' km' : '–', longest && flightKm(longest) ? esc(pilotName(longest)) + ', ' + dateOf(longest) : '')}
-      ${kpi('Lengste tur', longestT?.duration ? fmtDur(longestT.duration) : '–', year || (years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : ''))}`;
+      ${kpi('Flytid', hours(sel.reduce((s, f) => s + (f.duration || 0), 0)) + ' t', '')}
+      ${kpi('Piloter', num(pilots), year || (years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : ''))}
+      ${kpi('Siste tur', lastSel ? esc(dateOf(lastSel)) : '–', lastSel ? esc(pilotName(lastSel)) : '')}`;
     // Årsvelgeren: årene med turer, og året i adressen selv om det ikke har turer
     const opts = [...new Set([...years, ...(year ? [year] : [])])].sort().reverse();
     const ys = $('#styr');
     ys.innerHTML = '<option value="">Alle år</option>' + opts.map((y) => `<option value="${esc(y)}" ${y === year ? 'selected' : ''}>${esc(y)}</option>`).join('');
     ys.disabled = !opts.length;
     // Kort linje nederst på Info med de viktigste tallene for alle år, som går til Statistikk
-    const allLong = longestOf(all), last = all.find((f) => f.date > '0000');
-    $('#stsum').innerHTML = all.length ? `<button type="button" class="card st-sum" id="stsumgo"><span><strong>${num(all.length)}</strong> ${all.length === 1 ? 'tur' : 'turer'} herfra</span>${allLong && flightKm(allLong) ? `<span>Lengste <strong>${num(flightKm(allLong), 1)} km</strong></span>` : ''}${last ? `<span>Siste <strong>${esc(dateOf(last))}</strong></span>` : ''}<span class="st-sum-go">Statistikk →</span></button>` : '';
+    const pilotsAll = new Set(all.map((f) => (f.ext ? 'x:' + (f.pilotId || f.pilot?.name) : pilotKey(f)))).size, last = all.find((f) => f.date > '0000');
+    $('#stsum').innerHTML = all.length ? `<button type="button" class="card st-sum" id="stsumgo"><span><strong>${num(all.length)}</strong> ${all.length === 1 ? 'tur' : 'turer'} herfra</span>${pilotsAll > 1 ? `<span><strong>${num(pilotsAll)}</strong> piloter</span>` : ''}${last ? `<span>Siste <strong>${esc(dateOf(last))}</strong></span>` : ''}<span class="st-sum-go">Statistikk →</span></button>` : '';
     const go = $('#stsumgo'); if (go) go.onclick = () => { $('#sttabs [data-tab="stat"]')?.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     // Turer per år for alle år (høyst de siste 15), og per måned for året som er valgt
     const span = years.length ? years.slice(-15) : [];
