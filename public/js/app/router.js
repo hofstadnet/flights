@@ -4,7 +4,6 @@ import './ready.js';
 import { appState } from './state.js';
 import { $, $$, esc, view } from './base.js';
 import { APP_NAME, IN_APP, ownOnly } from './links.js';
-import { ensureStats } from './import.js';
 import { pageOverview } from './overview.js';
 import { pageFlights } from './flights.js';
 import { pageLog } from './log.js';
@@ -164,7 +163,6 @@ async function showPage(gen) {
   const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, kart: pageMap, sammenlign: pageCompare, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch, tarn: pageTowers };
   // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
   if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
-  if (page !== 'logg') await ensureStats(await Store.allFlights()); // gjør bare noe etter at analysen er endret
   if (gen !== routeGen) return; // brukeren har gått videre imens
   if (/^(turer|flysted|klubbpiloter)$/.test(page)) prefetch3D(); // herfra åpnes gjerne en tur
   if (IN_APP && OWN_ONLY[page]) { pageOwnOnly(page); return; }

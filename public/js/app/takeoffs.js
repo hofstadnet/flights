@@ -6,7 +6,7 @@ import { LAUNCHES, REGISTER, isCustomSite, loadSites, nearest, siteMain, siteNam
 import { matchWing, normWing, wingFromFiles, wings } from './wings.js';
 import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, REG_NAME } from './links.js';
-import { clean, ensureStats } from './import.js';
+import { clean } from './import.js';
 import { cleanup, pageToken, route } from './router.js';
 import { catBadge, cbx, myFlights, totals } from './common.js';
 import { addMonths } from './overview.js';
@@ -31,7 +31,7 @@ function clusterPts(items, pos, r) {
 
 async function pageTakeoffs() {
   view.innerHTML = '<section class="card"><p class="muted">Leser startpunktene i sporene …</p></section>';
-  const all = await ensureStats(await myFlights());
+  const all = await myFlights();
   loadSites();
   const regLaunch = REGISTER.filter((s) => s.kind === 'launch');
   const withTo = all.filter((f) => f.stats?.to);

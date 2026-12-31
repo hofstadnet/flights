@@ -5,7 +5,6 @@ import { $, $$, CATS, MONTHS, WING_TYPES, esc, fmtDate, fmtDur, hours, kpi, nOf,
 import { siteMain, siteName } from './sites.js';
 import { wingById } from './wings.js';
 import { BASE, SAT_LABEL, attrOf, tile } from './layers.js';
-import { ensureStats } from './import.js';
 import { pageToken } from './router.js';
 import { catBadge, flightTitle, hasExtPilots, isHike, isMine, myFlights, pageTabs, press, sortFlights, totals } from './common.js';
 import { pilotKey } from './club.js';
@@ -293,7 +292,7 @@ const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, 
 async function pageGlide() {
   const st = { metric: 'luft', cat: 'PG', site: '', type: '', ...(Store.LS.get('prefs', {}).glide || {}) };
   view.innerHTML = '<section class="card"><p class="muted">Regner ut glidetall …</p></section>';
-  const all = (await ensureStats(await myFlights())).filter((f) => f.track && f.stats);
+  const all = (await myFlights()).filter((f) => f.track && f.stats);
   let order = [];
   const color = (id) => (!id ? '#8A939C' : GLIDE_COLORS[order.indexOf(id) % GLIDE_COLORS.length]);
   const wname = (id) => (wingById(id) || {}).name || 'Uten vinge';
