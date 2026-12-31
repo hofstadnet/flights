@@ -813,9 +813,9 @@ function askHtml(r) {
   let body = '';
   if (res?.kind === 'flights') {
     body = `<p class="muted small">${esc([`${nOf(res.total, 'tur', 'turer')}`, res.sort && 'sortert etter ' + res.sort, ...(res.used || [])].filter(Boolean).join(' · '))}</p>
-      ${res.rows.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Dato</th>${res.rows.some((x) => x.pilot) ? '<th>Pilot</th>' : ''}<th>Start</th><th>Landing</th><th>Vinge</th><th>Tid</th><th>Km</th><th>Moh</th></tr></thead><tbody>
+      ${res.rows.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Dato</th>${res.rows.some((x) => x.pilot) ? '<th>Pilot</th>' : ''}<th>Start</th><th>Landing</th><th>Vinge</th><th>Tid</th><th title="XC-distanse">XC km</th>${res.rows.some((x) => x.trackKm) ? '<th title="Lengden på sporet">Spor km</th>' : ''}<th>Moh</th></tr></thead><tbody>
       ${res.rows.map((x) => `<tr><td><a href="${esc(x.href)}">${esc(fmtDate(x.date))}</a></td>${res.rows.some((y) => y.pilot) ? `<td>${esc(x.pilot || 'Meg')}</td>` : ''}<td>${esc(x.takeoff || '')}</td><td>${esc(x.landing || '')}</td>
-        <td>${esc(x.wing || '')}</td><td>${esc(x.duration || '')}</td><td>${esc(kmTxt(x.km))}</td><td>${x.alt ? esc(num(x.alt)) : ''}</td></tr>`).join('')}</tbody></table></div>
+        <td>${esc(x.wing || '')}</td><td>${esc(x.duration || '')}</td><td>${esc(kmTxt(x.km))}</td>${res.rows.some((y) => y.trackKm) ? `<td>${esc(kmTxt(x.trackKm))}</td>` : ''}<td>${x.alt ? esc(num(x.alt)) : ''}</td></tr>`).join('')}</tbody></table></div>
       ${res.total > res.rows.length ? `<p class="muted small">De ${res.rows.length} første av ${num(res.total)}.</p>` : ''}` : ''}
       ${r.map ? `<p><a class="btn${r.mapAsked ? ' primary' : ''}" href="${esc(r.map)}">Vis sporene på kartet</a></p>` : ''}`;
   } else if (res?.kind === 'stats') {

@@ -111,6 +111,27 @@ test('kontrollen: tall som ikke står i oppslagene stopper teksten', () => {
   assert.equal(checkText('Det er trygt å fly i dag.', src).length, 1);
 });
 
+test('kontrollen: et tall må stå med samme enhet som i oppslagene (flytid er ikke distanse)', () => {
+  const src = ['Hvor langt fløy jeg over 20 km?', { rows: [{ xc_km: 12.4, duration: '1 t 25 min', duration_min: 85, max_alt_m: 1450, best_climb_ms: 3.2 }] }, { groups: [{ hours: 4.5, xc_km_sum: 40 }] }];
+  assert.deepEqual(checkText('Lengste tur var 12,4 km på 1 t 25 min (85 min), opp til 1450 moh med 3,2 m/s. Totalt 4,5 timer og 40 km, alle over 20 km.', src), []);
+  assert.match(checkText('Lengste tur var 85 km.', src).join(), /feil enhet: 85 km/);
+  assert.match(checkText('Beste stig var 12,4 m/s.', src).join(), /feil enhet/);
+  assert.match(checkText('Turen varte 40 min.', src).join(), /feil enhet/);
+});
+
+test('sortering etter sporlengde bruker lengden, ikke om turen har spor', async () => {
+  const env = await setup(), d = new AskData(env, me);
+  await d.load();
+  d.flights = [
+    { src: 'own', id: 'a', date: '2026-06-01', start: 0, sec: 600, starts: 1, track: true, trackKm: 4.5, km: 3 },
+    { src: 'own', id: 'b', date: '2026-06-02', start: 0, sec: 600, starts: 1, track: true, trackKm: 20.2, km: 1 },
+    { src: 'own', id: 'c', date: '2026-06-03', start: 0, sec: 600, starts: 1, track: false, trackKm: null, km: null },
+  ];
+  const r = await runTool(d, 'find_flights', { scope: 'mine', sort: 'track' });
+  assert.deepEqual(r.rows.map((x) => [x.id, x.track_km]), [['b', 20.2], ['a', 4.5]]);
+  assert.match(r.sorted_by, /sporet/);
+});
+
 // En falsk modell som spiller av en fast samtale: først oppslag, så svaret
 function fakeModel(script) {
   let i = 0;

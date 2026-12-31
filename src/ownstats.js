@@ -13,6 +13,7 @@ import '../public/js/parsers.js';
 import '../public/js/analysis.js';
 import '../public/js/summary.js';
 import { readTrack } from './tracktext.js';
+import { trackKeyOf } from './trackkey.js';
 import { capFlight, sumOf, trackSummary } from './trackcheck.js';
 
 const { Parsers, Analysis, Summary } = globalThis;
@@ -55,7 +56,8 @@ export async function ownStatsJob(env, { perRun = PER_RUN, budget = BUDGET, cloc
     cursor = row.id; seen++;
     try {
       const f = JSON.parse(row.data);
-      const obj = await env.TRACKS.get('t/' + row.id);
+      // Sporet turen peker på (versjonen i track.v, beslutning 0044)
+      const obj = await env.TRACKS.get(trackKeyOf(row.id, f));
       // Et spor som mangler eller tilhører en annen, røres ikke (samme regel som når sporet hentes)
       if (!obj || (obj.customMetadata?.owner && obj.customMetadata.owner !== row.owner)) { skipped++; continue; }
       const name = obj.customMetadata?.name || f.track?.file || row.id, { text } = await readTrack(obj);

@@ -7,6 +7,8 @@
 // og egen profil. Ingen tokener, økter, e-post eller koblingsnøkler. Koblinger til appen og kilden står bare som ID-er
 // på turene, som i eksporten under Innstillinger i Flylogg.
 
+import { trackKey } from './trackkey.js';
+
 const HEADERS = { 'Cache-Control': 'private, no-store' };
 // Innstillingene som er brukerens egne (KV_KEYS i worker.js) og profilen
 const KV = ['wings', 'sites', 'prefs', 'gear', 'siteRegions', 'tasks', 'profile'];
@@ -98,9 +100,9 @@ export async function exportRoutes(path, m, env, me, h) {
   const r = /^\/produkt\/v1\/eksport\/spor\/([A-Za-z0-9_-]{1,64})$/.exec(path);
   if (!r) return h.err(404, 'Fant ikke');
   // Bare egne turer. Samme svar for «finnes ikke» og «ikke din»
-  const row = await env.DB.prepare('SELECT owner FROM flights WHERE id = ?1').bind(r[1]).first();
+  const row = await env.DB.prepare("SELECT owner, json_extract(data, '$.track.v') AS tv FROM flights WHERE id = ?1").bind(r[1]).first();
   if (!row || row.owner !== me.id) return h.err(404, 'Fant ikke sporet');
-  const obj = await env.TRACKS.get('t/' + r[1]);
+  const obj = await env.TRACKS.get(trackKey(r[1], row.tv));
   if (!obj || (obj.customMetadata?.owner && obj.customMetadata.owner !== me.id)) return h.err(404, 'Fant ikke sporet');
   return file(obj, safe(r[1]));
 }

@@ -45,8 +45,8 @@ function fakeR2() {
       return o ? { key: k, body: o.value, customMetadata: o.customMetadata, httpMetadata: o.httpMetadata, text: async () => (typeof o.value === 'string' ? o.value : new TextDecoder().decode(o.value)),
         arrayBuffer: async () => (typeof o.value === 'string' ? new TextEncoder().encode(o.value) : o.value).slice().buffer } : null;
     },
-    async put(k, value, opts = {}) { m.set(k, { value: typeof value === 'string' ? value : new Uint8Array(value), customMetadata: opts.customMetadata || {}, httpMetadata: opts.httpMetadata || {} }); },
-    async list({ prefix = '' } = {}) { return { objects: [...m].filter(([k]) => k.startsWith(prefix)).map(([key, o]) => ({ key, customMetadata: o.customMetadata })), truncated: false }; },
+    async put(k, value, opts = {}) { m.set(k, { value: typeof value === 'string' ? value : new Uint8Array(value), customMetadata: opts.customMetadata || {}, httpMetadata: opts.httpMetadata || {}, uploaded: new Date() }); },
+    async list({ prefix = '' } = {}) { return { objects: [...m].filter(([k]) => k.startsWith(prefix)).map(([key, o]) => ({ key, customMetadata: o.customMetadata, uploaded: o.uploaded })), truncated: false }; },
     async delete(k) { if (this.failDelete) throw new Error('Simulert brudd i R2'); for (const x of [].concat(k)) m.delete(x); },
   };
 }
@@ -139,6 +139,39 @@ test('sletting: feiler R2, står både tur og spor igjen, og et nytt forsøk sle
   assert.deepEqual([inD1('slett1'), inR2('slett1')], [true, true], 'begge står igjen');
   assert.equal((await call(EIER, '/flights/slett1', { method: 'DELETE' })).status, 200);
   assert.deepEqual([inD1('slett1'), inR2('slett1')], [false, false], 'begge er borte');
+});
+
+test('spor i versjoner: turen bytter spor først når turen er lagret, og en avbrutt import etterlater det gamle (F04)', async () => {
+  const id = 'versjon1', put = (body, headers) => call(EIER, '/flights/' + id, { method: 'PUT', body, headers });
+  const keys = () => [...env.TRACKS.m.keys()].filter((k) => k === 't/' + id || k.startsWith(`t/${id}/`)).sort();
+  // Turen fra før versjonene: sporet i t/<id>
+  assert.equal((await call(EIER, '/tracks/' + id, { method: 'PUT', body: { id, name: 'a.igc', text: 'GAMMEL' } })).status, 200);
+  assert.equal((await put({ ...flight(id), track: { file: 'a.igc', format: 'IGC' }, notes: 'før' })).status, 200);
+  let rev = (await call(EIER, '/flights/' + id)).json.rev;
+  // Nytt spor som versjon: ligger ved siden av, og turen viser fortsatt det gamle
+  assert.equal((await call(EIER, '/tracks/' + id, { method: 'PUT', body: { id, v: 'v1', name: 'b.igc', text: 'NY1' } })).status, 200);
+  assert.equal((await call(EIER, '/tracks/' + id, { method: 'PUT', body: { id, v: 'v1', name: 'b.igc', text: 'ANNEN' } })).status, 409, 'en versjon endres aldri');
+  assert.equal((await call(EIER, '/tracks/' + id)).json.text, 'GAMMEL');
+  // Lagringen av turen feiler (lagret et annet sted imens): turen har det gamle sporet og de gamle tallene
+  assert.equal((await put({ ...flight(id), track: { file: 'b.igc', format: 'IGC', v: 'v1' }, notes: 'ny' }, { 'X-Versjon': String(rev - 1) })).status, 409);
+  assert.equal((await call(EIER, '/tracks/' + id)).json.text, 'GAMMEL');
+  assert.equal((await call(EIER, '/flights/' + id)).json.notes, 'før');
+  // En versjon som ikke er lastet opp, kan ikke tas i bruk
+  assert.equal((await put({ ...flight(id), track: { file: 'c.igc', format: 'IGC', v: 'finnesikke' } }, { 'X-Versjon': String(rev) })).status, 400);
+  // Lagres turen, byttes sporet, og det gamle ryddes
+  assert.equal((await put({ ...flight(id), track: { file: 'b.igc', format: 'IGC', v: 'v1' }, notes: 'ny' }, { 'X-Versjon': String(rev) })).status, 200);
+  assert.equal((await call(EIER, '/tracks/' + id)).json.text, 'NY1');
+  assert.deepEqual(keys(), [`t/${id}/v1`]);
+  assert.equal((await call(EIER, '/produkt/v1/eksport/spor/' + id)).status, 200);
+  // En versjon fra en avbrutt import for over en time siden ryddes ved neste bytte, en fersk står (en annen fane kan bruke den)
+  rev = (await call(EIER, '/flights/' + id)).json.rev;
+  for (const v of ['gml', 'fersk', 'v2']) assert.equal((await call(EIER, '/tracks/' + id, { method: 'PUT', body: { id, v, name: 'x.igc', text: v } })).status, 200);
+  env.TRACKS.m.get(`t/${id}/gml`).uploaded = new Date(Date.now() - 2 * 3600e3);
+  assert.equal((await put({ ...flight(id), track: { file: 'x.igc', format: 'IGC', v: 'v2' } }, { 'X-Versjon': String(rev) })).status, 200);
+  assert.deepEqual(keys(), [`t/${id}/fersk`, `t/${id}/v2`]);
+  // Slettes turen, går alle versjonene
+  assert.equal((await call(EIER, '/flights/' + id, { method: 'DELETE' })).status, 200);
+  assert.deepEqual(keys(), []);
 });
 
 test('spor: Latin-1-filer lagres byte for byte og kommer tilbake som de var', async () => {

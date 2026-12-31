@@ -221,38 +221,47 @@
       if (f.own === false) throw new Error('Turen tilhører en annen bruker');
       const strip = (x) => { if (!x) return undefined; const { own, sharedBy, rev, ...d } = x; return d; };
       let data = strip(f), base = flightBase.get(f.id), ver = base ? base.rev : (f.rev ?? 0);
-      for (let n = 0; ; n++) {
-        try {
-          const j = await call('PUT', '/flights/' + encodeURIComponent(f.id), data, { headers: { 'X-Versjon': String(ver ?? 0) } });
-          // Tall som ikke kan stemme med sporet, er satt til null av serveren (src/trackcheck.js)
-          if (j.capped) { data = { ...data, capped: j.capped, stats: j.stats, duration: j.duration, starts: j.starts }; Object.assign(f, { capped: j.capped, stats: j.stats, duration: j.duration, starts: j.starts }); }
-          else if (f.capped) { delete f.capped; delete data.capped; }
-          flightBase.set(f.id, clone({ ...data, rev: j.rev }));
-          f.rev = j.rev;
-          break;
-        } catch (e) {
-          // Samme spor eller samme tur hos kilden eller i appkoblingen er lagret fra før: turen lagres ikke på nytt
-          if (e.status === 409 && e.body && 'duplicate' in e.body) throw Object.assign(new Error('Turen finnes fra før'), { status: 409, duplicate: e.body.duplicate || true });
-          // Lagret et annet sted i mellomtiden (en annen fane eller bokmerket): endringene her legges oppå
-          if (e.status !== 409 || n >= 3) throw e;
-          // Hvordan turen er nå. Bare et 404 betyr at den er borte: en nettfeil gir feilen videre, så ingenting lagres på gjetning.
-          let cur = e.body?.current;
-          if (!cur) {
-            try { cur = await call('GET', '/flights/' + encodeURIComponent(f.id)); } catch (g) { if (g.status !== 404) throw e; cur = null; }
-          }
-          // Slettet et annet sted (en annen fane eller enhet): turen lages ikke på nytt i det stille, og sporet er borte.
-          // Endringene står igjen i f, så siden kan tilby å lagre dem som en ny tur.
-          if (!cur && (base || (f.rev ?? 0) > 0)) {
-            flights && flights.delete(f.id); flightBase.delete(f.id);
-            throw Object.assign(new Error('Turen er slettet et annet sted, så endringene er ikke lagret'), { status: 410, deleted: true });
-          }
-          data = merge3(strip(base), data, strip(cur)) ?? data;
-          base = cur ? clone(cur) : undefined; ver = cur ? cur.rev : 0;
-          for (const k of Object.keys(f)) if (!['own', 'sharedBy', 'rev'].includes(k) && !(k in data)) delete f[k];
-          Object.assign(f, data);
-        }
+      // Sidene endrer turen i lista (f) før den lagres. Feiler lagringen, står lista igjen med den siste versjonen serveren
+      // har bekreftet, så turen ikke ser lagret ut (privat i nettleseren, delt på serveren). Endringene står igjen i f.
+      try { await save(); } catch (e) {
+        const ok = base || flightBase.get(f.id);
+        if (!e.deleted && ok && flights && flights.get(f.id) === f) flights.set(f.id, { ...clone(ok), own: true });
+        throw e;
       }
-      f.own = true; flights && flights.set(f.id, f);
+      async function save() {
+        for (let n = 0; ; n++) {
+          try {
+            const j = await call('PUT', '/flights/' + encodeURIComponent(f.id), data, { headers: { 'X-Versjon': String(ver ?? 0) } });
+            // Tall som ikke kan stemme med sporet, er satt til null av serveren (src/trackcheck.js)
+            if (j.capped) { data = { ...data, capped: j.capped, stats: j.stats, duration: j.duration, starts: j.starts }; Object.assign(f, { capped: j.capped, stats: j.stats, duration: j.duration, starts: j.starts }); }
+            else if (f.capped) { delete f.capped; delete data.capped; }
+            flightBase.set(f.id, clone({ ...data, rev: j.rev }));
+            f.rev = j.rev;
+            break;
+          } catch (e) {
+            // Samme spor eller samme tur hos kilden eller i appkoblingen er lagret fra før: turen lagres ikke på nytt
+            if (e.status === 409 && e.body && 'duplicate' in e.body) throw Object.assign(new Error('Turen finnes fra før'), { status: 409, duplicate: e.body.duplicate || true });
+            // Lagret et annet sted i mellomtiden (en annen fane eller bokmerket): endringene her legges oppå
+            if (e.status !== 409 || n >= 3) throw e;
+            // Hvordan turen er nå. Bare et 404 betyr at den er borte: en nettfeil gir feilen videre, så ingenting lagres på gjetning.
+            let cur = e.body?.current;
+            if (!cur) {
+              try { cur = await call('GET', '/flights/' + encodeURIComponent(f.id)); } catch (g) { if (g.status !== 404) throw e; cur = null; }
+            }
+            // Slettet et annet sted (en annen fane eller enhet): turen lages ikke på nytt i det stille, og sporet er borte.
+            // Endringene står igjen i f, så siden kan tilby å lagre dem som en ny tur.
+            if (!cur && (base || (f.rev ?? 0) > 0)) {
+              flights && flights.delete(f.id); flightBase.delete(f.id);
+              throw Object.assign(new Error('Turen er slettet et annet sted, så endringene er ikke lagret'), { status: 410, deleted: true });
+            }
+            data = merge3(strip(base), data, strip(cur)) ?? data;
+            base = cur ? clone(cur) : undefined; ver = cur ? cur.rev : 0;
+            for (const k of Object.keys(f)) if (!['own', 'sharedBy', 'rev'].includes(k) && !(k in data)) delete f[k];
+            Object.assign(f, data);
+          }
+        }
+        f.own = true; flights && flights.set(f.id, f);
+      }
     },
     // Vingeregisteret: alle modellene, og koblingen for vingenavn (names)
     wingModels: (names = []) => (names.length ? call('GET', '/wings/models?' + new URLSearchParams(names.map((n) => ['name', n]))) : cached('wingModels', () => call('GET', '/wings/models'))),

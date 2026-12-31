@@ -6,7 +6,7 @@ import { $, $$, CATS, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toas
 import { LAUNCHES, SITE_IDS, isCustomSite, loadSites, siteMain, siteName } from './sites.js';
 import { SPG_RE, matchWing, wingFromFiles, wings } from './wings.js';
 import { APP_NAME, EXT_NAME, REG_NAME, mapLink, srcClass } from './links.js';
-import { EXT, attachNote, buildCandidate, fileHints, fromWeb, manualMatch, mergeHints, placeHint, saveCandidate } from './import.js';
+import { EXT, attachNote, buildCandidate, fileHints, fromWeb, manualMatch, mergeHints, placeHint, savedVis, saveCandidate } from './import.js';
 import { VIS_ICON, cbx, defaultVis, isMine, osloDate, press, sortFlights, visChosen, visEntries, visOpts } from './common.js';
 import { bindInstall, installHint, takeShared, whereFiles } from './overview.js';
 import { readWind, windFields } from './flight.js';
@@ -144,6 +144,13 @@ async function pageLog(arg) {
     const mine = (await Store.allFlights()).filter(isMine), existing = mine.filter((f) => !f.track);
     // Rader fra regnearket som senere har fått et spor (csvSite beholdes, se saveCandidate). Flytida er da sporets.
     const csvTracked = mine.filter((f) => f.track && f.csvSite);
+    // Flytida i raden turen kom fra (csvMin), ellers sporets flytid omtrent lik (innen 10 min eller en firedel), så to
+    // ulike turer samme dag fra samme sted ikke blir én (Codex F19)
+    const sameCsvTime = (f, x) => (Number.isFinite(f.csvMin) ? f.csvMin === x.minutes
+      : Math.abs((f.duration || 0) - x.minutes * 60) <= Math.max(600, x.minutes * 60 * 0.25));
+    // Samme dag, sted og antall starter som en slik tur, men en annen flytid og ingen csvMin (lagret før den fantes): kan
+    // være samme tur. Raden lagres, med en merknad, så piloten kan ta den bort. En tur som forsvinner, merkes ikke.
+    const csvMaybe = (x) => { const k = nkey(x.site); return !!k && csvTracked.some((f) => f.date === x.date && (f.starts || 1) === x.starts && nkey(f.csvSite) === k && !Number.isFinite(f.csvMin)); };
     // Turer med spor har ofte en annen flytid enn den som er ført i regnearket: samme dag og start innen en halvtime holder
     const withTrack = mine.filter((f) => f.track && f.start);
     const siteOf = (name) => { const k = nkey(name); return k ? (LAUNCHES.find((x) => nkey(x.siteName) === k) || {}).site || '' : ''; };
@@ -156,7 +163,7 @@ async function pageLog(arg) {
       const k = nkey(x.site), to = csvSites.get(k) || '';
       return existing.some((f) => f.date === x.date && (f.duration || 0) === x.minutes * 60 && (f.starts || 1) === x.starts
         && ((to && f.siteId === to) || [f.csvSite, f.launchName, f.siteId ? siteName(f.siteId) : ''].some((n) => (n && nkey(n) === k) || (!x.site && /^(annet|ukjent)/i.test(n || '')))))
-        || (!!k && csvTracked.some((f) => f.date === x.date && (f.starts || 1) === x.starts && nkey(f.csvSite) === k));
+        || (!!k && csvTracked.some((f) => f.date === x.date && (f.starts || 1) === x.starts && nkey(f.csvSite) === k && sameCsvTime(f, x)));
     };
     csvRows = r.rows.filter((x) => !x.error).map((x) => {
       if (x.site && !csvSites.has(nkey(x.site))) csvSites.set(nkey(x.site), siteOf(x.site));
@@ -167,7 +174,9 @@ async function pageLog(arg) {
       const at = x.time ? CsvLog.osloTime(x.date, x.time) : null;
       const tracked = at && x.starts === 1 && withTrack.some((f) => f.date === x.date && Math.abs(f.start - at) <= 30 * 60000);
       const twin = seen.has(id); seen.add(id);
-      return { ...x, sel: !dupe && !tracked && !twin, dupe: dupe ? 'Finnes fra før' : tracked ? 'Finnes fra før, med spor' : twin ? 'Samme som en rad over' : '' };
+      const maybe = !dupe && !tracked && !twin && csvMaybe(x);
+      return { ...x, sel: !dupe && !tracked && !twin, dupe: dupe ? 'Finnes fra før' : tracked ? 'Finnes fra før, med spor' : twin ? 'Samme som en rad over' : '',
+        maybe: maybe ? 'Samme dag og sted som en tur med spor, men annen flytid. Fjern haken hvis det er samme tur.' : '' };
     });
     csvShown = 100; renderCsv();
   };
@@ -200,7 +209,7 @@ async function pageLog(arg) {
         </tbody></table></div>` : ''}
       ${csvRows.length ? `<div class="hscroll"><table class="tbl csvrows cards"><thead><tr><th>${cbx(`id="csvall" aria-label="Velg alle" ${csvRows.every((x) => x.sel || x.dupe) && sel.length ? 'checked' : ''}`)}</th><th class="r">Linje</th><th>Dato</th><th>Startsted</th><th>Gren</th><th>Vinge</th><th class="r">Starter</th><th class="r">Flytid</th><th>Notat</th></tr></thead><tbody>
         ${csvRows.slice(0, csvShown).map((x, i) => `<tr class="${x.sel ? '' : 'off'}"><td class="cb">${cbx(`data-csvrow="${i}" aria-label="Ta med linje ${x.line}" ${x.sel ? 'checked' : ''}`)}</td><td class="r" data-l="Linje">${x.line}</td>
-          <td class="nowrap" data-l="Dato">${fmtDate(x.date)}${x.time ? `<div class="muted small">${x.time}</div>` : ''}</td><td data-l="Startsted">${esc(x.site || '–')}${x.dupe ? `<div class="note">${esc(x.dupe)}</div>` : ''}</td>
+          <td class="nowrap" data-l="Dato">${fmtDate(x.date)}${x.time ? `<div class="muted small">${x.time}</div>` : ''}</td><td data-l="Startsted">${esc(x.site || '–')}${x.dupe || x.maybe ? `<div class="note">${esc(x.dupe || x.maybe)}</div>` : ''}</td>
           <td data-l="Gren">${esc(CATS[csvCatOf(x)] || csvCatOf(x))}${x.categoryText ? `<div class="muted small">i fila: ${esc(x.categoryText)}</div>` : ''}</td><td data-l="Vinge">${esc(x.wing || '–')}</td><td class="r" data-l="Starter">${x.starts}</td><td class="r" data-l="Flytid">${fmtDur(x.minutes * 60)}</td>
           <td class="muted small" data-l="Notat">${esc(x.notes.length > 80 ? x.notes.slice(0, 80) + '…' : x.notes)}</td></tr>`).join('')}
         </tbody></table></div>
@@ -249,7 +258,7 @@ async function pageLog(arg) {
         try {
           await Store.putFlight({
             id: Store.uid(), date: x.date, start: x.time ? CsvLog.osloTime(x.date, x.time) : null, category: csvCatOf(x), wingId: wingIds.get(nkey(x.wing)) || '',
-            siteId, launchName: siteId ? siteMain(siteId).name : (x.site || 'Annet'), csvSite: x.site || null, landingName: x.landing || 'Hovedlanding',
+            siteId, launchName: siteId ? siteMain(siteId).name : (x.site || 'Annet'), csvSite: x.site || null, csvMin: x.minutes, landingName: x.landing || 'Hovedlanding',
             duration: x.minutes * 60, starts: x.starts, track: null, stats: null, notes: x.notes, wind: x.wind, rating: 0,
             visibility: csvVis, createdAt: Date.now(),
           });
@@ -502,7 +511,7 @@ async function pageLog(arg) {
             ${ns ? `<label>Nytt startsted<input class="sname" data-site="${esc(ns.site)}" value="${esc(ns.siteName)}"></label>` : ''}
             <label>${ns ? 'Eller velg et du har' : 'Startsted'}<select data-i="${i}" data-k="siteId">${siteOpts(c.f.siteId)}</select></label>
             <label>Vinge<select data-i="${i}" data-k="wingId">${wingOpts(c.f.wingId)}</select></label>
-            <label>Synlighet<select data-i="${i}" data-k="visibility">${visOpts(c.f.visibility)}</select></label>
+            <label>Synlighet<select data-i="${i}" data-k="visibility">${visOpts(savedVis(c))}</select></label>
           </div></div>`; }).join('')}
         <div class="row-actions savebar"><button class="btn primary" id="saveAll">${sel.length === 1 ? 'Lagre turen' : `Lagre ${sel.length} turer`}</button>
           <button class="btn" type="button" id="detail">Se alle detaljer</button><button class="btn" id="clearrev">Avbryt</button></div></section>`;
@@ -516,7 +525,7 @@ async function pageLog(arg) {
       </section>
       ${warnings.map((w) => `<div class="alert">${esc(w)}</div>`).join('')}
       ${sel.length ? `<section class="card visask${firstImport ? ' first' : ''}"><h2>Hvem skal se turene?</h2>
-        <div class="seg" role="group" aria-label="Synlighet for turene som lagres">${visEntries().map(([v, t]) => { const own = sel.filter((c) => c.f.pilot.me), on = (own.length ? own : sel).every((c) => c.f.visibility === v); return `<button data-vis="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${VIS_ICON[v]} ${t}</button>`; }).join('')}</div>
+        <div class="seg" role="group" aria-label="Synlighet for turene som lagres">${visEntries().map(([v, t]) => { const own = sel.filter((c) => c.f.pilot.me), on = (own.length ? own : sel).every((c) => savedVis(c) === v); return `<button data-vis="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${VIS_ICON[v]} ${t}</button>`; }).join('')}</div>
         <p class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle som kan logge inn i Flylogg, ikke åpent på nettet. Notater og vurderinger vises aldri til andre. ${firstImport ? `Andre ser vingen og sporet med tid og posisjon, også før avgang og etter landing. Valget blir også standarden for nye turer, og kan endres under Turer og Innstillinger.` : `Gjelder turene i denne importen. Hver tur kan også endres i lista under.`}${sel.some((c) => !c.f.pilot.me) ? ' Turer for andre piloter står som Bare meg til du endrer dem på raden, fordi de ikke har sagt ja til å dele sporet.' : ''}</p></section>` : ''}
       ${usedNew.length ? `<section class="card flush"><div class="card-head"><h2>Nye startsteder <span class="muted">${nOf(usedNew.length, 'sted', 'steder')} som ikke finnes på ${REG_NAME}</span></h2></div>
         <div class="hscroll"><table class="tbl sitetbl cards"><thead><tr><th>Navn</th><th>Kilde</th><th class="r">Høyde</th><th class="r">Turer</th><th>Posisjon</th><th>Slå sammen med</th></tr></thead><tbody>
@@ -546,7 +555,7 @@ async function pageLog(arg) {
           <td data-l="Flysted"><select data-i="${i}" data-k="siteId" aria-label="Flysted">${siteOpts(c.f.siteId)}</select><div class="muted small">→ ${esc(c.f.landingName)}</div></td>
           <td data-l="Vinge"><select data-i="${i}" data-k="wingId" aria-label="Vinge">${wingOpts(c.f.wingId)}</select>${c.glider && !c.f.wingId ? `<div class="muted small">i fila: ${esc(c.glider)}</div>` : ''}</td>
           <td class="r" data-l="Tid"><b>${fmtDur(c.f.duration)}</b><div class="muted small">${c.f.stats.score ? num(c.f.stats.score.km, 1) + ' km' : ''}</div></td>
-          <td data-l="Synlighet"><select data-i="${i}" data-k="visibility" aria-label="Synlighet">${visOpts(c.f.visibility)}</select></td></tr>`; }).join('')}
+          <td data-l="Synlighet"><select data-i="${i}" data-k="visibility" aria-label="Synlighet">${visOpts(savedVis(c))}</select></td></tr>`; }).join('')}
         </tbody></table></div>
         ${list.length > shown ? `<p class="pad2"><button class="btn sm" id="more">Vis ${Math.min(100, list.length - shown)} til av ${list.length - shown}</button></p>` : ''}
         ${errors.length ? `<details class="pad2"><summary class="muted">${errors.length} filer kunne ikke leses</summary><div class="muted small">${errors.map(esc).join('<br>')}</div></details>` : ''}
@@ -559,7 +568,8 @@ async function pageLog(arg) {
 
     $$('#review [data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; shown = 60; renderReview(); });
     // Valget øverst gjelder egne turer. Turer for andre piloter endres bare på raden.
-    $$('#review [data-vis]').forEach((b) => b.onclick = () => { visAll = b.dataset.vis; cands.forEach((c) => { if (c.f.pilot.me) c.f.visibility = visAll; }); renderReview(); });
+    // Et trykk her er et valg for alle egne turer (visSet), også for turer som får et nytt spor: det som vises, lagres (savedVis)
+    $$('#review [data-vis]').forEach((b) => b.onclick = () => { visAll = b.dataset.vis; cands.forEach((c) => { if (c.f.pilot.me) { c.f.visibility = visAll; c.visSet = true; } }); renderReview(); });
     const more = $('#more'); if (more) more.onclick = () => { shown += 100; renderReview(); };
     if ($('#selall')) $('#selall').onchange = (e) => { list.forEach((c) => { if (!c.dupe || !e.target.checked) c.sel = e.target.checked; }); renderReview(); };
     $$('#review .sname').forEach((el) => el.onchange = () => {
@@ -584,7 +594,8 @@ async function pageLog(arg) {
     $$('#review [data-k]').forEach((el) => el.onchange = () => {
       const c = cands[+el.dataset.i];
       if (el.dataset.k === 'sel') { c.sel = el.checked; return renderReview(); }
-      if (el.dataset.k === 'pilotMe') { c.f.pilot.me = el.value === '1'; if (!c.visSet) c.f.visibility = c.f.pilot.me ? (visAll || defaultVis()) : 'privat'; return renderReview(); }
+      // Uten eget valg på raden: egne turer følger fellesvalget (eller turen sporet legges til), andres er «Bare meg»
+      if (el.dataset.k === 'pilotMe') { c.f.pilot.me = el.value === '1'; if (!c.visSet) { c.f.visibility = c.f.pilot.me ? (visAll || c.replaces?.visibility || defaultVis()) : 'privat'; if (c.f.pilot.me && visAll) c.visSet = true; } return renderReview(); }
       if (el.dataset.k === 'visibility') c.visSet = true;
       if (el.dataset.k === 'attach') {
         c.replaces = el.value === '1' ? c.attach : null;

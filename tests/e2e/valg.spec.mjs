@@ -149,6 +149,30 @@ test('et spor som legges til en tur uten spor, får synligheten som står på ra
   expect(fs['v-delt'].track?.format).toBe('IGC');
 });
 
+test('«Bare meg» øverst gjelder også en delt tur som får nytt spor, og det som vises, er det som lagres', async () => {
+  await clearOwn();
+  await page.evaluate(async () => {
+    const base = { category: 'PG', wingId: 'w-v', siteId: '', launchName: 'Prøvebakken', landingName: 'Hovedlanding', duration: 1800, starts: 1, track: null, stats: null, wind: '', rating: 0, createdAt: Date.now() };
+    await Store.putFlight({ ...base, id: 'v-delt2', date: '2025-05-12', start: CsvLog.osloTime('2025-05-12', '12:00'), notes: '', visibility: 'offentlig' });
+    await Store.flush();
+  });
+  // Én fil legges til den delte turen, den andre blir en ny tur. Fellesvalget «Bare meg» gjelder begge.
+  await go('#/logg');
+  await page.setInputFiles('#files', [file('2025-05-12.igc', { seed: 77, t0: Date.UTC(2025, 4, 12, 9, 59) }), file('2025-05-13.igc', { seed: 78, t0: Date.UTC(2025, 4, 13, 9, 59) })]);
+  // To turer gir det korte kortet: hele gjennomgangen har valget øverst
+  await page.locator('#detail').click();
+  await expect(page.locator('#review tbody tr')).toHaveCount(2);
+  await page.locator('#review [data-vis="privat"]').click();
+  await expect(page.locator('#review [data-vis="privat"]')).toHaveAttribute('aria-pressed', 'true');
+  for (const sel of await page.locator('#review select[data-k="visibility"]').all()) await expect(sel).toHaveValue('privat');
+  await page.locator('#saveAll').click();
+  await page.waitForFunction(() => location.hash === '#/turer');
+  await page.reload();
+  await page.waitForFunction(() => window.Store?.me);
+  const fs = await own();
+  expect(fs.map((f) => [f.date, f.visibility, !!f.track]).sort()).toEqual([['2025-05-12', 'privat', true], ['2025-05-13', 'privat', true]]);
+});
+
 test('datoen er dagen i norsk tid: en tur 00:30 om sommeren og en nyttårstur får neste dag', async () => {
   await clearOwn();
   await go('#/logg');
@@ -223,6 +247,32 @@ test('samme regneark to ganger gir ingen doble turer, også når stedsnavnet er 
   await page.locator('[data-csvsite="0"]').selectOption(to);
   await expect(page.locator('#csvsave')).toHaveText('Lagre 0 turer');
   expect(await own()).toHaveLength(2);
+});
+
+test('en rad fra regnearket med annen flytid enn turen som har fått spor, er en ny tur (F19)', async () => {
+  await clearOwn();
+  await page.evaluate(async () => {
+    const base = { category: 'PG', wingId: 'w-v', siteId: '', landingName: 'Hovedlanding', starts: 1, stats: null, wind: '', rating: 0, visibility: 'privat', createdAt: Date.now(), track: { file: 'oppdiktet.igc', format: 'IGC' }, duration: 1500 };
+    // Raden på 20 min fra regnearket har fått et spor på 25 min (csvMin husker raden)
+    await Store.putFlight({ ...base, id: 'csv-ny', date: '2019-06-17', launchName: 'Tobakken', csvSite: 'Tobakken', csvMin: 20 });
+    // Lagret før csvMin fantes: flytida må være omtrent den samme
+    await Store.putFlight({ ...base, id: 'csv-gammel', date: '2019-06-18', launchName: 'Trebakken', csvSite: 'Trebakken' });
+    await Store.flush();
+  });
+  const CSV = '\uFEFFDato;Startsted;Starter;Flytid\r\n17.06.2019;Tobakken;1;0:20\r\n17.06.2019;Tobakken;1;1:00\r\n18.06.2019;Trebakken;1;0:20\r\n18.06.2019;Trebakken;1;1:00\r\n';
+  await go('#/logg'); await page.locator('[data-tab="man"]').click();
+  await page.setInputFiles('#csvfile', { name: 'logg.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+  const rows = page.locator('#csvreview .csvrows tbody tr');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText('Finnes fra før');
+  await expect(rows.nth(1)).not.toContainText('Finnes fra før');
+  await expect(rows.nth(2)).toContainText('Finnes fra før');
+  await expect(rows.nth(3)).toContainText('annen flytid');
+  await expect(page.locator('#csvsave')).toHaveText('Lagre 2 turer');
+  await page.locator('#csvsave').click();
+  await page.waitForFunction(() => location.hash === '#/turer');
+  const fs = (await own()).filter((f) => !f.track);
+  expect(fs.map((f) => [f.date, f.duration, f.csvMin]).sort()).toEqual([['2019-06-17', 3600, 60], ['2019-06-18', 3600, 60]]);
 });
 
 test('HTML som slipper gjennom, kan ikke sende et skjema noe sted', async () => {

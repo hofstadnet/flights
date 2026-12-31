@@ -20,12 +20,12 @@ function setup() {
   db.raw.exec('CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT)');
   db.raw.exec('CREATE TABLE flights (id TEXT PRIMARY KEY, owner TEXT NOT NULL, date TEXT, visibility TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER)');
   const files = new Map();
-  const add = (id, { v = V - 1, text = IGC, owner = 'u1', hasTrack = true } = {}) => {
-    const f = { id, date: '2025-07-15', visibility: 'privat', duration: 2400, ...(hasTrack ? { track: { file: id + '.igc' } } : {}), stats: { v, maxAlt: 1 } };
+  const add = (id, { v = V - 1, text = IGC, owner = 'u1', hasTrack = true, tv = null } = {}) => {
+    const f = { id, date: '2025-07-15', visibility: 'privat', duration: 2400, ...(hasTrack ? { track: { file: id + '.igc', ...(tv ? { v: tv } : {}) } } : {}), stats: { v, maxAlt: 1 } };
     db.raw.prepare('INSERT INTO flights (id, owner, date, visibility, data, updated_at) VALUES (?, ?, ?, ?, ?, 100)').run(id, owner, f.date, f.visibility, JSON.stringify(f));
-    if (text != null) files.set('t/' + id, { text, owner });
+    if (text != null) files.set(tv ? `t/${id}/${tv}` : 't/' + id, { text, owner });
   };
-  const TRACKS = { get: async (k) => (files.has(k) ? { customMetadata: { owner: files.get(k).owner, name: k.slice(2) + '.igc' }, text: async () => files.get(k).text } : null) };
+  const TRACKS = { get: async (k) => (files.has(k) ? { customMetadata: { owner: files.get(k).owner, name: k.slice(2).split('/')[0] + '.igc' }, text: async () => files.get(k).text } : null) };
   const row = (id) => { const r = db.raw.prepare('SELECT data, updated_at FROM flights WHERE id = ?').get(id); return { ...JSON.parse(r.data), rev: r.updated_at }; };
   return { env: { DB: db, TRACKS }, db, add, row, files };
 }
@@ -61,6 +61,15 @@ test('turer med eldre analyse regnes om, markøren fortsetter der den slapp, og 
   assert.equal(row('g').stats.v, V - 1);
   await ownStatsJob(env, { clock: () => 2e6 + 864e5 + 1 });
   assert.equal(row('g').stats.v, V);
+});
+
+test('et spor i en versjon (track.v) leses fra versjonen, ikke fra det gamle stedet', async () => {
+  const { env, add, row, files } = setup();
+  add('v', { tv: 'ny1' });
+  files.set('t/v', { text: 'ikke et spor', owner: 'u1' }); // et gammelt spor som turen ikke peker på lenger
+  await ownStatsJob(env, { clock: () => 1e6 });
+  assert.equal(row('v').stats.v, V);
+  assert.ok(row('v').stats.maxAlt > 1500);
 });
 
 test('en tur som er endret imens, røres ikke', async () => {

@@ -320,6 +320,10 @@ Navnet kan rettes i gjennomgangen før lagring.
 - **Turer for andre piloter** (et annet pilotnavn i fila, som en tandempassasjer eller en venns spor) starter som Bare
   meg, fordi den andre piloten ikke har sagt ja til å dele sporet. Valget øverst gjelder egne turer, og turen for den
   andre piloten endres på raden.
+- **Turer som får et nytt spor** beholder synligheten de har. Raden og valget øverst viser det som blir lagret
+  (`savedVis` i `public/js/app/import.js`): et trykk på valget øverst, eller et valg på raden, gjelder også disse turene,
+  mens bokmerket og kilden aldri endrer den. Sporet lagres som en ny versjon, og turen bytter til den først når turen
+  er lagret ([0044](decisions/0044-spor-i-versjoner.md)). Feiler lagringen, har turen det gamle sporet og de gamle tallene.
 - **Klubben** vises ikke som valg for den som ikke er i en klubb, fordi ingen andre da ville sett turen. Står en tur alt
   som Klubben, vises valget med forklaringen «du er ikke i en klubb, så ingen andre ser den».
 - **Datoen** er dagen i norsk tid da turen startet, ikke datoen i UTC fra fila: en tur som starter 00:30 om sommeren
@@ -377,7 +381,10 @@ fra en annen flylogg leses inn på én gang (`js/csvlog.js`). Hver rad blir en t
   «Finnes fra før» og lagres ikke. Stedsnavnet fra fila lagres på turen (`csvSite`), og en tur på stedet raden er koblet
   til, teller også, så samme fil to ganger gir ingen doble turer, også når «Gammelbakken» er koblet til et annet sted.
   Endres koblingen, vurderes radene med navnet på nytt. En rad med én start og starttid
-  innen en halvtime fra en tur med spor samme dag står som «Finnes fra før, med spor».
+  innen en halvtime fra en tur med spor samme dag står som «Finnes fra før, med spor». Flytida fra raden lagres også
+  (`csvMin`), så når en tur fra regnearket senere får et spor, er bare raden med samme flytid «Finnes fra før». En annen
+  tur samme dag fra samme sted lagres. Har turen ingen `csvMin` (lagret før den fantes), må sporets flytid være omtrent
+  den samme (innen 10 min eller en firedel). Ellers lagres raden med merknaden «annen flytid», så piloten kan ta den bort.
 - Grenser: 5 MB og 5000 rader per fil. Notater kortes til 2000 tegn, navn til 100.
 
 ## Ny bruker
@@ -462,7 +469,9 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
   Høyst fem runder per spørsmål.
 - Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`) og hva som er brukt (filtre og sortering) kommer fra
   oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers står det
-  «Fant N turer. Se tabellen.». Teksten er merket som skrevet av KI.
+  «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet, så flytid
+  ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
+- Sortering på sporets lengde bruker lengden (`trackKm`), og tabellen viser da «Spor km» ved siden av «XC km».
 - «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt. «Fra A til B» er startsted A og
   innom B: sporet har vært innen 1 km av B, også når turen landet der. Det sjekkes bare på egne turer med spor, høyst
   80 spor per spørsmål, og bare de som kunne ha nådd stedet (lengste avstand fra start). Turer uten spor teller i
@@ -981,6 +990,8 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
   under tittelen. Starttida på en tur uten spor føres i norsk tid, uansett tidssonen i nettleseren, og blir stående til
   sekundet når bare noe annet endres. «✎ Endre loggboka» (eller Rediger) folder ut skjemaet der, og etter lagring står «✓ Lagret» i
   sammendraget. Turer uten spor har skjemaet rett under tallene. På andres turer står hvem som delte turen, nederst som før.
+  Feiler lagringen, står endringene igjen i skjemaet, men turen i lista er den serveren har bekreftet (`putFlight` i
+  `public/js/store.js`): åpnes turen på nytt, vises siste lagrede versjon, ikke en synlighet som ikke ble lagret.
 - **Lærte og gjør annerledes:** et eget felt i loggboka (`lesson`, høyst 2000 tegn) for det du lærte på turen og vil
   øve på. Det vises i sammendraget øverst, og som notatet aldri for andre (ikke i `SHARED`). Det er ikke med i «Mangler
   noe i loggboka».

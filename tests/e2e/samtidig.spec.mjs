@@ -117,3 +117,33 @@ test('loggboka på en tur som er slettet et annet sted, sier det og kan lagres s
   const copy = await page.evaluate(async () => Store.getFlight(location.hash.slice(6)));
   expect(copy).toMatchObject({ notes: 'Skrevet før jeg så at turen var slettet', date: '2025-06-03', duration: 1200, track: null });
 });
+
+test('feiler lagringen av loggboka, viser turen fortsatt det serveren har, og utkastet står i skjemaet', async ({ page }) => {
+  await login(page);
+  const id = await page.evaluate(async () => {
+    const i = 'feilet-' + Store.uid();
+    await Store.putFlight({ id: i, date: '2025-06-04', start: CsvLog.osloTime('2025-06-04', '12:00'), visibility: 'offentlig', category: 'PG', duration: 1200, starts: 1, siteId: '', launchName: 'Prøvebakken',
+      landingName: 'Hovedlanding', track: null, stats: null, notes: 'før', wind: '', rating: 0, createdAt: Date.now() });
+    return i;
+  });
+  await page.evaluate((i) => { location.hash = '#/tur/' + i; }, id);
+  const form = page.locator('#lb');
+  await expect(form).toBeVisible();
+  await page.route('**/api/flights/' + id, (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'Oppdiktet feil' } }) : route.continue()));
+  await form.locator('[name="visibility"]').selectOption('privat');
+  await form.locator('[name="notes"]').fill('ikke lagret');
+  await form.locator('button.primary').click();
+  await expect(page.locator('#lbmsg')).toContainText('Ble ikke lagret');
+  // Utkastet står i skjemaet, men turen i lista er den serveren har
+  await expect(form.locator('[name="visibility"]')).toHaveValue('privat');
+  expect(await page.evaluate(async (i) => { const f = await Store.getFlight(i); return [f.visibility, f.notes]; }, id)).toEqual(['offentlig', 'før']);
+  await page.unroute('**/api/flights/' + id);
+  // Åpnes turen på nytt, vises siste bekreftede versjon
+  await page.evaluate(() => { location.hash = '#/turer'; });
+  await page.evaluate((i) => { location.hash = '#/tur/' + i; }, id);
+  await expect(page.locator('#lb [name="visibility"]')).toHaveValue('offentlig');
+  // Et nytt forsøk lagrer utkastet
+  await page.locator('#lb [name="visibility"]').selectOption('privat');
+  await page.locator('#lb button.primary').click();
+  await expect.poll(() => page.evaluate((i) => fetch('/api/flights/' + i, { credentials: 'same-origin' }).then((x) => x.json()).then((f) => f.visibility), id)).toBe('privat');
+});
