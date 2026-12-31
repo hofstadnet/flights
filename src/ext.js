@@ -230,9 +230,12 @@ async function doRefresh(db, owner, results, until = Infinity, calm = false) {
 // Turene til pilotene (ids) talt opp per startsted, i ext_pilot_sites. Startsteder piloten ikke lenger har turer fra, slettes,
 // og bare rader der et tall eller navnet er endret, skrives. Gir to setninger til en batch.
 const sitesOf = (db, owner, ids) => [
+  // Startstedene som fortsatt har turer, finnes med én gjennomgang av turene til pilotene. Med NOT EXISTS per rad ble alle
+  // turene til piloten lest én gang for hvert startsted: 85 000 rader per bolk, og den tyngste setningen i klubbdatabasen
+  // 31.12.2026 (35 min databasetid i døgnet)
   db.prepare(`DELETE FROM ext_pilot_sites WHERE owner = ?1 AND pilot_id IN (SELECT value FROM json_each(?2))
-    AND NOT EXISTS (SELECT 1 FROM ext_flights f INDEXED BY ext_flights_pilot_date WHERE f.owner = ?1 AND f.pilot_id = ext_pilot_sites.pilot_id
-      AND f.start_id = ext_pilot_sites.start_id AND f.copy_of IS NULL)`).bind(owner, ids),
+    AND (pilot_id, start_id) NOT IN (SELECT f.pilot_id, f.start_id FROM ext_flights f INDEXED BY ext_flights_pilot_date
+      WHERE f.owner = ?1 AND f.pilot_id IN (SELECT value FROM json_each(?2)) AND f.copy_of IS NULL AND f.start_id IS NOT NULL)`).bind(owner, ids),
   db.prepare(`INSERT INTO ext_pilot_sites (owner, pilot_id, start_id, country_id, name, n, starts, sec, last)
     SELECT owner, pilot_id, start_id AS sid, MAX(country_id),
       MAX(takeoff), COUNT(*), SUM(COALESCE(starts, 1)),

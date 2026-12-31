@@ -10,10 +10,12 @@
 export const KLAFF_SITES = ['359', '235', '1687', '4', '32', '132', '3144'];
 export const FROM = '2020-01-01';
 
+// Eierne står med i vilkåret, så oppslaget går i indeksen (owner, start_id, date). Uten dem leste hvert sted alle de
+// 770 000 klubbturene, sju steder etter hverandre hver time, og klubbdatabasen ble overbelastet like etter (31.12.2026).
 const SQL = `SELECT f.date AS date, COUNT(DISTINCT f.pilot_id) AS pilots, MAX(f.km) AS km,
     MAX((SELECT MAX(json_extract(j.value, '$[4]')) FROM json_each(t.data, '$.th') j)) AS top_m
   FROM ext_flights f LEFT JOIN ext_track_stats t ON t.owner = f.owner AND t.id = f.id
-  WHERE f.start_id = ?1 AND f.date >= ?2 AND f.date NOT LIKE '%-00%' AND f.copy_of IS NULL
+  WHERE f.owner IN (SELECT owner FROM ext_sync) AND f.start_id = ?1 AND f.date >= ?2 AND f.date NOT LIKE '%-00%' AND f.copy_of IS NULL
   GROUP BY f.date ORDER BY f.date`;
 
 /** Sammendraget for ett startsted, eller null når det mangler posisjon i registeret (fl_sites i hoveddatabasen). */
