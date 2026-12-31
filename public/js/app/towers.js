@@ -54,9 +54,11 @@ export function sitesIn(zones, launches = LAUNCHES) {
   return [...seen.values()].sort((a, b) => a.km - b.km || a.name.localeCompare(b.name, 'nb'));
 }
 
+// AIP-numrene først. Numre som ikke står i AIP (for eksempel oppgitt til klubben), står etter med merkelappen.
 const phonesHtml = (u) => (u.phones?.length
-  ? u.phones.map((p, i) => `<a class="btn${i ? '' : ' primary'} tw-call" href="tel:${esc(p.tel)}">${esc(p.text)}</a>`).join('')
-  : '<span class="tw-none">Nummer mangler i AIP</span>');
+  ? u.phones.map((p, i) => `<a class="btn${i ? '' : ' primary'} tw-call" href="tel:${esc(p.tel)}" title="Fra AIP">${esc(p.text)}</a>`).join('')
+  : '<span class="tw-none">Nummer mangler i AIP</span>')
+  + (u.extra || []).map((p) => `<a class="btn tw-call tw-extra" href="tel:${esc(p.tel)}" title="${esc(p.label)}, står ikke i AIP">${esc(p.text)}<span class="tw-lbl">${esc(p.label)}</span></a>`).join('');
 const sourceLine = (r) => {
   const s = Object.values(r?.sources || {})[0];
   const ed = editionOf(s?.edition), day = fmtDay(s?.at);

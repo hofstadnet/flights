@@ -120,7 +120,10 @@ export async function notamsRoute(env, url, h) {
 // Numrene kommer bare fra tjenesten, som leser dem fra AIP. Mangler enheten (unit: null), sier siden at nummeret mangler.
 const tel = (p) => (p && typeof p.tel === 'string' && /^\+?\d{6,15}$/.test(p.tel) ? { text: str(p.text, 24) || p.tel, tel: p.tel } : null);
 export const toUnit = (u) => (u && typeof u.name === 'string' ? {
-  icao: icao(u.icao), name: u.name.slice(0, 60), type: str(u.type, 10), phones: (Array.isArray(u.phones) ? u.phones : []).map(tel).filter(Boolean).slice(0, 4), via: u.via === 'navn' ? 'navn' : 'aip',
+  icao: icao(u.icao), name: u.name.slice(0, 60), type: str(u.type, 10), phones: (Array.isArray(u.phones) ? u.phones : []).map(tel).filter(Boolean).slice(0, 4),
+  // Numre som ikke står i AIP (for eksempel oppgitt til klubben), med merkelappen fra tjenesten
+  extra: (Array.isArray(u.extra) ? u.extra : []).map((p) => { const t = tel(p); return t ? { ...t, label: str(p.label, 40) || 'Annet nummer' } : null; }).filter(Boolean).slice(0, 4),
+  via: u.via === 'navn' ? 'navn' : 'aip',
 } : null);
 const zoneOf = (z) => ({ name: str(z.name, 80) || '', type: str(z.type, 10), typeLabel: str(z.typeLabel, 40), cls: str(z.cls, 2), lo: Number.isFinite(z.lo) ? z.lo : null, hi: Number.isFinite(z.hi) ? z.hi : null, loGnd: !!z.loGnd, hiGnd: !!z.hiGnd });
 const sources = (s) => Object.fromEntries(Object.entries(s && typeof s === 'object' ? s : {}).filter(([c]) => /^[A-Z]{2}$/.test(c)).map(([c, v]) => [c, { edition: str(v?.edition, 120), at: Number.isFinite(v?.at) ? v.at : null, units: Number.isFinite(v?.units) ? v.units : 0 }]));
