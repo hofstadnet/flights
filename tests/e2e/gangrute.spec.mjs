@@ -119,6 +119,8 @@ test('Flysteder kan filtreres på vindretning, kategori og nivå, med retningene
       { site: 'sorheia', siteName: 'Sørheia', lat: 61.4, lon: 10.6, ele: 500, kind: 'launch', main: true },
       { site: 'nordheia', siteName: 'Nordheia', lat: 61.45, lon: 10.65, ele: 700, kind: 'launch', main: true }]);
   });
+  await page.route(/\/api\/sitewx\/now/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sites: {
+    sorheia: { now: 'yes', state: 'yes', from: null, to: null }, nordheia: { now: 'dark', state: 'no', from: null, to: null } } }) }));
   await page.goto('/#/flysteder');
   const row = (n) => page.locator('#srows tbody tr', { hasText: n });
   await expect(row('Sørheia').locator('.site-facts')).toContainText('PP2');
@@ -140,4 +142,11 @@ test('Flysteder kan filtreres på vindretning, kategori og nivå, med retningene
   await page.locator('#sreset').click();
   await expect(row('Sørheia')).toHaveCount(1);
   await expect(page.locator('#sfilnote')).toBeHidden();
+  // «Bare steder som kan passe nå»: svaret fra Været for stedene i registeret, med merket i lista
+  await page.locator('#snow').check();
+  await expect(row('Nordheia')).toHaveCount(0);
+  await expect(row('Sørheia').locator('.fit-chip')).toHaveText('Kan passe nå');
+  await page.locator('#sreset').click();
+  await expect(row('Nordheia').locator('.fit-chip')).toHaveText('Ikke flytid nå');
+  await expect(page.locator('#snow')).not.toBeChecked();
 });

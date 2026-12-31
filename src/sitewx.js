@@ -86,6 +86,17 @@ export function trimFit(r) {
     verdict: { state: v.state, from: t(v.from), to: t(v.to), reason: why(v.reason), windows }, track: trimTrack(r.track) };
 }
 
+const NOW_STATES = ['yes', 'maybe', 'no', 'dark'], FIT_STATES = ['yes', 'maybe', 'no'];
+/** Svaret fra takeoffsNow (wx schema/v1/sitesnow.json) som { id: { now, state, from, to } }, bare for stedene vi spurte om. */
+export function trimSitesNow(r, ids) {
+  const want = new Set(ids), out = {};
+  for (const x of Array.isArray(r?.sites) ? r.sites : []) {
+    if (!x || !want.has(x.takeoff) || !NOW_STATES.includes(x.now) || !FIT_STATES.includes(x.state)) continue;
+    out[x.takeoff] = { now: x.now, state: x.state, from: t(x.from), to: t(x.to) };
+  }
+  return out;
+}
+
 const count = (x) => (Number.isInteger(x) && x >= 0 && x < 1e7 ? x : 0);
 /** Hvor ofte svaret har truffet (wx fitTrack): bare tallene per ledetid og svar, ellers null. */
 export function trimTrack(x) {
@@ -99,6 +110,7 @@ export function trimTrack(x) {
 }
 
 /**
+ * GET /api/sitewx/now?sites=<a,b,…>: «Kan det passe nå?» for mange flysteder fra lagret varsel ({ sites } eller { down: true }).
  * GET /api/sitewx/fit?site=<flysted>: «Kan det passe nå?» ({ fit } eller { fit: null }), { down: true } når Været
  * ikke svarer.
  * GET /api/sitewx?lat=&lon=: { stations, cameras } rundt punktet, eller { down: true } når værtjenesten ikke svarer.
@@ -113,6 +125,17 @@ export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
     let r;
     try { r = await env.WX.positionFit(place); } catch { return h.json({ down: true }); }
     return h.json({ fit: trimFit(r) }, 200, { 'Cache-Control': 'private, max-age=600' });
+  }
+  // «Kan det passe nå?» for mange flysteder på en gang (?sites=a,b,…, høyst 100), til filteret på Flysteder: bare fra
+  // varsel som Været har lagret (RPC takeoffsNow), så lista aldri henter varsler. Bare id, tilstand og tider går ut.
+  if (path === '/sitewx/now') {
+    const ids = [...new Set(String(url.searchParams.get('sites') || '').split(','))].filter((x) => SITE.test(x)).slice(0, 100);
+    if (!ids.length) return h.err(400, 'Mangler flysted');
+    if (!env.WX || typeof env.WX.takeoffsNow !== 'function') return h.json({ down: true });
+    let r;
+    try { r = await env.WX.takeoffsNow(ids); } catch { return h.json({ down: true }); }
+    if (!r) return h.json({ sites: {} }, 200, { 'Cache-Control': 'private, max-age=600' });
+    return h.json({ sites: trimSitesNow(r, ids) }, 200, { 'Cache-Control': 'private, max-age=600' });
   }
   if (path === '/sitewx/fit') {
     const site = url.searchParams.get('site') || '';

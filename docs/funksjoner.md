@@ -1143,6 +1143,11 @@ det vurderes på nytt mot beslutning 0004.
   (dempet), nivået, gangtiden og antall farer. Sammendraget kommer fra `GET /api/sitetext/list` (`siteSummaryOf` i
   `src/sitetext.js`, bare retninger, kategorier, nivå, antall farer og gangruten). Egne steder har retningene fra appen de
   kom fra. Steder uten opplysningen er borte mens filteret er på, og det står over lista.
+- «Bare steder som kan passe nå» på Flysteder: svaret fra Været for stedene i registeret (`GET /api/sitewx/now?sites=`,
+  RPC `WxApi.takeoffsNow`, høyst 100), samme regel som «Kan det passe nå?» på stedssiden, men bare fra varselet Været har
+  lagret (høyst seks timer gammelt), så lista aldri henter varsler. Hentes første gang filteret slås på, og merket
+  («Kan passe nå», «Usikkert nå», «Passer ikke nå», «Ikke flytid nå») står da under navnet. Steder uten lagret varsel er
+  borte mens filteret er på.
 - Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk

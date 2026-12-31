@@ -247,7 +247,10 @@ async function pageSites() {
   const regionFor = (r) => (r.fl ? { country: r.m.country, county: `Fra ${EXT_NAME}` } : regionOf(r.id));
   const srcBadge = (m) => (m.fl ? `<span class="badge" title="${m.fromTracks ? 'Posisjonen er regnet ut fra sporene' : `Startsted fra ${EXT_NAME}`}">${EXT_NAME}${m.fromTracks ? ' · fra spor' : ''}</span>` : m.custom ? `<span class="badge src-${srcClass(m)}">${esc(m.source || 'eget')}</span>${windText(m.wind)}` : `<span class="badge src-reg">${esc(window.Src.get('register.short') || 'register')}</span>`);
   const ownN = rows.filter((r) => r.m.custom).length;
-  const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0, dirs: new Set(), cat: '', lvl: '' };
+  const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0, dirs: new Set(), cat: '', lvl: '', now: false };
+  // «Kan det passe nå?» per sted fra Været (bare lagret varsel), hentet første gang filteret slås på. NOW_TXT: merket i lista.
+  let NOW = null, nowState = '';
+  const NOW_TXT = { yes: ['Kan passe nå', 'fit-yes'], maybe: ['Usikkert nå', 'fit-maybe'], no: ['Passer ikke nå', 'fit-no'], dark: ['Ikke flytid nå', 'fit-dark'] };
   // Filtrene som på flystedssiden: vindretning, kategori og nivå, fra teksten om hvert sted (GET /api/sitetext/list).
   // Egne steder har retningene fra appen de kom fra. Steder uten opplysningen er borte når filteret er på.
   let SUM = {};
@@ -257,18 +260,21 @@ async function pageSites() {
     const w = r.m.wind ? Object.fromEntries(WIND_DIRS.filter((k) => r.m.wind[k] > 0).map((k) => [k, 'p'])) : {};
     return { dirs: w, cats: [], level: null, hazards: 0, walk: null };
   };
-  const filtered = () => state.dirs.size || state.cat || state.lvl;
+  const filtered = () => state.dirs.size || state.cat || state.lvl || state.now;
   const passes = (r) => {
     const f = factsOf(r);
     if (state.dirs.size && ![...state.dirs].some((d) => f.dirs[d])) return false;
     if (state.cat && !f.cats.includes(state.cat)) return false;
     if (state.lvl && !(f.level && f.level <= state.lvl)) return false;
+    if (state.now && NOW && NOW[r.id]?.now !== 'yes') return false;
     return true;
   };
   // Kort linje under navnet: retningene (hovedretning sterk, mulig dempet), nivå, gangtid og antall farer
   const factsLine = (r) => {
     const f = factsOf(r), main = WIND_DIRS.filter((d) => f.dirs[d] === 'p'), maybe = WIND_DIRS.filter((d) => f.dirs[d] === 'm');
+    const nw = NOW?.[r.id] && NOW_TXT[NOW[r.id].now];
     const bits = [
+      nw ? `<span class="fit-chip ${nw[1]}">${esc(nw[0])}</span>` : '',
       main.length || maybe.length ? `<span class="site-dirs" title="Retninger stedet passer for">${main.map((d) => `<b>${WIND_NO[d]}</b>`).join(' ')}${maybe.length ? ` <span class="muted">${maybe.map((d) => WIND_NO[d]).join(' ')}</span>` : ''}</span>` : '',
       f.level ? `<span class="badge" title="Anbefalt nivå">${esc(f.level)}</span>` : '',
       f.walk?.min ? `<span class="muted small" title="Korteste gangrute til start">${esc(String(f.walk.min))} min gange</span>` : '',
@@ -289,6 +295,7 @@ async function pageSites() {
           <div class="seg" id="sdir" role="group" aria-label="Vindretning">${WIND_DIRS.map((d) => `<button type="button" data-dir="${d}" aria-pressed="false" title="Steder som passer i vind fra ${WIND_NO[d]}">${WIND_NO[d]}</button>`).join('')}</div>
           <select id="scat" aria-label="Kategori"><option value="">Alle kategorier</option><option value="PG">PG</option><option value="SPG">SPG</option><option value="PPG">PPG</option><option value="HG">Hang</option><option value="VINSJ">Vinsj</option></select>
           <select id="slvl" aria-label="Mitt nivå"><option value="">Alle nivåer</option><option value="PP2">PP2</option><option value="PP3">PP3 og lavere</option><option value="PP4">PP4 og lavere</option><option value="PP5">PP5 og lavere</option></select>
+          <label class="small site-now"><input type="checkbox" id="snow"> Bare steder som kan passe nå</label>
           <button type="button" class="link small" id="sreset" hidden>Nullstill filtre</button>
         </div>
         <p class="muted small pad" id="sfilnote" hidden></p>
@@ -335,7 +342,7 @@ async function pageSites() {
     $('#sreset').hidden = !filtered();
     const fn = $('#sfilnote');
     fn.hidden = !filtered();
-    if (filtered()) fn.textContent = `${nOf(list.length, 'flysted passer', 'flysteder passer')} filtrene. Steder uten retninger, kategori eller nivå er ikke med. En grov rettesnor: hver pilot vurderer forholdene selv.`;
+    if (filtered()) fn.textContent = `${nOf(list.length, 'flysted passer', 'flysteder passer')} filtrene. Steder uten retninger, kategori eller nivå er ikke med.${state.now ? ` ${nowState || 'Kan det passe nå: fra varselet i Været med samme regel som Flyvær, ikke vind i høyden, byger eller turbulens.'}` : ''} En grov rettesnor: hver pilot vurderer forholdene selv.`;
     // Land › fylke, så flystedene etter antall turer og navn
     const groups = new Map();
     for (const r of list) {
@@ -385,7 +392,21 @@ async function pageSites() {
   });
   $('#scat').onchange = (e) => { state.cat = e.target.value; render(); };
   $('#slvl').onchange = (e) => { state.lvl = e.target.value; render(); };
-  $('#sreset').onclick = () => { state.dirs.clear(); state.cat = ''; state.lvl = ''; $('#scat').value = ''; $('#slvl').value = ''; press($$('#sdir button'), () => false); render(); };
+  $('#sreset').onclick = () => { state.dirs.clear(); state.cat = ''; state.lvl = ''; state.now = false; $('#snow').checked = false; $('#scat').value = ''; $('#slvl').value = ''; press($$('#sdir button'), () => false); render(); };
+  // Svaret hentes for flystedene i registeret (Været kjenner dem), høyst 100, første gang filteret slås på
+  const loadNow = async () => {
+    if (NOW) return;
+    nowState = 'Henter varselet …'; render();
+    const ids = SITE_IDS.filter((id) => !siteMain(id)?.custom && /^[a-z0-9-]{1,64}$/.test(id)).slice(0, 100);
+    try {
+      const r = ids.length ? await Store.sitesNow(ids) : { sites: {} };
+      if (!alive) return;
+      NOW = r.down ? {} : r.sites || {};
+      nowState = r.down ? 'Været svarer ikke nå, så filteret viser ingen steder.' : '';
+    } catch (e) { if (!alive) return; NOW = {}; nowState = 'Varselet kunne ikke hentes: ' + e.message; }
+    render();
+  };
+  $('#snow').onchange = (e) => { state.now = e.target.checked; if (state.now) loadNow(); render(); };
   Store.siteSummaries().then((r) => { if (!alive) return; SUM = r?.sites || {}; render(); }).catch(() => {});
   // Velg hvem: meg, alle klubbpiloter, én klubb eller én pilot. Bare når det finnes klubbpiloter (bare for eieren).
   async function setWho(who) {
