@@ -313,15 +313,103 @@ const SAT_LABEL = tile('sat').label || 'Flyfoto';
 const satLayer = (maxZoom = 18) => L.tileLayer(tile('sat').url || '', { maxZoom: Math.min(maxZoom, tile('sat').max || maxZoom), attribution: attrOf('sat'), snap: 'sat' });
 
 /**
- * Samme kartoppsett i hele Flylogg (som kartet i Været): bakgrunnen Kart eller Flyfoto i lagvalget, og Luftrom (hentet
- * for utsnittet når det slås på) der kartet viser et område. overlays legges i samme valg. Gir lagene videre.
+ * Samme kartoppsett i hele Flylogg som i Været: én knapp «Lag» (samme ikon som «Lag og filtre» i Været) som åpner et
+ * panel med bakgrunnen (Kart eller Flyfoto), kartets egne lag og luftrommet, hver for seg av og på som knapper. På smal
+ * skjerm kommer panelet opp nedenfra. Luftrom (live) hentes for utsnittet når det slås på. overlays er { navn: lag },
+ * og lagene som alt er på kartet, står som på. Gir lagene videre. Hendelsene overlayadd/overlayremove og
+ * baselayerchange sendes som fra Leaflets eget lagvalg, så kartene kan følge med som før.
  */
-function standardLayers(map, { overlays = {}, airspace = true, collapsed = true } = {}) {
+function standardLayers(map, { overlays = {}, airspace = true } = {}) {
   const topo = topoLayer().addTo(map), sat = satLayer();
   const over = { ...overlays };
   let asLayer = null;
-  if (airspace) { asLayer = L.layerGroup(); liveAirspace(map, asLayer); over.Luftrom = asLayer; }
-  const ctl = L.control.layers({ [TOPO_LABEL]: topo, [SAT_LABEL]: sat }, over, { collapsed }).addTo(map);
+  if (airspace) { asLayer = L.layerGroup(); liveAirspace(map, asLayer); }
+  const ctl = new LayerPanel({ bases: [[TOPO_LABEL, topo], [SAT_LABEL, sat]], overlays: Object.entries(over), airspace: asLayer }).addTo(map);
   return { topo, sat, asLayer, ctl };
 }
+const NS = 'http://www.w3.org/2000/svg';
+const node = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function layersIcon() {
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5'); svg.append(p);
+  return svg;
+}
+let panelSeq = 0;
+const LayerPanel = L.Control.extend({
+  options: { position: 'topleft' },
+  initialize(o) { L.Util.setOptions(this, o); },
+  onAdd(map) {
+    const { bases, overlays, airspace } = this.options;
+    const wrap = L.DomUtil.create('div', 'lp');
+    L.DomEvent.disableClickPropagation(wrap); L.DomEvent.disableScrollPropagation(wrap);
+    const id = `lp-${++panelSeq}`;
+    const btn = node('button', 'lp-btn'); btn.type = 'button';
+    btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', id);
+    btn.append(layersIcon(), node('span', null, 'Lag'));
+    const box = node('section', 'lp-box'); box.id = id; box.hidden = true; box.setAttribute('aria-label', 'Lag');
+    const close = node('button', 'lp-close', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Lukk lag');
+    const head = node('div', 'lp-head');
+    head.append(node('h2', null, 'Lag'), close);
+    box.append(head);
+    L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
+    const chip = (label, on, click) => {
+      const b = node('button', 'lp-chip', label); b.type = 'button';
+      b.setAttribute('aria-pressed', String(!!on()));
+      b.addEventListener('click', click);
+      b.sync = () => b.setAttribute('aria-pressed', String(!!on()));
+      return b;
+    };
+    const chips = [];
+    const group = (title, list) => {
+      if (!list.length) return;
+      const g = node('div', 'lp-group');
+      const row = node('div', 'lp-chips'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', title);
+      row.append(...list); chips.push(...list);
+      g.append(node('h3', null, title), row);
+      box.append(g);
+    };
+    group('Bakgrunn', bases.map(([name, layer]) => chip(name, () => map.hasLayer(layer), () => {
+      if (map.hasLayer(layer)) return;
+      for (const [, l] of bases) if (l !== layer && map.hasLayer(l)) map.removeLayer(l);
+      map.addLayer(layer); layer.bringToBack?.();
+      map.fire('baselayerchange', { layer, name });
+    })));
+    // Som Leaflets lagvalg: overlayadd/overlayremove sendes hver gang et av lagene legges til eller fjernes, også
+    // fra en knapp utenfor panelet (som «Spor» over Kart)
+    const named = new Map();
+    const toggle = (name, layer) => {
+      named.set(layer, name);
+      return chip(name, () => map.hasLayer(layer), () => { if (map.hasLayer(layer)) map.removeLayer(layer); else map.addLayer(layer); });
+    };
+    group('Vis', overlays.filter(([n]) => n !== 'Luftrom').map(([n, l]) => toggle(n, l)));
+    const as = airspace || overlays.find(([n]) => n === 'Luftrom')?.[1];
+    if (as) group('Luftrom', [toggle('Luftrom', as)]);
+    const sync = () => chips.forEach((c) => c.sync());
+    map.on('layeradd layerremove', (e) => {
+      if (named.has(e.layer)) map.fire(e.type === 'layeradd' ? 'overlayadd' : 'overlayremove', { layer: e.layer, name: named.get(e.layer) });
+      sync();
+    });
+    const show = (open) => {
+      box.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+      map.getContainer().classList.toggle('lp-open', open);
+      if (open) {
+        // Rett under knappen på bred skjerm (stilarket legger det nederst på smal)
+        const c = map.getContainer().getBoundingClientRect(), r = btn.getBoundingClientRect();
+        box.style.setProperty('--lp-top', `${Math.round(r.bottom - c.top + 8)}px`);
+        sync(); close.focus();
+      }
+    };
+    btn.addEventListener('click', () => show(box.hidden));
+    close.addEventListener('click', () => { show(false); btn.focus(); });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { show(false); btn.focus(); } });
+    // Trykk på kartet lukker panelet, som i Været
+    map.on('click', () => { if (!box.hidden) show(false); });
+    // Panelet ligger i kartet (nedenfra på mobil), ikke i hjørnet ved knappen
+    map.getContainer().append(box);
+    this._box = box;
+    wrap.append(btn);
+    return wrap;
+  },
+  onRemove() { this._box?.remove(); },
+});
 export { standardLayers, climbLegend, thermalMarker, VIZ_OPTS_BTN, fullscreenButton, mapFullscreen, airspaceFor, bboxOf, airspaceLayer, liveAirspace, asNote, AS_NOTE, keepInView, tile, BASE, attrOf, topoLayer, TOPO_LABEL, SAT_LABEL, satLayer };

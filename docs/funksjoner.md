@@ -1302,8 +1302,10 @@ det vurderes på nytt mot beslutning 0004.
   langt fra området hentes bare fra `tiles.base`. Topofliser er gjennomsiktige utenfor området, så der en flis har
   hull (Sverige, Finland, havet eller resten av verden når man zoomer ut), legges `tiles.base` under. Inne i området
   hentes hver flis bare fra `tiles.topo`. Flyfoto (`tiles.sat`) dekker hele verden.
-- Alle kartene har samme oppsett (`standardLayers` i `public/js/app/layers.js`, som kartet i Været): lagvalget med
-  bakgrunnen Kart eller Flyfoto, Luftrom (hentet for utsnittet når det slås på) og kartets egne lag, og fullskjerm.
+- Alle kartene har samme oppsett som kartet i Været (`standardLayers` i `public/js/app/layers.js`): én knapp «Lag»
+  (samme ikon som «Lag og filtre» i Været) som åpner et panel med Bakgrunn (Kart eller Flyfoto), Vis (kartets egne lag)
+  og Luftrom (hentet for utsnittet når det slås på), som knapper av og på. På smal skjerm kommer panelet opp nedenfra.
+  Trykk på kartet, krysset eller Esc lukker det. Alle kartene har fullskjerm.
   Velg av startsted (Startsteder) har i tillegg relieff og verdenskart.
 - I mørkt tema blir topokartet og verdenskartet mørke (fargene snus med et CSS-filter på lag med klassen
   `topo-tiles`): mørk bakgrunn, lys tekst, mørkt vann og skog. Flyfoto og relieff beholder fargene og dempes bare litt.
