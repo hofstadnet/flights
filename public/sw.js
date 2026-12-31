@@ -37,7 +37,8 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-const storable = (r) => r && r.ok && r.type === 'basic' && !r.redirected;
+// Svar serveren har sagt ikke skal lagres (no-store eller private), lagres heller ikke her
+const storable = (r) => r && r.ok && r.type === 'basic' && !r.redirected && !/\b(?:no-store|private)\b/i.test(r.headers.get('Cache-Control') || '');
 
 async function trim(c) {
   const keys = await c.keys();

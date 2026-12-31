@@ -29,6 +29,8 @@
   const REGISTRY = 'hn.lokalt.flylogg';
   const register = () => { try { localStorage.setItem(REGISTRY, JSON.stringify({ ls: [...USER_LOCAL.map((k) => 'flylogg.' + k), LOCAL_OWNER], caches: [COPY], idb: ['flylogg-delt'] })); } catch { /* lagring av */ } };
   function clearLocal() {
+    // En kopi som venter på å skrives (refreshCopy), skal ikke lage mellomlageret på nytt etter utloggingen
+    clearTimeout(copyTimer); copyMeta = null;
     try { USER_LOCAL.forEach((k) => localStorage.removeItem('flylogg.' + k)); localStorage.removeItem(LOCAL_OWNER); localStorage.removeItem(REGISTRY); } catch { /* lagring av */ }
     return dropCopy();
   }
@@ -65,9 +67,12 @@
   // Resten av svaret (versjonen og det serveren bruker for å sende bare endringer) følger med uendret.
   let copyMeta = null, copyTimer = 0;
   function refreshCopy() {
-    if (offline || !flights || !copyMeta || !me) return;
+    if (offline || leaving || !flights || !copyMeta || !me) return;
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { saveCopy({ ...copyMeta, flights: [...flights.values()], sites: sharedSites }); saveMe(me, kv); }, 300);
+    copyTimer = setTimeout(() => {
+      if (leaving || !copyMeta || !me) return;
+      saveCopy({ ...copyMeta, flights: [...flights.values()], sites: sharedSites }); saveMe(me, kv);
+    }, 300);
   }
   const saveCopy = async (j) => { try { await (await caches.open(COPY)).put(COPY_KEY, new Response(JSON.stringify(j), { headers: { 'X-Versjon': j.v } })); } catch { /* lagring av */ } };
   const knownHere = () => { try { return !!localStorage.getItem(LOCAL_OWNER); } catch { return false; } };

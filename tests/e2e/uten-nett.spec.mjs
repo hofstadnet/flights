@@ -59,8 +59,10 @@ test('utlogging sletter kopien, så siden uten nett viser forsiden', async () =>
   // Den felles utloggingen (fellespakken) leser lista over lagre som er om personen
   const reg = await page.evaluate(() => JSON.parse(localStorage.getItem('hn.lokalt.flylogg')));
   expect(reg.caches).toContain('flylogg-turer');
-  await page.evaluate(() => { Store.logout(); });
+  // En lagring rett før utloggingen: kopien som venter på å skrives, skal ikke lage mellomlageret på nytt
+  await page.evaluate(async () => { const f = await Store.getFlight('utennett1'); await Store.putFlight({ ...f, notes: 'rett før' }); Store.logout(); });
   await page.waitForFunction(() => window.Store && !window.Store.me && !document.querySelector('#login').hidden);
+  await page.waitForTimeout(800); // lengre enn ventetiden i refreshCopy (300 ms)
   expect(await page.evaluate(() => caches.has('flylogg-turer'))).toBe(false);
   await ctx.setOffline(true);
   await page.reload();
