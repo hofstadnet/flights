@@ -171,19 +171,7 @@
   }
   const forget = () => memo.clear();
 
-  // Endringene (delta) lagt på kopien: turene i revs, med den nye versjonen der den er endret. Null når kopien mangler en
-  // tur eller har en annen versjon av den, så hele lista hentes (Codex F17).
-  function merge(old, d) {
-    const had = new Map((old.flights || []).map((f) => [f.id, f])), oldRev = new Map(old.revs || []), got = new Map(d.flights.map((f) => [f.id, f]));
-    const flights = [];
-    for (const [id, rev] of d.revs) {
-      const f = got.get(id) || (oldRev.get(id) === rev ? had.get(id) : null);
-      if (!f) return null;
-      flights.push(f);
-    }
-    const sites = new Map([...(old.sites || []), ...(d.sites || [])].map((x) => [x.site + '|' + (x.name || ''), x]));
-    return { v: d.v, mx: d.mx, flights, sites: [...sites.values()], revs: d.revs };
-  }
+  const merge = (old, d) => window.FlightCopy.merge(old, d); // js/flightcopy.js
   async function load() {
     const copy = await readCopy(), have = copy?.headers.get('X-Versjon'), mx = copy?.headers.get('X-Mx');
     let j = await call('GET', '/flights' + (have ? '?' + new URLSearchParams({ have, ...(mx ? { since: mx } : {}) }) : ''));
