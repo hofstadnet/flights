@@ -324,6 +324,8 @@
     ask: (q) => call('POST', '/ask', { q }),
     // Startretningene per sted i registeret (GET /sitetext/sectors): [{ id, sectors: [{ from, to, quality }] }]
     siteSectors: () => call('GET', '/sitetext/sectors'),
+    // Sammendraget av teksten per sted (retninger, kategorier, nivå, farer, gangrute) til filtrene på Flysteder
+    siteSummaries: () => call('GET', '/sitetext/list'),
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), box: (b, z) => call('GET', `/flsites?bbox=${b.map((v) => v.toFixed(3)).join(',')}&z=${z}`), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),

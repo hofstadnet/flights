@@ -265,14 +265,44 @@ export async function siteTextJob(env, { now = Date.now(), fetcher = fetchOut } 
   return `${ok} sider oppdatert`;
 }
 
+/**
+ * Kort sammendrag av teksten for ett sted, til filtrene i lista over flysteder (GET /api/sitetext/list): retningene med
+ * vurderingen (p hovedretning, m mulig), kategoriene (PG, SPG, PPG, HG, vinsj), nivået (PP2–PP5), området, antall
+ * farer og den korteste gangruten. Bare tall og korte koder fra teksten som er lagret.
+ */
+export function siteSummaryOf(t) {
+  const dirs = {}, cats = new Set();
+  for (const l of t?.points?.launches || []) {
+    if (!l.ok) continue;
+    (l.dirs || []).forEach((d, i) => { const q = l.q?.[i] === 'm' ? 'm' : 'p'; if (!dirs[d] || q === 'p') dirs[d] = q; });
+    (l.cats || []).forEach((c) => cats.add(String(c).toUpperCase()));
+  }
+  const chips = t?.hero?.chips || [];
+  for (const c of chips) { const k = /^(PG|SPG|PPG|HG|vinsj)$/i.exec(String(c).trim()); if (k) cats.add(k[1].toUpperCase()); }
+  const lvl = chips.map((c) => /\bPP\s?([2-5])\b/.exec(String(c))).find(Boolean);
+  const routes = (t?.routes || []).filter((r) => Number.isFinite(r.walkMin) || Number.isFinite(r.km));
+  const walk = routes.length ? routes.reduce((a, r) => ((r.walkMin ?? 1e9) < (a.walkMin ?? 1e9) ? r : a)) : null;
+  return { dirs, cats: [...cats].filter((c) => /^(PG|SPG|PPG|HG|VINSJ)$/.test(c)).sort(), level: lvl ? 'PP' + lvl[1] : null,
+    area: t?.hero?.area ? String(t.hero.area).slice(0, 60) : null, hazards: (t?.hazards || []).length,
+    walk: walk ? { min: Number.isFinite(walk.walkMin) ? walk.walkMin : null, km: Number.isFinite(walk.km) ? walk.km : null, up: Number.isFinite(walk.up) ? walk.up : null } : null };
+}
+
 // ---------- API ----------
 /**
  * GET /api/sitetext?site=<id>: teksten for ett sted, eller { text: null } når den mangler.
+ * GET /api/sitetext/list: sammendraget av alle stedene (retninger, kategorier, nivå, farer, gangrute) til filtrene.
  * GET /api/sitetext/img/<fil>.webp: et bilde fra registeret, gjennom Workeren, fordi sidene bare viser bilder fra egen
  * opprinnelse. Bare filer under /img/ hos registeret, og bare webp.
  */
 export async function siteTextRoutes(path, m, env, url, { json, err }) {
   if (m !== 'GET') return null;
+  // Sammendraget for alle stedene med tekst, til filtrene i lista over flysteder (siteSummaryOf over)
+  if (path === '/sitetext/list') {
+    const { results } = await env.DB.prepare('SELECT site, data FROM site_texts WHERE data IS NOT NULL').all().catch(() => ({ results: [] }));
+    const sites = {};
+    for (const r of results) { try { sites[r.site] = siteSummaryOf(JSON.parse(r.data)); } catch { /* ødelagt rad */ } }
+    return json({ sites }, 200, { 'Cache-Control': 'private, max-age=3600' });
+  }
   if (path === '/sitetext') {
     const site = String(url.searchParams.get('site') || '').slice(0, 80);
     if (!site) return err(400, 'Mangler site');

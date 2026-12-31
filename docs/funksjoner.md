@@ -1134,6 +1134,15 @@ det vurderes på nytt mot beslutning 0004.
   lengre enn den beste flate trekanten. Ikke med i poengreglene (XContest og Leonardo har den ikke).
 - «Samtidig» i «Alle turer herfra»: hvor mange andre som var i lufta herfra samme dag med overlappende tid fra start til
   landing, med lenke til dagen. Turer uten klokkeslett telles ikke.
+- «Ny her?» øverst på Info, under ingressen (`newHere` i `public/js/app/search.js`): det viktigste for en som ikke har
+  vært på stedet før, fra teksten i registeret: anbefalt nivå og kategori, hovedretningene, veien til start (parkering og
+  raskeste gangrute), farene, en påminnelse om luftrom og NOTAM, og landingen med glidet. Hver linje hopper ned til delen.
+  Kortet står bare når teksten har minst to av dem.
+- Filtrene på Flysteder, som på flystedssiden: vindretning (flere kan velges), kategori (PG, SPG, PPG, hang, vinsj) og
+  nivå («PP3 og lavere»), med «Nullstill filtre». Under navnet i lista står hovedretningene (sterke) og de mulige
+  (dempet), nivået, gangtiden og antall farer. Sammendraget kommer fra `GET /api/sitetext/list` (`siteSummaryOf` i
+  `src/sitetext.js`, bare retninger, kategorier, nivå, antall farer og gangruten). Egne steder har retningene fra appen de
+  kom fra. Steder uten opplysningen er borte mens filteret er på, og det står over lista.
 - Info for flysteder fra startstedsregisteret (`register`) er bygd i den rekkefølgen en pilot trenger:
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk

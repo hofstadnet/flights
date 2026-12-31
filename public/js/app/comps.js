@@ -8,7 +8,7 @@ import { EXT_NAME, IN_APP, REG_NAME, creditsHtml, ownOnly, srcClass } from './li
 import { cleanup, pageToken } from './router.js';
 import { isMine, myFlights, pageTabs, press } from './common.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
-import { windText } from './pgapp.js';
+import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
 import { flCountry, flStartUrl } from './source.js';
 
 // ---------- Konkurranser ----------
@@ -247,7 +247,35 @@ async function pageSites() {
   const regionFor = (r) => (r.fl ? { country: r.m.country, county: `Fra ${EXT_NAME}` } : regionOf(r.id));
   const srcBadge = (m) => (m.fl ? `<span class="badge" title="${m.fromTracks ? 'Posisjonen er regnet ut fra sporene' : `Startsted fra ${EXT_NAME}`}">${EXT_NAME}${m.fromTracks ? ' · fra spor' : ''}</span>` : m.custom ? `<span class="badge src-${srcClass(m)}">${esc(m.source || 'eget')}</span>${windText(m.wind)}` : `<span class="badge src-reg">${esc(window.Src.get('register.short') || 'register')}</span>`);
   const ownN = rows.filter((r) => r.m.custom).length;
-  const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0 };
+  const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0, dirs: new Set(), cat: '', lvl: '' };
+  // Filtrene som på flystedssiden: vindretning, kategori og nivå, fra teksten om hvert sted (GET /api/sitetext/list).
+  // Egne steder har retningene fra appen de kom fra. Steder uten opplysningen er borte når filteret er på.
+  let SUM = {};
+  const factsOf = (r) => {
+    const x = SUM[r.id];
+    if (x) return x;
+    const w = r.m.wind ? Object.fromEntries(WIND_DIRS.filter((k) => r.m.wind[k] > 0).map((k) => [k, 'p'])) : {};
+    return { dirs: w, cats: [], level: null, hazards: 0, walk: null };
+  };
+  const filtered = () => state.dirs.size || state.cat || state.lvl;
+  const passes = (r) => {
+    const f = factsOf(r);
+    if (state.dirs.size && ![...state.dirs].some((d) => f.dirs[d])) return false;
+    if (state.cat && !f.cats.includes(state.cat)) return false;
+    if (state.lvl && !(f.level && f.level <= state.lvl)) return false;
+    return true;
+  };
+  // Kort linje under navnet: retningene (hovedretning sterk, mulig dempet), nivå, gangtid og antall farer
+  const factsLine = (r) => {
+    const f = factsOf(r), main = WIND_DIRS.filter((d) => f.dirs[d] === 'p'), maybe = WIND_DIRS.filter((d) => f.dirs[d] === 'm');
+    const bits = [
+      main.length || maybe.length ? `<span class="site-dirs" title="Retninger stedet passer for">${main.map((d) => `<b>${WIND_NO[d]}</b>`).join(' ')}${maybe.length ? ` <span class="muted">${maybe.map((d) => WIND_NO[d]).join(' ')}</span>` : ''}</span>` : '',
+      f.level ? `<span class="badge" title="Anbefalt nivå">${esc(f.level)}</span>` : '',
+      f.walk?.min ? `<span class="muted small" title="Korteste gangrute til start">${esc(String(f.walk.min))} min gange</span>` : '',
+      f.hazards ? `<span class="muted small" title="Ting å være klar over før du starter">⚠ ${esc(nOf(f.hazards, 'fare', 'farer'))}</span>` : '',
+    ].filter(Boolean);
+    return bits.length ? `<div class="site-facts">${bits.join(' ')}</div>` : '';
+  };
   view.innerHTML = `${pageTabs('steder', 'flysteder')}
     <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra klubben · ${ownN} egne</div></div>
       <a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
@@ -257,6 +285,13 @@ async function pageSites() {
       <section class="card flush"><div id="smap" class="smap"></div></section>
       <section class="card flush"><div class="card-head pad"><input type="search" id="sq" placeholder="Søk etter flysted" aria-label="Søk etter flysted" class="grow">
         <select id="sc" aria-label="Land"><option value="">Alle land</option></select></div>
+        <div class="site-filter pad" id="sfil">
+          <div class="seg" id="sdir" role="group" aria-label="Vindretning">${WIND_DIRS.map((d) => `<button type="button" data-dir="${d}" aria-pressed="false" title="Steder som passer i vind fra ${WIND_NO[d]}">${WIND_NO[d]}</button>`).join('')}</div>
+          <select id="scat" aria-label="Kategori"><option value="">Alle kategorier</option><option value="PG">PG</option><option value="SPG">SPG</option><option value="PPG">PPG</option><option value="HG">Hang</option><option value="VINSJ">Vinsj</option></select>
+          <select id="slvl" aria-label="Mitt nivå"><option value="">Alle nivåer</option><option value="PP2">PP2</option><option value="PP3">PP3 og lavere</option><option value="PP4">PP4 og lavere</option><option value="PP5">PP5 og lavere</option></select>
+          <button type="button" class="link small" id="sreset" hidden>Nullstill filtre</button>
+        </div>
+        <p class="muted small pad" id="sfilnote" hidden></p>
         <div class="muted small pad" id="sprog" hidden></div>
         <div class="scroll tall" id="srows"></div></section></div>
     ${creditsHtml()}`;
@@ -295,7 +330,12 @@ async function pageSites() {
     if (state.mode === 'alle') loadRegister();
     const list = base().filter((r) => (state.mode === 'mine' ? r.n : state.mode === 'egne' ? r.m.custom : true))
       .filter((r) => !state.country || (regionFor(r)?.country || 'Ukjent land') === state.country)
-      .filter((r) => !q || [r.m.siteName, r.m.sourceName, regionFor(r)?.muni, regionFor(r)?.county].some((x) => x && x.toLowerCase().includes(q)));
+      .filter((r) => !q || [r.m.siteName, r.m.sourceName, regionFor(r)?.muni, regionFor(r)?.county].some((x) => x && x.toLowerCase().includes(q)))
+      .filter((r) => !filtered() || passes(r));
+    $('#sreset').hidden = !filtered();
+    const fn = $('#sfilnote');
+    fn.hidden = !filtered();
+    if (filtered()) fn.textContent = `${nOf(list.length, 'flysted passer', 'flysteder passer')} filtrene. Steder uten retninger, kategori eller nivå er ikke med. En grov rettesnor: hver pilot vurderer forholdene selv.`;
     // Land › fylke, så flystedene etter antall turer og navn
     const groups = new Map();
     for (const r of list) {
@@ -319,7 +359,7 @@ async function pageSites() {
         `<tr class="grp-county"><th colspan="${cols}">${esc(g.county || (g.country === 'Ukjent land' ? 'Ikke slått opp ennå' : 'Uten fylke'))} <span class="muted">${g.l.length}</span></th></tr>`;
       lastCountry = g.country;
       return head + shown.map((r) => `<tr><td data-m="a" data-go>${!r.fl ? `<a href="#/flysted/${encodeURIComponent(r.id)}?fane=info">${esc(r.m.siteName)}</a>` : regHref(r) ? `<a href="${regHref(r)}">${esc(r.m.siteName)}</a>` : esc(r.m.siteName)}${r.fl && r.m.url ? ` <a class="muted small" href="${esc(r.m.url)}" target="_blank" rel="noopener" title="Åpne kilden">↗</a>` : ''}
-        <div class="site-meta">${regionFor(r)?.muni ? `<span class="muted small">${esc(regionFor(r).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.mapName && r.m.mapName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.mapName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div></td>
+        <div class="site-meta">${regionFor(r)?.muni ? `<span class="muted small">${esc(regionFor(r).muni)}</span> ` : ''}${srcBadge(r.m)}${r.m.custom && r.m.mapName && r.m.mapName !== r.m.siteName ? ` <span class="muted small">OSM: ${esc(r.m.mapName)}</span>` : ''}${r.m.custom ? ` <button class="link small" data-ren="${r.id}">Gi nytt navn</button>` : ''}</div>${factsLine(r)}</td>
         <td class="r">${r.m.ele != null ? num(r.m.ele) + ' m' : '–'}</td><td class="r" data-m="b" data-u="${others ? (r.n === 1 ? 'start' : 'starter') : r.n === 1 ? 'tur' : 'turer'}">${r.n || ''}</td>${others ? `<td class="r" data-u="${r.pilots === 1 ? 'pilot' : 'piloter'}">${r.pilots || ''}</td>` : ''}<td class="r" data-u="timer">${r.n ? hours(r.sec) : ''}</td><td class="nowrap" data-l="Sist">${r.last ? fmtDate(r.last) : ''}</td></tr>`).join('');
     }).join('') + (gs.length ? '' : `<tr><td colspan="${cols}" class="muted">Ingen flysteder.</td></tr>`) + '</tbody></table>'
       + (list.length > SITES_TABLE_MAX ? `<p class="muted small pad" id="smore">Lista viser ${num(SITES_TABLE_MAX)} av ${num(list.length)} flysteder. Søk eller velg et land for å se resten. Kartet viser alle.</p>` : '')
@@ -339,6 +379,14 @@ async function pageSites() {
     });
   }
   $$('#sf [data-sf]').forEach((b) => b.onclick = () => { state.mode = b.dataset.sf; fillCountries(); render(); });
+  $$('#sdir [data-dir]').forEach((b) => b.onclick = () => {
+    const d = b.dataset.dir; if (state.dirs.has(d)) state.dirs.delete(d); else state.dirs.add(d);
+    press($$('#sdir button'), (x) => state.dirs.has(x.dataset.dir)); render();
+  });
+  $('#scat').onchange = (e) => { state.cat = e.target.value; render(); };
+  $('#slvl').onchange = (e) => { state.lvl = e.target.value; render(); };
+  $('#sreset').onclick = () => { state.dirs.clear(); state.cat = ''; state.lvl = ''; $('#scat').value = ''; $('#slvl').value = ''; press($$('#sdir button'), () => false); render(); };
+  Store.siteSummaries().then((r) => { if (!alive) return; SUM = r?.sites || {}; render(); }).catch(() => {});
   // Velg hvem: meg, alle klubbpiloter, én klubb eller én pilot. Bare når det finnes klubbpiloter (bare for eieren).
   async function setWho(who) {
     state.who = who; fitted = false;

@@ -1668,3 +1668,18 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .srec-more li { margin: 2px 0; }
 .srec-how { margin-top: 10px; }
 .srec-how summary { cursor: pointer; }
+
+/* Filtrene på Flysteder (vindretning, kategori, nivå) og linja med retninger, nivå, gangtid og farer under navnet */
+.site-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.site-filter select { max-width: 100%; }
+.site-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: var(--fs-sm); }
+.site-dirs b { color: var(--ink); font-weight: 700; }
+
+/* «Ny her?» øverst på Info på flystedsiden */
+.st-new h2 { margin-bottom: 2px; }
+.st-new-l { display: grid; gap: 6px; margin: 10px 0 0; }
+.st-new-l > div { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; align-items: baseline; }
+.st-new-l dt { color: var(--soft); font-size: var(--fs-sm); }
+.st-new-l dd { margin: 0; }
+.st-new-l .link { text-align: left; padding: 0; }
+@media (max-width: 560px) { .st-new-l > div { grid-template-columns: 1fr; gap: 0; } }

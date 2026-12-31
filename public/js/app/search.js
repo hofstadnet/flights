@@ -156,6 +156,7 @@ async function pageSite(id) {
       <select id="styr" aria-label="År"><option value="">Alle år</option></select></div></div>
     <div id="st-info" role="tabpanel">
     <div id="stlead"></div>
+    <div id="stnew"></div>
     <div id="stnow"></div>
     <div id="stfit"></div>
     <div class="st-two"><div id="sthaz"></div><div id="stair"></div></div>
@@ -361,6 +362,25 @@ async function pageSite(id) {
   if (!g) lookupRegions([id], { done: (n) => { if (n) pageSite(encodeURIComponent(id)); } });
 }
 
+// «Ny her?» øverst på Info: nivå og kategori, retningene, veien til start, farene, luftrommet og landingen, hver med
+// hopp til delen lenger ned. Bare det teksten har; uten noe av det står kortet ikke.
+function newHere(t, { launches, routes, park, glide, landing }) {
+  const chips = t.hero?.chips || [];
+  const lvl = chips.find((c) => /\bPP\s?[2-5]\b/.test(c)), cats = [...new Set(launches.flatMap((l) => (l.ok ? l.cats || [] : [])))];
+  const main = [...new Set(launches.flatMap((l) => (l.ok ? l.dirs.filter((_, i) => (l.q?.[i] || 'p') === 'p') : [])))];
+  const walk = routes.filter((r) => r.walkMin || r.km).sort((a, b) => (a.walkMin || 1e9) - (b.walkMin || 1e9))[0];
+  const rows = [];
+  if (lvl || cats.length) rows.push(['Hvem', [lvl && `Anbefalt nivå ${lvl}`, cats.length && cats.join('/')].filter(Boolean).join(' · '), 'ststart']);
+  if (main.length) rows.push(['Vind', `Best i ${main.map((d) => WIND_NO[d] || d).join(', ')}`, 'ststart']);
+  if (walk || park) rows.push(['Kom deg dit', [park && 'Parkering', walk && [walk.km != null && num(walk.km, 1) + ' km', walk.up != null && '↑ ' + num(walk.up) + ' m', walk.walkMin && 'ca. ' + walk.walkMin + ' min gange'].filter(Boolean).join(' · ')].filter(Boolean).join(', '), 'staccess']);
+  if (t.hazards?.length) rows.push(['Vær klar over', t.hazards.map((h) => h.title).filter(Boolean).slice(0, 3).join(' · ') + (t.hazards.length > 3 ? ` (+${t.hazards.length - 3})` : ''), 'sthaz']);
+  if (rows.length) rows.push(['Luftrom', 'Sjekk luftrommet og NOTAM før du flyr', 'stair']);
+  if (landing || glide) rows.push(['Landing', [landing, glide && 'glid ' + glide].filter(Boolean).join(' · '), 'ststart']);
+  if (rows.length < 2) return '';
+  return `<section class="card st-new" aria-labelledby="stnewh"><h2 id="stnewh">Ny her?</h2><p class="muted small">Det viktigste før første tur herfra.</p>
+    <dl class="st-new-l">${rows.map(([k, v, to]) => `<div><dt>${esc(k)}</dt><dd><button type="button" class="link" data-jump="${to}">${esc(v)}</button></dd></div>`).join('')}</dl></section>`;
+}
+
 // Teksten om et flysted fra startstedsregisteret. Bare tekst og tall kommer fra API-et, og alt settes inn med esc().
 // Siden er bygd i den rekkefølgen en pilot trenger: toppen med nøkkelfakta, «Nå», «Før du starter» og luftrommet,
 // kartet, start og landing, adkomsten med gangrutene, og bildene. Teksten redigeres i registeret, men siden lenker
@@ -395,6 +415,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   const parts = [['stnow', 'Nå'], ['stfit', 'Kan det passe'], ['sthaz', 'Før du starter'], ['stmapcard', 'Kart'], ['ststart', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder']];
   const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#stnew')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
   // Før du starter: farene med hele teksten, ved siden av luftrommet
@@ -435,6 +456,8 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (ph.length) $('#stphotos').innerHTML = `<section class="card"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
     <div class="st-photos">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
+  // «Ny her?»: det viktigste for en som ikke har vært her før, på ett sted øverst, med hopp til delene under
+  $('#stnew').innerHTML = newHere(t, { launches, routes, park: park || pt.parking?.length, glide: t.landing?.glide, landing: pt.landings?.[0]?.name });
   const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
   $('#stmeta').textContent = `${when ? 'Beskrivelsen er ' + when + '. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
   jump(); setTimeout(jump, 2500);
