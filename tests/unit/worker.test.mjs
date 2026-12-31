@@ -187,6 +187,28 @@ test('sletting: jobben «trash» rydder sporene etter et avbrutt forsøk, og lar
   assert.deepEqual([inD1('slett4'), inR2('slett4'), trash('slett4')], [true, true, false]);
 });
 
+test('spor uten tur: jobben «orphans» sletter gamle spor merket med eier, ikke turer, slettemerker eller nye spor', async () => {
+  const { sweepOrphans, ORPHAN_MS } = await import('../../src/flightdelete.js');
+  const old = new Date(Date.now() - ORPHAN_MS - 60e3);
+  const put = (k, owner, at = old) => env.TRACKS.m.set(k, { value: 'A', customMetadata: owner ? { owner } : {}, httpMetadata: {}, uploaded: at });
+  await withTrack('foreldre1');
+  for (const o of env.TRACKS.m.values()) o.uploaded = old;
+  put('t/borte1/v1', 'u1');
+  put('t/borte2', 'u1');
+  put('t/ny1/v1', 'u1', new Date());
+  put('t/umerket1/v1', null);
+  put('t/merket1/v1', 'u1');
+  env.DB.raw.prepare('INSERT INTO app_kv (key, value) VALUES (?, ?)').run('trash:merket1', '{"owner":"u1"}');
+  const r = await sweepOrphans(env);
+  assert.equal(r.done, true);
+  const has = (k) => env.TRACKS.m.has(k);
+  assert.deepEqual([has('t/borte1/v1'), has('t/borte2')], [false, false], 'gamle spor uten tur');
+  assert.ok([...env.TRACKS.m.keys()].some((k) => k.startsWith('t/foreldre1')), 'sporet til en tur står');
+  assert.deepEqual([has('t/ny1/v1'), has('t/umerket1/v1'), has('t/merket1/v1')], [true, true, true]);
+  env.DB.raw.prepare('DELETE FROM app_kv WHERE key = ?').run('trash:merket1');
+  for (const k of ['t/ny1/v1', 't/umerket1/v1', 't/merket1/v1']) env.TRACKS.m.delete(k);
+});
+
 test('sletting: en annen bruker kan verken slette turen eller rydde sporet', async () => {
   await withTrack('slett5');
   assert.equal((await call(MEDLEM, '/flights/slett5', { method: 'DELETE' })).status, 403);

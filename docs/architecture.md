@@ -113,11 +113,12 @@ jobbens korte svar i `info` når den ikke gjorde noe (for eksempel «allerede se
 |---|---|
 | Hvert minutt | Nye tunge migreringer. Ellers analyseres noen klubbspor (`trackstats.js`), til alle er analysert. Ved siden av regnes egne turer om når analysen er endret (`ownstats.js`). |
 | Hver time | Summer og klasser for klubbpilotene, pakking av gamle spor, sporene til slettede turer som ikke ble ryddet (`flightdelete.js`), og vær til turene. Kl. 20 også varselet for i morgen (`forecast.js`). Én gang i døgnet også tall per startsted og dag til «dager som kan klaffe» i værtjenesten (`klaff.js`) |
-| Hver 6. time | Posisjon på startsteder, konkurranser, måling av størrelsen, opprydding i revisjonsloggen og sikkerhetskopi. Én gang i uka også nytt utstyr i testlista og hos produsentene (`market.js`) |
+| Hver 6. time | Posisjon på startsteder, konkurranser, måling av størrelsen, opprydding i revisjonsloggen, spor uten tur (`orphans`, `flightdelete.js`) og sikkerhetskopi. Én gang i uka også nytt utstyr i testlista og hos produsentene (`market.js`) |
 
 Sletting av en egen tur (`flightdelete.js`): turen slettes i D1 sammen med et merke `trash:<id>` i `app_kv`, deretter
 sporene i R2, til slutt merket. Feiler et steg, er turen enten urørt eller borte for alle, og et nytt forsøk eller jobben
-«trash» fullfører. En tur blir aldri stående uten spor.
+«trash» fullfører. En tur blir aldri stående uten spor. Spor som ble lastet opp til en import som aldri ble lagret,
+slettes av jobben «orphans» når de er over to døgn gamle, merket med en eier og uten tur eller slettemerke med samme id.
 
 ## Lagring
 

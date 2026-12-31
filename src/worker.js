@@ -60,7 +60,7 @@ import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { trackKey, trackKeyOf, validV, sweepTracks } from './trackkey.js';
-import { removeFlight, trashOwner, finishDelete, finishDeletes } from './flightdelete.js';
+import { removeFlight, trashOwner, finishDelete, finishDeletes, sweepOrphans } from './flightdelete.js';
 import { produktRoutes } from './produkt.js';
 import { exportRoutes } from './eksport.js';
 import { adminViaApp, ownerHere } from './appguard.js';
@@ -418,7 +418,7 @@ async function api(req, env, url) {
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
   // Kartflisene på nytt fra egen opprinnelse, så «Del bilde» av et kart kan lese dem (src/basemap.js)
-  const bmr = await basemapRoute(path, m, await loadSources(env), { err });
+  const bmr = await basemapRoute(path, m, await loadSources(env), { err, limiter: env.TILE_LIMIT, who: me.id });
   if (bmr) return bmr;
 
   // «Spør om turene» (src/ask.js): et spørsmål tolkes av en språkmodell, svaret kommer fra databasen. Prøve, bare eieren.
@@ -807,7 +807,9 @@ export default {
       ['startnames', () => startNamesJob(env)]];
     if (event.cron !== HOURLY) jobs.push(['sites', later((db) => sitesJob(env, db))], ['competitions', async () => refreshCompetitions(env.DB, undefined, Date.now(), await compSources(env))], ['status', () => measure(env, { files: true })], ['audit', () => prune(env.DB)], ['backup', () => backup(env)],
       // Nytt utstyr i testlista og hos produsentene, én gang i uka (src/market.js)
-      ['market', () => marketJob(env)]);
+      ['market', () => marketJob(env)],
+      // Spor uten tur etter en import som ikke ble lagret (src/flightdelete.js)
+      ['orphans', () => sweepOrphans(env)]);
     ctx.waitUntil((async () => {
       for (const [id, run] of jobs) await runJob(env.DB, id, async () => { await patient(() => schema(env.DB, env.EXT_DB)); return patient(run); });
     })());
