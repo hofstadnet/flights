@@ -43,6 +43,7 @@ import { wxSchema, wxRoute, weatherJob } from './weather.js';
 import { fcSchema, forecastRoute, forecastJob } from './forecast.js';
 import { klaffJob, fitDaysJob } from './klaff.js';
 import { stationsRoute } from './stations.js';
+import { tripWxRoute } from './tripwx.js';
 import { trackStatsJob } from './trackstats.js';
 import { ownStatsJob } from './ownstats.js';
 import { extStatsRoutes } from './extstats.js';
@@ -442,6 +443,8 @@ async function api(req, env, url) {
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)
   if (path === '/stations' && m === 'GET') return stationsRoute(env, url, { json, err });
+  // Målt ved de nærmeste værstasjonene før og under en tur, timeverdiene fra værtjenesten (src/tripwx.js)
+  if (path === '/tripwx' && m === 'GET') return tripWxRoute(env, url, { json, err });
   // Vingeregisteret (src/wings.js) til valget av modell under Utstyr, og koblingen for vingenavnene (?name=, høyst 50)
   if (path === '/wings/models' && m === 'GET') {
     const names = url.searchParams.getAll('name').slice(0, 50).map((x) => String(x).slice(0, 120));

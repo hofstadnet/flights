@@ -1732,3 +1732,12 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 #twq { min-width: 240px; }
 .tw-extra { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .tw-lbl { font-size: 11px; font-weight: 500; color: var(--soft); }
+
+/* Målt før og under turen (js/app/flight.js, showTripWx) */
+.tw-sum { margin: 0 0 8px; }
+.tw-st { margin: 0 0 8px; }
+.tw-st > summary { cursor: pointer; padding: 2px 0; }
+.tw-tbl tr.tw-out td { color: var(--soft); }
+.tw-tbl tr.tw-fly td:first-child { font-weight: 600; }
+.tw-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; font-size: 11px; font-weight: 500; background: var(--lime-soft); }
+.tw-dir { width: 12px; height: 12px; vertical-align: -1px; fill: currentColor; }
