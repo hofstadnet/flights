@@ -250,7 +250,7 @@ async function pageSites() {
   const state = { mode: who0 === 'meg' ? 'alle' : 'mine', country: '', q: '', who: who0 };
   view.innerHTML = `${pageTabs('steder', 'flysteder')}
     <header class="page-head"><div><h1>Flysteder</h1><div class="muted">${SITE_IDS.length - custom.length} startsteder fra klubben · ${ownN} egne</div></div>
-      <a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
+      <a class="btn" href="#/tarn" title="Hvem du ringer før du flyr i kontrollert luftrom">Tårn og AFIS</a><a class="btn" href="#/startsteder">Bygg opp startsteder</a>${Store.me?.owner ? '<a class="btn" href="#/stedsnavn">Stedsnavn</a>' : ''}
       <select id="swho" aria-label="Hvem" hidden><option value="meg">Meg</option></select>
       <div class="seg" id="sf" role="group" aria-label="Vis"><button data-sf="alle">Alle</button><button data-sf="mine">Der jeg har fløyet</button><button data-sf="egne">Egne steder</button></div></header>
     <div class="grid2 sites">

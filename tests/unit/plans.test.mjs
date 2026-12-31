@@ -9,6 +9,9 @@ import { seed, timedD1 } from '../support/load-db.mjs';
 
 // Oppslag på bare eieren i en stor tabell. Pilotene og klubbene er små.
 const WHOLE_OWNER = /^SEARCH \w+ USING (PRIMARY KEY|(COVERING )?INDEX (?!sqlite_autoindex_ext_(pilots|clubs)_)\w+) \(owner=\?\)$/;
+// En gruppering som kobles på med LEFT JOIN inne i en delspørring per pilot, regnes ut på nytt for hver rad den kobles mot.
+// 31.12.2026 leste vingene til en pilot med 80 vingetekster årene og fartsfordelingen 80 ganger, og én bolk tok 10 s.
+const JOINED_GROUP = /^SCAN (?!ext_)\w+ LEFT-JOIN$/;
 
 test('omregningene av summer, måneder, kvalitet og vinger slår opp hver pilot, aldri alle turene til eieren', async (t) => {
   const timer = globalThis.setTimeout;
@@ -22,7 +25,7 @@ test('omregningene av summer, måneder, kvalitet og vinger slår opp hver pilot,
   const bad = [];
   for (const sql of new Set(db.sqls.filter((x) => /^\s*(SELECT|UPDATE|INSERT|DELETE|WITH)\b/i.test(x)))) {
     for (const r of db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all()) { // parametrene er NULL: planen er den samme
-      if (WHOLE_OWNER.test(r.detail)) bad.push(`${r.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 100)}`);
+      if (WHOLE_OWNER.test(r.detail) || JOINED_GROUP.test(r.detail)) bad.push(`${r.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 100)}`);
     }
   }
   // Landene per vingetekst for piloter med vingetall fra før landene var med
@@ -31,7 +34,7 @@ test('omregningene av summer, måneder, kvalitet og vinger slår opp hver pilot,
   await refreshAllSums(db, { budget: Infinity });
   assert.ok(db.sqls.some((x) => /json_set\(sums, '\$\.gc'/.test(x)), 'landene ble ikke talt opp');
   for (const sql of new Set(db.sqls.filter((x) => /^\s*(SELECT|UPDATE)\b/i.test(x)))) {
-    for (const r of db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all()) if (WHOLE_OWNER.test(r.detail)) bad.push(`${r.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 100)}`);
+    for (const r of db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all()) if (WHOLE_OWNER.test(r.detail) || JOINED_GROUP.test(r.detail)) bad.push(`${r.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 100)}`);
   }
   assert.ok(db.sqls.some((x) => x.includes("'$.gv'")), 'vingene ble ikke regnet ut');
   assert.deepEqual(bad, []);

@@ -63,6 +63,9 @@ Siden bremser selv (`src/brake.js`), så det meste skal gå over av seg selv:
   Sidene regner ikke ut gamle summer mens bremsen er på, de viser de gamle. Piloter uten summer regnes alltid ut.
 - Analysen av sporene hvert minutt står over mens timesjobben `sums` går («venter på summene», `lock:sums` i `app_kv`).
   Sammen overbelastet de klubbdatabasen hver time 30.12.2026.
+- Vingene per pilot telles i én setning der årene og fartsfordelingen samles med UNION ALL, ikke kobles på med LEFT JOIN:
+  koblingen regnet dem ut på nytt for hver vingetekst, og 31.12.2026 tok én bolk 10 s. `tests/unit/plans.test.mjs` stopper
+  slike koblinger, og de største pilotene i lasttesten har 90 vingetekster.
 - Svaret 503 har `Retry-After: 15`. Bokmerket lagrer da bare ett spor om gangen, med lengre pauser (høyst ett minutt), og
   går opp til fire om gangen igjen når det går bra (`public/js/app/pace.js`). Hentingen kan derfor kjøres som vanlig.
 

@@ -48,7 +48,7 @@ import { extStatsRoutes } from './extstats.js';
 import { extDb, extDbSchema, moveStep } from './extdb.js';
 import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
-import { airspaceRoute, airspaceGeo, notamsRoute } from './airspace.js';
+import { airspaceRoute, airspaceGeo, notamsRoute, contactsRoute, unitsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
@@ -422,6 +422,9 @@ async function api(req, env, url) {
   // over et punkt til oppgavene og termikken, og som GeoJSON til kartene
   if (path === '/airspace/zones' && m === 'GET') return airspaceRoute(env, url, { json, err });
   if (path === '/airspace' && m === 'GET') return airspaceGeo(env, url, { json, err });
+  // Hvem man ringer før man flyr i en kontrollsone: tårnene og AFIS fra AIP (siden #/tarn og stedssidene)
+  if (path === '/airspace/contacts' && m === 'GET') return contactsRoute(env, url, { json, err });
+  if (path === '/airspace/units' && m === 'GET') return unitsRoute(env, url, { json, err });
   if (path === '/notams' && m === 'GET') return notamsRoute(env, url, { json, err });
   // Teksten om flystedene fra startstedsregisteret, og bildene derfra (src/sitetext.js)
   // Startretningene per sted i registeret, til Kart i Flylogg (src/launchsectors.js): bare id og sektorer

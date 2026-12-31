@@ -304,6 +304,8 @@
       statsTodo: (v, limit) => call('GET', `/ext/track-stats/todo?v=${v}&limit=${limit}`), statsCount: (v) => call('GET', `/ext/track-stats/count?v=${v}`),
       putStats: (v, stats) => call('PUT', '/ext/track-stats', { v, stats }),
       devStats: (from, to) => call('GET', '/ext/track-stats/flights?' + new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })),
+      // Klubbturer på samme rute (ruta fra Routes.encode i js/routes.js), de likeste først
+      routeFlights: (r) => call('GET', '/ext/track-stats/route?r=' + encodeURIComponent(r)),
       siteTrackStats: (startIds, year = '') => call('GET', '/ext/track-stats/site?start=' + startIds.join(',') + (/^\d{4}$/.test(year) ? '&ar=' + year : '')),
       // Mange spor i samme forespørsel (høyst 20): Map(tur-id → KML). Spor som mangler, er ikke med.
       async tracks(tripIds) {

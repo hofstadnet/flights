@@ -286,18 +286,23 @@ const PILOT_FLIGHTS = (f, t) => `ext_flights ${f} LEFT JOIN ext_track_stats ${t}
         WHERE ${f}.owner = ext_pilots.owner AND ${f}.pilot_id = ext_pilots.id AND ${f}.copy_of IS NULL`;
 // Summene per vingetekst for hver pilot, med én gjennomgang av turene: turen til hver rekord (lengste, første, siste,
 // høyest, raskest) finnes med MAX/MIN over tekst der verdien står først med fast bredde og tur-id-en sist, i stedet for
-// en egen delspørring per vingetekst (det ble for tungt for databasen i drift 29.12.2026). Årene og fartsfordelingen
-// telles i hver sin gruppering og kobles på teksten.
+// en egen delspørring per vingetekst (det ble for tungt for databasen i drift 29.12.2026).
 // Turene per land for hver vingetekst til piloten (ext_pilots i UPDATE), som { tekst: { land-id hos kilden: turer } } i sums.gc.
 // Én gjennomgang av turene i indeksen, uten analysen av sporene.
 const GLIDER_COUNTRIES = `json(COALESCE((SELECT json_group_object(cg, json(cj)) FROM (SELECT cg, json_group_object(cid, cn) AS cj
       FROM (SELECT ${GL('f4')} AS cg, f4.country_id AS cid, COUNT(*) AS cn FROM ext_flights f4 INDEXED BY ext_flights_pilot_date
         WHERE f4.owner = ext_pilots.owner AND f4.pilot_id = ext_pilots.id AND f4.copy_of IS NULL AND f4.country_id IS NOT NULL GROUP BY cg, cid HAVING cg <> '')
       GROUP BY cg)), '{}'))`;
-const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.gc', ${GLIDER_COUNTRIES}, '$.g', json(COALESCE((SELECT json_group_object(a.g, json_array(n, sec, km, last, first, kmsum, maxsec,
-      substr(longk, 11), json(COALESCE(yy.yj, '{}')), substr(firstk, 16), substr(lastk, 16), alt, substr(altk, 6), fast, substr(fastk, 7), ntr,
-      CASE WHEN nga > 0 THEN json(hh.hj) END, nfa, nga))
-    FROM (SELECT ${GL('f')} AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_T('f', 't')}, 0)) AS sec, MAX(f.km) AS km,
+// Kolonnene per vingetekst fra den første grupperingen. Årene (yj) og fartsfordelingen (hj) telles i hver sin gruppering og
+// samles med UNION ALL og GROUP BY på teksten. En LEFT JOIN mot dem regnet dem ut på nytt for hver vingetekst: en pilot med
+// 80 vingetekster leste hundretusener av rader, og én bolk tok 10 s alene og overbelastet databasen 31.12.2026.
+const G_COLS = ['n', 'sec', 'km', 'last', 'first', 'kmsum', 'maxsec', 'longk', 'firstk', 'lastk', 'alt', 'altk', 'fast', 'fastk', 'ntr', 'nfa', 'nga'];
+const G_NULLS = G_COLS.map((c) => `NULL AS ${c}`).join(', ');
+const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.gc', ${GLIDER_COUNTRIES}, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last, first, kmsum, maxsec,
+      substr(longk, 11), json(COALESCE(yj, '{}')), substr(firstk, 16), substr(lastk, 16), alt, substr(altk, 6), fast, substr(fastk, 7), ntr,
+      CASE WHEN nga > 0 THEN json(hj) END, nfa, nga))
+    FROM (SELECT g, ${G_COLS.map((c) => `MAX(${c}) AS ${c}`).join(', ')}, MAX(yj) AS yj, MAX(hj) AS hj FROM (
+    SELECT ${GL('f')} AS g, COUNT(*) AS n, SUM(COALESCE(${SEC_T('f', 't')}, 0)) AS sec, MAX(f.km) AS km,
       MAX(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS last, MIN(CASE WHEN f.date NOT LIKE '%-00%' THEN f.date END) AS first,
       ROUND(SUM(COALESCE(f.km, 0)), 1) AS kmsum, MAX(${SEC_T('f', 't')}) AS maxsec,
       MAX(CASE WHEN f.km > 0 THEN printf('%010.3f', f.km) || f.id END) AS longk,
@@ -307,13 +312,14 @@ const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = js
       MAX(${FAST_SQL('t')}) AS fast, MAX(CASE WHEN ${FAST_SQL('t')} IS NOT NULL THEN printf('%06.1f', ${FAST_SQL('t')}) || f.id END) AS fastk,
       SUM(CASE WHEN ${TRACK_OK('t')} THEN 1 ELSE 0 END) AS ntr,
       SUM(CASE WHEN ${TRACK_OK('t')} AND json_array_length(t.data, '$.ga') > 0 THEN 1 ELSE 0 END) AS nfa,
-      COALESCE(SUM(CASE WHEN ${TRACK_OK('t')} THEN json_array_length(t.data, '$.ga') END), 0) AS nga
-      FROM ${PILOT_FLIGHTS('f', 't')} GROUP BY g HAVING g <> '' ORDER BY n DESC LIMIT 200) a
-    LEFT JOIN (SELECT yg, json_group_object(y, json_array(yn, ysec)) AS yj FROM (SELECT ${GL('f3')} AS yg, substr(f3.date, 1, 4) AS y, COUNT(*) AS yn,
-      SUM(COALESCE(${SEC_T('f3', 't3')}, 0)) AS ysec FROM ${PILOT_FLIGHTS('f3', 't3')} AND f3.date NOT LIKE '0000%' GROUP BY yg, y) GROUP BY yg) yy ON yy.yg = a.g
-    LEFT JOIN (SELECT hg, json_group_object(b, bsec) AS hj FROM (SELECT ${GL('f7')} AS hg, CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
+      COALESCE(SUM(CASE WHEN ${TRACK_OK('t')} THEN json_array_length(t.data, '$.ga') END), 0) AS nga, NULL AS yj, NULL AS hj
+      FROM ${PILOT_FLIGHTS('f', 't')} GROUP BY g HAVING g <> ''
+    UNION ALL SELECT yg, ${G_NULLS}, json_group_object(y, json_array(yn, ysec)), NULL FROM (SELECT ${GL('f3')} AS yg, substr(f3.date, 1, 4) AS y, COUNT(*) AS yn,
+      SUM(COALESCE(${SEC_T('f3', 't3')}, 0)) AS ysec FROM ${PILOT_FLIGHTS('f3', 't3')} AND f3.date NOT LIKE '0000%' GROUP BY yg, y) GROUP BY yg
+    UNION ALL SELECT hg, ${G_NULLS}, NULL, json_group_object(b, bsec) FROM (SELECT ${GL('f7')} AS hg, CAST(ROUND(json_extract(j.value, '$[0]') / 2.0) * 2 AS INTEGER) AS b,
       CAST(SUM(json_extract(j.value, '$[1]')) AS INTEGER) AS bsec FROM ext_flights f7 INDEXED BY ext_flights_pilot_date CROSS JOIN ext_track_stats t7 ON t7.owner = f7.owner AND t7.id = f7.id, json_each(t7.data, '$.ga') j
-      WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND ${TRACK_OK('t7')} GROUP BY hg, b) GROUP BY hg) hh ON hh.hg = a.g), '{}')))
+      WHERE f7.owner = ext_pilots.owner AND f7.pilot_id = ext_pilots.id AND f7.copy_of IS NULL AND ${TRACK_OK('t7')} GROUP BY hg, b) GROUP BY hg
+    ) GROUP BY g HAVING MAX(n) IS NOT NULL ORDER BY MAX(n) DESC LIMIT 200)), '{}')))
   WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
 // Piloter som har summer fra før vingene var med: telles i bolker fra cron, høyst `max` piloter per kjøring
 // Som de andre omregningene fra cron venter den tre ganger så lenge som spørringen tok (pace i src/brake.js), og stopper

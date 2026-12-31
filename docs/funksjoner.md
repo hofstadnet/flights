@@ -784,18 +784,27 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   minst en firedel av tiden. De andre står i lista og kan slås på. Lista viser «samme vei», «nær deg X % av tiden»
   og «annet startsted».
 
-## Sammenlign egne turer
+## Sammenlign turer
 
-- `#/sammenlign?t=<id>,<id>…&sted=<flysted>`: to til seks av dine egne turer med spor, gjerne fra samme sted på ulike
-  dager, i samme 3D, kart og høydegraf. Tiden regnes fra avgangen på hver tur (0:00 er avgang), så turene starter
-  samtidig i avspillingen, og tidsaksen og tallboksen viser tid etter avgang i stedet for klokka.
+- `#/sammenlign?t=<id>,<id>…&x=<tur hos kilden>,…&sted=<flysted>`: to til seks turer med spor i samme 3D, kart og
+  høydegraf. `t` er turer i Flylogg (dine egne og de andre har delt med deg), `x` er klubbturer fra kilden. Tiden regnes
+  fra avgangen på hver tur (0:00 er avgang), så turene starter samtidig i avspillingen, og tidsaksen og tallboksen viser
+  tid etter avgang i stedet for klokka.
 - Nøkkeltallene står side om side: flytid, XC, høyest, over start, lengst fra start, beste stig over 60 s og vind (den du
   logget, og værmodellen ved avgang med skybase, samme oppslag som på tursiden). Det beste i hver kolonne er uthevet.
   Er det samme vinge på alle, står den over tabellen i stedet for i en kolonne.
 - Åpnes fra «Sammenlign» på tursiden (turen og de to nyeste andre herfra) og «Sammenlign mine» under Alle turer herfra
   på flystedet (de tre nyeste). «Velg turer» bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
-- Bare dine egne turer (ikke delte eller fra kilden), og ingenting lagres. Kart, 3D og graf er dagsvisningen
-  (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
+- **Samme rute.** «Velg turer» viser også turene på samme rute som den første turen: dine egne, de andre har delt med deg,
+  og klubbturene for den som ser dem (eieren, og `clubflights` fra Konto, `src/extview.js`). Startstedet kan være et
+  annet. Ruta er linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på
+  turen), jevnet ut til 24 punkter. To ruter er like når Fréchet-avstanden er innen en firedel av hvor langt turen gikk
+  fra start, minst 1,5 km, og den ene ikke er under halvparten så lang (`public/js/routes.js`, samme kode i nettleseren
+  og på serveren). Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden vises én gang.
+- Klubbturene på samme rute: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen grensen fra avgangen
+  i flystedsdatabasen (høyst 20), leser høyst 3 000 av de nyeste turene derfra med indeksen på startsted og landingen
+  innen grensen, og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
+- Kart, 3D og graf er dagsvisningen (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
 
 ## 3D
 
@@ -1413,6 +1422,14 @@ Beslutning 0026. Koden er i `src/stations.js`.
   uenige om klasse eller nedre grense, er merket (`check`), og siden ber om å sjekke AIP. Geometrien er felles for
   nettleseren og Workeren (`public/js/airspace.js`: `ceilingAt`, `zonesAt`, `exitsAtCeiling`, `alongRoute`).
   Høydene vises med meter i tillegg til fot og FL (rundet til 10, «ca.» for FL).
+- Tårn og AFIS (`#/tarn`, lenke fra Flysteder): hvem man ringer før man flyr i en kontrollsone (CTR) eller
+  informasjonssone (TIZ). Numrene kommer fra den samme tjenesten, som leser dem fra AIP ved hver utgave og kobler hver
+  enhet til sonene den har ansvaret for (RPC `units` og `contacts`). `GET /api/airspace/units?country=NO` gir hele lista
+  med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
+  flystedene»). Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
+  På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
+  (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Flylogg har ingen egen liste over numre
+  (`public/js/app/towers.js`).
 - NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
   oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
   tjenesten. Mangler de (`missing`), er de ikke slått på (`available: false`) eller gamle (`stale`), står det, aldri at
@@ -1619,6 +1636,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `club.js`, `source.js`, `wingfacts.js`, `market.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden og «Nytt på markedet». |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
+| `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
 
 Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som
