@@ -659,6 +659,11 @@ async function answer(req, env, url) {
   }
 }
 
+// Sant mens timesjobben «sums» går (låsen fra runJob i src/status.js, høyst 10 min gammel). En feil ved lesingen gir usant.
+export const sumsRunning = async (db, now = Date.now()) => {
+  const row = await db.prepare(`SELECT value FROM app_kv WHERE key = 'lock:sums'`).first().catch(() => null);
+  return !!row && now - Number(row.value) < 10 * 60e3;
+};
 // En tung jobb mot klubbdatabasen (src/brake.js): står over når databasen nylig var overbelastet, og setter bremsen
 // selv når den møter en overbelastet database
 export const braking = (env, run) => async () => {
@@ -711,8 +716,10 @@ export default {
       else if (await pending(await clubDb(env.DB, env.EXT_DB), EXT) + await pending(env.DB, MAIN)) ctx.waitUntil(runJob(env.DB, 'migrate', async () => { await schema(env.DB, env.EXT_DB); return migrateAll(env); }));
       // Ellers: noen klubbspor analyseres (src/trackstats.js), til alle er analysert, og så summene til piloter som har
       // fått nye spor eller analyser (høyst 20 s, src/ext.js refreshStale), så sidene ikke regner dem ut selv
-      // Begge står over mens bremsen er på (src/brake.js)
+      // Begge står over mens bremsen er på (src/brake.js), og mens timesjobben for summene går: sammen overbelastet de
+      // klubbdatabasen hver time 30.12.2026
       else ctx.waitUntil(runJob(env.DB, 'trackstats', braking(env, async () => {
+        if (await sumsRunning(env.DB)) return 'venter på summene';
         const x = await extDb(env); if (x.moving) return 'venter på flyttingen';
         const r = await trackStatsJob(env, x.db); await refreshStale(x.db); return r;
       })));
