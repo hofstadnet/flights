@@ -731,8 +731,8 @@ test('startstedsregisteret i API og MCP er merket som tekst fra tredjepart, og b
 
 test('turlista: samme sjekksum gir et kort svar, og en annen bruker får aldri «same» på andres liste', async () => {
   const a = (await call(GJEST, '/flights')).json;
-  assert.match(a.v, /^m1:[0-9a-f]{64}$/);
-  assert.deepEqual((await call(GJEST, '/flights?have=' + a.v)).json, { v: a.v, same: true });
+  assert.match(a.v, /^m2:[0-9a-f]{32}\.[0-9a-f]{32}$/);
+  assert.deepEqual((await call(GJEST, '/flights?have=' + a.v)).json, { v: a.v, mx: a.mx, same: true });
   assert.ok(Array.isArray((await call(GJEST, '/flights?have=' + 'f'.repeat(64))).json.flights));
 });
 
@@ -1080,4 +1080,35 @@ test('klubbturene: med «clubflights» fra Konto leses eierens, uten skjulte og 
   // Aldri i det åpne API-et
   assert.equal((await call(null, '/v1/ext/pilots')).status === 200, false);
   kontoRights.delete(VIP); konto.delete(VIP); clearKontoCache();
+});
+
+// F17: turlista sendes bare som endringer når nettleseren har en kopi, og tilgangen sjekkes hver gang
+test('turlista: bare endringene siden kopien, og turer som er borte eller ikke deles lenger, faller ut', async () => {
+  const put = (who, f, h) => call(who, '/flights/' + f.id, { method: 'PUT', body: f, headers: h });
+  for (const id of ['liste1', 'liste2']) assert.equal((await put(MEDLEM, flight(id, 'offentlig'))).status, 200);
+  // Alle turene er lagret for en time siden, så bare det som endres nå, er nytt
+  env.DB.raw.prepare('UPDATE flights SET updated_at = updated_at - 3600000').run();
+  const full = (await call(EIER, '/flights')).json;
+  assert.ok(full.v.startsWith('m2:') && full.mx > 0 && full.revs.some(([id]) => id === 'liste1'));
+  assert.equal((await call(EIER, '/flights?' + new URLSearchParams({ have: full.v, since: String(full.mx) }))).json.same, true);
+  const ask = (j) => call(EIER, '/flights?' + new URLSearchParams({ have: j.v, since: String(Date.now() - 60e3) }));
+  // Én tur endret: svaret har bare turene endret nylig, og versjonene til alle
+  const rev = (await call(MEDLEM, '/flights/liste1')).json.rev;
+  assert.equal((await put(MEDLEM, { ...flight('liste1', 'offentlig'), notes: 'ny' }, { 'X-Versjon': String(rev) })).status, 200);
+  const d = (await ask(full)).json;
+  assert.equal(d.delta, true);
+  assert.ok(d.flights.length < full.flights.length, `${d.flights.length} av ${full.flights.length}`);
+  assert.deepEqual(['liste1', 'liste2'].map((id) => d.flights.some((f) => f.id === id)), [true, false], 'bare den endrede');
+  assert.equal(d.revs.length, full.revs.length);
+  // Endringene er bare det som er endret de siste minuttene: en kopi fra lenge siden får alle turene den ser
+  assert.equal((await call(EIER, '/flights?' + new URLSearchParams({ have: full.v, since: '1' }))).json.flights.length, full.flights.length);
+  // Deles ikke turen lenger, er den borte fra versjonene, og den sendes ikke
+  const rev2 = (await call(MEDLEM, '/flights/liste2')).json.rev;
+  assert.equal((await put(MEDLEM, flight('liste2', 'privat'), { 'X-Versjon': String(rev2) })).status, 200);
+  const d2 = (await ask(full)).json;
+  assert.ok(!d2.revs.some(([id]) => id === 'liste2') && !d2.flights.some((f) => f.id === 'liste2'));
+  // Et merke fra en annen bruker eller annen kode gir hele lista
+  const other = (await call(EIER, '/flights?' + new URLSearchParams({ have: 'm2:feil.feil', since: String(full.mx) }))).json;
+  assert.ok(!other.delta && !other.same && other.flights.length === d2.revs.length);
+  assert.ok(!(await call(EIER, '/flights?' + new URLSearchParams({ have: full.v, since: 'x' }))).json.delta, 'ugyldig since gir hele lista');
 });
