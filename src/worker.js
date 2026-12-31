@@ -54,6 +54,7 @@ import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear } from './sitewx.js';
 import { startNamesJob } from './startnames.js';
 import { loadSources, pick as cfgAt } from './sources.js';
+import { basemapRoute } from './basemap.js';
 import { clubArea } from './clubarea.js';
 import { launchSectors } from './launchsectors.js';
 import { produktRoutes } from './produkt.js';
@@ -396,6 +397,9 @@ async function api(req, env, url) {
   const pgr = await appRoutes(path, m, req, env, url, me, { json, err });
   if (pgr) return pgr;
   if (!me) return err(401, 'Ikke logget inn');
+  // Kartflisene på nytt fra egen opprinnelse, så «Del bilde» av et kart kan lese dem (src/basemap.js)
+  const bmr = await basemapRoute(path, m, await loadSources(env), { err });
+  if (bmr) return bmr;
 
   // «Spør om turene» (src/ask.js): et spørsmål tolkes av en språkmodell, svaret kommer fra databasen. Prøve, bare eieren.
   const ask = await askRoutes(path, m, req, env, me, realOwner, h, isExtViewer(xenv, me, realOwner));

@@ -81,6 +81,61 @@ export function addCardShares(root, { title = 'Flylogg', what = 'statistikk' } =
   }
 }
 
+/**
+ * Leaflet-kartet som bilde, slik det står nå: bakgrunnskartet, sporet og merkene, uten knapper, lagvalg og navnelapper.
+ * Flisene fra kartkilden kan ikke leses av lerretet, så de i utsnittet hentes på nytt fra egen opprinnelse
+ * (GET api/basemap/<lag>/<z>/<x>/<y>, src/basemap.js), med samme filter som på skjermen (mørk visning). Tegningene
+ * (SVG eller lerret) og merkene er fra egen opprinnelse og tegnes som de står.
+ */
+export async function mapShot(m, map, { scale = 2 } = {}) {
+  const el = map.getContainer(), box = el.getBoundingClientRect(), o = { x: box.left, y: box.top };
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(box.width * scale); cv.height = Math.round(box.height * scale);
+  const g = cv.getContext('2d');
+  g.scale(scale, scale);
+  g.fillStyle = getComputedStyle(el).backgroundColor || '#DDE3E8';
+  g.fillRect(0, 0, box.width, box.height);
+  const inView = (r) => r.width && r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
+  const tileImg = async (k, c) => {
+    const r = await fetch(new URL(`api/basemap/${k}/${c.z}/${c.x}/${c.y}`, document.baseURI), { credentials: 'same-origin' });
+    if (!r.ok) return null;
+    return createImageBitmap(await r.blob());
+  };
+  const grids = [];
+  map.eachLayer((l) => { if (l instanceof L.GridLayer && l.options.snap && l._tiles) grids.push(l); });
+  let missing = 0;
+  for (const l of grids) {
+    const filter = getComputedStyle(l.getContainer()).filter;
+    const jobs = Object.values(l._tiles).filter((t) => t.current && t.coords.z === l._tileZoom && inView(t.el.getBoundingClientRect())).map(async (t) => {
+      const c = l._wrapCoords ? l._wrapCoords(t.coords) : t.coords;
+      // Topokartet har verdenskartet under der det har hull (TopoLayer i layers.js): samme lag i bildet
+      const keys = l.options.snap !== 'topo' ? [l.options.snap]
+        : [t.el.querySelector('img:not([crossorigin])') ? 'base' : null, t.el.querySelector('img[crossorigin]') ? 'topo' : null].filter(Boolean);
+      const imgs = await Promise.all(keys.map((k) => tileImg(k, c).catch(() => null)));
+      if (imgs.some((x) => !x)) missing++;
+      return { r: t.el.getBoundingClientRect(), imgs };
+    });
+    for (const { r, imgs } of await Promise.all(jobs)) {
+      g.save();
+      if (filter && filter !== 'none' && 'filter' in g) g.filter = filter;
+      for (const im of imgs) if (im) g.drawImage(im, r.left - o.x, r.top - o.y, r.width, r.height);
+      g.restore();
+    }
+  }
+  const fonts = await m.fontFaces();
+  for (const n of el.querySelector('.leaflet-overlay-pane')?.children || []) {
+    if (n instanceof SVGSVGElement) await m.paintNode(g, n, o, { fonts });
+    else if (n instanceof HTMLCanvasElement) { const r = n.getBoundingClientRect(); if (inView(r)) g.drawImage(n, r.left - o.x, r.top - o.y, r.width, r.height); }
+  }
+  for (const n of el.querySelector('.leaflet-marker-pane')?.children || []) {
+    const r = n.getBoundingClientRect();
+    if (!inView(r)) continue;
+    if (n instanceof HTMLImageElement) { try { g.drawImage(n, r.left - o.x, r.top - o.y, r.width, r.height); } catch { /* hopper over */ } } else await m.paintNode(g, n, o, { fonts });
+  }
+  const credit = [...new Set(grids.filter((l) => map.hasLayer(l)).map((l) => l.getAttribution?.()).filter(Boolean))].join(' · ');
+  return { canvas: cv, credit, missing };
+}
+
 /** Et lerret (grafene på turen) som bilde. */
 export async function canvasImage(m, canvas, { title, sub = '', credit = '', below = null }) {
   const W = canvas.width;

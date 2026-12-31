@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, $$, esc, fmtDate, fmtDur, hours, nOf, num, view } from './base.js';
 import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain, siteName, startLabel } from './sites.js';
-import { liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
+import { liveAirspace, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { creditsHtml } from './links.js';
 import { cleanup, pageToken } from './router.js';
 import { isMine, pageTabs, press, siteHrefOf } from './common.js';
@@ -96,7 +96,6 @@ async function pageMap() {
     ${creditsHtml()}`;
   $('#kyear').value = state.year; $('#karea').value = state.area;
   const map = L.map('kmap', { zoomControl: true });
-  topoLayer().addTo(map);
   let alive = true;
   cleanup.push(() => { alive = false; map.remove(); });
   const sitesLayer = L.layerGroup().addTo(map), flightsLayer = L.layerGroup().addTo(map), tracksLayer = L.layerGroup();
@@ -105,7 +104,7 @@ async function pageMap() {
   const narrow = matchMedia('(max-width: 700px)').matches, touch = matchMedia('(pointer: coarse)').matches;
   // Større treffområde rundt de små startstedene med finger
   const canvas = L.canvas({ padding: 0.3, tolerance: touch ? 10 : 3 });
-  L.control.layers(null, { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, { collapsed: narrow }).addTo(map);
+  standardLayers(map, { overlays: { Startsteder: sitesLayer, Turer: flightsLayer, Spor: tracksLayer, Termikk: thermalsLayer, Luftrom: asLayer }, collapsed: narrow, airspace: false });
   liveAirspace(map, asLayer);
   mapFullscreen($('#kmap'), map, $('.kart-card'));
   // Teksten under kartet: meldinger, ellers fordelingen for stedet du sist trykket på

@@ -37,7 +37,8 @@ export default defineConfig({
     // (del-til.spec.mjs) slår den på i sin egen kontekst.
     serviceWorkers: 'block',
     // WebGL uten skjermkort, så 3D-kartet kan tegnes i CI
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    // PW_CHROMIUM: en annen Chromium enn den Playwright har lastet ned (lokalt eller i en sky-økt)
+    launchOptions: { ...(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
   webServer: {
     // Egen database i .state-e2e, som tømmes før hver kjøring. DEV_LOGIN slår på testbrukerne, bare på localhost.

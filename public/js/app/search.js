@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, $$, MONTHS, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LANDINGS, LAUNCHES, SITE_IDS, START_NAMES, loadSites, siteMain, siteName, startArea, startLabel } from './sites.js';
-import { mapFullscreen, topoLayer } from './layers.js';
+import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, WX_BASE, WX_TGT, wxStationHref } from './links.js';
 import { cleanup, pageToken, route } from './router.js';
 import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, sortFlights, tripLink } from './common.js';
@@ -263,7 +263,7 @@ async function pageSite(id) {
   press($$('#stf button'), (x) => x.dataset.f === filt);
   $$('#stf [data-f]').forEach((b) => b.onclick = () => { press($$('#stf button'), (x) => x === b); filt = b.dataset.f; setQs(); shown = 100; drawStat(); });
   const map = L.map('stmap');
-  topoLayer().addTo(map);
+  standardLayers(map);
   mapFullscreen($('#stmap'), map);
   // Kartet endrer størrelse når delene over det fylles inn (toppbildet, «Nå», varslene): da tegnes det og tilpasses på nytt
   const ro = new ResizeObserver(() => { map.invalidateSize({ animate: false }); if (map.stBounds) map.fitBounds(map.stBounds, { padding: [40, 40], maxZoom: 14, animate: false }); });
@@ -297,7 +297,7 @@ async function pageSite(id) {
     xsDrop(); xsDrop = () => {}; $('#xsite')?.remove();
     return ExtSite.show($('#stxanchor'), flIds, { year: y, alive: () => !!$('#stmap') && req === xsReq, map: () => {
       const el = $('#xsmap'); if (!el) return null;
-      const xm = L.map(el, { scrollWheelZoom: false }); topoLayer().addTo(xm); xm.setView([m.lat, m.lon], 13);
+      const xm = L.map(el, { scrollWheelZoom: false }); standardLayers(xm); xm.setView([m.lat, m.lon], 13);
       const ro = new ResizeObserver(() => { xm.invalidateSize({ animate: false }); if (xm.xsBounds) xm.fitBounds(xm.xsBounds, { padding: [30, 30], maxZoom: 14, animate: false }); });
       ro.observe(el); xsDrop = () => { ro.disconnect(); xm.remove(); };
       return xm;

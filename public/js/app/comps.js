@@ -3,7 +3,7 @@
 import './ready.js';
 import { $, $$, MONTHS, esc, fmtDate, hours, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain } from './sites.js';
-import { climbLegend, liveAirspace, mapFullscreen, thermalMarker, topoLayer } from './layers.js';
+import { climbLegend, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, REG_NAME, creditsHtml, ownOnly, srcClass } from './links.js';
 import { cleanup, pageToken } from './router.js';
 import { isMine, myFlights, pageTabs, press } from './common.js';
@@ -82,7 +82,7 @@ async function pageComps() {
     <p class="muted small">Konkurransene hentes hver 6. time fra ${data.sources.map((s) => `${esc(s.name)} (${s.lastOk ? `${num(s.count)} hentet ${esc(ago(s.lastOk))}` : 'ikke hentet ennå'})`).join(' og ')}.
       Samme konkurranse hos begge slås sammen. Eieren av siden kan også legge inn konkurranser for hånd. Sjekk alltid datoene og påmeldingen hos arrangøren.</p>`;
   const map = L.map('compmap', { scrollWheelZoom: false, worldCopyJump: true });
-  topoLayer().addTo(map);
+  standardLayers(map);
   mapFullscreen($('#compmap'), map);
   const layer = L.layerGroup().addTo(map);
   cleanup.push(() => map.remove());
@@ -261,7 +261,6 @@ async function pageSites() {
         <div class="scroll tall" id="srows"></div></section></div>
     ${creditsHtml()}`;
   const map = L.map('smap');
-  topoLayer().addTo(map);
   const layer = L.layerGroup().addTo(map), regCanvas = L.canvas({ padding: 0.3 });
   let alive = true;
   cleanup.push(() => { alive = false; map.remove(); });
@@ -274,8 +273,7 @@ async function pageSites() {
     m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
   });
   const tlegend = climbLegend(`Termikk fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
-  const asLayer = L.layerGroup(); liveAirspace(map, asLayer);
-  L.control.layers(null, { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer, Luftrom: asLayer }, { collapsed: false }).addTo(map);
+  standardLayers(map, { overlays: { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer }, collapsed: false });
   map.on('overlayadd', (e) => { if (e.layer === thermalsLayer) { tlegend.addTo(map); layer.eachLayer((m) => m.bringToFront && m.bringToFront()); } });
   map.on('overlayremove', (e) => { if (e.layer === thermalsLayer) tlegend.remove(); });
   mapFullscreen($('#smap'), map, $('.sites .card'));
