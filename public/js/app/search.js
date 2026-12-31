@@ -233,6 +233,7 @@ async function pageSite(id) {
       older: filt === 'mine' ? 0 : recClub?.older || 0, who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf, clubDate: extDate });
     box.hidden = !html; box.innerHTML = html;
     $$('#strec [data-rc]').forEach((b) => b.onclick = () => { recCls = b.dataset.rc; drawRecords(); });
+    const again = $('#strec [data-rec-retry]'); if (again) again.onclick = () => { loadRecords(); drawRecords(); };
   };
   const longestOf = (list) => list.reduce((b, f) => (flightKm(f) > flightKm(b || {}) ? f : b), null);
   const drawStat = () => {
