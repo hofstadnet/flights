@@ -1457,7 +1457,9 @@ Beslutning 0026. Koden er i `src/stations.js`.
   med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
   flystedene»). Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
   På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
-  (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Flylogg har ingen egen liste over numre
+  (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Numre som ikke står i AIP (for eksempel et nummer
+  klubben har fått oppgitt), legges i luftromstjenestens oppsett og vises etter AIP-numrene med merkelappen, aldri i
+  stedet. Flylogg har ingen egen liste over numre
   (`public/js/app/towers.js`).
 - NOTAM: fra den samme tjenesten (RPC `notams`), `GET /api/notams?bbox=…` (høyst 8°). Oppgavesiden viser NOTAM rundt
   oppgaven med når de sist ble oppdatert, i en liste som åpnes, og merknaden og lenken til offisielle NOTAM fra
