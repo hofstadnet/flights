@@ -1580,7 +1580,8 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
     først, høyst 200 linjer) i de samme listene som før (kv `wings` og `gear`), og kommer med i «Last ned alt». En sjekk
     registrert før loggen fantes, vises som en linje uten detaljer og skrives inn i loggen ved neste endring.
   - Påminnelser: det som er forfalt, eller som forfaller innen 30 dager eller 10 flytimer, står øverst på Utstyr og som
-    varsel på Oversikt, forfalte først.
+    varsel på Oversikt, forfalte først. De samme påminnelsene gis til Varsler i Konto (`api/produkt/v1/varsler`,
+    [grunnsti.md](grunnsti.md)).
 - Innstillinger › Pilotprofil: profilbilde, sertifikatene som hos kilden (IPPI-nivå for paraglider, speedflying og hang, og ja/nei for stiv hang, paramotor, motorhang, seilfly og ballong), og «om meg». Profilen lagres
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til

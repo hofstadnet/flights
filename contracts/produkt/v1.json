@@ -21,6 +21,22 @@
     },
     "row": { "type": "object", "required": ["label"], "additionalProperties": false,
       "properties": { "label": { "$ref": "#/$defs/label" }, "value": { "$ref": "#/$defs/note" }, "tone": { "$ref": "#/$defs/tone" }, "href": { "$ref": "#/$defs/href" } } },
+    "station": { "type": "object", "required": ["label"], "additionalProperties": false,
+      "$comment": "Én stasjon i et kort, som stasjonskortet i delen: vind og kast, retningen i en ring med sektorene, og en kort linje under",
+      "properties": { "id": { "$ref": "#/$defs/id" }, "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" }, "tone": { "$ref": "#/$defs/tone" },
+        "wind": { "type": "number", "minimum": 0, "maximum": 99 }, "gust": { "type": "number", "minimum": 0, "maximum": 99 }, "dir": { "type": "number", "minimum": 0, "maximum": 360 },
+        "sectors": { "type": "array", "maxItems": 8, "$comment": "Retningene som passer stedet, med klokka fra og til: good (grønn) eller marginal (gul)",
+          "items": { "type": "object", "required": ["from", "to"], "additionalProperties": false,
+            "properties": { "from": { "type": "number", "minimum": 0, "maximum": 360 }, "to": { "type": "number", "minimum": 0, "maximum": 360 }, "q": { "enum": ["good", "marginal"] } } } },
+        "fit": { "type": "string", "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Hvordan retningen passer, som «Rett inn»" },
+        "temp": { "type": "number", "minimum": -80, "maximum": 60 },
+        "age": { "type": "string", "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Hvor gammel målingen er, som «6 min»" },
+        "flag": { "type": "string", "maxLength": 80, "pattern": "^[^<>]*$", "$comment": "Varsel om målingen, som «Usikker måling»" } } },
+    "image": { "type": "object", "required": ["src", "label"], "additionalProperties": false,
+      "$comment": "Et bilde fra delen, som siste bilde fra et webkamera. src er relativ til delens prefiks, så bildet alltid kommer fra egen opprinnelse",
+      "properties": { "id": { "$ref": "#/$defs/id" }, "src": { "$ref": "#/$defs/href" }, "label": { "$ref": "#/$defs/label" }, "href": { "$ref": "#/$defs/href" },
+        "timeline": { "type": "boolean", "$comment": "Kameraet har bilder bakover, så vinduet kan vise en tidslinje" },
+        "station": { "$ref": "#/$defs/id", "$comment": "Stasjonen kameraet hører til, så delen kan hente kameraet med kreditering og deling" } } },
     "card": {
       "type": "object", "required": ["id", "title", "priority", "kind"], "additionalProperties": false,
       "properties": {
@@ -29,6 +45,9 @@
         "kind": { "enum": ["list", "stat", "status"] },
         "href": { "$ref": "#/$defs/href" },
         "rows": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/row" } },
+        "stations": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/station" }, "$comment": "Valgfri på list: stasjonene som på stasjonskortet. rows står der likevel, for skall som ikke kjenner stations" },
+        "viewer": { "type": "string", "pattern": "^[a-z0-9-]{1,40}\\.js$", "$comment": "Valgfri: modulen i delen (relativ til prefikset) som åpner stasjonene og bildene med id i et vindu oppå siden. Den gir open({ kind, … }) og peek({ kind, id }, element)" },
+        "images": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/image" }, "$comment": "Valgfri: høyst tre bilder nederst i kortet, som siste bilde fra webkameraene" },
         "value": { "type": ["string", "number"] }, "unit": { "$ref": "#/$defs/note" }, "note": { "$ref": "#/$defs/note" },
         "tone": { "$ref": "#/$defs/tone" },
         "hero": { "type": "boolean" },
@@ -45,6 +64,9 @@
       "properties": { "v": { "const": 1 }, "cards": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/card" } },
         "steps": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/step" }, "$comment": "Valgfri: stegene i «Kom i gang» på «I dag» for en ny bruker. Skallet viser dem i rekkefølgen delene står i, og hopp over lagres i Konto (komigang)" } }
     },
+    "step": { "type": "object", "required": ["id", "title", "href", "done"], "additionalProperties": false,
+      "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/label" }, "label": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Teksten på knappen" },
+        "note": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" }, "done": { "type": "boolean" } } },
     "eksport": {
       "type": "object", "required": ["v", "part", "files"], "additionalProperties": false,
       "$comment": "«Last ned alt ditt» i Konto: delens egne data om personen. Små filer står i svaret (json eller text), store hentes én og én (href). Konto legger dem under <part>/ i én ZIP.",
@@ -58,9 +80,19 @@
           "oneOf": [{ "required": ["json"] }, { "required": ["text"] }, { "required": ["href"] }] } }
       }
     },
-    "step": { "type": "object", "required": ["id", "title", "href", "done"], "additionalProperties": false,
-      "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/label" }, "label": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^<>]*$", "$comment": "Teksten på knappen" },
-        "note": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" }, "done": { "type": "boolean" } } },
+    "varsler": {
+      "type": "object", "required": ["v", "part", "items"], "additionalProperties": false,
+      "$comment": "Varsler i Konto › Innstillinger (account beslutning 0008): det som er aktuelt nå for den innloggede, forfalt først, og antall enheter med varsler i nettleseren fra delen. Av og på står i Konto (account src/alerts.js), og category er id-en til en kategori der.",
+      "properties": {
+        "v": { "const": 1 }, "part": { "$ref": "#/$defs/id" },
+        "devices": { "type": "integer", "minimum": 0, "$comment": "Valgfri: enhetene som tar imot varsler i nettleseren fra delen. Aldri adressene" },
+        "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "required": ["id", "category", "title"], "additionalProperties": false,
+          "properties": { "id": { "$ref": "#/$defs/id" }, "category": { "type": "string", "pattern": "^[a-z]{2,20}$" }, "title": { "$ref": "#/$defs/label" },
+            "due": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "$comment": "Dagen det gjelder eller forfaller, norsk tid" },
+            "tone": { "$ref": "#/$defs/tone", "$comment": "bad = forfalt, warn = snart, ok = noe godt, calm = til orientering" },
+            "note": { "$ref": "#/$defs/note" }, "href": { "$ref": "#/$defs/href" } } } }
+      }
+    },
     "sok": {
       "type": "object", "required": ["v", "hits"], "additionalProperties": false,
       "properties": { "v": { "const": 1 }, "hits": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["kind", "label", "href"], "additionalProperties": false,
