@@ -12,6 +12,7 @@ import { pageCompare, pageDay } from './day.js';
 import { pageDebrief, pageGathering, pageGatherings } from './debrief.js';
 import { pageClub, pagePilots, pageStatus, pageUsers } from './club.js';
 import { pageDevelopment, pageGlide } from './stats.js';
+import { pageRecords } from './records.js';
 import { addCardShares } from './snapshare.js';
 import { pageGear, pageTakeoffs } from './takeoffs.js';
 import { pageTasks } from './tasks.js';
@@ -34,7 +35,7 @@ const pageOf = (hash) => (hash || '#/oversikt').split('?')[0].split('/')[1] || '
 // alltid til siden for kilden.
 if (/[?&]fl=/.test(location.search) && pageOf(location.hash) !== 'kilde') history.replaceState(null, '', location.pathname + location.search + '#/kilde');
 // Undersidene markerer hovedsiden de hører til
-const NAV_PARENT = { debrief: 'dag', samlinger: 'dag', samling: 'dag', tur: 'turer', sammenlign: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', tarn: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt' };
+const NAV_PARENT = { debrief: 'dag', samlinger: 'dag', samling: 'dag', tur: 'turer', sammenlign: 'turer', app: 'innstillinger', kilde: 'innstillinger', brukere: 'innstillinger', status: 'innstillinger', glid: 'utstyr', startsteder: 'flysteder', stedsnavn: 'flysteder', flysted: 'flysteder', tarn: 'flysteder', klubbpiloter: 'klubb', vinger: 'klubb', piloter: 'klubb', utvikling: 'oversikt', rekorder: 'oversikt' };
 function markNav(page) {
   // Debrief og samlinger ligger under Dagsvisning
   const at = NAV_PARENT[page] || page;
@@ -160,7 +161,7 @@ async function showPage(gen) {
   markNav(page);
   if (!/^(turer|tur|dag|flysted)$/.test(page)) appState.flightsState = null;
   view.scrollTop = 0; window.scrollTo(0, 0);
-  const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, kart: pageMap, sammenlign: pageCompare, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch, tarn: pageTowers };
+  const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, rekorder: pageRecords, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, kart: pageMap, sammenlign: pageCompare, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch, tarn: pageTowers };
   // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
   if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
   if (gen !== routeGen) return; // brukeren har gått videre imens

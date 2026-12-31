@@ -313,6 +313,7 @@
       statsTodo: (v, limit) => call('GET', `/ext/track-stats/todo?v=${v}&limit=${limit}`), statsCount: (v) => call('GET', `/ext/track-stats/count?v=${v}`),
       putStats: (v, stats) => call('PUT', '/ext/track-stats', { v, stats }),
       devStats: (from, to) => call('GET', '/ext/track-stats/flights?' + new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })),
+      best: (club = '') => call('GET', '/ext/track-stats/best' + (/^\d{1,6}$/.test(club) ? '?club=' + club : '')),
       siteRecords: (startIds, year = '') => call('GET', '/ext/track-stats/records?start=' + startIds.join(',') + (/^\d{4}$/.test(year) ? '&ar=' + year : '')),
       // Klubbturer på samme rute (ruta fra Routes.encode i js/routes.js), de likeste først
       routeFlights: (r) => call('GET', '/ext/track-stats/route?r=' + encodeURIComponent(r)),

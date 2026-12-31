@@ -10,7 +10,7 @@ import { avatarHtml } from './settings.js';
 // Fanene øverst på sider som hører sammen. Hver fane er en egen side med egen adresse, så gamle lenker virker, og
 // menyen markerer hovedsiden (NAV_PARENT). hide: faner som ikke skal vises for denne brukeren.
 const PAGE_TABS = {
-  oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling']],
+  oversikt: [['oversikt', 'Oversikt'], ['utvikling', 'Utvikling'], ['rekorder', 'Rekorder']],
   // Piloter: brukerne av Flylogg, og for den som har hentet klubbpiloter, samme side som klubbpilotene (#/klubbpiloter)
   klubb: [['klubb', 'Klubb'], ['piloter', 'Piloter'], ['klubbpiloter', 'Piloter'], ['vinger', 'Vinger']],
   // Startstedene som liste (med tall) og på kartet (med turene): ett sted med to visninger

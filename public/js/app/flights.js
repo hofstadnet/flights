@@ -12,6 +12,7 @@ import { parseDur } from './flight.js';
 import { GROUPS, groupTable } from './stats.js';
 import { ownOf } from './takeoffs.js';
 import { download } from './settings.js';
+import { bindWho, pageClubTrips, visOf, whoSeg } from './clubtrips.js';
 
 // ---------- Turer ----------
 // Søk, utvalg og plassering i lista mens du er inne på en tur (og på dagen eller flystedet derfra), så lista er som
@@ -109,13 +110,15 @@ function gapTable(list, g) {
 }
 const FLIGHT_FIELDS = ['q', 'fc', 'fy', 'fw', 'fs', 'fv', 'fl'];
 async function pageFlights(arg, arg2) {
+  // Klubb og Alle (?vis=): klubbturene for ett år, i js/app/clubtrips.js. Mine er loggboka under.
+  if (!arg && visOf() !== 'mine') return pageClubTrips(visOf());
   const stale = pageToken(), kept = appState.flightsState && appState.flightsState.hash === location.hash ? appState.flightsState : null;
   const all = sortFlights(await myFlights());
   if (stale()) return;
   const years = [...new Set(all.map((f) => f.date.slice(0, 4)))].sort().reverse();
   const usedSites = [...new Set(all.map((f) => f.siteId).filter(Boolean))];
   view.innerHTML = `
-    <header class="page-head"><h1>Turer</h1><div class="actions">
+    <header class="page-head"><h1>Turer</h1>${whoSeg('mine')}<div class="actions">
       <button class="btn" id="csv">Eksporter CSV</button><a class="btn primary" href="#/logg">＋ Logg tur</a></div></header>
     <div class="filters">
       <input type="search" id="q" placeholder="Søk i flysted, vinge, notat …" aria-label="Søk i turene">
@@ -199,6 +202,7 @@ async function pageFlights(arg, arg2) {
     toast(`${n} turer satt til ${VIS_TEXT[v].toLowerCase()}`); apply();
   };
   $$('.filters input, .filters select').forEach((el) => el.addEventListener('input', apply));
+  bindWho();
   $('#csv').onclick = () => {
     const rows = [['dato', 'start', 'gren', 'flysted', 'landing', 'vinge', 'sekunder', 'starter', 'xc_type', 'xc_km', 'xc_poeng', 'maks_hoyde', 'notat']];
     shown.forEach((f) => rows.push([f.date, f.start ? new Date(f.start).toISOString() : '', f.category, siteName(f.siteId), f.landingName, (wingById(f.wingId) || {}).name || '',

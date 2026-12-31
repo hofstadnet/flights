@@ -66,7 +66,7 @@
   /** Kortet som HTML, eller '' når det ikke er noe å vise. */
   function card(o) {
     const list = entries(o), classes = classesOf(list);
-    if (!list.length && !o.loading) return '';
+    if (!list.length && !o.loading && !o.failed) return '';
     const cls = classes.some(([c]) => c === o.cls) ? o.cls : (classes[0] || ['PG'])[0];
     const rows = best(list, cls);
     const tabs = classes.length > 1 ? `<div class="seg" role="group" aria-label="Klasse">${classes.map(([c, n]) => `<button type="button" data-rc="${esc(c)}" class="${c === cls ? 'on' : ''}" aria-pressed="${c === cls}">${esc(n)}</button>`).join('')}</div>` : '';
@@ -79,9 +79,9 @@
       o.failed ? 'Klubbturene kunne ikke hentes nå, så bare turene i Flylogg er med.' : '',
       o.older > 0 ? `${num(o.older)} klubbspor herfra er ikke regnet ut på nytt ennå. Til de er det, mangler firkanten og noen av trekantene for dem.` : '',
     ].filter(Boolean);
-    return `<div class="card-head"><h2>Rekorder herfra</h2><span class="sp"></span>${tabs}</div>
+    return `<div class="card-head"><h2>${esc(o.title || 'Rekorder herfra')}</h2><span class="sp"></span>${tabs}</div>
       ${rows.length ? `<div class="srec-grid">${rows.map(tile).join('')}</div>` : o.loading ? '' : '<p class="muted">Ingen rekorder i denne klassen ennå.</p>'}
-      ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}${o.failed ? '<p><button type="button" class="btn sm" data-rec-retry>Prøv igjen</button></p>' : ''}
+      ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}
       <details class="muted small srec-how"><summary>Slik regnes rutene</summary><p>Fri distanse: fra start via inntil tre vendepunkter til mål, eller distansen som er ført hos kilden når den er lengre.
       Trekant og firkant: lukket rute, der avstanden mellom start og slutt er høyst 20 % av omkretsen, og den trekkes fra.
       FAI-trekant: den korteste siden er minst 28 % av omkretsen. Firkant: hver side er minst 15 % av omkretsen.
