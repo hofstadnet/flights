@@ -11,8 +11,9 @@ så Workeren ser de samme adressene som før. For at siden skal virke begge sted
   stilarkene under `v/<sum>/` peker tilbake med `../`. `scripts/check-csp.mjs` sjekker det.
 - **Manifestet** har relative `id`, `start_url`, `scope`, ikoner og mål for «del til». På egen adresse blir de de samme
   som før, så appen som er lagt på hjemskjermen, er den samme.
-- **Service workeren** for «del til» registreres som `sw.js`, så omfanget blir mappen siden står i, og den regner
-  adressene ut fra omfanget.
+- **Service workeren** for «del til» og bruk uten nett registreres som `sw.js`, så omfanget blir mappen siden står i,
+  og den regner adressene ut fra omfanget. Den rydder bare egne mellomlagre (`flylogg-skall-`), fordi delene deler
+  opphav på den samlede siden.
 - **Videresendinger fra Workeren** er relative (`../` fra `/api/login`, `./#/logg/delt-tom` fra `/del`).
 - **Unntak:** `/cdn-cgi/access/…` hører til innloggingen på verten og står fra roten. Bokmerket henter koden fra
   Flyloggs egen adresse. Koblingen til appen (`/api/app/connect`) sender tilbake til egen adresse, så den gjøres der.

@@ -33,8 +33,8 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     // Lite vindu: 3D tegnes i programvare i CI, og hver piksel koster
     viewport: { width: 1000, height: 700 },
-    // Service workeren for «del til» (public/sw.js) er av, så page.route ser alle forespørslene. Testen av delingen
-    // (del-til.spec.mjs) slår den på i sin egen kontekst.
+    // Service workeren (public/sw.js) er av, så page.route ser alle forespørslene. Testene av delingen og bruk uten nett
+    // (del-til.spec.mjs, uten-nett.spec.mjs) slår den på i sin egen kontekst.
     serviceWorkers: 'block',
     // WebGL uten skjermkort, så 3D-kartet kan tegnes i CI
     // PW_CHROMIUM: en annen Chromium enn den Playwright har lastet ned (lokalt eller i en sky-økt)
