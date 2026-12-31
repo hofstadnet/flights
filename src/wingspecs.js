@@ -55,20 +55,35 @@ export const SPECS = {
     },
   },
   "advance.alpha-5": {
+    url: "https://app.advance.ch/upload/product/documents/Produkteinfo_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "23": { lab: "Air Turquoise", no: "GS_0460.2011", d: "2011-10-08" },
-      "26": { lab: "Air Turquoise", no: "GS_0446.2011", d: "2011-10-04", ev: -1973 },
-      "28": { lab: "Air Turquoise", no: "GS_0447.2011", d: "2011-10-04" },
-      "31": { lab: "Air Turquoise", no: "GS_0461.2011", d: "2011-10-08" },
+      "23": { w: [55, 80], kg: 4.7, lab: "Air Turquoise", no: "GS_0460.2011", d: "2011-10-08" },
+      "26": { w: [70, 95], kg: 5.1, lab: "Air Turquoise", no: "GS_0446.2011", d: "2011-10-04", ev: -1973 },
+      "28": { w: [85, 110], kg: 5.6, lab: "Air Turquoise", no: "GS_0447.2011", d: "2011-10-04" },
+      "31": { w: [100, 130], kg: 6.1, lab: "Air Turquoise", no: "GS_0461.2011", d: "2011-10-08" },
     },
   },
   "advance.alpha-6": {
+    url: "https://app.advance.ch/upload/product/documents/20170221_Handbuch_ALPHA6_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "22": { tr: -2764, no: "GS-01-2160-15", d: "2015-11-12" },
-      "24": { tr: -2756, no: "GS-01-2161-15", d: "2015-11-13" },
-      "26": { tr: -2757, no: "GS-01-2162-15", d: "2015-10-29" },
-      "28": { tr: -2758, no: "GS-01-2163-15", d: "2015-10-29", ev: -2758 },
-      "31": { tr: -2759, no: "GS-01-2164-15", d: "2015-10-01" },
+      "22": { w: [50, 85], kg: 4.3, en: "A", ar: 4.8, tr: -2764, no: "GS-01-2160-15", d: "2015-11-12" },
+      "24": { w: [60, 95], kg: 4.55, en: "A", ar: 4.8, tr: -2756, no: "GS-01-2161-15", d: "2015-11-13" },
+      "26": { w: [70, 110], kg: 4.75, en: "A", ar: 4.8, tr: -2757, no: "GS-01-2162-15", d: "2015-10-29" },
+      "28": { w: [85, 125], kg: 5.25, en: "A", ar: 4.8, tr: -2758, no: "GS-01-2163-15", d: "2015-10-29", ev: -2758 },
+      "31": { w: [100, 145], kg: 5.75, en: "A", ar: 4.8, tr: -2759, no: "GS-01-2164-15", d: "2015-10-01" },
+    },
+  },
+  "advance.alpha-7": {
+    url: "https://app.advance.ch/upload/product/documents/201108_Manual_ALPHA7_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "22": { w: [50, 85], kg: 4.2, ar: 4.8 },
+      "24": { w: [60, 95], kg: 4.5, ar: 4.8 },
+      "26": { w: [70, 110], kg: 4.75, ar: 4.8 },
+      "28": { w: [85, 125], kg: 5.15, ar: 4.8 },
+      "30": { w: [100, 145], kg: 5.7, ar: 4.8, a: 31.9, sp: 12.5 },
     },
   },
   "advance.bibeta-4": {
@@ -92,42 +107,138 @@ export const SPECS = {
     },
   },
   "advance.epsilon-6": {
+    url: "https://app.advance.ch/upload/product/documents/epsilon_6_manual.pdf",
+    read: "2026-12-31",
     sizes: {
-      "23": { lab: "EAPR", no: "GS-7117/09", d: "2009-02-25" },
-      "26": { lab: "EAPR", no: "GS-7118/09", d: "2009-01-10" },
-      "28": { lab: "EAPR", no: "GS-7119/09", d: "2009-01-10" },
-      "31": { lab: "EAPR", no: "GS-7120/09", d: "2009-02-25" },
+      "23": { w: [60, 80], kg: 5.9, lab: "EAPR", no: "GS-7117/09", d: "2009-02-25" },
+      "26": { w: [70, 95], kg: 6.35, lab: "EAPR", no: "GS-7118/09", d: "2009-01-10" },
+      "28": { w: [85, 110], kg: 6.7, lab: "EAPR", no: "GS-7119/09", d: "2009-01-10" },
+      "31": { w: [100, 130], kg: 7.2, lab: "EAPR", no: "GS-7120/09", d: "2009-02-25" },
     },
   },
   "advance.epsilon-7": {
+    url: "https://app.advance.ch/upload/product/documents/20130307_produktpraes_eps7_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "23": { lab: "Air Turquoise", no: "GS_0686.2013", d: "2013-05-23" },
-      "26": { lab: "Air Turquoise", no: "GS_0683.2013", d: "2013-03-19", ev: -2412 },
-      "28": { lab: "Air Turquoise", no: "GS_0684.2013", d: "2013-03-19" },
-      "30": { lab: "Air Turquoise", no: "GS_0685.2013", d: "2013-03-19" },
+      "23": { w: [60, 80], kg: 4.65, ar: 5.15, lab: "Air Turquoise", no: "GS_0686.2013", d: "2013-05-23" },
+      "26": { w: [75, 95], kg: 5.1, ar: 5.15, lab: "Air Turquoise", no: "GS_0683.2013", d: "2013-03-19", ev: -2412 },
+      "28": { w: [85, 110], kg: 5.45, ar: 5.15, lab: "Air Turquoise", no: "GS_0684.2013", d: "2013-03-19" },
+      "30": { w: [100, 130], kg: 5.75, ar: 5.15, lab: "Air Turquoise", no: "GS_0685.2013", d: "2013-03-19" },
     },
   },
   "advance.epsilon-8": {
+    url: "https://app.advance.ch/upload/product/documents/20170223_Handbuch_EPSILON8_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "27": { lab: "Air Turquoise", no: "GS_0983.2015", d: "2015-09-25", ev: -2946 },
+      "23": { w: [55, 85], kg: 4.15, en: "B", ar: 5.15 },
+      "25": { w: [70, 100], kg: 4.45, en: "B", ar: 5.15 },
+      "27": { w: [80, 120], kg: 4.95, en: "B", ar: 5.15, lab: "Air Turquoise", no: "GS_0983.2015", d: "2015-09-25", ev: -2946 },
+      "29": { w: [95, 140], kg: 5.15, en: "B", ar: 5.15 },
+    },
+  },
+  "advance.epsilon-9": {
+    url: "https://app.advance.ch/upload/product/documents/190311_Handbuch_EPS9_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "22": { w: [60, 77], kg: 4.15, en: "B", ar: 5.2 },
+      "24": { w: [70, 88], kg: 4.4, en: "B", ar: 5.2 },
+      "26": { w: [80, 100], kg: 4.65, en: "B", ar: 5.2 },
+      "28": { w: [92, 114], kg: 4.95, en: "B", ar: 5.2 },
+      "30": { w: [105, 128], kg: 5.25, en: "B", ar: 5.2 },
+    },
+  },
+  "advance.epsilon-dls": {
+    url: "https://app.advance.ch/upload/product/documents/221115%20PPR%20EPSILON%20DLS_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "22": { w: [55, 77], kg: 3.65, en: "B", ar: 5.14 },
+      "24": { w: [67, 90], kg: 3.85, en: "B", ar: 5.14 },
+      "26": { w: [79, 103], kg: 4.1, en: "B", ar: 5.14 },
+      "28": { w: [91, 118], kg: 4.35, en: "B", ar: 5.14 },
+      "30": { w: [105, 135], kg: 4.6, en: "B", ar: 5.14 },
     },
   },
   "advance.iota": {
+    url: "https://app.advance.ch/upload/product/documents/20161215_Handbuch_IOTA_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "28": { lab: "EAPR", no: "GS-328/14", d: "2014-01-30", ev: -2797 },
+      "23": { w: [60, 85], kg: 4.45, en: "B", ar: 5.5 },
+      "26": { w: [75, 100], kg: 4.85, en: "B", ar: 5.5 },
+      "28": { w: [90, 115], kg: 5.15, en: "B", ar: 5.5, lab: "EAPR", no: "GS-328/14", d: "2014-01-30", ev: -2797 },
+      "30": { w: [105, 130], kg: 5.45, en: "B", ar: 5.5 },
     },
   },
   "advance.iota-2": {
+    url: "https://app.advance.ch/upload/product/documents/Producpresentation_IOTA2.pdf",
+    read: "2026-12-31",
     sizes: {
-      "25": { lab: "Air Turquoise", no: "GS_1238.2017", d: "2017-10-12" },
+      "21": { w: [60, 77], kg: 4.4, en: "B", ar: 5.6 },
+      "23": { w: [70, 88], kg: 4.65, en: "B", ar: 5.6 },
+      "25": { w: [80, 100], kg: 4.85, en: "B", ar: 5.6, lab: "Air Turquoise", no: "GS_1238.2017", d: "2017-10-12" },
+      "27": { w: [92, 114], kg: 5.15, en: "B", ar: 5.6 },
+      "29": { w: [105, 128], kg: 5.4, en: "B", ar: 5.6 },
     },
   },
   "advance.omega-8": {
+    url: "https://app.advance.ch/upload/product/documents/Manual_OMEGA8_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "23": { lab: "Air Turquoise", no: "GS_0344.2010", d: "2010-07-08" },
-      "25": { lab: "Air Turquoise", no: "GS_0332.2010", d: "2010-07-08" },
-      "27": { lab: "Air Turquoise", no: "GS_0333.2010", d: "2010-07-08" },
-      "29": { lab: "Air Turquoise", no: "GS_0334.2010", d: "2010-07-08" },
+      "23": { w: [65, 85], kg: 5.4, lab: "Air Turquoise", no: "GS_0344.2010", d: "2010-07-08" },
+      "25": { w: [75, 95], kg: 5.7, lab: "Air Turquoise", no: "GS_0332.2010", d: "2010-07-08" },
+      "27": { w: [85, 110], kg: 6, lab: "Air Turquoise", no: "GS_0333.2010", d: "2010-07-08" },
+      "29": { w: [100, 130], kg: 6.4, lab: "Air Turquoise", no: "GS_0334.2010", d: "2010-07-08" },
+    },
+  },
+  "advance.omega-xalps-2": {
+    url: "https://app.advance.ch/upload/product/documents/171107_HB_OXA2_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "22": { w: [70, 85], kg: 3.3, en: "D", ar: 7.05 },
+      "23": { w: [80, 97], kg: 3.5, en: "D", ar: 7.05 },
+      "24": { w: [90, 110], kg: 3.7, en: "D", ar: 7.05 },
+    },
+  },
+  "advance.omega-xalps-3": {
+    url: "https://app.advance.ch/upload/product/documents/190703_Handbuch_OMEGA-XALPS3_Enduser_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "22": { w: [75, 87], kg: 3.5, en: "D", ar: 6.95 },
+      "23": { w: [85, 97], kg: 3.6, en: "D", ar: 6.95 },
+      "24": { w: [95, 110], kg: 3.8, en: "D", ar: 6.95 },
+    },
+  },
+  "advance.pi-3": {
+    url: "https://app.advance.ch/upload/product/documents/210222%20Handbuch%20PI3_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "16": { w: [50, 90], kg: 1.85, ar: 4.5 },
+      "19": { w: [50, 95], kg: 2.15, ar: 4.5 },
+      "21": { w: [60, 100], kg: 2.55, ar: 4.5 },
+      "23": { w: [70, 110], kg: 2.75, ar: 4.5 },
+      "25": { w: [80, 120], kg: 2.95, ar: 4.5 },
+      "27": { w: [92, 125], kg: 3.15, ar: 4.5 },
+    },
+  },
+  "advance.sigma-10": {
+    url: "https://app.advance.ch/upload/product/documents/20170426_PPR_S10_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "21": { w: [60, 77], kg: 4.5, en: "C" },
+      "23": { w: [70, 88], kg: 4.75, en: "C" },
+      "25": { w: [80, 100], kg: 4.85, en: "C" },
+      "27": { w: [92, 114], kg: 5.15, en: "C" },
+      "29": { w: [105, 128], kg: 5.45, en: "C" },
+    },
+  },
+  "advance.sigma-11": {
+    url: "https://app.advance.ch/upload/product/documents/20210310_Handbuch_SIGMA11_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "20": { w: [60, 77], kg: 4, en: "C", ar: 6.07 },
+      "22": { w: [70, 88], kg: 4.2, en: "C", ar: 6.07 },
+      "24": { w: [80, 100], kg: 4.45, en: "C", ar: 6.07 },
+      "26": { w: [92, 114], kg: 4.75, en: "C", ar: 6.07 },
+      "28": { w: [105, 128], kg: 5.05, en: "C", ar: 6.07 },
     },
   },
   "advance.sigma-3": {
@@ -153,18 +264,54 @@ export const SPECS = {
     },
   },
   "advance.sigma-7": {
+    url: "https://app.advance.ch/upload/product/documents/SIGMA7_Manual.pdf",
+    read: "2026-12-31",
     sizes: {
-      "23": { tr: -1051, no: "GS-01-1781-08", d: "2008-07-07" },
-      "26": { tr: -1052, no: "GS-01-1775-08", d: "2008-07-07" },
-      "28": { tr: -1053, no: "GS-01-1776-08", d: "2008-07-07" },
-      "31": { tr: -1054, no: "GS-01-1780-08", d: "2008-07-07" },
+      "23": { w: [60, 80], kg: 5.7, tr: -1051, no: "GS-01-1781-08", d: "2008-07-07" },
+      "26": { w: [70, 95], kg: 6.4, tr: -1052, no: "GS-01-1775-08", d: "2008-07-07" },
+      "28": { w: [85, 110], kg: 6.8, tr: -1053, no: "GS-01-1776-08", d: "2008-07-07" },
+      "31": { w: [100, 130], kg: 7.3, tr: -1054, no: "GS-01-1780-08", d: "2008-07-07" },
     },
   },
   "advance.sigma-8": {
+    url: "https://app.advance.ch/upload/product/documents/UserManual_SIGMA_8_EN.pdf",
+    read: "2026-12-31",
     sizes: {
-      "25": { lab: "Air Turquoise", no: "GS_0370.2010", d: "2011-03-07" },
-      "27": { lab: "Air Turquoise", no: "GS_0373.2010", d: "2011-03-07" },
-      "29": { lab: "Air Turquoise", no: "GS_0374.2010", d: "2011-03-07" },
+      "23": { w: [65, 85], kg: 5.3 },
+      "25": { w: [75, 95], kg: 5.6, lab: "Air Turquoise", no: "GS_0370.2010", d: "2011-03-07" },
+      "27": { w: [85, 110], kg: 5.9, lab: "Air Turquoise", no: "GS_0373.2010", d: "2011-03-07" },
+      "29": { w: [100, 130], kg: 6.3, lab: "Air Turquoise", no: "GS_0374.2010", d: "2011-03-07" },
+    },
+  },
+  "advance.sigma-9": {
+    url: "https://app.advance.ch/upload/product/documents/20161216_HB_SIGMA_9_EN_Screen.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "23": { kg: 4.55, en: "C", ar: 5.8 },
+      "25": { kg: 4.9, en: "C", ar: 5.8 },
+      "27": { kg: 5.25, en: "C", ar: 5.8 },
+      "29": { kg: 5.55, en: "C", ar: 5.8 },
+    },
+  },
+  "advance.xi": {
+    url: "https://app.advance.ch/upload/product/documents/180808_Handbuch_XI_EN.pdf",
+    read: "2026-12-31",
+    sizes: {
+      "21": { w: [60, 77], kg: 3.4, en: "B", ar: 5.6 },
+      "23": { w: [70, 88], kg: 3.6, en: "B", ar: 5.6 },
+      "25": { w: [80, 100], kg: 3.8, en: "B", ar: 5.6 },
+      "27": { w: [92, 114], kg: 4.05, en: "B", ar: 5.6 },
+      "29": { w: [105, 128], kg: 4.3, en: "B", ar: 5.6 },
+    },
+  },
+  "bgd.adam": {
+    url: "https://www.flybgd.com/en/paragliders/adam--paragliders-2021-903-0.html",
+    read: "2026-12-31",
+    sizes: {
+      S: { w: [55, 75], kg: 4.3, en: "A", ar: 4.5 },
+      M: { w: [70, 95], kg: 4.9, en: "A", ar: 4.5 },
+      ML: { w: [90, 110], kg: 5.4, en: "A", ar: 4.5 },
+      L: { w: [105, 130], kg: 5.9, en: "A", ar: 4.5 },
     },
   },
   "bgd.base": {
@@ -172,9 +319,41 @@ export const SPECS = {
       ML: { lab: "EAPR", no: "GS-0380/15", d: "2015-02-11", ev: -2873 },
     },
   },
+  "bgd.cure": {
+    url: "https://www.flybgd.com/en/paragliders/cure--paragliders-2021-1023-0.html",
+    read: "2026-12-31",
+    sizes: {
+      S: { w: [60, 80], kg: 4.2, en: "C", ar: 6.8 },
+      M: { w: [75, 95], kg: 4.6, en: "C", ar: 6.8 },
+      ML: { w: [90, 110], kg: 5, en: "C", ar: 6.8 },
+      L: { w: [105, 125], kg: 5.4, en: "C", ar: 6.8 },
+    },
+  },
   "bgd.dual": {
     sizes: {
       "40": { lab: "Air Turquoise", no: "GS_0748.2013", d: "2013-09-10" },
+    },
+  },
+  "bgd.epic": {
+    url: "https://www.flybgd.com/en/paragliders/epic--paragliders-2021-920-0.html",
+    read: "2026-12-31",
+    sizes: {
+      XS: { w: [50, 65], kg: 4.2, en: "B", ar: 5 },
+      S: { w: [60, 80], kg: 4.6, en: "B", ar: 5 },
+      M: { w: [75, 95], kg: 4.9, en: "B", ar: 5 },
+      ML: { w: [90, 110], kg: 5.1, en: "B", ar: 5 },
+      L: { w: [105, 125], kg: 5.4, en: "B", ar: 5 },
+    },
+  },
+  "bgd.magic": {
+    url: "https://www.flybgd.com/en/paragliders/magic--paragliders-2021-867-0.html",
+    read: "2026-12-31",
+    sizes: {
+      XS: { w: [50, 70], kg: 4.4, en: "A", ar: 4.7 },
+      S: { w: [60, 80], kg: 4.6, en: "A", ar: 4.7 },
+      M: { w: [75, 95], kg: 4.9, en: "A", ar: 4.7 },
+      ML: { w: [88, 108], kg: 5.2, en: "A", ar: 4.7 },
+      L: { w: [100, 125], kg: 5.5, en: "A", ar: 4.7 },
     },
   },
   "dudek.coden": {
@@ -936,6 +1115,17 @@ export const SPECS = {
       "30": { tr: -2232, no: "GS-01-2006-12", d: "2012-10-02" },
     },
   },
+  "independence.pioneer-3": {
+    url: "https://www.independence.aero/en/paragliders/previous-models/pioneer3/",
+    read: "2026-12-31",
+    sizes: {
+      XXS: { w: [50, 70], kg: 3.7, ar: 4.69 },
+      XS: { w: [60, 85], kg: 3.9, ar: 4.69 },
+      S: { w: [75, 95], kg: 4.4, ar: 4.69 },
+      M: { w: [85, 110], kg: 4.8, ar: 4.69 },
+      L: { w: [105, 130], kg: 5.25, ar: 4.69 },
+    },
+  },
   "mac-para.eden": {
     sizes: {
       "27": { tr: 2795, no: "GS-01-0684-99", d: "1999-07-09" },
@@ -1387,12 +1577,11 @@ export const SPECS = {
     url: "https://www.nova.eu/en/gliders/previous-gliders/factor",
     read: "2026-12-29",
     year: 2008,
-    cells: 61,
     sizes: {
-      "19": { w: [65, 95], kg: 5, en: "C", ltf: "2", ar: 6, a: 22.6, sp: 11.64, lab: "EAPR", no: "GS-7167/09", d: "2009-02-03" },
-      "21": { w: [80, 105], kg: 5.5, en: "C", ltf: "2", ar: 6, a: 25.03, sp: 12.24, lab: "EAPR", no: "GS-7097/08", d: "2008-08-28" },
-      "23": { w: [90, 115], kg: 6, en: "C", ltf: "2", ar: 6, a: 27.39, sp: 12.81, lab: "EAPR", no: "GS-7098/08", d: "2008-08-28" },
-      "25": { w: [100, 130], kg: 6.5, en: "C", ltf: "2", ar: 6, a: 29.75, sp: 13.35, lab: "EAPR", no: "GS-7099/08", d: "2008-09-30" },
+      "19": { w: [65, 95], kg: 5, en: "C", ltf: "2", ar: 6, lab: "EAPR", no: "GS-7167/09", d: "2009-02-03" },
+      "21": { w: [80, 105], kg: 5.5, en: "C", ltf: "2", ar: 6, lab: "EAPR", no: "GS-7097/08", d: "2008-08-28" },
+      "23": { w: [90, 115], kg: 6, en: "C", ltf: "2", ar: 6, lab: "EAPR", no: "GS-7098/08", d: "2008-08-28" },
+      "25": { w: [100, 130], kg: 6.5, en: "C", ltf: "2", ar: 6, lab: "EAPR", no: "GS-7099/08", d: "2008-09-30" },
     },
   },
   "nova.factor-2": {
@@ -1555,10 +1744,10 @@ export const SPECS = {
     read: "2026-12-29",
     year: 2018,
     sizes: {
-      XS: { w: [70, 90], en: "B" },
-      S: { w: [80, 100], en: "B" },
-      M: { w: [90, 110], en: "B" },
-      L: { w: [100, 130], en: "B" },
+      XS: { w: [70, 90], kg: 4.3, en: "B" },
+      S: { w: [80, 100], kg: 4.65, en: "B" },
+      M: { w: [90, 110], kg: 4.95, en: "B" },
+      L: { w: [100, 130], kg: 5.25, en: "B" },
       XXS: { w: [55, 80], en: "B" },
     },
   },
@@ -1729,12 +1918,11 @@ export const SPECS = {
     url: "https://www.nova.eu/en/gliders/previous-gliders/mentor-5",
     read: "2026-12-29",
     year: 2017,
-    cells: 59,
     sizes: {
-      XS: { w: [70, 90], kg: 4.8, en: "B", ar: 5.4, a: 24.16, sp: 11.42, tr: -2975, no: "GS-01-2256-16", d: "2017-03-09" },
-      S: { w: [80, 100], kg: 5.05, en: "B", ar: 5.4, a: 26.49, sp: 11.96, tr: -2976, no: "GS-01-2254-16", d: "2017-03-09" },
-      M: { w: [90, 110], kg: 5.3, en: "B", ar: 5.4, a: 28.88, sp: 12.48, tr: -2977, no: "GS-01-2253-16", d: "2017-03-09" },
-      L: { w: [100, 130], kg: 5.55, en: "B", ar: 5.4, a: 31.24, sp: 12.99, tr: -2978, no: "GS-01-2255-16", d: "2017-03-09" },
+      XS: { w: [70, 90], kg: 4.8, en: "B", ar: 5.4, tr: -2975, no: "GS-01-2256-16", d: "2017-03-09" },
+      S: { w: [80, 100], kg: 5.05, en: "B", ar: 5.4, tr: -2976, no: "GS-01-2254-16", d: "2017-03-09" },
+      M: { w: [90, 110], kg: 5.3, en: "B", ar: 5.4, tr: -2977, no: "GS-01-2253-16", d: "2017-03-09" },
+      L: { w: [100, 130], kg: 5.55, en: "B", ar: 5.4, tr: -2978, no: "GS-01-2255-16", d: "2017-03-09" },
     },
   },
   "nova.mentor-5-light": {
@@ -1789,13 +1977,12 @@ export const SPECS = {
     url: "https://www.nova.eu/en/gliders/mentor-7-light",
     read: "2026-12-29",
     year: 2022,
-    cells: 66,
     sizes: {
-      XXS: { w: [68, 85], kg: 3.65, en: "B", ar: 5.5, a: 21.12, sp: 10.78 },
-      XS: { w: [70, 95], kg: 3.9, en: "B", ar: 5.5, a: 23.36, sp: 11.34 },
-      S: { w: [80, 105], kg: 4.15, en: "B", ar: 5.5, a: 25.69, sp: 11.89 },
-      M: { w: [90, 115], kg: 4.4, en: "B", ar: 5.5, a: 27.99, sp: 12.41 },
-      L: { w: [100, 130], kg: 4.65, en: "B", ar: 5.5, a: 30.33, sp: 12.92 },
+      XXS: { w: [68, 85], kg: 3.65, en: "B", ar: 5.5 },
+      XS: { w: [70, 95], kg: 3.9, en: "B", ar: 5.5 },
+      S: { w: [80, 105], kg: 4.15, en: "B", ar: 5.5 },
+      M: { w: [90, 115], kg: 4.4, en: "B", ar: 5.5 },
+      L: { w: [100, 130], kg: 4.65, en: "B", ar: 5.5 },
     },
   },
   "nova.nexo": {
@@ -3502,6 +3689,17 @@ export const SPECS = {
       XS: { tr: 3728, no: "GS-01-1112-03", d: "2003-04-11" },
     },
   },
+  "sky.atis-2": {
+    url: "https://sky-cz.com/en/atis-2-(2006-2010)",
+    read: "2026-12-31",
+    year: 2006,
+    sizes: {
+      S: { w: [60, 80], kg: 5, en: "B", ar: 5.1 },
+      M: { w: [75, 95], kg: 5.2, en: "B", ar: 5.1 },
+      L: { w: [87, 110], kg: 5.4, en: "B", ar: 5.1 },
+      XL: { w: [105, 130], kg: 5.7, en: "B", ar: 5.1 },
+    },
+  },
   "sky.atis-3": {
     sizes: {
       S: { lab: "Air Turquoise", no: "GS_0271.2009", d: "2009-11-30" },
@@ -3969,14 +4167,13 @@ export const SPECS = {
   "swing.mirage-rs-plus": {
     url: "https://www.swing.de/produkte/mirage-rs-plus/",
     read: "2026-12-29",
-    cells: 27,
     sizes: {
-      "11": { kg: 2.21, ar: 3.62, a: 11, sp: 6.31 },
-      "13": { kg: 2.47, ar: 3.62, a: 13, sp: 6.86 },
-      "8.5": { kg: 1.9, ar: 3.62, a: 8.5, sp: 5.55 },
-      "9.5": { kg: 2.04, ar: 3.62, a: 9.5, sp: 5.86 },
-      "15.5": { kg: 2.7, ar: 3.62, a: 15.5, sp: 7.49 },
-      "17.5": { kg: 3.05, ar: 3.6, a: 17.5, sp: 8 },
+      "11": { kg: 2.21, ar: 3.62 },
+      "13": { kg: 2.47, ar: 3.62 },
+      "8.5": { kg: 1.9, ar: 3.62 },
+      "9.5": { kg: 2.04, ar: 3.62 },
+      "15.5": { kg: 2.7, ar: 3.62 },
+      "17.5": { kg: 3.05, ar: 3.6 },
     },
   },
   "swing.mistral": {
@@ -4128,11 +4325,14 @@ export const SPECS = {
     },
   },
   "up.kantega": {
+    url: "https://www.up-paragliders.com/images/downloads/KANTEGA/KantegaHandb_E.pdf",
+    read: "2026-12-31",
     sizes: {
-      M: { tr: 3758, no: "GS-01-1075-03", d: "2003-01-29" },
-      L: { tr: 3759, no: "GS-01-1128-03", d: "2003-04-28" },
-      S: { tr: 3854, no: "GS-01-1129-03", d: "2003-04-28" },
-      XS: { tr: 3912, no: "GS-01-1172-03", d: "2003-10-01" },
+      M: { w: [80, 105], kg: 6.6, tr: 3758, no: "GS-01-1075-03", d: "2003-01-29" },
+      L: { w: [95, 120], kg: 7, tr: 3759, no: "GS-01-1128-03", d: "2003-04-28" },
+      S: { w: [65, 85], kg: 6.2, tr: 3854, no: "GS-01-1129-03", d: "2003-04-28" },
+      XS: { w: [55, 75], kg: 5.8, tr: 3912, no: "GS-01-1172-03", d: "2003-10-01" },
+      XL: { w: [110, 145], kg: 7.4 },
     },
   },
   "up.kantega-2": {
@@ -4145,11 +4345,14 @@ export const SPECS = {
     },
   },
   "up.kantega-xc": {
+    url: "https://www.up-paragliders.com/images/downloads/KANTEGA_XC/UP_Kantega_XC_2010-2012.pdf",
+    read: "2026-12-31",
+    year: 2010,
     sizes: {
-      L: { tr: -1119, no: "GS-01-1830-09", d: "2009-04-06" },
-      XS: { tr: -1118, no: "GS-01-1827-09", d: "2009-04-06" },
-      S: { tr: -1117, no: "GS-01-1828-09", d: "2009-04-06" },
-      M: { tr: -1098, no: "GS-01-1829-09", d: "2009-04-06" },
+      L: { w: [100, 125], kg: 6.3, en: "B", ltf: "1-2", ar: 5.6, tr: -1119, no: "GS-01-1830-09", d: "2009-04-06" },
+      XS: { w: [60, 75], kg: 5.1, en: "B", ltf: "1-2", ar: 5.6, tr: -1118, no: "GS-01-1827-09", d: "2009-04-06" },
+      S: { w: [70, 90], kg: 5.5, en: "B", ltf: "1-2", ar: 5.6, tr: -1117, no: "GS-01-1828-09", d: "2009-04-06" },
+      M: { w: [85, 105], kg: 5.9, en: "B", ltf: "1-2", ar: 5.6, tr: -1098, no: "GS-01-1829-09", d: "2009-04-06" },
     },
   },
   "up.kantega-xc-2": {
@@ -4196,6 +4399,17 @@ export const SPECS = {
       XL: { tr: 3318, no: "GS-01-0902-01", d: "2001-06-29" },
     },
   },
+  "up.makalu-2": {
+    url: "https://www.up-paragliders.com/images/downloads/MAKALU_2/Makalu2_Handb_E.pdf",
+    read: "2026-12-31",
+    sizes: {
+      XS: { kg: 5.5, ltf: "1-2", ar: 5 },
+      S: { kg: 6, ltf: "1-2", ar: 5 },
+      M: { kg: 6.3, ltf: "1-2", ar: 5 },
+      L: { kg: 6.6, ltf: "1-2", ar: 5 },
+      XL: { kg: 6.8, ltf: "1-2", ar: 5 },
+    },
+  },
   "up.makalu-3": {
     sizes: {
       XS: { tr: -2006, no: "GS-01-1962-11", d: "2012-05-14" },
@@ -4237,8 +4451,13 @@ export const SPECS = {
     },
   },
   "up.summit-2": {
+    url: "https://www.up-paragliders.com/images/downloads/SUMMIT_2/Summit2Handb_E.pdf",
+    read: "2026-12-31",
     sizes: {
-      XS: { tr: -31, no: "GS-01-1175-03", d: "2003-10-24" },
+      XS: { w: [55, 75], kg: 5.6, tr: -31, no: "GS-01-1175-03", d: "2003-10-24" },
+      S: { w: [65, 85], kg: 6 },
+      M: { w: [80, 105], kg: 6.4 },
+      L: { w: [95, 120], kg: 6.7 },
     },
   },
   "up.summit-3": {
