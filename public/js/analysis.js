@@ -403,13 +403,54 @@
       if (Math.min(l1, l2, l3) >= 0.28 * per && (!fai || km > fai.km)) fai = { key: 'fai', type: 'FAI-trekant', ...tri };
     }
     const all = [free, flat, fai].filter(Boolean);
+    // Firkanten teller bare når den er lengre enn den beste trekanten: alle trekanter har en litt mindre firkant inni seg
+    // (et hjørne skåret av ved starten), og den sier ikke noe nytt
+    let quad = quadOf(f);
+    if (quad && flat && quad.km <= flat.km) quad = null;
     const rules = {};
     for (const [rk, r] of Object.entries(RULES)) {
       const rows = all.map((x) => ({ ...x, factor: r[x.key], points: x.km * r[x.key] }));
       rules[rk] = { name: r.name, rows, best: rows.reduce((b, x) => (x.points > b.points ? x : b), rows[0]) };
     }
     const best = rules.xcontest.best;
-    return { best, all: rules.xcontest.rows, rules };
+    return { best, all: rules.xcontest.rows, rules, quad };
+  }
+
+  // Lukket firkant: start, fire vendepunkter og tilbake, lukket som trekantene (avstanden mellom et punkt før første og
+  // etter siste vendepunkt er høyst 20 % av omkretsen). Hver side må være minst 15 % av omkretsen, og hvert hjørne et
+  // ekte hjørne, så en trekant med et ekstra punkt på en side ikke teller som firkant. Ikke med i poengreglene (XContest og Leonardo har den ikke), bare
+  // som egen rekord. Færre punkter enn trekantene, fordi fire løkker inni hverandre er tunge (72 punkter: ca. 1 mill. firere).
+  function quadOf(f) {
+    const t = sample(f, 72);
+    const M = t.length;
+    if (M < 4) return null;
+    const D = distMatrix(t);
+    const C = new Float64Array(M * M).fill(Infinity);
+    for (let a = 0; a < M; a++) for (let c = M - 1; c >= a; c--) {
+      let v = D[a * M + c];
+      if (a > 0) v = Math.min(v, C[(a - 1) * M + c]);
+      if (c < M - 1) v = Math.min(v, C[a * M + c + 1]);
+      C[a * M + c] = v;
+    }
+    let best = null;
+    for (let a = 0; a < M; a++) for (let b = a + 1; b < M; b++) {
+      const l1 = D[a * M + b];
+      for (let c = b + 1; c < M; c++) {
+        const l2 = D[b * M + c];
+        for (let d = c + 1; d < M; d++) {
+          const l3 = D[c * M + d], l4 = D[d * M + a], per = l1 + l2 + l3 + l4;
+          if (per < 1000) continue;
+          const close = C[a * M + d];
+          if (close > 0.2 * per || Math.min(l1, l2, l3, l4) < 0.15 * per) continue;
+          // Hvert hjørne må være et hjørne: omveien om det er minst 5 % av omkretsen (et punkt midt på en side gir 0)
+          const ac = D[a * M + c], bd = D[b * M + d];
+          if (Math.min(l1 + l2 - ac, l2 + l3 - bd, l3 + l4 - ac, l4 + l1 - bd) < 0.05 * per) continue;
+          const km = (per - close) / 1000;
+          if (!best || km > best.km) best = { key: 'quad', type: 'Firkant', km, perimeter: per / 1000, closing: close / 1000, path: [t[a], t[b], t[c], t[d], t[a]] };
+        }
+      }
+    }
+    return best;
   }
 
   window.Analysis = { analyze, dist, bearing, RULES };

@@ -43,3 +43,29 @@ test('pointsOnly hopper over snittene, fasene og debriefen', () => {
   assert.equal(only.phases, undefined);
   assert.equal(only.insights, undefined);
 });
+
+// Oppdiktet tur langs et polygon (hjørnene i meter fra start), ett punkt i sekundet med 8 m/s
+function route(corners) {
+  const t0 = Date.parse('2025-07-15T10:00:00Z'), lat0 = 60, lon0 = 10, k = Math.cos((lat0 * Math.PI) / 180);
+  const points = [];
+  let t = t0, alt = 1500;
+  const push = (x, y) => { points.push({ t, lat: lat0 + y / 111320, lon: lon0 + x / (111320 * k), gps: Math.round(alt), baro: null }); t += 1000; };
+  for (let i = 0; i < 30; i++) push(0, 0);
+  for (let c = 0; c < corners.length - 1; c++) {
+    const [x1, y1] = corners[c], [x2, y2] = corners[c + 1], n = Math.round(Math.hypot(x2 - x1, y2 - y1) / 8);
+    for (let i = 0; i < n; i++) { alt -= 0.05; push(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n); }
+  }
+  for (let i = 0; i < 30; i++) push(...corners[corners.length - 1]);
+  return { points, meta: {}, format: 'IGC' };
+}
+
+test('firkant: en lukket firkant gir firkanten, en trekant gir ingen', () => {
+  const sq = Analysis.analyze(route([[0, 0], [5000, 0], [5000, 5000], [0, 5000], [0, 0]]));
+  assert.ok(sq.score.quad, 'firkanten finnes');
+  assert.ok(Math.abs(sq.score.quad.km - 20) < 1.2, `omtrent 20 km, fikk ${sq.score.quad.km}`);
+  // Poengene er som før: firkanten er ikke med i reglene
+  assert.ok(!sq.score.all.some((x) => x.key === 'quad'));
+  const tri = Analysis.analyze(route([[0, 0], [6000, 0], [3000, 5196], [0, 0]]));
+  assert.ok(tri.score.all.some((x) => x.key === 'fai'));
+  assert.equal(tri.score.quad, null);
+});

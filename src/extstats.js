@@ -13,6 +13,7 @@
 
 import { MOVING } from './ext.js';
 import { viewSeen } from './extview.js';
+import { SEC_SQL } from './quality.js';
 
 export function extStatsSchema(db) {
   return db.prepare('CREATE TABLE IF NOT EXISTS ext_track_stats (owner TEXT NOT NULL, id TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER, PRIMARY KEY (owner, id)) WITHOUT ROWID').run();
@@ -58,6 +59,34 @@ export function siteSummary(rows) {
     to: lat.length ? [rnd(median(lat), 5), rnd(median(lon), 5), rnd(median(alt))] : null, th: hot };
 }
 
+// Kategoriene for rekordene per startsted, med uttrykket for verdien. Fri distanse er den lengste av distansen hos kilden
+// og den fra sporet. Trekantene fra analyser med eldre versjon (bare beste type i xc) tas med til sporene er analysert
+// på nytt (versjon RECORDS_V har lengden for hver type i xc.all). Firkanten finnes bare i de nye.
+export const RECORDS_V = 3;
+const XC = (key, type) => `COALESCE(json_extract(sd, '$.xc.all.${key}'), CASE WHEN json_extract(sd, '$.xc.type') = '${type}' THEN json_extract(sd, '$.xc.km') END)`;
+export const RECORDS = [
+  // Flytid bare for turer med én start: med flere er tiden hos kilden summen av alle
+  ['sec', 'CASE WHEN COALESCE(starts, 1) = 1 AND sec <= 172800 THEN sec END'],
+  ['free', `MAX(COALESCE(km, 0), COALESCE(${XC('free', 'Fri flyging')}, 0))`],
+  ['flat', XC('flat', 'Flat trekant')],
+  ['fai', XC('fai', 'FAI-trekant')],
+  ['quad', "json_extract(sd, '$.xc.all.quad')"],
+  ['alt', "json_extract(sd, '$.maxAlt')"],
+  ['above', "json_extract(sd, '$.above')"],
+  ['gain', "json_extract(sd, '$.gain')"],
+];
+const PER_CLASS = 5;
+// Én rad per tur og kategori (CROSS JOIN mot lista over kategoriene), ikke UNION ALL: D1 tillater få ledd i en sammensatt SELECT
+const recordsSql = (where) => `WITH b AS (SELECT f.id, f.date, f.time, f.pilot_id AS pid, p.name, f.cls, f.km, f.starts, ${SEC_SQL} AS sec,
+    CASE WHEN json_type(s.data, '$.none') IS NULL THEN s.data END AS sd
+  FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = j.value
+  JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+  LEFT JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+  WHERE f.copy_of IS NULL AND p.hidden = 0${where}),
+v AS (SELECT b.id, b.date, b.time, b.pid, b.name, b.cls, n.value AS k, CASE n.value ${RECORDS.map(([k, e]) => `WHEN '${k}' THEN ${e}`).join(' ')} END AS val
+  FROM b CROSS JOIN json_each('${JSON.stringify(RECORDS.map(([k]) => k))}') n)
+SELECT * FROM (SELECT v.*, ROW_NUMBER() OVER (PARTITION BY k, cls ORDER BY val DESC, date, id) AS rn FROM v WHERE val > 0) WHERE rn <= ${PER_CLASS}`;
+
 // Tall og korte koder, aldri HTML
 const okData = (d) => !!d && typeof d === 'object' && !Array.isArray(d) && !/[<>]/.test(JSON.stringify(d));
 
@@ -101,6 +130,23 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
       WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL${inYear}${viewSeen(me)}
       ORDER BY f.date DESC LIMIT ?3`).bind(...args).all();
     return h.json({ ...siteSummary(results), limit: results.length >= MAX_SITE_ROWS ? MAX_SITE_ROWS : null });
+  }
+  // Rekordene fra noen startsteder hos kilden (?start=1,2,3, ?ar=2025), for Statistikk på flystedsiden: de fem beste per
+  // klasse (PG, PPG, HG …) i hver kategori (RECORDS). Alle klubbturene herfra er med, også de uten spor (flytid og
+  // distansen hos kilden), ikke bare de nyeste. Følger indeksen på startsted (ext_flights_site). Skjulte piloter og
+  // kopier er ikke med. Bare for den som ser klubbturene (eieren og de med rettigheten i Konto, src/extview.js).
+  if (path === '/ext/track-stats/records' && m === 'GET') {
+    const ids = [...new Set(String(url.searchParams.get('start') || '').split(',').filter((x) => /^\d{1,9}$/.test(x)))];
+    if (!ids.length || ids.length > MAX_SITES) return h.err(400, 'Mangler startsted');
+    const yr = url.searchParams.get('ar') || '';
+    if (yr && !/^(19|20)\d{2}$/.test(yr)) return h.err(400, 'Ugyldig år');
+    const args = [me.id, JSON.stringify(ids)];
+    const inYear = yr ? (args.push(yr + '-', +yr + 1 + '-'), ' AND f.date >= ?3 AND f.date < ?4') : '';
+    const { results } = await db.prepare(recordsSql(inYear + viewSeen(me))).bind(...args).all();
+    const [{ n } = { n: 0 }] = (await db.prepare(`SELECT COUNT(*) AS n FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = j.value
+      JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id WHERE f.copy_of IS NULL AND s.v < ${RECORDS_V}${inYear}`).bind(...args).all()).results;
+    return h.json({ records: results.map((r) => ({ k: r.k, cls: r.cls || 'ANNET', trip: String(r.id).replace(/^fl-/, ''), date: r.date, time: r.time || '',
+      pilotId: r.pid, pilot: r.name, val: r.val })), older: n });
   }
   // Stig i termikk, XC og flytid per klubbtur med analysert spor i en periode (?from=&to=, ÅÅÅÅ-MM-DD), for Utvikling.
   // Følger indeksen over lagrede spor. Skjulte piloter og kopier er ikke med. Bare tall, ingen navn.

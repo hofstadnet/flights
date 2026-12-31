@@ -1650,3 +1650,21 @@ details.hn-fold { overflow-x: auto; }
 
 /* Andelen av turene på vingesiden (statistikken og landene) */
 meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
+
+/* Rekorder herfra på Statistikk (js/siterecords.js): samme blå glød og lime tall som rekordene ellers */
+#strec .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+#strec .card-head h2 { margin: 0; }
+.srec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+@media (max-width: 560px) { .srec-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .srec { padding: 10px 11px; } .srec-v { font-size: 20px; } .srec .kpi-s { font-size: 12px; } }
+.srec { border-radius: 10px; padding: 12px 14px; background: radial-gradient(120% 140% at 100% 0%, var(--rec-a) 0%, var(--rec-b) 55%, var(--rec-c) 100%); color: var(--rec-text); box-shadow: var(--shadow); }
+.srec .kpi-l, .srec .kpi-s { color: var(--rec-text); }
+.srec .kpi-s a, .srec-more a { color: #CFE0EA; }
+.srec-v { font-family: var(--display); font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.srec-v a { color: var(--lime); text-decoration: none; }
+.srec-v a:hover { text-decoration: underline; }
+.srec-more { margin-top: 6px; font-size: var(--fs-sm); }
+.srec-more summary { cursor: pointer; color: #CFE0EA; }
+.srec-more ol { margin: 6px 0 0; padding-left: 20px; }
+.srec-more li { margin: 2px 0; }
+.srec-how { margin-top: 10px; }
+.srec-how summary { cursor: pointer; }

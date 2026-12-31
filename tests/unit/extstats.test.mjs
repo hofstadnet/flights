@@ -97,3 +97,30 @@ test('startretning, vind, flytid og termikk per startsted, uten skjulte piloter'
   assert.equal((await route('/ext/track-stats/site?start=' + Array.from({ length: 21 }, (_, i) => i + 1).join(','))).status, 400);
   assert.deepEqual(siteSummary([]), { n: 0, tracks: 0, sec: null, maxSec: null, dirs: new Array(16).fill(0), wind: new Array(16).fill(0), to: null, th: [] });
 });
+
+test('rekordene per startsted: beste per klasse i hver kategori, også eldre analyser og turer uten spor', async () => {
+  const { db, add, stats, route } = await setup();
+  const setKm = (id, km, cls = 'PG') => db.raw.prepare(`UPDATE ext_flights SET data = json_set(data, '$.distanceKm', ?, '$.cls', ?) WHERE id = ?`).run(km, cls, id);
+  add('fl-20', 7200); setKm('fl-20', 12); stats('fl-20', { dur: 7200, maxAlt: 1500, xc: { type: 'Fri flyging', km: 14, all: { free: 14, flat: 9, fai: 7, quad: 10 } } });
+  db.raw.prepare(`UPDATE ext_track_stats SET v = 3 WHERE id = 'fl-20'`).run();
+  add('fl-21', 3600); setKm('fl-21', 30); // uten spor: distansen hos kilden
+  add('fl-22', 1800); stats('fl-22', { dur: 1800, xc: { type: 'FAI-trekant', km: 20 } }); // eldre analyse: bare beste type
+  add('fl-23', 9000, { starts: 4 }); // flere starter: ikke med på flytid
+  add('fl-24', 5000); setKm('fl-24', 40, 'PPG');
+  add('fl-25', 99999, { pilot: 'fl-2' }); // skjult pilot
+  add('fl-26', 7000, { start: '8' }); // annet startsted
+  const r = await route('/ext/track-stats/records?start=7');
+  const top = (k, cls = 'PG') => r.records.filter((x) => x.k === k && x.cls === cls).sort((a, b) => b.val - a.val).map((x) => [x.trip, x.val]);
+  assert.deepEqual(top('sec'), [['20', 7200], ['21', 3600], ['22', 1800]]);
+  assert.deepEqual(top('free'), [['21', 30], ['20', 14]]);
+  assert.deepEqual(top('fai'), [['22', 20], ['20', 7]]);
+  assert.deepEqual(top('flat'), [['20', 9]]);
+  assert.deepEqual(top('quad'), [['20', 10]]);
+  assert.deepEqual(top('alt'), [['20', 1500]]);
+  assert.deepEqual(top('free', 'PPG'), [['24', 40]]);
+  assert.equal(r.records.find((x) => x.trip === '20').pilot, 'Testpilot');
+  assert.ok(!r.records.some((x) => x.trip === '25' || x.trip === '26'));
+  assert.equal(r.older, 1);
+  assert.deepEqual((await route('/ext/track-stats/records?start=7&ar=2025')).records, []);
+  assert.equal((await route('/ext/track-stats/records?start=x')).status, 400);
+});
