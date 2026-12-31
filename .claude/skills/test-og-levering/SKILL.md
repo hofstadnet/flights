@@ -18,6 +18,10 @@ lært av å levere mange pull requests i dette repoet. Vurderingen før arbeidet
 - Ingen kildenavn, ekte piloter, steder, spor eller adresser i noe som skal i git, heller ikke i testdata eller
   commit-meldinger (`AGENTS.md`). Oppdiktede steder ligger langt fra ekte startsteder.
 
+- Nye valg, lister og knapperader følger `docs/like-funksjoner.md` i account og bruker klossene i fellespakken
+  (`.seg`, `.hn-crumbs`, `.hn-empty`, `scopeSeg` i `common.js` for Alle/Klubb/Mine). Valget står i adressen eller i
+  prefs, og vind er i m/s.
+
 ## 2. Testene
 
 | Hva | Slik |
