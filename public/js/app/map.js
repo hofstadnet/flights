@@ -9,6 +9,7 @@ import { cleanup, pageToken } from './router.js';
 import { isMine, pageTabs, press, scopeSeg, siteHrefOf } from './common.js';
 import { COMP_COLORS, mapPool } from './flight.js';
 import { ME_COLOR } from './day.js';
+import { go } from './preview.js';
 
 // ---------- Kart: startstedene og turene i ett kart (#/kart?vis=mine|alle&ar=ÅÅÅÅ&omrade=klubb|mine|norge&spor=1) ----------
 // Startstedene hentes for utsnittet (GET /flsites?bbox) og slås sammen i ruter når kartet er zoomet ut. Turene er de du
@@ -165,7 +166,7 @@ async function pageMap() {
     // Termikken fra turene i utvalget
     thermalsLayer.clearLayers();
     shown.flatMap(({ f }) => (f.stats?.th || []).map(([lat, lon, avg, gain, top]) => ({ lat, lon, avg, gain, top, f }))).sort((a, b) => a.avg - b.avg).forEach((t) => {
-      const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}`); m.options.renderer = canvas; m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
+      const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}`); m.options.renderer = canvas; m.on('click', (e) => go('#/tur/' + t.f.id, e)); m.addTo(thermalsLayer);
     });
   }
   // Klubbturene per startsted hos kilden for året (bare eieren), uten turene som alt er i Flylogg. Hentes én gang per år.
@@ -251,7 +252,7 @@ async function pageMap() {
       L.polyline(pts, { color, weight: 2.5, opacity: 0.85 })
         .bindTooltip(`<b>${fmtDate(x.f.date)}</b> · ${esc(me ? 'Meg' : x.f.pilot?.name || 'Ukjent pilot')} · ${esc(x.f.siteId ? siteName(x.f.siteId) : startLabel(x.f.launchName) || '')} · ${fmtDur(x.f.duration)}`, { sticky: true })
         .on('mouseover', (e) => e.target.setStyle({ weight: 5, opacity: 1 })).on('mouseout', (e) => e.target.setStyle({ weight: 2.5, opacity: 0.85 }))
-        .on('click', () => { location.hash = '#/tur/' + x.f.id; }).addTo(tracksLayer);
+        .on('click', (e) => go('#/tur/' + x.f.id, e)).addTo(tracksLayer);
     });
     note('');
   }
