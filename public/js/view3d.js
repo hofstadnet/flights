@@ -352,8 +352,61 @@
     return g;
   }
 
+  // Hangglider: et deltaseil med pilen bakover, litt bue i seilet, styrebøyle (A-ramme) under kjølen og piloten
+  // liggende i selen under. Farge 1 i seilet og farge 2 i et bånd langs framkanten.
+  function hangModel(size, wing = {}, cache = new Map()) {
+    const shape = wing.shape || WING_DEFAULT;
+    const col = wing.color || { c: ['#B8C4CC', '#56656F'], u: '#DDE3E7' };
+    const k = size / 9.3, lite = !!wing.lite;
+    const b = 10, croot = 2.9, sweep = 2.2, hY = 1.9;
+    const key = JSON.stringify(['hg', col, size, lite]);
+    let geo = cache.get(key);
+    if (!geo) {
+      const N = lite ? 8 : 20, M = lite ? 4 : 8, pos = [], cols = [];
+      const rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h)), x = m ? parseInt(m[1], 16) : 0x999999; return [(x >> 16) / 255, ((x >> 8) & 255) / 255, (x & 255) / 255]; };
+      const c0 = rgb((col.c || [])[0]), c1 = rgb((col.c || [])[1] || (col.c || [])[0]), cu = rgb(col.u || (col.c || [])[0]);
+      const at = (u, v) => {
+        const au = Math.abs(u), chord = croot * (1 - 0.78 * au), zLE = 0.9 * croot - sweep * au;
+        return [u * (b / 2) * k, (hY + 0.35 * au + 0.12 * chord * Math.sin(Math.PI * v)) * k, (zLE - v * chord) * k];
+      };
+      for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+        const u0 = -1 + (2 * i) / N, u1 = -1 + (2 * (i + 1)) / N, v0 = j / M, v1 = (j + 1) / M;
+        const A = at(u0, v0), B = at(u1, v0), C = at(u1, v1), D = at(u0, v1), c = v0 < 0.18 ? c1 : c0;
+        // Oversiden og undersiden (litt under, i undersidefargen)
+        pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+        for (let q = 0; q < 6; q++) cols.push(...c);
+        const dn = (P) => [P[0], P[1] - 0.02 * k, P[2]];
+        pos.push(...dn(A), ...dn(C), ...dn(B), ...dn(A), ...dn(D), ...dn(C));
+        for (let q = 0; q < 6; q++) cols.push(...cu);
+      }
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      cache.set(key, geo);
+    }
+    const g = new THREE.Group(), cells = new THREE.Group();
+    cells.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    g.add(cells);
+    // Kjølen, styrebøylen og selen
+    const keelY = hY * k, barY = (hY - 1.6) * k, bz = 0.2 * k, lp = [];
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    lp.push(V(0, keelY, 0.9 * croot * k), V(0, keelY, (0.9 - 1) * croot * k));
+    lp.push(V(0, keelY, bz), V(-0.75 * k, barY, bz + 0.15 * k), V(0, keelY, bz), V(0.75 * k, barY, bz + 0.15 * k), V(-0.75 * k, barY, bz + 0.15 * k), V(0.75 * k, barY, bz + 0.15 * k));
+    lp.push(V(0, keelY, 0), V(0, barY + 0.15 * k, -0.1 * k));
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#444' })));
+    const hang = new THREE.Group(); hang.position.y = keelY; g.add(hang);
+    const pilot = pilotModel(size, 'pod', (col.c || [])[1] || '#12354A', lite, wing.figure || shape.figure || '');
+    // Liggende i skallet med hodet framover, like over styrebøylen
+    pilot.rotation.y = Math.PI; pilot.position.set(0, barY - keelY + 0.05 * k, 0.1 * k); hang.add(pilot);
+    g.rotation.order = 'YZX';
+    g.userData = { cells, hang, pilot, heads: pilot.userData.heads, arms: [], phase: Math.random() * 10, shape, hg: true };
+    return g;
+  }
+
   function gliderModel(size, wing = {}, cache = new Map()) {
     const shape = wing.shape || WING_DEFAULT;
+    if (shape.cls === 'H') return hangModel(size, wing, cache);
     const col = wing.color || { c: ['#B8C4CC', '#56656F'], u: '#DDE3E7' };
     const [S, b, bp0, croot0, lines0] = shape.dims || WING_DEFAULT.dims;
     const bp = bp0 || b * 0.79;
@@ -451,7 +504,7 @@
     const ph = t + u.phase;
     u.hang.rotation.z = -model.rotation.z * 0.25 + 0.04 * Math.sin(ph * 1.7);
     u.hang.rotation.x = 0.035 * Math.sin(ph * 1.1);
-    u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
+    if (!u.hg) u.cells.scale.set(1 + 0.012 * Math.sin(ph * 2.3), 1 - 0.01 * Math.sin(ph * 2.3), 1);
     // Hodet ser inn i svingen og ser seg rolig rundt ellers
     // Hodet ser inn i svingen og rolig rundt ellers, kroppen lener seg innover, og den indre bremsen trekkes ned.
     // Glatt mot målet, så bevegelsene ikke rykker når krengningen endrer seg.

@@ -912,6 +912,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   sporfargen. Hele vingen er én mesh med tekstur (4 tegnekall per pilot), og andre piloter får en mindre tekstur.
   Bilder av modellene: `node` med `View3D.gliderModel` i en nettleser, se `tests/unit/wingshapes.test.mjs` for
   kontrollen av dataene.
+- **Hangglidere i 3D.** Vinger i klassen H (hangglider i vingeregisteret) tegnes som et deltaseil med pilen bakover,
+  styrebøyle under kjølen og piloten liggende i poden med hodet framover (`hangModel` i `public/js/view3d.js`). Seilet
+  har farge 1 og et bånd i farge 2 langs framkanten.
 - **Piloten i 3D.** Piloten henger i ett av fire seletøy: pod (liggende i et oppblåst skall med hale bak ryggen og lang
   nese), åpent seletøy (sete og rygg, beina henger), lett seletøy (tynn rygg og lårstykker, som til mini- og
   speedvinger) og tandem (to piloter med spredestag). Piloten velger under Utstyr (Seletøy i 3D), ellers gjelder
