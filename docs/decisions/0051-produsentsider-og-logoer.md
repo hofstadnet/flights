@@ -10,8 +10,8 @@ også knyttes til et land, og det skal gå an å se hva som flys hvor i Norge, N
 ## Beslutning
 - Produsentsidene bygger på vingeregisteret (`src/wingdata.js`). Profilen (hjemland, side, logo) står i
   `src/makerinfo.js`. Generasjonene regnes ut av navnet: tallet er generasjonen, resten er familien.
-- Logoene er produsentenes egne merker, hentet én gang for hånd fra produsentens egen side og lagret som PNG i
-  `public/img/makers/` (høyde 96 px, gjennomsiktig bakgrunn, vist på lys eller mørk flate). De står bare for å vise
+- Logoene er produsentenes egne merker, hentet én gang for hånd fra produsentens egen side eller brosjyre (AirDesign fra
+  logopakken deres, Advance fra en logosamling eieren pekte på, kontrollert mot merket) og lagret som PNG i `public/img/makers/` (høyde 96 px, gjennomsiktig bakgrunn, vist på lys eller mørk flate). De står bare for å vise
   hvem produsenten er, ved navnet. Produsenter som stenger for roboter, eller som vi ikke nådde, står med navnet som
   tekst. Siden henter aldri noe fra produsentene når den vises: CSP-en slipper bare inn bilder fra egen opprinnelse.
 - Tallene per produsent (turer, land, modeller i bruk) regnes i nettleseren fra summene som timesjobben alt lager per

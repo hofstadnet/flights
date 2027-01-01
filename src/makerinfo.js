@@ -1,7 +1,8 @@
 // Produsentsidene i Flylogg (Klubb › Vinger › produsent, #/vinger/produsent/<slug>): hvem produsenten er, hjemlandet,
 // logoen, og modellene deres i vingeregisteret (src/wingdata.js) ordnet i generasjoner (beslutning 0051).
 //
-// - Logoen er produsentens eget merke, hentet fra produsentens egen side og lagret som PNG i public/img/makers/
+// - Logoen er produsentens eget merke, hentet fra produsentens egen side eller brosjyre (ellers en logosamling
+//   eieren har pekt på, kontrollert mot merket produsenten bruker) og lagret som PNG i public/img/makers/
 //   (høyde 96 px, gjennomsiktig bakgrunn). Den brukes bare til å vise hvem produsenten er, aldri som pynt eller
 //   reklame. bg sier om merket står på lys eller mørk flate (light/dark), så det synes i begge visningene.
 //   Produsenter uten logo vises med navnet som tekst.
@@ -17,7 +18,7 @@ import { MAKERS } from './makers.js';
 // Per produsent (navnet som i vingeregisteret): country, site, logo (filnavn uten .png i public/img/makers/), bg.
 export const PROFILES = {
   Ozone: { country: 'Frankrike', site: 'https://flyozone.com/paragliders', logo: 'ozone', bg: 'light' },
-  Advance: { country: 'Sveits', site: 'https://www.advance.ch/en' },
+  Advance: { country: 'Sveits', site: 'https://www.advance.ch/en', logo: 'advance', bg: 'light' },
   Nova: { country: 'Østerrike', site: 'https://www.nova.eu/en/', logo: 'nova', bg: 'light' },
   Gin: { country: 'Sør-Korea', site: 'https://www.gingliders.com/en/', logo: 'gin', bg: 'dark' },
   Niviuk: { country: 'Spania', site: 'https://niviuk.com/en', logo: 'niviuk', bg: 'light' },
@@ -44,7 +45,7 @@ export const PROFILES = {
   Aircross: {},
   'Little Cloud': { country: 'Frankrike', site: 'https://littlecloud.fr/', logo: 'little-cloud', bg: 'dark' },
   Flow: { country: 'Australia', site: 'https://www.flowparagliders.com.au/', logo: 'flow', bg: 'dark' },
-  AirDesign: { country: 'Østerrike', site: 'https://ad-gliders.com/' },
+  AirDesign: { country: 'Østerrike', site: 'https://ad-gliders.com/', logo: 'airdesign', bg: 'light' },
   Freex: { country: 'Tyskland', site: 'https://freex.de/', logo: 'freex', bg: 'light' },
   Aerodyne: { country: 'Frankrike', site: 'https://aerodyne.fr/', logo: 'aerodyne', bg: 'light' },
   Windtech: { country: 'Spania', site: 'https://www.windtech.es/' },
