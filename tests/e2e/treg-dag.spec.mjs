@@ -6,7 +6,7 @@ import { resetData } from './reset.mjs';
 test.beforeAll(() => resetData());
 
 test('dagsvisningen sier at den henter mens nettet er tregt', async ({ page }) => {
-  await page.goto('/'); await page.click('[data-user="kristoffer"]'); await expect(page.locator('#app')).toBeVisible();
+  await page.goto('/'); await page.click('[data-user="eier"]'); await expect(page.locator('#app')).toBeVisible();
   let answer; const wait = new Promise((r) => { answer = r; });
   await page.route('**/api/ext/days', async (r) => { await wait; await r.continue(); });
   await page.goto('/#/dag/2025-07-15');

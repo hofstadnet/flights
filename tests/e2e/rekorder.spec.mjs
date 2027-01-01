@@ -25,7 +25,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route('**/api/ext/track-stats/best*', (route) => route.fulfill({ json: BEST }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(async () => {
     await Store.ext.page({ kind: 'clubs', countryId: '160', html: "<table><tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9975'>Prøveklubben</a></td><td bgcolor='white'>3</td></tr></table>" });

@@ -16,7 +16,7 @@ const login = async (page, user) => {
 test('VIP leser klubbturene uten knapper for å endre, og Basic ser dem ikke', async ({ browser }) => {
   const ownerCtx = await browser.newContext(), vipCtx = await browser.newContext(), basicCtx = await browser.newContext();
   const owner = await ownerCtx.newPage(), vip = await vipCtx.newPage(), basic = await basicCtx.newPage();
-  await login(owner, 'kristoffer');
+  await login(owner, 'eier');
   await owner.evaluate(async (k) => {
     await Store.ext.import([{ extId: '7401', name: 'Test Synlig', flClub: 9904 }, { extId: '7402', name: 'Test Skjult', flClub: 9904 }], [
       { tripId: '8401', pilotExtId: '7401', date: '2025-07-15', time: '10:00', durationSec: 300, starts: 1, glider: 'Testvinge 2', cls: 'PG', takeoff: 'Testtopp', hasTrack: true },

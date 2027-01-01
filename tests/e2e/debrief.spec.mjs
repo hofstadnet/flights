@@ -39,7 +39,7 @@ async function open(browser, user) {
 }
 
 test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til kart og 3D', async ({ browser }) => {
-  await open(browser, 'kristoffer');
+  await open(browser, 'eier');
   await page.evaluate(async ({ pilots, flights, tracks }) => {
     await Store.ext.import(pilots, flights);
     for (const [id, k] of Object.entries(tracks)) await Store.ext.putTrack(id, k);
@@ -111,7 +111,7 @@ test('Admin: dagene der flere fløy sammen, og dagen steg for steg koblet til ka
 // Feil i drift: vingen til en klubbpilot fikk ikke fargen eieren hadde valgt i debriefen og dagsvisningen, fordi
 // piloten ikke ble sendt med når formen på vingene ble hentet
 test('debriefen viser klubbpilotens vinge i fargen eieren har valgt', async ({ browser }) => {
-  await open(browser, 'kristoffer');
+  await open(browser, 'eier');
   const req = page.waitForRequest((r) => r.url().includes('/api/wings/shapes') && r.method() === 'POST', { timeout: 120_000 });
   await page.evaluate((d) => { location.hash = '#/debrief/' + d; }, DAY);
   const items = (await req).postDataJSON().items;

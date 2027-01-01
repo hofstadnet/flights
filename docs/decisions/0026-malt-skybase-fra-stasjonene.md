@@ -3,7 +3,7 @@
 - **Status:** Vedtatt
 
 ## Bakgrunn
-Kristoffer ville se om målinger fra værstasjoner, også de i høyden, kan si mer om termikken enn varselet (beslutning
+Eieren ville se om målinger fra værstasjoner, også de i høyden, kan si mer om termikken enn varselet (beslutning
 0023). Værtjenesten (hofstadnet/wx) henter nå timeverdier fra værstasjonene rundt de mest brukte startstedene,
 tilbake til 2016, og regner ut temperaturfallet mellom en lav og en høy stasjon og skybasen fra duggpunktet i dalen.
 

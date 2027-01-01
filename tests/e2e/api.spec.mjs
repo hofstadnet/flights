@@ -7,7 +7,7 @@ test.beforeAll(() => resetData());
 
 test('nye tokener lages i Konto, og API-et her lager ingen', async ({ page }) => {
   await page.goto('/');
-  await page.click('[data-user="kristoffer"]');
+  await page.click('[data-user="eier"]');
   await expect(page.locator('#app')).toBeVisible();
   await page.goto('/#/innstillinger');
   await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', 'konto/tokener');

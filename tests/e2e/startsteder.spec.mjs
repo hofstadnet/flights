@@ -22,7 +22,7 @@ test('forslag fra en annen bruker står ikke i registeret før eieren godtar dem
   await guest.goto('/#/kilde');
   await expect(guest.locator('#flsug')).toContainText('sendes som forslag');
 
-  await login(owner, 'kristoffer');
+  await login(owner, 'eier');
   expect((await owner.evaluate(() => Store.flSites.byStart(['790001']))).sites).toEqual([]);
   await owner.goto('/#/kilde');
   const card = owner.locator('#flsug');
@@ -40,7 +40,7 @@ test('forslag fra en annen bruker står ikke i registeret før eieren godtar dem
 
 // Under «Alle» på Flysteder vises hele registeret, ikke bare stedene brukeren har fløyet fra (meldt i drift)
 test('«Alle» på Flysteder viser startstedene fra registeret', async ({ page }) => {
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(() => Store.flSites.save([{ startId: '790101', countryId: '160', name: 'Registertoppen', lat: 62.4101, lon: 9.1201 }]));
   await page.goto('/#/flysteder');
   await expect(page.locator('#sf [data-sf="alle"]')).toHaveAttribute('aria-pressed', 'true');
@@ -55,7 +55,7 @@ test('«Alle» på Flysteder viser startstedene fra registeret', async ({ page }
 // enn mobilen. Det samme med knappene over startstedene som mangler. Oppdiktet pilot og klubb.
 test('Flysteder og Bygg opp startsteder holder seg innenfor en smal mobil', async ({ page }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(() => Store.ext.import([{ extId: 79901, name: 'Prøvepilot Med Et Svært Langt Navn Som Ikke Får Plass', flClub: 7990 }],
     [{ tripId: 7990001, pilotExtId: 79901, date: '2025-05-10', time: '12:00', durationSec: 900, distanceKm: 0, takeoff: 'Prøvetoppen', cls: 'PG', starts: 1 }]));
   await page.setViewportSize({ width: 360, height: 780 });

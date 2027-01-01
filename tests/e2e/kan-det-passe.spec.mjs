@@ -23,7 +23,7 @@ async function open(page, fit) {
   await page.route(/\/api\/sitewx\/fit\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fit }) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => {
     Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { 870556: 'passetoppen' } });
@@ -65,7 +65,7 @@ async function openOwn(page, site, fit) {
   await page.route(/\/api\/sitewx\/fit\?/, (r) => { asked.push(new URL(r.request().url()).searchParams.toString()); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fit }) }); });
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate((s) => Store.LS.set('sites', [...Store.LS.get('sites', []), s]), site);
   await page.goto(`/#/flysted/${site.site}?fane=info`);
