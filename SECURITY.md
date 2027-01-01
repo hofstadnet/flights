@@ -35,6 +35,9 @@ https://flights.hofstad.net/.well-known/security.txt.
   packages are installed from the lockfile with install scripts disabled, and registry signatures are verified.
 - Dependabot proposes updates monthly, at least 7 days after release (30 for npm majors). Patch and minor updates of GitHub
   Actions merge on their own when the required checks pass. npm packages, the OpenTofu provider and majors are merged by hand.
+- `npm install` only picks versions released at least 7 days ago, for transitive dependencies too (`min-release-age` in
+  `.npmrc`, from npm 11.10). Dependabot security updates do not wait. An urgent fix added by hand exempts only that
+  package, with `--min-release-age-exclude=<package>` (from npm 11.17).
 - CodeQL runs on pull requests and `main`, and OpenSSF Scorecard runs every week.
 - Secrets live in GitHub environments limited to `main`, never in the code. Cloudflare changes from OpenTofu require
   approval in the `cloudflare` environment.
