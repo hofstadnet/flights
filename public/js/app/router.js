@@ -18,6 +18,7 @@ import { pageGear, pageTakeoffs } from './takeoffs.js';
 import { pageTasks } from './tasks.js';
 import { pageComps, pageSites } from './comps.js';
 import { pageMap } from './map.js';
+import { pageAsk } from './ask.js';
 import { pageNames, pageSearch, pageSite } from './search.js';
 import { pageApp } from './pgapp.js';
 import { pageClubPilots, pageSource, pageWings } from './source.js';
@@ -164,7 +165,7 @@ async function showPage(gen) {
   markNav(page);
   if (!/^(turer|tur|dag|flysted)$/.test(page)) appState.flightsState = null;
   view.scrollTop = 0; window.scrollTo(0, 0);
-  const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, rekorder: pageRecords, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, kart: pageMap, sammenlign: pageCompare, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch, tarn: pageTowers };
+  const pages = { oversikt: pageOverview, logg: pageLog, turer: pageFlights, tur: pageFlight, dag: pageDay, debrief: pageDebrief, samlinger: pageGatherings, samling: pageGathering, klubb: pageClub, piloter: pagePilots, brukere: pageUsers, status: pageStatus, utvikling: pageDevelopment, rekorder: pageRecords, utstyr: pageGear, flysteder: pageSites, flysted: pageSite, kart: pageMap, sammenlign: pageCompare, app: pageApp, kilde: pageSource, innstillinger: pageSettings, klubbpiloter: pageClubPilots, vinger: pageWings, glid: pageGlide, startsteder: pageTakeoffs, stedsnavn: pageNames, konkurranser: pageComps, oppgaver: pageTasks, sok: pageSearch, spor: pageAsk, tarn: pageTowers };
   // Statistikken er slått sammen med oversikten og turlista. Gamle lenker sendes videre.
   if (page === 'statistikk') { location.replace('#/oversikt' + (arg ? '/' + arg : '')); return; }
   if (gen !== routeGen) return; // brukeren har gått videre imens

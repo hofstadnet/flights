@@ -1685,6 +1685,13 @@ details.hn-fold { overflow-x: auto; }
 .ask .ask-form input { flex: 1; min-width: 0; }
 .ask .ask-text { font-size: 1.05em; margin: 12px 0 4px; }
 .kart-pinned { margin: 8px 0; }
+.ask-log .ask-turn { border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); padding: 4px 0 12px; margin-bottom: 8px; }
+.ask-log .ask-q { margin: 8px 0 0; }
+.ask-map { height: 380px; border-radius: 10px; margin: 8px 0; }
+.ask-ex .link { padding: 0; }
+.ask-link { margin: 0 0 12px; }
+.leaflet-tooltip.ask-mark { font-weight: 600; }
+@media (max-width: 700px) { .ask-map { height: 300px; } }
 @media (max-width: 600px) { .st-bar:has(.st-pick:not([hidden])) { flex-wrap: wrap; } }
 
 /* Andelen av turene på vingesiden (statistikken og landene) */
