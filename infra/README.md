@@ -48,7 +48,7 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
    *Web application*. Authorized redirect URI: `https://yellow-sun-72e5.cloudflareaccess.com/cdn-cgi/access/callback`.
    Id og hemmelighet legges i begge miljøene som `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET`.
    Under Google Auth Platform → Branding: appnavn «Flylogg», e-post for brukerstøtte, hjemmeside
-   `https://flights.hofstad.net/`, personvernerklæring `https://hofstad.net/personvern/` (den gamle `https://flights.hofstad.net/personvern` sendes dit) og de autoriserte
+   `https://flights.hofstad.net/`, personvernerklæring `https://app.hofstad.net/personvern/` (den gamle `https://flights.hofstad.net/personvern` sendes dit) og de autoriserte
    domenene `hofstad.net` og `cloudflareaccess.com`. Ikke last opp logo: da må appen verifiseres av Google. Publiser
    appen under Audience → Publish app, så trenger ikke nye brukere å stå som testbrukere. Hjemmesiden og
    personvernsiden er åpne uten innlogging ([beslutning 0006](../docs/decisions/0006-apen-forside-og-personvern.md)).

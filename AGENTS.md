@@ -39,8 +39,8 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 - Workeren sjekker innloggingen fra Access selv (`src/access.js`). Testbrukerne finnes bare lokalt.
 - Access står bare foran `/api/`. Alt i `public/` er åpent for alle uten innlogging, så brukerdata kommer bare fra
   API-et ([beslutning 0006](docs/decisions/0006-apen-forside-og-personvern.md)).
-- Personvernet for Flylogg står i avsnittet Flylogg på den felles personvernsiden
-  (https://hofstad.net/personvern/#flylogg, `src/i18n/nb.ts` og `src/i18n/en.ts` i hofstadnet-web,
+- Personvernet for Flylogg står i avsnittet Flylogg på personvernsiden til appen
+  (https://app.hofstad.net/personvern/#flylogg, `src/personvern-tekst.js` i hofstadnet/app,
   [beslutning 0029](docs/decisions/0029-personvern-pa-hofstad-net.md)). Endres det som lagres, eller tjenestene siden
   bruker, lages en pull request der samtidig.
 - Logger fra Workeren har aldri IP, nettleserinfo, spørrestrenger eller innhold fra forespørselen.

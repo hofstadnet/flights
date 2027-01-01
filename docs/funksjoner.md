@@ -91,11 +91,11 @@ Forsiden er åpen for alle ([beslutning 0006](decisions/0006-apen-forside-og-per
 - Logger brukeren ut, eller er innloggingen borte (svar 401 eller videresending fra Access), lastes siden på nytt og
   viser forsiden. Svar som kommer etterpå, gis ikke videre (`leaving` i `store.js`), så det ikke dukker opp
   feilmeldinger mens siden lastes.
-- Personvernet står i avsnittet Flylogg på den felles personvernsiden, https://hofstad.net/personvern/#flylogg
+- Personvernet står i avsnittet Flylogg på personvernsiden til appen, https://app.hofstad.net/personvern/#flylogg
   ([beslutning 0029](decisions/0029-personvern-pa-hofstad-net.md)): hva som lagres, hvem som ser det, hvilke tjenester
   siden bruker, og sletting. Den lenkes fra forsiden, fra sidemenyen i appen og fra Innstillinger › Turene dine, og
   `/personvern` sendes dit (`public/_redirects`). Endres det som lagres eller hvilke tjenester siden bruker, lages en
-  pull request i hofstadnet-web samtidig.
+  pull request i hofstadnet/app samtidig (`src/personvern-tekst.js`).
 
 ## Appkoblingen
 
@@ -1779,7 +1779,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/applink.js` | Appkoblingen: OAuth, krypterte tokener, turer, IGC og startsteder. |
 | `index.html` | Forsiden med innloggingen og appen. Åpen uten innlogging. |
-| `_redirects` | Sender `/personvern` videre til den felles personvernsiden på hofstad.net. |
+| `_redirects` | Sender `/personvern` videre til personvernsiden til appen på app.hofstad.net. |
 | `js/store.js` | Klient mot API-et. Turene hentes én gang og holdes i minnet. |
 | `js/parsers.js` | IGC (B-poster, H-header, G-signatur), GPX (trkpt) og KML (gx:Track eller LineString, også GpsDump). ZIP via fflate. |
 | `js/analysis.js` | Start/landing, høyder (filtrerer GPS-hopp og ødelagt baro), stig, fart, termikk, glid og XC-poeng. |

@@ -79,7 +79,7 @@ De fleste driftsproblemene har kommet fra spørringer som leste mye mer enn vent
 - Tittelen blir commit-meldingen: hva som er endret, på norsk, uten eksterne tjenester og uten detaljer om sårbarheter.
 - Beslutningsnotat: ta nummeret rett før pull requesten lages (høyeste på `main` + 1). Parallelle økter tar ofte samme
   nummer, og `npm run check` stopper det.
-- Oppdater `docs/funksjoner.md`, `README.md` og personvernsiden i hofstadnet-web i samme omgang når det trengs.
+- Oppdater `docs/funksjoner.md`, `README.md` og personvernsiden i hofstadnet/app (`src/personvern-tekst.js`) i samme omgang når det trengs.
 - Slå på auto-merge. Køen tester grenen sammen med det som ligger foran, så grenen trenger ikke være oppdatert.
 - Følsomme stier (`AGENTS.md`, flerperspektiv-vurdering steg 3) får `/code-review` før sammenslåing.
 - En rød sjekk rettes. Ingen tester hoppes over for å bli grønn.
