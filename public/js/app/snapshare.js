@@ -1,5 +1,5 @@
 // Flylogg: del som bilde. Kopier bilde (PNG til utklippstavlen, uten å lagre det), Del … (telefonens delemeny) og
-// Last ned, med tittel, tid og kreditering i bildet. Selve tegningen og knappene kommer fra fellespakken i Konto
+// Last ned, med tittel, tid og kreditering lite oppå bildet eller i en smal linje under (ingen adresse). Selve tegningen og knappene kommer fra fellespakken i Konto
 // (konto/shell/v1/share.js, hofstadnet/account), så Været, Status og Kunnskap deler den samme koden. Svarer ikke Konto
 // (lokalt, i testene eller ved feil), er modulen tom, og knappene vises ikke.
 // Bildet lages i nettleseren. Ingenting sendes til serveren før brukeren selv deler det.
@@ -60,8 +60,8 @@ async function painted(m, node, scale = 2) {
   return cv;
 }
 
-/** «Del» på hvert kort med en graf (SVG) på egne sider: kortet som bilde, med tittelen og tiden det ble laget. */
-export function addCardShares(root, { title = 'Flylogg', what = 'statistikk' } = {}) {
+/** «Del» på hvert kort med en graf (SVG) på egne sider: kortet som bilde (med sin egen tittel), og tiden det ble laget i en smal linje under. */
+export function addCardShares(root, { what = 'statistikk' } = {}) {
   for (const card of root.querySelectorAll('section.card')) {
     if (!card.querySelector('svg:not(.icon)') || card.querySelector('.snapbtn')) continue;
     const head = card.querySelector('.card-head') || card.querySelector('h2');
@@ -74,7 +74,7 @@ export function addCardShares(root, { title = 'Flylogg', what = 'statistikk' } =
         panel.hidden = true; // panelet selv er ikke med i bildet
         try {
           const cv = await painted(m, card);
-          return m.pngBlob(m.framed(cv, { title, sub: `Laget ${fixedTime()}`, scale: 2 }));
+          return m.pngBlob(m.framed(cv, { sub: `Laget ${fixedTime()}`, scale: 2, over: false }));
         } finally { panel.hidden = was; }
       },
     });
@@ -136,16 +136,23 @@ export async function mapShot(m, map, { scale = 2 } = {}) {
   return { canvas: cv, credit, missing };
 }
 
-/** Et lerret (grafene på turen) som bilde. */
+/**
+ * Et lerret som bilde. Med below (3D med høydeprofilen under) står tittel og kreditering oppå 3D-bildet og profilen
+ * under. Uten below (grafene) står teksten i en smal linje under, så den ikke dekker tallene.
+ */
 export async function canvasImage(m, canvas, { title, sub = '', credit = '', below = null }) {
-  const W = canvas.width;
-  const extra = below ? Math.round((below.height * W) / below.width) : 0;
+  const W = canvas.width, scale = Math.max(1, Math.round(W / 700));
+  if (!below) return m.pngBlob(m.framed(canvas, { title, sub, credit, scale, over: false }));
+  const top = m.framed(canvas, { title, sub, credit, scale });
+  const extra = Math.round((below.height * W) / below.width);
   const cv = document.createElement('canvas');
-  cv.width = W; cv.height = canvas.height + extra;
+  cv.width = W; cv.height = top.height + extra;
   const g = cv.getContext('2d');
-  g.drawImage(canvas, 0, 0);
-  if (below) g.drawImage(below, 0, canvas.height, W, extra);
-  return m.pngBlob(m.framed(cv, { title, sub, credit, scale: Math.max(1, Math.round(W / 700)) }));
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#fff';
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(top, 0, 0);
+  g.drawImage(below, 0, top.height, W, extra);
+  return m.pngBlob(cv);
 }
 
 /**

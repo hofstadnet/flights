@@ -950,13 +950,14 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   mobil, eller 1280 × 720), om de andre i lufta skal være med (`setSolo` i `view3d.js`) og om navnene skal vises. Bildet
   tegnes i filmens størrelse uansett skjerm (`startCapture`), med dato og sted øverst, pilot, klokke, høyde og stig
   nederst til venstre, og krediteringen for kartlaget, terrenget og stedsnavnene fra oppsettet for kildene nederst til
-  høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
+  høyre (uten navnet på siden). Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
   og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
   deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
   Vinduet med valgene lukkes når siden byttes (også med Tilbake), så det ikke blir stående over neste side.
 - **Del som bilde.** «Del bilde» ved 3D og Kart på egne turer lager et bilde av det som vises: 3D slik det står nå, med
   høydeprofilen under, eller kartet med sporet, termikken og merkene (uten knapper, lagvalg og navnelapper), med
-  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Kartflisene fra kilden kan ikke leses av
+  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget lite oppå bildet (ingen adresse og ingen felt over
+  eller under). Grafene og kortene får bare tiden bildet ble laget i en smal linje under, siden kortet har sin egen tittel. Kartflisene fra kilden kan ikke leses av
   lerretet, så når kartet deles, hentes flisene i utsnittet på nytt fra egen opprinnelse (`GET /api/basemap/<lag>/<z>/<x>/<y>`,
   `src/basemap.js`, bare lagene `tiles.topo`, `tiles.base` og `tiles.sat` i oppsettet og bare for innloggede). Navnelappene på de andre i lufta er tatt bort
   fra bildet. «Del» ved Grafer gjør det samme med grafene, og kortene med grafer på oversikten, Utvikling og Glidetall har
@@ -1279,23 +1280,23 @@ det vurderes på nytt mot beslutning 0004.
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk
      står som en bryter til venstre, og på samme linje, etter en delestrek, lenker som hopper til delene på Info (de
-     ruller sidelengs på mobil og er borte under Statistikk). Nederst på Info står en kort linje med antall turer,
-     lengste tur og siste tur, som går til Statistikk.
-  2. Ingressen og «Nå» (værstasjonene og webkameraene ved stedet).
-  3. «Før du starter» med hele teksten for hver fare, ved siden av luftrommet over starten som en tegning sett fra
-     siden (luftrommet som et bånd med navn, klasse og grense, terrenget med start og landing, og en pil fra starten
-     opp til grensen med avstanden, fra den felles luftromstjenesten).
-  4. Et stort kart med forklaring under: startene (S1, S2 …) med vindretningene som sektorer (grønn best, gul mulig,
-     grå ikke egnet, etter lista i registeret), landingene (L1 …), parkeringene (P) og gangrutene, hele og i hver sin
-     farge med mørk kant. Merker som ville ligget oppå hverandre, flyttes ut i en ring med en strek tilbake til punktet.
-  5. «Start og landing»: hver start med en liten vindrose, kategoriene, når sola står på starten i dag (norsk tid,
-     `js/sun.js`: en skråning på ca. 25° mot startretningen, uten fjell rundt; i mørketida én linje over startene) og
-     teksten, glidet til landing og landingene.
-     Resten av teksten om start og landing ligger bak et trykk.
-  6. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (dra langs den, eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter
-     over 25 % i rødt) og GPX til nedlasting, teksten om veien opp, og veibeskrivelse til hver parkering. Et trykk på
-     navnet på en rute viser den på kartet.
-  7. Alle bildene fra registeret (høyst 8), som åpnes store over siden ved et trykk, og datoene for beskrivelsen.
+     ruller sidelengs på mobil og er borte under Statistikk).
+  2. Ingressen, så to kolonner på PC (én kolonne på mobil, i rekkefølgen under). Til venstre «Vinden nå – kan det
+     passe?» (værstasjonene og webkameraene ved stedet og varselet), så «Start og landing»: et stort kart med
+     forklaring under (startene S1, S2 … med vindretningene som sektorer, grønn best, gul mulig, grå ikke egnet;
+     landingene L1 …, parkeringene P og gangrutene i hver sin farge; merker som ville ligget oppå hverandre, flyttes ut
+     i en ring med en strek tilbake), hver start med en liten vindrose, kategoriene, når sola står på starten i dag
+     (`js/sun.js`) og teksten, startene per vindretning, glidet til landing og landingene.
+  3. Til høyre (på mobil rett etter «Vinden nå»): «Før du starter» med hele teksten for hver fare og luftrommet over
+     starten som en tegning sett fra siden, så Bilder og «Flyaktivitet» (antall turer herfra, piloter, siste tur og de
+     siste dagene med turer, med lenke til Statistikk).
+  4. «Adkomst»: parkeringen, gangrutene (G, G1 …) med navn, lengde, høydemeter, gangtid, høydeprofil (dra langs den,
+     eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter over
+     25 % i rødt) og GPX til nedlasting, faktaene om veien opp og veibeskrivelse til hver parkering.
+  5. Alle bildene fra registeret (høyst 8), og datoene for beskrivelsen.
+  Samme mal for alle steder. Mangler noe, sier delen det («Ingen farer er beskrevet for dette stedet ennå. Det betyr
+  ikke at stedet er trygt …», «Landingen er ikke beskrevet ennå», «Ikke beskrevet ennå» i adkomsten), og siden finner
+  aldri på farer, regler eller landing. Tekst som bare sier at beskrivelsen mangler, vises ikke som innhold.
   Siden lenker ikke til registeret og nevner det ikke (eieren har laget begge). Teksten redigeres bare i registeret. Workeren leser sidene (`src/sitetext.js`, beslutning 0034): høyst 20 sider i timen og hver side én gang i
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
