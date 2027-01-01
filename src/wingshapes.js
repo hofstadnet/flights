@@ -95,6 +95,24 @@ export const PATTERNS = {
     { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.5], [0.86, 0.46], [0.9, 0.62], [0.74, 0.44], [0.4, 0.36], [-0.01, 0.34]] },
     { t: 'seg', z: 2, w: 0.025, p: [[-0.01, 0.35], [0.4, 0.37], [0.74, 0.45], [0.9, 0.63]] },
   ],
+  // U-Turn Infinity 4: framkanten i farge 2 med flammer bakover mot hovedfargen, og en mørk kant i farge 3 langs
+  // flammene. Etter fargetegningen fra U-Turn (Color 01–03).
+  uturnflame: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.5], [0.9, 0.36], [0.86, 0.48], [0.74, 0.3], [0.68, 0.42], [0.55, 0.26], [0.48, 0.36], [0.35, 0.22], [0.28, 0.32], [0.15, 0.2], [0.08, 0.28], [-0.01, 0.18]] },
+    { t: 'seg', z: 2, w: 0.03, p: [[-0.01, 0.19], [0.08, 0.29], [0.15, 0.21], [0.28, 0.33], [0.35, 0.23], [0.48, 0.37], [0.55, 0.27], [0.68, 0.43], [0.74, 0.31], [0.86, 0.49], [0.9, 0.37], [1.01, 0.51]] },
+  ],
+  // Niviuk Artik 3: hvit framkant (farge 2) som blir bredere mot tuppene, en stripe i farge 3 langs grensen og
+  // hovedfargen bak. Etter flybilde i omtalen.
+  artik3: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.8], [0.7, 0.58], [0.35, 0.48], [-0.01, 0.45]] },
+    { t: 'seg', z: 2, w: 0.035, p: [[-0.01, 0.46], [0.35, 0.49], [0.7, 0.59], [1.01, 0.81]] },
+  ],
+  // Gradient Bright 4: hovedfargen over nesten alt, et smalt bånd i farge 2 helt foran og en tynn stripe i farge 3
+  // bak båndet. Etter flybilder.
+  gradband: [
+    { t: 'box', z: 1, a: [-0.01, 1.01], v: [-0.01, 0.12] },
+    { t: 'box', z: 2, a: [-0.01, 1.01], v: [0.12, 0.15] },
+  ],
   // Nova 2015–2022 (Ion 5, Mentor 5, Mentor 7 Light): hovedfargen foran, et jevnt bånd i farge 2 langs bakkanten og en
   // tynn linje i farge 3 mellom dem. Etter bildene på Novas arkivsider.
   novateband: [
@@ -1258,6 +1276,19 @@ export const SHAPES = {
   'uturn.blacklight-2': {
     design: 'novateline', src: 'https://xcmag.com/news/u-turn-release-the-en-b-blacklight-2/ (01.01.2027)',
     colors: [{ n: 'Blue', c: ['#1E73C8', '#B6E02E', '#142848'], u: '#1E73C8' }],
+  },
+  'uturn.infinity-4': {
+    cells: 44, def: 'M', design: 'uturnflame', src: 'https://xcmag.com/news/u-turns-new-low-end-en-b-paraglider-the-infinity-4/ (tekniske data og fargetegning fra U-Turn, 01.01.2027)',
+    sizes: { XS: [22.457, 10.817, 8.496, 2.526, null, 0.79], S: [24.454, 11.287, 8.865, 2.636, null, 0.823], SM: [26.45, 11.739, 9.22, 2.742, null, 0.863], M: [28.446, 12.174, 9.562, 2.843, null, 0.895], L: [30.941, 12.696, 9.972, 2.965, null, 0.931] },
+    colors: [{ n: 'Color 01', c: ['#E3231B', '#F2E01E', '#1A1A1A'], u: '#E3231B' }, { n: 'Color 02', c: ['#1FB0E0', '#22B84A', '#1A1A1A'], u: '#E8E8E8' }, { n: 'Color 03', c: ['#E6E6E6', '#F08A1E', '#1A1A1A'], u: '#E6E6E6' }],
+  },
+  'niviuk.artik-3': {
+    design: 'artik3', src: 'https://xcmag.com/news/niviuk-artik-3-new-en-c-paraglider/ (01.01.2027)',
+    colors: [{ n: 'Red', c: ['#7A1C24', '#F4F4F4', '#E8782A'], u: '#7A1C24' }],
+  },
+  'gradient.bright-4': {
+    design: 'gradband', src: 'https://xcmag.com/news/bright4-gradients-new-school-paraglider/ (01.01.2027)',
+    colors: [{ n: 'Blue', c: ['#F2F4F6', '#1E4FC8', '#F2F4F6'], u: '#F2F4F6' }, { n: 'Yellow', c: ['#F4D21E', '#E3262A', '#F4F4F4'], u: '#F4D21E' }],
   },
 };
 
