@@ -433,7 +433,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     const q = {};
     launches.forEach((l) => l.dirs.forEach((d, i) => { const v = l.q?.[i] || (l.ok ? 'p' : 'n'); if (!q[d] || 'pmn'.indexOf(v) < 'pmn'.indexOf(q[d])) q[d] = v; }));
     const chips = (hero.chips?.length ? hero.chips : [m.ele != null ? num(m.ele) + ' moh' : null]).filter(Boolean);
-    if (/^api\/sitetext\/img\//.test(hero.img || '')) { head.classList.add('st-hero'); head.insertAdjacentHTML('afterbegin', `<img class="st-hero-img" src="${esc(hero.img)}" alt="" decoding="async">`); }
+    if (/^api\/sitetext\/img\//.test(hero.img || '')) { head.classList.add('st-hero'); head.insertAdjacentHTML('afterbegin', `<img class="st-hero-img" src="${esc(hero.img)}"${hero.set?.length ? ` srcset="${esc(srcset(hero.set))}" sizes="100vw"` : ''} alt="" decoding="async">`); }
     $('#stsub').innerHTML = `${hero.area ? `<span class="st-eyebrow">${esc(hero.area)}</span>` : ''}<ul class="st-chips" aria-label="Nøkkelfakta">${chips.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
     if (Object.keys(q).length) $('#strose').innerHTML = bigRose(q);
     if (Object.keys(q).length) { stSectors = q; $$('#stnow svg.st-dial .ring').forEach((c) => { if (!c.nextElementSibling?.classList.contains('sector')) c.insertAdjacentHTML('afterend', dialSectors(q)); }); }
@@ -475,7 +475,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   // I mørketida står det én gang over startene, ikke på hver
   const dark = launches.some((l) => l.ok) && !sunUp(m.lat, m.lon);
   const sRows = launches.map((l, i) => `<li class="${l.ok ? '' : 'st-no'}" data-s="${i}"${l.lat != null ? ' tabindex="0"' : ''}><span class="st-n ${l.ok ? 'st-n-s' : 'st-n-x'}">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.ok && !dark ? sunLine(l.lat ?? m.lat, l.lon ?? m.lon, l.dirs) : ''}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`);
-  const lRows = (pt.landings || []).map((x, i) => `<li><span class="st-n st-n-l">L${i + 1}</span><span></span><span><strong>${esc(x.name || 'Landing')}</strong>${i === 0 && t.landing?.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`);
+  const lRows = (pt.landings || []).map((x, i) => `<li data-l="${i}" tabindex="0"><span class="st-n st-n-l">L${i + 1}</span><span></span><span><strong>${esc(x.name || 'Landing')}</strong>${i === 0 && t.landing?.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`);
   if (!lRows.length && t.landing?.text?.length && !/mangler\.?$/i.test(t.landing.text[0])) lRows.push(`<li><span class="st-n st-n-l">L</span><span></span><span><strong>Landing</strong><br>${esc(t.landing.text[0])}</span></li>`);
   const moreLand = (t.landing?.text || []).slice(1);
   // Tekster i registeret som bare sier at noe mangler, vises som det: grått, ikke som en beskrivelse
@@ -512,14 +512,14 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   $('#staccess').innerHTML = `<section class="card st-text st-acc"><h2>Adkomst</h2>
     ${stats.length ? `<div class="st-acc-k">${stats.map((x) => `<div><strong>${esc(x.value)}</strong> ${esc(x.unit || '')}<span>${esc(x.label || '')}</span></div>`).join('')}</div>` : ''}
     ${rRows.length ? `<ul class="st-dirs">${rRows.join('')}</ul>` : ''}
-    ${facts.length ? `<dl class="st-acc-f">${facts.map((x) => `<div><dt>${esc(x.label)}</dt><dd${missing(x.text) ? ' class="st-empty"' : ''}>${esc(missing(x.text) ? 'Ikke beskrevet ennå' : x.text)}</dd></div>`).join('')}</dl>`
+    ${facts.length ? `<dl class="st-acc-f">${facts.map((x) => `<div${/parker/i.test(x.label) && pt.parking?.some((y) => y.lat != null) ? ' data-p="0" tabindex="0"' : ''}><dt>${esc(x.label)}</dt><dd${missing(x.text) ? ' class="st-empty"' : ''}>${esc(missing(x.text) ? 'Ikke beskrevet ennå' : x.text)}</dd></div>`).join('')}</dl>`
       : rRows.length || stats.length ? '' : '<p class="st-empty">Adkomsten er ikke beskrevet ennå.</p>'}
     ${drive.length ? `<div class="st-drive">${drive.join('')}</div>` : ''}</section>`;
 
   const ph = t.photos || [];
   // Bildene: det første stort, de andre under. Alle åpnes i den felles bildevisningen, der man blar i dem.
   if (ph.length) $('#stphotos').innerHTML = `<section class="card st-gal"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
-    <div class="st-photos" data-gallery="bilder">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+    <div class="st-photos" data-gallery="bilder">${ph.map((p, i) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-set="${esc(srcset(p.set))}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}"${p.set?.length ? ` srcset="${esc(srcset(p.set))}" sizes="${i ? '(max-width: 900px) 50vw, 190px' : '(max-width: 900px) 100vw, 380px'}"` : ''} alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
   // Lenkene fra beskrivelsen (vær, mer om stedet), gruppert som der. Åpnes i ny fane.
   const links = (t.links || []).filter((g) => g.items?.length);
@@ -532,9 +532,9 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (!map || !$('#stmap')) return;
   if (launches.some((x) => x.lat != null) || pt.landings?.length) map.stBase?.clearLayers();
   const marks = [];
-  const num1 = (ll, label, cls) => marks.push({ ll: L.latLng(ll), line: L.polyline([ll, ll], { color: '#12354A', weight: 1.5, opacity: 0.9, interactive: false }).addTo(map),
-    mk: L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
-      .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map) });
+  const num1 = (ll, label, cls) => { const mk = L.circleMarker(ll, { radius: 9, color: '#12354A', weight: 2, fillColor: cls === 's' ? '#C8F238' : cls === 'p' ? '#5B8DEF' : '#fff', fillOpacity: 1 })
+      .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map);
+    marks.push({ ll: L.latLng(ll), line: L.polyline([ll, ll], { color: '#12354A', weight: 1.5, opacity: 0.9, interactive: false }).addTo(map), mk }); return mk; };
   // Vindretningene for hver start som sektorer på kartet, som på flystedssiden: 45° per retning, pekende mot der vinden
   // kommer fra. Grønn er best, gul er mulig, grå er ikke egnet. Starter på samme punkt tegnes én gang per retning.
   const SECT = { p: '#7CC242', m: '#F2C230', n: '#8A97A3' }, drawn = new Set(), sectOf = new Map(), keysOf = launches.map(() => []);
@@ -563,13 +563,6 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     sectOf.forEach(({ base, g }, key) => g.setStyle(on == null ? base : on.has(key) ? { weight: 3, fillOpacity: 0.7 } : { weight: 1, fillOpacity: 0.06 }));
     if (on) keysOf[li].forEach((k) => sectOf.get(k)?.g.bringToFront());
   };
-  $$('#ststart .st-dirs li[data-s]').forEach((el) => {
-    const li = +el.dataset.s; if (!keysOf[li]?.length) return;
-    el.classList.add('st-hot');
-    el.addEventListener('pointerenter', () => lightS(li)); el.addEventListener('pointerleave', () => lightS(null));
-    el.addEventListener('focus', () => lightS(li)); el.addEventListener('blur', () => lightS(null));
-    el.addEventListener('click', () => { const x = launches[li]; showMap(); map.setView([x.lat, x.lon], Math.max(map.getZoom(), 15)); lightS(li); });
-  });
   // Gangrutene: hel linje med mørk kant, så de synes på alle kartlag, og et merke der ruten begynner
   const rLayers = routes.map((r, i) => {
     const col = ROUTE_COLORS[i % ROUTE_COLORS.length], tip = `Gangrute${r.name ? ' ' + r.name : ''}${r.km != null ? ', ' + num(r.km, 1) + ' km' : ''}${r.up != null ? ', ↑ ' + num(r.up) + ' m' : ''}`;
@@ -587,9 +580,25 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   });
   // Starter uten eget punkt ligger på hovedstarten: bare den første av dem får et merke, og aldri en som ikke er egnet
   let main = false;
-  launches.forEach((x, i) => { if (x.lat == null || !x.ok || (!x.own && main)) return; if (!x.own) main = true; num1([x.lat, x.lon], 'S' + (i + 1), 's'); });
-  (pt.landings || []).forEach((x, i) => num1([x.lat, x.lon], 'L' + (i + 1), 'l'));
-  (pt.parking || []).forEach((x) => num1([x.lat, x.lon], 'P', 'p'));
+  const sMk = [];
+  launches.forEach((x, i) => { if (x.lat == null || !x.ok || (!x.own && main)) return; if (!x.own) main = true; sMk[i] = num1([x.lat, x.lon], 'S' + (i + 1), 's'); });
+  // Starter uten eget merke ligger på hovedstarten
+  launches.forEach((x, i) => { if (!sMk[i] && x.lat != null) sMk[i] = sMk.find(Boolean); });
+  const lMk = (pt.landings || []).map((x, i) => num1([x.lat, x.lon], 'L' + (i + 1), 'l'));
+  const pMk = (pt.parking || []).filter((x) => x.lat != null).map((x) => num1([x.lat, x.lon], 'P', 'p'));
+  // Peker man på en start, landing eller parkering i lista, blir merket stort og oransje på kartet (og startens retninger
+  // tydelige). Et trykk (også på mobil) viser stedet på kartet.
+  const lightM = (on) => marks.forEach(({ mk }) => { const y = on?.includes(mk); mk.setStyle({ color: y ? '#F28B3D' : '#12354A', weight: y ? 4 : 2 }); mk.setRadius(y ? 13 : 9); if (y) mk.bringToFront(); });
+  const hot = (el, mks, light = () => {}) => {
+    const list = mks.filter(Boolean); if (!list.length) return;
+    const on = () => { lightM(list); light(true); }, off = () => { lightM(null); light(false); };
+    el.classList.add('st-hot');
+    el.addEventListener('pointerenter', on); el.addEventListener('pointerleave', off); el.addEventListener('focus', on); el.addEventListener('blur', off);
+    el.addEventListener('click', () => { showMap(); const b = L.latLngBounds(list.map((m) => m.getLatLng())); if (list.length > 1) map.fitBounds(b, { padding: [40, 40], maxZoom: 15 }); else map.setView(b.getCenter(), Math.max(map.getZoom(), 15)); on(); });
+  };
+  $$('#ststart .st-dirs li[data-s]').forEach((el) => { const i = +el.dataset.s; hot(el, [sMk[i]], (y) => lightS(y && keysOf[i]?.length ? i : null)); });
+  $$('#ststart .st-dirs li[data-l]').forEach((el) => hot(el, [lMk[+el.dataset.l]]));
+  $$('#staccess [data-p]').forEach((el) => hot(el, pMk));
   // Forklaringen under kartet, bare med det som er på kartet
   const leg = [launches.some((x) => x.lat != null) && '<span><i class="st-lg st-lg-s"></i>Start</span>', pt.landings?.length && '<span><i class="st-lg st-lg-l"></i>Landing</span>',
     pt.parking?.length && '<span><i class="st-lg st-lg-p"></i>Parkering</span>', ...routes.map((r, i) => `<span><i class="st-lg st-lg-r st-lg-g${i}"></i>Gangrute${routes.length > 1 ? ' ' + (i + 1) : ''}</span>`),
@@ -754,10 +763,14 @@ async function siteAirspace(m, stale) {
 // Bildene på stedssiden (stedsbildene og webkameraene) åpnes store i ett felles vindu over siden, og man blar i bildene
 // i samme gruppe (data-gallery, ellers kortet de står i): sveip på mobil, piltastene eller knappene på PC, med «2 / 5».
 // Trykk på bildet eller utenfor, ✕ eller Esc lukker. Lenken til bildet virker som før om skriptet ikke kjører.
+// Bildene i flere størrelser (fra registeret, 400–2400 px): nettleseren henter den som passer plassen og skjermen
+const srcset = (l) => (Array.isArray(l) ? l.filter((x) => x && /^api\/sitetext\/img\/[A-Za-z0-9_-]+\.webp$/.test(x.src) && Number.isInteger(x.w)).map((x) => `${x.src} ${x.w}w`).join(', ') : '');
 const LB = { list: [], i: 0 };
 function lbShow(d) {
   const a = LB.list[LB.i]; if (!a) return;
   const img = d.querySelector('img');
+  // Fullskjerm: største utgave som passer skjermen når bildet har flere størrelser
+  if (a.dataset.set) { img.sizes = '96vw'; img.srcset = a.dataset.set; } else img.removeAttribute('srcset');
   img.src = a.getAttribute('href'); img.alt = a.querySelector('img')?.alt || '';
   d.querySelector('.st-lb-cap').textContent = a.dataset.cap || '';
   const many = LB.list.length > 1;

@@ -86,3 +86,35 @@ test('lenkene fra beskrivelsen i grupper, og «Meld fra om endring» på hvert s
   await expect(page.locator('#stjump [data-jump="stlinks"]')).toHaveText('Lenker');
   await expect(page.locator('#streport #streportgo')).toHaveText('Meld fra om endring');
 });
+
+test('bildene i flere størrelser: småbildene og fullskjerm henter størrelsen som passer', async ({ page }) => {
+  const set = (n) => [400, 800, 1600, 2400].map((w) => ({ src: `api/sitetext/img/b${n}-${w}-a.webp`, w }));
+  const photos = [1, 2, 3].map((n) => ({ src: `api/sitetext/img/b${n}-800-a.webp`, big: `api/sitetext/img/b${n}-1600-a.webp`, set: set(n), caption: 'Bilde ' + n, alt: 'Bilde ' + n }));
+  await page.route(/\/api\/sitetext\/img\//, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  await open(page, 'bildeheia', { ...thin, photos, photosTotal: 3 }, { stations: [], cameras: [] });
+  const first = page.locator('#stphotos .st-photos img').first();
+  await expect(first).toHaveAttribute('srcset', /b1-400-a\.webp 400w, .*b1-2400-a\.webp 2400w/);
+  await expect(first).toHaveAttribute('sizes', /100vw/);
+  await page.locator('#stphotos a.st-zoom').first().click();
+  await expect(page.locator('#st-lb img')).toHaveAttribute('srcset', /b1-2400-a\.webp 2400w/);
+  await expect(page.locator('#st-lb img')).toHaveAttribute('sizes', '96vw');
+});
+
+test('peker man på en landing eller parkeringen i lista, lyser merket opp på kartet', async ({ page }) => {
+  const text = { ...thin, landing: { text: ['Stor myr.'], glide: null }, access: { ...thin.access, facts: [{ label: 'Parkering', text: 'Ved veien.' }] },
+    points: { launches: [{ lat: 61.52, lon: 10.61, own: true, dirs: ['S'], cats: [], ok: true, q: 'p', text: null }], landings: [{ lat: 61.51, lon: 10.62, name: 'Myra', main: true }], parking: [{ lat: 61.505, lon: 10.625, name: 'P' }], route: [] } };
+  await open(page, 'merkeheia', text, { stations: [], cameras: [] });
+  const lit = () => page.evaluate(() => [...document.querySelectorAll('#stmap path')].filter((p) => p.getAttribute('stroke') === '#F28B3D').length);
+  const land = page.locator('#ststart li.st-hot[data-l="0"]');
+  await expect(land).toBeVisible();
+  expect(await lit()).toBe(0);
+  await land.hover();
+  expect(await lit()).toBe(1);
+  await page.mouse.move(5, 5);
+  expect(await lit()).toBe(0);
+  await page.locator('#staccess [data-p].st-hot').hover();
+  expect(await lit()).toBe(1);
+  await page.mouse.move(5, 5);
+  await page.locator('#ststart li.st-hot[data-s="0"]').hover();
+  expect(await lit()).toBe(1);
+});
