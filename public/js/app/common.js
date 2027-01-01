@@ -2,6 +2,7 @@
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
 import { $$, esc, fmtDate, hours, num, toast, view } from './base.js';
+import { appState } from './state.js';
 import { siteName, startLabel } from './sites.js';
 import { STATS_VIS } from './club.js';
 import { avatarHtml } from './settings.js';
@@ -137,4 +138,39 @@ const press = (btns, isOn, cls = 'on') => btns.forEach((b) => { const on = !!isO
 // Datoen i en turrad er en lenke til turen, så radene også virker med tastatur, skjermleser og «åpne i ny fane»
 const tripLink = (id, text) => `<a class="rowlink" href="#/tur/${id}">${text}</a>`;
 
-export { scopeSeg, pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
+// Lange lister (flere tusen turer) tegnes i sider: de første `at` radene står alt i tbody, og neste side legges til
+// når knappen «Vis N til» under tabellen kommer nær skjermen, eller når den trykkes. Radene som ikke er tegnet, finnes
+// ikke i siden, så en mobil med 5 000 turer har like lite å tegne og holde styr på som en med 100. Søk og utvalg
+// gjelder hele lista (de lages fra dataene, ikke fra radene). En ny tegning (appState.drawing++) stopper den forrige.
+// onMore(n) får antallet rader som står i tabellen etter hver side, så siden kan tegne like mange når du kommer tilbake.
+const LIST_PAGE = 100;
+function growRows(tbody, list, at, row, { page = LIST_PAGE, onMore = null } = {}) {
+  const mark = ++appState.drawing;
+  if (!tbody || at >= list.length) return;
+  const after = tbody.closest('table');
+  const foot = document.createElement('p'), btn = document.createElement('button'), info = document.createElement('span');
+  foot.className = 'pad2 listmore'; btn.type = 'button'; btn.className = 'btn sm'; info.className = 'muted small';
+  foot.append(btn, ' ', info);
+  (after.closest('.hscroll') || after).after(foot);
+  const label = () => { btn.textContent = `Vis ${num(Math.min(page, list.length - at))} til`; info.textContent = `${num(at)} av ${num(list.length)}`; };
+  // Nær skjermen: 1,5 skjermhøyder før knappen synes, så radene er der før du ruller fram til dem
+  const io = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) more(); }, { rootMargin: '0px 0px 150% 0px' }) : null;
+  function more() {
+    if (mark !== appState.drawing || !tbody.isConnected) { io?.disconnect(); return; }
+    const box = document.createElement('div');
+    box.innerHTML = `<table><tbody>${list.slice(at, at + page).map(row).join('')}</tbody></table>`;
+    tbody.append(...$$('tbody > tr', box));
+    at = Math.min(list.length, at + page);
+    if (onMore) onMore(at);
+    if (at >= list.length) { io?.disconnect(); foot.remove(); return; }
+    label();
+    // Står knappen fortsatt nær skjermen (høy skjerm, korte rader), kommer neste side når den observeres på nytt
+    if (io) { io.unobserve(foot); io.observe(foot); }
+  }
+  btn.onclick = more;
+  label();
+  if (io) io.observe(foot);
+}
+
+export { LIST_PAGE, growRows, scopeSeg, pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
