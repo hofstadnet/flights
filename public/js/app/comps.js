@@ -10,6 +10,7 @@ import { isMine, myFlights, pageTabs, press } from './common.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
 import { flCountry, flStartUrl } from './source.js';
+import { go as openHref } from './preview.js';
 
 // ---------- Konkurranser ----------
 // Kommende konkurranser i hele verden fra kildene i oppsettet, hentet av Workeren hver 6. time (src/competitions.js)
@@ -311,7 +312,7 @@ async function pageSites() {
   const canvas = L.canvas({ padding: 0.3 });
   thList.sort((a, b) => a.avg - b.avg).forEach((t) => {
     const m = thermalMarker(t, ` · ${fmtDate(t.f.date)}${isMine(t.f) ? '' : ' · ' + esc(t.f.pilot?.name || '')}`); m.options.renderer = canvas;
-    m.on('click', () => { location.hash = '#/tur/' + t.f.id; }); m.addTo(thermalsLayer);
+    m.on('click', (e) => openHref('#/tur/' + t.f.id, e)); m.addTo(thermalsLayer);
   });
   const tlegend = climbLegend(`Termikk fra ${num(new Set(thList.map((t) => t.f.id)).size)} turer`);
   standardLayers(map, { overlays: { [`Termikk (${num(thList.length)})`]: thermalsLayer, Flysteder: layer } });

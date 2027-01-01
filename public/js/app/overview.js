@@ -279,9 +279,6 @@ function flightTable(list, together, sort) {
     ${list.map(flightRow(together, sort)).join('')}
     </tbody></table>`;
 }
-view.addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-href]');
-  if (tr && !e.target.closest('a,button,input,select')) location.hash = tr.dataset.href;
-});
+// Klikk på rader med data-href, også i ny fane med Ctrl/⌘ eller midtklikk: js/app/preview.js
 
 export { whereFiles, takeShared, installHint, bindInstall, pageOverview, realFlight, rememberAirMany, airTogether, togetherCell, mHide, flightRow, flightTable };

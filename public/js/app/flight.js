@@ -1110,4 +1110,4 @@ function bindCommon(f, tr) {
   if (eb && lb) eb.onclick = () => { if (top) top.open = true; lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };
 }
 
-export { compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, kmh, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };
+export { extFlight, compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, kmh, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };

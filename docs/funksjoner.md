@@ -480,12 +480,14 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`), kartet og hva som er brukt (filtre og sortering)
   kommer fra oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers
   står det «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet,
-  så flytid ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
+  så flytid ikke kan godtas som distanse. Tall med enhet i filtrene og merknadene («innen 1 km») godtas også. Teksten
+  er merket som skrevet av KI.
 - Sortering på sporets lengde bruker lengden (`trackKm`), og tabellen viser da «Spor km» ved siden av «XC km».
 - «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt.
 - Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
   (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
   høyst 150 km unna. Adresser, bygninger og veier er ikke med.
+  Står stedet som startsted i registeret, brukes det. Startsteder for paramotor (PPG) er bare med når det spørres om det.
 - Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
   mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
   av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
@@ -1032,6 +1034,13 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 - **Brødsmuler** over overskriften har › mellom leddene.
 - **Vind** står i m/s overalt (også vinden anslått fra sirklene og modellvinden time for time), fart over bakken i km/t.
 - Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
+- **Ny fane og forhåndsvisning** (`js/app/preview.js`): rader i tabellene som åpner noe (`tr[data-href]`), åpner i ny
+  fane med Ctrl/⌘-klikk, Shift-klikk og midtklikk, og i samme fane med vanlig klikk. Det samme gjelder turene på kartene
+  (Kart, Debrief, Spør om turene, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
+  langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i litt under et halvt sekund: kartet
+  med sporet (start grønn, landing rød), høydeprofilen, flytid, distanse, maks høyde og termikker, og knappene «Åpne» og
+  «Ny fane». Sporet hentes først når kortet vises, forenkles til rundt 400 punkter og huskes for de 40 siste turene i
+  side-økten. Kortet lukkes med Esc, når musa går bort, ved rulling og ved ny side. Det vises ikke på berøringsskjerm.
 
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur
@@ -1791,6 +1800,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
+| `preview.js` | Rader og kart som åpner i ny fane med Ctrl/⌘-klikk og midtklikk (`go`), og kortet med forhåndsvisning av en tur. |
 
 Lange lister tegnes i sider på 100 rader (`growRows` i `common.js`): Turer (Mine) og Turer med Klubb og Alle. Neste
 side legges til når knappen «Vis 100 til» under tabellen kommer nær skjermen, eller når den trykkes, og den viser hvor
