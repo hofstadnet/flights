@@ -5,8 +5,8 @@
 // modellnavn), blir teksten stående som ukjent. Eieren av siden kan rette koblingen for en tekst (overrides).
 import { REGISTER, CHECKED } from './wingdata.js';
 
-export const CLASSES = { A: 'EN-A', B: 'EN-B', C: 'EN-C', D: 'EN-D', CCC: 'CCC', T: 'Tandem', S: 'Speed', M: 'Mini', X: 'Akro', P: 'Paramotor', '?': '' };
-const KIND = { T: 'TANDEM', S: 'SPG', P: 'PPG' };
+export const CLASSES = { A: 'EN-A', B: 'EN-B', C: 'EN-C', D: 'EN-D', CCC: 'CCC', T: 'Tandem', S: 'Speed', M: 'Mini', X: 'Akro', P: 'Paramotor', H: 'Hangglider', '?': '' };
+const KIND = { T: 'TANDEM', S: 'SPG', P: 'PPG', H: 'HG' };
 
 // Ord etter modellnavnet som gjør det til en annen modell (Zeolite GT er ikke Zeolite). Finnes ikke den lengre modellen
 // i registeret, er teksten ukjent.

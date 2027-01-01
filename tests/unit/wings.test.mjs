@@ -15,7 +15,7 @@ test('registeret har unike id-er, kjente klasser og ingen tomme navn', () => {
   assert.equal(new Set(models.map((m) => m.id)).size, models.length);
   for (const m of models) {
     assert.ok(m.brand && m.model, m.id);
-    assert.ok(['', 'A', 'B', 'C', 'D', 'CCC', 'T', 'S', 'M', 'X', 'P'].includes(m.cls), `${m.id}: ${m.cls}`);
+    assert.ok(['', 'A', 'B', 'C', 'D', 'CCC', 'T', 'S', 'M', 'X', 'P', 'H'].includes(m.cls), `${m.id}: ${m.cls}`);
   }
   assert.equal(new Set(brands.map((b) => b.name)).size, brands.length, 'samme produsent to ganger');
   // Kontrollerte klasser finnes i registeret og er en EN-klasse eller tandem
@@ -234,4 +234,12 @@ test('anslaget av trimfart og speed: toppen i fordelingen, og glid langt over de
   assert.deepEqual([a.flights, a.glides], [12, 80]);
   assert.equal(airSpeedSummary({}).trim, null);
   assert.equal(airSpeedSummary({ x: 5, '-4': 3 }).sec, 0);
+});
+
+test('hangglidere står som hangglider, og Icaro 2000 blandes ikke med Icaro', () => {
+  for (const [t, id] of [['moyes litespeed rx 3,5', 'moyes.litespeed-rx'], ['wills wing u2', 'wills-wing.u2'], ['icaro 2000 laminar', 'icaro-2000.laminar'], ['icaro nikita 4', 'icaro.nikita-4']]) {
+    assert.equal(matchGlider(t).id, id, t);
+  }
+  const { models } = parseRegister();
+  assert.equal(models.find((m) => m.id === 'moyes.litesport').kind, 'HG');
 });

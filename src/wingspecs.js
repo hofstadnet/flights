@@ -2506,6 +2506,15 @@ export const SPECS = {
       L: { w: [110, 140], kg: 7, ar: 6 },
     },
   },
+  "paramania.gtx": {
+    url: "https://flyparamania.com/index.php?option=com_content&view=article&id=210&Itemid=100026&lang=en",
+    read: "2027-01-01",
+    cells: 54,
+    sizes: {
+      "22": { w: [80, 160] },
+      "24": { w: [90, 170] },
+    },
+  },
   "ozone.buzz-z7": {
     url: "https://flyozone.com/paragliders/products/gliders/buzz-z7",
     read: "2026-12-29",
