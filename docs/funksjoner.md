@@ -831,25 +831,36 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Nøkkeltallene står side om side: flytid, XC, høyest, over start, lengst fra start, beste stig over 60 s og vind (den du
   logget, og værmodellen ved avgang med skybase, samme oppslag som på tursiden). Det beste i hver kolonne er uthevet.
   Er det samme vinge på alle, står den over tabellen i stedet for i en kolonne.
-- Åpnes fra «Sammenlign» på tursiden (turen og de to likeste på samme vei, ellers de to nyeste herfra), kortet
-  «Samme vei» på tursiden, og «Sammenlign mine» under Alle turer herfra på flystedet (de tre nyeste). «Velg turer»
+- Åpnes fra «Sammenlign» på tursiden (turen og de to likeste på samme vei; uten noen på samme vei de nyeste herfra),
+  kortet «Samme vei» på tursiden, og «Sammenlign mine» under Alle turer herfra på flystedet (de tre nyeste). «Velg turer»
   bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
+- Navnet på hver tur står i kartet, grafen og tabellen: «Meg · dato» på dine egne, ellers piloten. Klokka står bare
+  én gang, i navnet når flere turer er samme dag, ellers ved siden av.
 - **Samme vei.** Kortet «Samme vei» på tursiden (alle turer med spor, også klubbturer) og «Velg turer» viser turene som
   fløy samme vei som turen: dine egne, de andre har delt med deg, og klubbturene for den som ser dem (eieren, og
-  `clubflights` fra Konto, `src/extview.js`). Ett trykk sammenligner med én av dem, eller med de tre likeste. Ruta er
-  linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på turen), jevnet
-  ut til 24 punkter. Reglene står i `public/js/routes.js`, samme kode i nettleseren og på serveren:
-  - *Samme rute:* Fréchet-avstanden er innen en firedel av hvor langt turen gikk fra start (minst 1,5 km), og den ene
-    er ikke under halvparten så lang. Står alltid først.
-  - *Samme vei:* begge går minst 3 km fra start, og den ene følger den andre i samme retning innen en korridor på
-    halvparten av den korteste (minst 2 km) i minst 3 km og en femdel av ruta. Den kan ha landet tidligere, fløyet
-    lenger eller startet lenger ute (høyst 60 % ut langs ruta). Turen motsatt vei er ikke med.
+  `clubflights` fra Konto, `src/extview.js`). Ett trykk sammenligner med én av dem, eller med de tre likeste. Reglene
+  står i `public/js/routes.js`, samme kode i nettleseren og på serveren. Det går i to steg:
+  - *Grovt utvalg* fra analysen som alt er lagret på turen: linjen fra avgang gjennom termikkene til landing (`to`, `th`
+    og `ld`), jevnet ut til 24 punkter (`similar`). Samme rute er Fréchet-avstanden innen en firedel av hvor langt turen
+    gikk (minst 1,5 km). Samme vei er en korridor på halvparten av den korteste (minst 2 km) i minst 3 km. Utvalget
+    er raust med vilje: en tur uten termikk er bare en rett linje fra start til landing, så en tur langs en annen rygg
+    et par km unna ser lik ut her.
+  - *Kontroll mot sporene* (`check`): de likeste fra utvalget (12 av dine og delte, 30 klubbturer) sammenlignes med de
+    ekte sporene. Sporet kuttes til avgang og landing fra analysen (`trim`, tar bort bilturen), og sirklingen i området
+    rundt start og landing (15 % av hvor langt turen gikk, 0,8 til 2 km) tas bort (`course`). Resten må ligge innen en
+    korridor på en tidel av hvor langt turen gikk (0,7 til 1,5 km) på minst 85 % av strekningen, i samme retning.
+    Begge veier innenfor er samme rute. Bare den andre innenfor turen er «landet tidligere» (minst 30 % av ruta og
+    3 km), bare turen innenfor den andre er «fløy lenger». Lokale turer (under 3 km fra start) er like når begge holdt
+    seg i området og start og landing er innen korridoren. Avviket som vises, er snittet langs strekningen.
+  - Bare turene som besto kontrollen, vises. Finnes ingen, står det, med regelen, i stedet for turer som ikke passer.
   - Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden (samme dag, avgang innen 300 m og
     klokka innen et kvarter) vises én gang.
-- Klubbturene på samme vei: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen korridoren langs de
-  første 60 % av ruta i flystedsdatabasen (høyst 20, de nærmeste avgangen først), leser høyst 3 000 av de nyeste turene
-  derfra med indeksen på startsted (bare turer som gikk minst 3 km fra start, eller for en lokal tur, landet innen
-  grensen), og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
+- Klubbturene på samme vei: `GET /api/ext/track-stats/route?r=<rute>&c=<strekning>&e=<meter>` finner startstedene
+  innen korridoren langs de første 60 % av ruta i flystedsdatabasen (høyst 20, de nærmeste avgangen først), leser høyst
+  3 000 av de nyeste turene derfra med indeksen på startsted (bare turer som gikk minst 3 km fra start, eller for en
+  lokal tur, landet innen grensen), tar det grove utvalget, henter sporene til de 30 likeste fra R2 og gir de som
+  fulgte strekningen i `c` (sporet til turen, 64 punkter fra `Routes.prep`, med lengst fra start i `e`). Uten `c` gis
+  det grove utvalget. Ruta og strekningen kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
 - Kart, 3D og graf er dagsvisningen (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
 
 ## 3D

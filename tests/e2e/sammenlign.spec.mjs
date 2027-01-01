@@ -31,8 +31,18 @@ test('fra turen åpnes sammenligningen med turen og de andre herfra, og tiden re
   const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.date === '2025-06-10').id);
   await page.evaluate((i) => { location.hash = '#/tur/' + i; }, id);
   await page.locator('#cmpbtn').click();
-  await expect(page.locator('.cmptbl tbody tr')).toHaveCount(3, { timeout: 60_000 });
+  // Bare turen som fulgte sporet (3. juni, kortere samme vei) kommer med, ikke den nyeste herfra som gikk en annen vei
+  await expect(page.locator('.cmptbl tbody tr')).toHaveCount(2, { timeout: 60_000 });
   expect(decodeURIComponent(await page.evaluate(() => location.hash))).toContain('t=' + id + ',');
+  await expect(page.locator('.cmptbl')).toContainText('3. juni');
+  await expect(page.locator('.cmptbl')).not.toContainText('17. juni');
+  // Din tur er merket «Meg» i tabellen, og klokka står bare én gang
+  await expect(page.locator('.cmptbl tbody tr').first()).toContainText('Meg · 10. juni');
+  expect(await page.locator('.cmptbl tbody tr').first().innerText()).not.toMatch(/kl\. .*kl\. /);
+  // Alle tre valgt for hånd
+  const ids = await page.evaluate(async () => (await Store.allFlights()).sort((a, b) => (a.date < b.date ? 1 : -1)).map((f) => f.id));
+  await page.evaluate((t) => { location.hash = '#/sammenlign?t=' + t.join(',') + '&sted='; }, [id, ...ids.filter((x) => x !== id)]);
+  await expect(page.locator('.cmptbl tbody tr')).toHaveCount(3, { timeout: 60_000 });
   // Turen fra 10. juni er lengst, og flytiden dens er uthevet som best
   await expect(page.locator('.cmptbl tbody tr', { hasText: '10. juni' }).locator('.cmp-best').first()).toBeVisible();
   await expect(page.locator('#live')).toContainText('etter avgang');

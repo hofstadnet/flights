@@ -25,15 +25,20 @@ test.beforeAll(async ({ browser }) => {
   await page.setInputFiles('#files', [file(3, nordøst, [0, 0], 61), file(10, nordøst, [-1500, 0], 62), file(17, sørvest, [0, 0], 63), file(20, nordøst, [0, 0], 65, 20)]);
   await page.locator('#saveAll').click();
   await page.waitForFunction(() => location.hash === '#/turer');
-  // En klubbpilot på samme rute fra et oppdiktet startsted 2 km unna, med analysert spor
-  const ext = kml(track({ minutes: 40, legs: nordøst, offset: [0, -2000], seed: 64, t0: Date.UTC(2025, 5, 24, 12) }));
-  await page.evaluate(async ({ k, s }) => {
-    await Store.flSites.save([{ startId: '795001', countryId: '160', name: 'Ruteprøve', lat: s.lat, lon: s.lon - 2000 / (111320 * Math.cos((s.lat * Math.PI) / 180)) }]);
-    await Store.ext.import([{ extId: '7501', name: 'Test Rutepilot', flClub: 9905 }],
-      [{ tripId: '8501', pilotExtId: '7501', date: '2025-06-24', time: '12:00', durationSec: 2400, starts: 1, glider: 'Testvinge 3', cls: 'PG', takeoff: 'Ruteprøve', startId: '795001', hasTrack: true }]);
+  // En klubbpilot på samme rute fra et oppdiktet startsted 1 km unna, og en som fløy samme retning langs en rygg 3 km lenger
+  // nordvest (linjen fra analysen ligner, sporet gjør det ikke), begge med analysert spor
+  const ext = kml(track({ minutes: 40, legs: nordøst, offset: [-300, -1000], seed: 64, t0: Date.UTC(2025, 5, 24, 12) }));
+  const side = kml(track({ minutes: 40, legs: nordøst, offset: [2100, -2100], seed: 66, t0: Date.UTC(2025, 5, 25, 12) }));
+  await page.evaluate(async ({ k, k2, s }) => {
+    const m = (lat, n, e) => ({ lat: lat.lat + n / 111320, lon: lat.lon + e / (111320 * Math.cos((lat.lat * Math.PI) / 180)) });
+    await Store.flSites.save([{ startId: '795001', countryId: '160', name: 'Ruteprøve', ...m(s, -300, -1000) }, { startId: '795002', countryId: '160', name: 'Sideprøve', ...m(s, 2100, -2100) }]);
+    await Store.ext.import([{ extId: '7501', name: 'Test Rutepilot', flClub: 9905 }, { extId: '7502', name: 'Test Sidepilot', flClub: 9905 }],
+      [{ tripId: '8501', pilotExtId: '7501', date: '2025-06-24', time: '12:00', durationSec: 2400, starts: 1, glider: 'Testvinge 3', cls: 'PG', takeoff: 'Ruteprøve', startId: '795001', hasTrack: true },
+        { tripId: '8502', pilotExtId: '7502', date: '2025-06-25', time: '12:00', durationSec: 2400, starts: 1, glider: 'Testvinge 3', cls: 'PG', takeoff: 'Sideprøve', startId: '795002', hasTrack: true }]);
     await Store.ext.putTrack('8501', k);
-    await Store.ext.putStats(ExtStats.V, [{ id: '8501', s: ExtStats.summary(Analysis.analyze(Parsers.parse('8501.kml', k))) }]);
-  }, { k: ext, s: START });
+    await Store.ext.putTrack('8502', k2);
+    await Store.ext.putStats(ExtStats.V, [{ id: '8501', s: ExtStats.summary(Analysis.analyze(Parsers.parse('8501.kml', k))) }, { id: '8502', s: ExtStats.summary(Analysis.analyze(Parsers.parse('8502.kml', k2))) }]);
+  }, { k: ext, k2: side, s: START });
 });
 test.beforeEach(() => { problems = []; });
 test.afterEach(() => expect(problems, 'feil i konsollen').toEqual([]));
@@ -50,6 +55,10 @@ test('samme rute viser dine turer og klubbpiloten som fløy samme vei, ikke ture
   await expect(route).toContainText('Test Rutepilot');
   await expect(route).toContainText('10. juni');
   await expect(route).not.toContainText('17. juni');
+  await expect(route).not.toContainText('Test Sidepilot');
+  // Sidepiloten er med i det grove utvalget fra linjene i analysen, og faller ut først når sporene sammenlignes
+  const rough = await page.evaluate(async (i) => (await Store.ext.routeFlights(Routes.encode(Routes.base(Routes.line((await Store.allFlights()).find((f) => f.id === i).stats)).pts))).flights.map((x) => x.trip), id);
+  expect(rough).toContain('8502');
   await expect(route).toContainText('avvik');
   await expect(route.locator('label', { hasText: '20. juni' })).toContainText('landet tidligere');
 });
@@ -75,6 +84,8 @@ test('tursiden foreslår turene som fløy samme vei, og ett trykk sammenligner m
   await expect(card).toContainText('10. juni');
   await expect(card).toContainText('landet tidligere');
   await expect(card).not.toContainText('17. juni');
+  await expect(card).not.toContainText('Test Sidepilot');
+  await expect(card.locator('.simtbl tr', { hasText: '10. juni' })).toContainText('Meg · ');
   await card.locator('#simtop').click();
   await expect(page.locator('.cmptbl tbody tr')).toHaveCount(4, { timeout: 60_000 });
   const hash = decodeURIComponent(await page.evaluate(() => location.hash));
