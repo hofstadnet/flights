@@ -40,7 +40,7 @@ export const PROFILES = {
   Icaro: { country: 'Tyskland', site: 'https://icaro-paragliders.com/en/', logo: 'icaro', bg: 'dark' },
   Axis: { country: 'Tsjekkia', site: 'https://axispara.cz/' },
   'Triple Seven': { country: 'Slovenia', site: 'https://777gliders.com/', logo: 'triple-seven', bg: 'dark' },
-  Dudek: { country: 'Polen', site: 'https://dudek.eu/' },
+  Dudek: { country: 'Polen', site: 'https://dudek.eu/', logo: 'dudek', bg: 'light' },
   Aircross: {},
   'Little Cloud': { country: 'Frankrike', site: 'https://littlecloud.fr/', logo: 'little-cloud', bg: 'dark' },
   Flow: { country: 'Australia', site: 'https://www.flowparagliders.com.au/', logo: 'flow', bg: 'dark' },
@@ -54,7 +54,7 @@ export const PROFILES = {
   Skyman: { country: 'Tyskland', site: 'https://www.skyman.aero/', logo: 'skyman', bg: 'dark' },
   Flare: {},
   Davinci: { country: 'Sør-Korea' },
-  Paramania: { country: 'Storbritannia' },
+  Paramania: { country: 'Storbritannia', site: 'https://flyparamania.com/', logo: 'paramania', bg: 'light' },
   'Air G': { country: 'Østerrike' },
   'Flight Design': { country: 'Tyskland' },
 };
