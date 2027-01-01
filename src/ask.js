@@ -36,7 +36,7 @@ export const DEFAULT_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
 export const PRICES = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-6': [2, 10], 'claude-opus-5-6': [4, 20] };
 export const MAX_Q = 300, MAX_TEXT = 500, MAX_ROUNDS = 5, MAX_TOOLS = 4, MODEL_ROWS = 25, SHOW_ROWS = 50, MAP_MAX = 60;
 // Innom: sporet har vært innen så mange km fra stedet. Høyst så mange spor leses per spørsmål.
-export const VIA_KM = 1, VIA_MAX_TRACKS = 80, NEAR_KM = 1.5;
+export const VIA_KM = 1, VIA_MAX_TRACKS = 80, NEAR_KM = 1.5, SAME_KM = 0.5;
 // Ruter: grensen for «innom» langs linjen gjennom termikkene (grovere enn sporet), hvor mye nærmere målet en tur må ha
 // kommet for å regnes som «mot» målet, høyst så mange klubbanalyser per spørsmål, og høyst så mange linjer på kartet.
 export const LINE_KM = 1.5, TOWARD_SHARE = 0.7, ROUTE_MAX = 5000, LINES_MAX = 60, CLUB_MAX = 20000;
@@ -127,7 +127,12 @@ const SORTS = {
   altitude: ['høyeste høyde (moh)', 'alt'], above_takeoff: ['høyde over start (m)', 'above'], climb: ['beste stig (m/s)', 'climb'], date: ['dato', 'date'],
   goal: ['nærmest målet', 'goalKm'],
 };
+// Verdier over dette er feil i dataene (f.eks. 4800 km eller 79 m/s) og holdes utenfor sorteringen
+export const MAX_PLAUSIBLE = { km: 650, trackKm: 1500, sec: 16 * 3600, alt: 9000, above: 6000, climb: 20 };
 const clean = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+// Uten doble bokstaver, så «solifjellet» og «Sollifjellet» er like
+const squash = (t) => norm(t).replace(/([a-z])\1+/g, '$1');
+const likeName = (name, q) => { const n = norm(name), sq = squash(q); return n.includes(q) || squash(name).includes(sq) || (q.length >= 4 && n.startsWith(q.slice(0, 4))); };
 export const norm = (t) => String(t || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'a').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const r1 = (v) => (Number.isFinite(+v) && +v > 0 ? Math.round(+v * 10) / 10 : null);
 const isDate = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
@@ -251,6 +256,8 @@ Regler:
 - Startsteder med «PPG» i navnet er for paramotor. Ta dem bare med når spørsmålet gjelder paramotor.
 - Ruter og spørsmål om andre piloter, klubben eller «alle turer» gjelder scope alle.
 - Finn steder med find_place før du filtrerer på dem. Står det flere som passer, ta med alle id-ene i takeoff.
+- flight_stats har total (antall grupper og summen over alle). Bruk den for «hvor mange startsteder» og «til sammen», og regn ikke selv.
+- Står det implausible i oppslaget, er noen verdier feil i dataene og holdt utenfor. Si det kort.
 - Turer uten spor teller i antall og flytid, men har ingen distanse, høyde eller spor. Si det når det betyr noe for svaret.
 - scope mine er standard («mine turer», «jeg»). Bruk alle når spørsmålet gjelder andre, klubben, «alle» eller en rute uten «jeg».
 - Står det «Tidligere i samtalen», er spørsmålet en oppfølging: bruk det som sammenheng, men slå opp på nytt.
@@ -373,9 +380,14 @@ export class AskData {
   async startIdsNear(p) {
     if (!p || !Number.isFinite(p.lat)) return [];
     const d = NEAR_KM / 111, e = d / Math.cos((p.lat * Math.PI) / 180);
-    const { results } = await this.env.DB.prepare('SELECT DISTINCT start_id FROM fl_sites WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 LIMIT 50')
+    const { results } = await this.env.DB.prepare('SELECT DISTINCT start_id, name, lat, lon FROM fl_sites WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 LIMIT 50')
       .bind(p.lat - d, p.lat + d, p.lon - e, p.lon + e).all().catch(() => ({ results: [] }));
-    return results.map((r) => String(r.start_id));
+    // Startsteder for paramotor i nærheten er andre steder, med mindre det spørres om et slikt sted. Ellers det nærmeste
+    // startstedet og de som ligger innen SAME_KM av stedet, ikke nabofjellet
+    const ppg = (n) => /\bPPG\b/i.test(n || '');
+    const near = results.filter((r) => ppg(p.name) || !ppg(r.name)).map((r) => ({ id: String(r.start_id), km: kmBetween(p, r) }))
+      .filter((r) => r.km <= NEAR_KM).sort((x, y) => x.km - y.km);
+    return near.filter((r) => r.km <= Math.max(SAME_KM, near[0]?.km ?? 0)).map((r) => r.id);
   }
 }
 
@@ -386,9 +398,9 @@ async function findPlace(data, a) {
   const q = norm(clean(a.q, 60));
   const counts = new Map();
   for (const f of data.flights) { if (f.siteId) counts.set(f.siteId, (counts.get(f.siteId) || 0) + 1); if (f.landingSite) counts.set(f.landingSite, (counts.get(f.landingSite) || 0) + 0.001); }
-  const own = [...data.sites.values()].filter((s) => s.siteName && (!q || norm(s.siteName).includes(q) || norm(s.site).includes(q) || (q.length >= 4 && norm(s.siteName).startsWith(q.slice(0, 4)))))
+  const own = [...data.sites.values()].filter((s) => s.siteName && (!q || likeName(s.siteName, q) || norm(s.site).includes(q)))
     .map((s) => ({ id: s.site, name: clean(s.siteName), kind: s.kind === 'landing' ? 'landing' : 'start', flights: Math.floor(counts.get(s.site) || 0) }))
-    .concat([...data.logged.values()].filter((s) => s.name && (!q || norm(s.name).includes(q) || norm(s.id).includes(q) || (q.length >= 4 && norm(s.name).startsWith(q.slice(0, 4)))))
+    .concat([...data.logged.values()].filter((s) => s.name && (!q || likeName(s.name, q) || norm(s.id).includes(q)))
       .map((s) => ({ id: s.id, name: clean(s.name), kind: 'start', flights: s.n })))
     .sort((x, y) => y.flights - x.flights).slice(0, 15);
   let reg = [];
@@ -440,10 +452,17 @@ async function filtered(data, a) {
   if (f.from) { list = list.filter((x) => x.date >= f.from); used.push('fra ' + f.from); }
   if (f.to) { list = list.filter((x) => x.date <= f.to); used.push('til ' + f.to); }
   if (ps) {
-    // Egne turer: samme sted, avgangen nær stedet, eller (uten spor) et eget startsted som ligger nær stedet
+    // Egne turer med startsted: samme sted, eller det egne startstedet som ligger nærmest et sted i registeret (og andre
+    // egne steder innen SAME_KM av det). Et nabofjell 1,3 km unna telles da ikke med. Turer uten startsted: avgangen nær stedet.
+    const own = [...data.sites.keys(), ...data.logged.keys()].map((id) => ({ id, at: data.siteAt(id) })).filter((x) => x.at);
+    for (const p of ps) {
+      if (!Number.isFinite(p.lat) || ids.has(p.id) && !p.startId) continue;
+      const d = own.map((x) => ({ id: x.id, km: kmBetween(x.at, p) })).filter((x) => x.km <= NEAR_KM).sort((x, y) => x.km - y.km);
+      for (const x of d) if (x.km <= Math.max(SAME_KM, d[0].km)) ids.add(x.id);
+    }
     const near = (pos) => pos && ps.some((p) => Number.isFinite(p.lat) && kmBetween(pos, p) <= NEAR_KM);
     list = list.filter((x) => (x.siteId && ids.has(x.siteId)) || (x.startId && starts.has(x.startId))
-      || (x.src !== 'club' && (near(x.to) || (!x.to && x.siteId && near(data.siteAt(x.siteId))))));
+      || (x.src !== 'club' && !x.siteId && near(x.to)));
     used.push('fra ' + ps.map((p) => p.name).join(' / '));
   }
   if (a.landing) {
@@ -547,13 +566,20 @@ async function findFlights(data, a) {
   const r = await filtered(data, a);
   if (r.error) return { error: r.error };
   const [label, key] = SORTS[a.sort] || SORTS.distance, asc = a.order === 'asc';
-  let list = r.list, dropped = 0;
+  let list = r.list, dropped = 0, implausible = 0;
   if (key === 'goalKm') {
     if (!r.route?.goal) return { error: 'sort goal krever toward' };
     // Nådd fram først, så de som kom nærmest, nyeste først ved likt
     list.sort((x, y) => (x.goalKm - y.goalKm) || y.date.localeCompare(x.date));
   } else {
-    if (key !== 'date') { const before = list.length; list = list.filter((x) => x[key] != null && x[key] > 0); dropped = before - list.length; }
+    if (key !== 'date') {
+      const before = list.length, cap = MAX_PLAUSIBLE[key] ?? Infinity;
+      list = list.filter((x) => x[key] != null && x[key] > 0);
+      dropped = before - list.length;
+      const n = list.length;
+      list = list.filter((x) => x[key] <= cap);
+      implausible = n - list.length;
+    }
     list.sort((x, y) => (key === 'date' ? x.date.localeCompare(y.date) || x.start - y.start : x[key] - y[key]) * (asc ? 1 : -1));
   }
   const id = nextId(data), reached = r.route?.goal ? list.filter((x) => x.reached).length : undefined;
@@ -562,6 +588,7 @@ async function findFlights(data, a) {
   return {
     id, kind: 'flights', total: list.length, reached_goal: reached, sorted_by: label + (asc ? ' (stigende)' : ''), filters: r.used,
     without_value: dropped ? `${dropped} turer mangler ${label} (oftest turer uten spor) og er ikke med i sorteringen` : undefined,
+    implausible: implausible ? `${implausible} turer har urimelige verdier for ${label} (feil i dataene) og er holdt utenfor` : undefined,
     note: r.note || undefined, rows: list.slice(0, MODEL_ROWS).map((x) => rowOut(data, x)),
   };
 }
@@ -576,14 +603,18 @@ async function flightStats(data, a) {
     s.flights++; s.starts += x.starts; s.sec += x.sec; s.xc += x.km || 0; s.best = Math.max(s.best, x.km || 0); if (x.track) s.tracks++;
     g.set(k, s);
   }
-  const groups = [...g.values()].sort((x, y) => (a.group_by === 'year' || a.group_by === 'month' ? y.group.localeCompare(x.group) : y.flights - x.flights)).slice(0, 40)
+  const all = [...g.values()];
+  const groups = all.sort((x, y) => (a.group_by === 'year' || a.group_by === 'month' ? y.group.localeCompare(x.group) : y.flights - x.flights)).slice(0, 40)
     .map((s) => ({ group: s.group, flights: s.flights, starts: s.starts, hours: Math.round(s.sec / 360) / 10, xc_km_sum: Math.round(s.xc * 10) / 10, longest_xc_km: r1(s.best), with_track: s.tracks }));
   const id = nextId(data);
   // Siden viser navnene på pilotene, modellen ser bare meg, P1, P2 …
   const names = new Map([...data.pilots].map(([name, alias]) => [alias, name]));
   const shownGroups = a.group_by === 'pilot' ? groups.map((x) => ({ ...x, group: x.group === 'meg' ? 'Deg' : names.get(x.group) || x.group })) : groups;
   data.results.set(id, { kind: 'stats', groups: shownGroups, used: r.used, by: a.group_by });
-  return { id, kind: 'stats', filters: r.used, note: r.note || undefined, groups };
+  // Summen over alle gruppene og antall grupper, så «hvor mange startsteder» og «til sammen» står i oppslaget
+  const sum = all.reduce((t, x) => ({ flights: t.flights + x.flights, starts: t.starts + x.starts, sec: t.sec + x.sec }), { flights: 0, starts: 0, sec: 0 });
+  const total = a.group_by === 'none' ? undefined : { groups: all.length, flights: sum.flights, starts: sum.starts, hours: Math.round(sum.sec / 360) / 10 };
+  return { id, kind: 'stats', filters: r.used, note: r.note || undefined, total, groups_shown: groups.length, groups };
 }
 
 export async function runTool(data, name, a) {

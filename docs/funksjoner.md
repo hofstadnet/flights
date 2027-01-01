@@ -514,6 +514,11 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
   anslag i øre. Selve spørsmålene lagres og logges ikke.
 - Startsteder fra stedslista i appen som ikke står blant pilotens egne steder, finnes med navnet fra turene. Posisjonen
   anslås fra avgangen på turene med spor, så turene uten spor derfra også telles når det spørres om et sted i registeret.
+- Et sted i registeret gir det nærmeste egne startstedet (og egne steder innen 0,5 km av det), ikke nabofjellet 1,3 km
+  unna. Startsteder for paramotor i nærheten tas bare med når det spørres om et slikt sted. Skrivefeil med enkel i stedet
+  for dobbel bokstav («solifjellet») finner stedet.
+- Verdier som må være feil i dataene (over 650 km XC, 20 m/s stig, 9000 moh og lignende) holdes utenfor sorteringen, og
+  oppslaget sier hvor mange. Summene har også total: antall grupper og summen over alle.
 - Summene kan også deles per pilot («hvem har flest turer»). Modellen ser bare meg, P1, P2 …, og siden viser navnene.
 - Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
   Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som

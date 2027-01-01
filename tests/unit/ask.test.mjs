@@ -345,3 +345,29 @@ test('startsted fra stedslista i appen (ikke i egne steder): finnes med navnet, 
   const reg = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'none', takeoff: ['fl-950'] });
   assert.equal(reg.groups[0].flights, 2, 'også turen uten spor, via posisjonen fra turen med spor');
 });
+
+test('nabostartsted 1,3 km unna telles ikke med, skrivefeil med enkel bokstav finner stedet, og summen står i oppslaget', async () => {
+  const env = await setup();
+  const add = (f) => env.DB.raw.prepare('INSERT INTO flights VALUES (?,?,?,?,?)').run(f.id, 'u1', f.date, 'privat', JSON.stringify(f));
+  add(fl('h1', { siteId: 'lista-topp', launchName: 'Listetoppen', track: { f: 1 }, stats: { to: [62.0, 12.0], ld: [62.0, 12.01] } }));
+  add(fl('h2', { siteId: 'lista-topp', launchName: 'Listetoppen' }));
+  add(fl('h3', { siteId: 'lista-nabo', launchName: 'Nabosteinen', track: { f: 1 }, stats: { to: [61.988, 12.0], ld: [61.98, 12.0] } }));
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k7', '960', 'Oppdiktet Listetoppen', 62.0005, 12.0);
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k8', '961', 'Oppdiktet Listetoppen PPG', 62.004, 12.0);
+  const d = new AskData(env, me, { owner: true, names: async () => [] });
+  const reg = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'none', takeoff: ['fl-960'] });
+  assert.equal(reg.groups[0].flights, 2, 'bare Listetoppen, ikke Nabosteinen 1,3 km unna');
+  assert.deepEqual(await d.startIdsNear(await d.place('lista-topp')), ['960'], 'ikke PPG-stedet');
+  assert.deepEqual((await runTool(d, 'find_place', { q: 'Listetopen' })).own.map((x) => x.id), ['lista-topp']);
+  const by = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'takeoff' });
+  assert.equal(by.total.groups, by.groups.length); assert.equal(by.total.flights, 7);
+});
+
+test('urimelige verdier (feil i dataene) holdes utenfor sorteringen og nevnes', async () => {
+  const env = await setup();
+  env.DB.raw.prepare('INSERT INTO flights VALUES (?,?,?,?,?)').run('bad', 'u1', '2026-08-01', 'privat', JSON.stringify(fl('bad', { track: { f: 1 }, stats: { score: { km: 4800 }, maxClimb: 79 } })));
+  const d = new AskData(env, me, { owner: true, names: async () => [] });
+  const r = await runTool(d, 'find_flights', { scope: 'mine', sort: 'distance' });
+  assert.notEqual(r.rows[0].id, 'bad'); assert.match(r.implausible, /^1 turer har urimelige verdier/);
+  assert.ok(!(await runTool(d, 'find_flights', { scope: 'mine', sort: 'climb' })).rows.some((x) => x.id === 'bad'));
+});
