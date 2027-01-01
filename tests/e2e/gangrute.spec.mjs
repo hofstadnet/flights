@@ -28,7 +28,7 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await page.route(/\/api\/sitetext\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text, url: 'https://reg.example.invalid/rutetoppen/', fetchedAt: 1 }) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => {
     Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), extSites: { 870555: 'rutetoppen' } });
@@ -112,7 +112,7 @@ test('Flysteder kan filtreres på vindretning, kategori og nivå, med retningene
   } }) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => {
     Store.LS.set('sites', [...Store.LS.get('sites', []),

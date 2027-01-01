@@ -329,7 +329,7 @@ async function pageWing(id, tabs, stale) {
   const best = ps.reduce((b, p) => ((p.maxKm || 0) > (b ? b.maxKm || 0 : 0) ? p : b), null);
   const clubsOf = new Map(ps.filter((p) => p.club).map((p) => [p.club.id, p.club]));
   const mine = wings().filter((x) => x.model === id);
-  // Turene lenker til turen, og bare pilotnavnet til pilotsiden (Kristoffer 29.12.2026)
+  // Turene lenker til turen, og bare pilotnavnet til pilotsiden (eierens valg 29.12.2026)
   const tripAt = (d, trip) => (trip ? `<a href="#/tur/x-${esc(trip)}">${extDate(d)}</a>` : extDate(d));
   const kmLink = (p) => (p.longest ? `<a href="#/tur/x-${esc(p.longest)}">${num(p.maxKm, 0)} km</a>` : num(p.maxKm, 0) + ' km');
   const tripVal = (trip, txt) => (trip ? `<a href="#/tur/x-${esc(trip)}">${txt}</a>` : txt);

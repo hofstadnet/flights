@@ -23,7 +23,7 @@ const trip = (id, pilot, date, glider, sec, km) => ({ tripId: id, pilotExtId: pi
 
 test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   // To oppdiktede klubber, så pilotlista på vingen kan filtreres på klubb
   const catalogue = "<table><tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9974'>Prøveklubb Fire</a></td><td bgcolor='white'>1</td></tr>"
     + "<tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9975'>Prøveklubb Fem</a></td><td bgcolor='white'>1</td></tr></table>";
@@ -104,7 +104,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
 
 test('en egen vinge velges fra registeret, og vinger med kjent navn kobles av seg selv', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(async () => {
     await Store.saveWings([...Store.wings(), { id: 'w-prove1', name: 'Advance Iota 2', category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]);
     // To oppdiktede turer med vingen: første og siste tur står under Utstyr med lenke
@@ -130,7 +130,7 @@ test('en egen vinge velges fra registeret, og vinger med kjent navn kobles av se
 
 test('vingen kan åpnes der den står: turlista og vingene på pilotsiden og turen', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate((t) => Store.ext.import([{ extId: 97411, name: 'Prøvepilot Gamma' }], t), [
     trip(9741001, 97411, '2025-07-01', 'Ozone Zeolite 2 MS', 3600, 30), trip(9741002, 97411, '2025-07-02', 'Ukjent prøveduk', 600, 0)]);
   await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97411'; });
@@ -149,7 +149,7 @@ test('vingen kan åpnes der den står: turlista og vingene på pilotsiden og tur
 
 test('modellsiden viser vingen i 3D i pilotens farger, og fargevalgene kan byttes', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate((t) => Store.ext.import([{ extId: 97421, name: 'Prøvepilot Delta' }], t), [trip(9742001, 97421, '2025-08-01', 'Ozone Zeolite 2 ML', 3600, 30)]);
   await page.evaluate(() => Store.setWingColor('fl-97421', 'ozone.zeolite-2', 'HIK-H'));
   await page.evaluate(() => { location.hash = '#/klubbpiloter/fl-97421'; });
@@ -171,7 +171,7 @@ test('modellsiden viser vingen i 3D i pilotens farger, og fargevalgene kan bytte
 
 test('eieren ser nytt utstyr på markedet og kan skjule et funn', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   // Etter innloggingen, så Workeren har laget tabellene
   setKv('market:watch', { runs: { at: '2026-12-28T06:00:00.000Z', lists: '2026-12-21', makers: '2026-12-21' }, items: {
     'list:glider:oppdiktet alfa 3': { kind: 'glider', maker: 'Oppdiktet AS', model: 'Oppdiktet Alfa 3', via: 'list', test: 'TEST-1', date: '2026-12-10', state: 'new', first: '2026-12-28', seen: '2026-12-28' },
@@ -194,7 +194,7 @@ test('eieren ser nytt utstyr på markedet og kan skjule et funn', async ({ page 
 
 test('figuren i 3D kan velges for klubbpiloten og for seg selv', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate((t) => Store.ext.import([{ extId: 97431, name: 'Prøvepilot Echo' }], t), [trip(9743001, 97431, '2025-08-02', 'Ozone Zeolite 2 ML', 3600, 30)]);
   await page.evaluate(() => { location.hash = '#/vinger/ozone.zeolite-2'; });
   const sel = page.locator('#wpilots [data-f3="fl-97431"] select');
@@ -217,7 +217,7 @@ test('figuren i 3D kan velges for klubbpiloten og for seg selv', async ({ page }
 
 test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle, én klubb og mine vinger', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   const catalogue = "<table><tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9976'>Prøveklubb Seks</a></td><td bgcolor='white'>1</td></tr>"
     + "<tr><td bgcolor='white'><a href='https://kilde.example.invalid/side?l=1&country_id=160&a=26&club_id=9977'>Prøveklubb Sju</a></td><td bgcolor='white'>1</td></tr></table>";
   await page.evaluate((html) => Store.ext.page({ kind: 'clubs', countryId: '160', html }), catalogue);
@@ -275,7 +275,7 @@ test('rekordene per vinge: høyest og raskest fra sporene, og bytte mellom alle,
 
 test('vingene sorteres på produsent, modell og klasse, med statistikk per produsent og land, og første og siste tur lenker til turen', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   const t = (id, pilot, date, glider, countryId) => ({ ...trip(id, pilot, date, glider, 3600, 20), countryId });
   await page.evaluate((trips) => Store.ext.import([{ extId: 97701, name: 'Prøvepilot Iota' }, { extId: 97702, name: 'Prøvepilot Kappa' }], trips), [
     t(9770001, 97701, '2024-03-01', 'Nova Mentor 7', '160'), t(9770002, 97701, '2025-04-01', 'Nova Mentor 7', '204'), t(9770003, 97702, '2025-05-01', 'Nova Mentor 7', '204'),

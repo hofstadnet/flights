@@ -123,7 +123,7 @@ test('Innstillinger og Logg ut vises på alle bredder, og utloggingen rydder det
 
   // En annen bruker i samme nettleser ser ikke tidene den forrige lagret
   await page.evaluate(() => Store.LS.set('extAir', { demo: [1000, 2000] }));
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await expect(page.locator('#app')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('flylogg.extAir'))).toBeNull();
 
@@ -157,7 +157,7 @@ test('hintet om innlogging gir ett forsøk og ingen løkke, og følger inn- og u
   await expect(page.locator('#login-dev')).toBeVisible();
   expect(logins).toBe(1);
 
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await expect(page.locator('#app')).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === 'hn_innlogget')?.value).toBe('1');
   await Promise.all([page.waitForEvent('load'), page.locator('#logout').click()]);

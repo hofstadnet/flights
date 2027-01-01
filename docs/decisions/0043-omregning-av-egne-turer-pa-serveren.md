@@ -6,7 +6,7 @@
 Tallene på en egen tur (`stats`) regnes ut i nettleseren ved import, med en versjon (`STATS_VERSION`). Når analysen
 ble endret, regnet nettleseren om alle turene med spor neste gang en side ble åpnet: den hentet hvert spor, analyserte
 det og lagret turen, og viste «Regner om turene med ny analyse» til den var ferdig. Med 445 turer tok det lang tid, og
-siden kunne ikke brukes imens. Det skjedde på hver enhet og i hver fane som åpnet siden først. Kristoffer ville at
+siden kunne ikke brukes imens. Det skjedde på hver enhet og i hver fane som åpnet siden først. Eieren ville at
 analysen går i bakgrunnen på serveren. Klubbsporene analyseres alt på serveren (beslutning 0027).
 
 ## Beslutning

@@ -6,7 +6,7 @@ import { resetData } from './reset.mjs';
 // Hver fil begynner med en tom database, så den ikke avhenger av de andre filene eller av et tidligere forsøk
 test.beforeAll(() => resetData());
 
-const login = async (page) => { await page.goto('/'); await page.click('[data-user="kristoffer"]'); await expect(page.locator('#app')).toBeVisible(); };
+const login = async (page) => { await page.goto('/'); await page.click('[data-user="eier"]'); await expect(page.locator('#app')).toBeVisible(); };
 
 test('feiler en side, vises en melding med nytt forsøk, og fanen har navnet på siden', async ({ page }) => {
   await login(page);

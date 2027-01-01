@@ -28,7 +28,7 @@ const navAt = (page) => page.locator('.side nav a[aria-current]');
 
 test('Oversikt, Utvikling og Rekorder er faner, og gamle lenker til Utvikling virker', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, '#/oversikt');
   await expect(tabs(page)).toHaveText(['Oversikt', 'Utvikling', 'Rekorder']);
@@ -50,7 +50,7 @@ test('Oversikt, Utvikling og Rekorder er faner, og gamle lenker til Utvikling vi
 
 test('Klubb og Piloter er faner for eieren, Piloter har klubbpilotene, og dyplenkene virker', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => Store.ext.import([{ extId: 97301, name: 'Prøvepilot Epsilon' }],
     [{ tripId: 9730001, pilotExtId: 97301, date: '2025-05-10', time: '12:00', durationSec: 1800, distanceKm: 4, takeoff: 'Prøvehammeren', startId: 9973001, cls: 'PG', starts: 1 }]));
@@ -112,7 +112,7 @@ test('andre brukere ser brukerne under Piloter, og fanene får plass på smal sk
   await expect(tabs(page)).toHaveText(['Klubb', 'Piloter', 'Vinger']);
   await page.unroute('**/api/ext/clubs');
   // Eieren har alle tre fanene, på én rad
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await open(page, '#/klubbpiloter');
   await expect(tabs(page)).toHaveCount(3);
   const box = await tabs(page).evaluateAll((l) => l.map((a) => { const r = a.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, h: r.height }; }));
@@ -124,7 +124,7 @@ test('andre brukere ser brukerne under Piloter, og fanene får plass på smal sk
 
 test('snitt og sesong på Oversikt er foldet sammen, og siden husker hva som er åpnet', async ({ page }) => {
   const problems = watch(page);
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(() => { const { folds, ...rest } = Store.LS.get('prefs', {}); return Store.LS.save('prefs', rest); });
   // Uten turer viser Oversikt velkomsten i stedet for kortene, så legg inn én oppdiktet tur
   await page.evaluate(() => Store.putFlight({ id: 'faner-1', date: `${new Date().getFullYear()}-05-10`, start: null, category: 'PG', duration: 1800, starts: 1,

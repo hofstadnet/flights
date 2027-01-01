@@ -257,7 +257,7 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   lengste flytid, km totalt, lengste tur med lenke til turen og piloten, turer og timer per år) og pilotene som flyr den: klubb, turer, timer,
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb. Turene
   (lengste, første og siste) lenker til selve turen, og bare pilotnavnet til pilotsiden; klubben lenker til klubben. Alle skrivemåtene av samme modell telles sammen. Tallene kommer fra summene, så siden regner ikke
-  ut noe når den åpnes (Kristoffer 29.12.2026). Samme innsyn som Klubbpiloter: bare for den som hentet dataene, uten
+  ut noe når den åpnes (eierens valg 29.12.2026). Samme innsyn som Klubbpiloter: bare for den som hentet dataene, uten
   skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
   Under kortet «Om vingen» står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
   (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
@@ -1118,7 +1118,7 @@ Debrief er bare for Admin: eieren eller den som har nivået Admin i Konto. Den e
 dagen i Dagsvisning («Dagen» og «Debrief», `#/dag/<dato>` og `#/debrief/<dato>`), og lista over dager der flere fløy
 sammen heter «Felles dager» under Utvalg i Dagsvisning (`#/debrief`). Slik er det én inngang til dagene (29.12.2026).
 Serveren setter `admin` i `/api/v1/me`, og fanen og lista vises ikke for andre. Debriefen bruker
-bare spor Admin allerede kan se, og spør ikke pilotene om lov (Kristoffer 28.12.2026). Skal den åpnes for flere, må
+bare spor Admin allerede kan se, og spør ikke pilotene om lov (eierens valg 28.12.2026). Skal den åpnes for flere, må
 det vurderes på nytt mot beslutning 0004.
 
 - Felles dager viser dager der minst to piloter fløy fra samme sted, nyeste først, med sted og antall piloter. Den har valg av
@@ -1321,7 +1321,7 @@ det vurderes på nytt mot beslutning 0004.
   sider med en knapp mellom (29.12.2026). Fanene vises bare når koblingen finnes og du kan se begge.
 - Turene på pilotsiden for en klubbpilot har samme oppsett som Turer i menyen: dato og klokkeslett, gren som merke,
   flysted med lenke, vinge, tid, starter, km og «Samtidig», og hele raden går til turen. Synlighet, redigering og hull er
-  bare for egne turer og står ikke der (Kristoffer 29.12.2026). «Samtidig» er antall andre piloter i lufta på samme sted
+  bare for egne turer og står ikke der (eierens valg 29.12.2026). «Samtidig» er antall andre piloter i lufta på samme sted
   samtidig, med samme regel og samme ene kall (`/ext/times`) for hele lista som i Turer (`airTogether` i
   `public/js/app/overview.js`). Tabellen vises først, og tallene fylles inn når svaret kommer.
 - Pilotsiden er bygd likt for brukere og klubbpiloter: tallene øverst (turer, flytid, distanse, lengste tur), så Per år

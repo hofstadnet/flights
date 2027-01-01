@@ -16,7 +16,7 @@ const login = async (page, user) => {
 test('to starter blir ett sted med stedsnavnet, og navnet hos kilden står per start', async ({ browser }) => {
   const ownerCtx = await browser.newContext(), guestCtx = await browser.newContext();
   const owner = await ownerCtx.newPage(), guest = await guestCtx.newPage();
-  await login(owner, 'kristoffer');
+  await login(owner, 'eier');
   await owner.evaluate(() => Store.flSites.save([
     { startId: '790201', countryId: '160', name: 'Testbygd, Stedsknausen Øst-start', lat: 62.5101, lon: 9.2201 },
     { startId: '790202', countryId: '160', name: 'Testbygd - Stedsknausen PPG', lat: 62.5151, lon: 9.2301 },
