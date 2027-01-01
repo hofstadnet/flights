@@ -487,7 +487,7 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
   (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
   høyst 150 km unna. Adresser, bygninger og veier er ikke med.
-  Står stedet som startsted i registeret, brukes det. Startsteder for paramotor (PPG) er bare med når det spørres om det.
+  Står stedet som startsted i registeret, brukes det. Registeret gir bare treff der et ord i navnet begynner med søket. Startsteder for paramotor (PPG) er bare med når det spørres om det.
 - Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
   mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
   av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
@@ -512,6 +512,7 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`, og antall
   spørsmål per person og måned i `ask_user` (intern id og et tall). Under hvert svar står modellen, tokens og et
   anslag i øre. Selve spørsmålene lagres og logges ikke.
+- Summene kan også deles per pilot («hvem har flest turer»). Modellen ser bare meg, P1, P2 …, og siden viser navnene.
 - Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
   Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som
   rekker på 70 s, og legger resten tilbake til neste kjøring. Svarene legges til i `ask_trial_result` (høyst 400).
