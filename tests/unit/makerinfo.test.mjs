@@ -79,3 +79,10 @@ test('en kort merknad om produsenten følger med til siden', () => {
   assert.match(m.note, /tidligere/);
   assert.equal(makerList().find((x) => x.name === 'Ozone').note, null);
 });
+
+test('andre navn på samme produsent følger med, og registeret kobler dem', () => {
+  const f = makerList().find((x) => x.name === 'Finsterwalder');
+  assert.ok(f.aka.includes('Charly'));
+  const b = parseRegister().brands.find((x) => x.name === 'Finsterwalder');
+  assert.ok(b.aliases.includes('charly'));
+});

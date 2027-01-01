@@ -268,7 +268,7 @@ T: Tango, Tango 2, Tango 3
 Paramania
 P: Revo / Revolution, Revo 2 / Revolution 2 / Revo2, Revo 3, Action, Action GT / GT, Fusion, GTR, GTR 2, Gearbox, GTX
 
-Finsterwalder
+Finsterwalder = finsterwalder charly, finsterwalder-charly, charly
 H: Funfex, Perfex, Bergfex, Topfex, Airfex
 
 Atos = a.i.r., air atos

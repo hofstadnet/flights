@@ -16,7 +16,8 @@ import { models } from './wings.js';
 import { MAKERS } from './makers.js';
 
 // Per produsent (navnet som i vingeregisteret): country, site, logo (filnavn uten .png i public/img/makers/), bg,
-// gone (finnes ikke lenger) og note (kort tekst på produsentsiden, f.eks. at vingene er fra tidligere).
+// gone (finnes ikke lenger), note (kort tekst på produsentsiden, f.eks. at vingene er fra tidligere) og aka (andre
+// navn på samme produsent, som søket også finner).
 export const PROFILES = {
   Ozone: { country: 'Frankrike', site: 'https://flyozone.com/paragliders', logo: 'ozone', bg: 'light' },
   Advance: { country: 'Sveits', site: 'https://www.advance.ch/en', logo: 'advance', bg: 'light' },
@@ -69,9 +70,14 @@ export const PROFILES = {
   Avian: { country: 'Storbritannia', site: 'https://www.avianonline.co.uk/', logo: 'avian', bg: 'light' },
   Bautek: { country: 'Tyskland', site: 'https://www.bautek.com/', logo: 'bautek', bg: 'light' },
   'La Mouette': { country: 'Frankrike', site: 'https://lamouette.com/', logo: 'lamouette', bg: 'light' },
-  Finsterwalder: { country: 'Tyskland', site: 'https://www.finsterwalder-charly.de/' },
+  Finsterwalder: {
+    country: 'Tyskland', site: 'https://www.finsterwalder-charly.de/', logo: 'finsterwalder', bg: 'light', aka: ['Charly', 'Finsterwalder & Charly'],
+    note: 'Finsterwalder og Charly er samme firma, med felles side og utstyr under begge navnene.' },
   Atos: { country: 'Tyskland', site: 'https://www.air-atos.de/', logo: 'atos', bg: 'dark', note: 'Atos-vingene lages av A-I-R (Aeronautic Innovation).' },
   Vril: { site: 'https://vril-wings.com/', logo: 'vril', bg: 'light' },
+  Seedwings: { logo: 'seedwings', bg: 'light',
+    note: 'To firmaer har brukt navnet: Seedwings i USA (blant annet Sensor) og Seedwings Europe i Østerrike (blant annet Vertigo, Space og Funky). Logoen er Seedwings Europe.' },
+  Perche: { logo: 'perche', bg: 'light' },
 };
 
 // Nordiske land hos kilden (FL_COUNTRY i public/js/app/source.js): Norge, Sverige, Danmark, Finland, Island, Svalbard,
@@ -114,10 +120,10 @@ export function makerSlug(name) {
 const profile = (x) => {
   const p = PROFILES[x.name] || {};
   return { slug: x.slug, name: x.name, country: p.country || null, site: p.site || null, logo: p.logo ? `img/makers/${p.logo}.png` : null,
-    bg: p.logo ? p.bg || 'light' : null, gone: !!p.gone, note: p.note || null };
+    bg: p.logo ? p.bg || 'light' : null, gone: !!p.gone, note: p.note || null, aka: p.aka || [] };
 };
 
-/** Alle produsentene med antall modeller: [{ slug, name, country, site, logo, bg, gone, note, models }]. */
+/** Alle produsentene med antall modeller: [{ slug, name, country, site, logo, bg, gone, note, aka, models }]. */
 export function makerList() {
   return [...index().values()].map((x) => ({ ...profile(x), models: x.models.length }));
 }

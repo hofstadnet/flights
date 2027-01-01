@@ -57,7 +57,7 @@ async function pageMakers(tabs, stale) {
       <p class="muted small pad">Hjemlandet er der produsenten har hovedkontoret. Logoene er produsentenes egne merker, hentet fra sidene deres, og står bare for å vise hvem produsenten er.${ws ? ' ' + REGION_NOTE : ''} Klikk på en kolonne for å sortere.</p></section>`;
   const draw = (r = region()) => {
     const q = ($('#mq').value || '').trim().toLowerCase();
-    const rows = makers.filter((m) => !q || `${m.name} ${m.country || ''}`.toLowerCase().includes(q)).map((m) => {
+    const rows = makers.filter((m) => !q || `${m.name} ${(m.aka || []).join(' ')} ${m.country || ''}`.toLowerCase().includes(q)).map((m) => {
       const l = bySlug.get(m.slug) || [];
       const n = l.reduce((x, w) => x + tripsIn(w, r), 0);
       const top = l.reduce((b, w) => { const t = tripsIn(w, r); return t > (b ? b.t : 0) ? { w, t } : b; }, null);
