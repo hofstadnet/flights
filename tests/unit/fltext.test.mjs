@@ -20,7 +20,7 @@ function fakeD1() {
 }
 async function setup() {
   const db = fakeD1();
-  db.raw.exec(`CREATE TABLE fl_sites (key TEXT PRIMARY KEY, start_id TEXT, country_id TEXT, name TEXT, lat REAL, lon REAL, descr TEXT, details TEXT, ele REAL);
+  db.raw.exec(`CREATE TABLE fl_sites (key TEXT PRIMARY KEY, start_id TEXT, country_id TEXT, name TEXT, lat REAL, lon REAL, descr TEXT, details TEXT, ele REAL, country TEXT);
     CREATE TABLE app_kv (key TEXT PRIMARY KEY, value TEXT)`);
   await flTextSchema(db);
   return db;
@@ -58,7 +58,7 @@ test('startretningene fra vindrosebildet (bitmaske N = 128 … NW = 1), og datoe
 });
 test('versjonene: ny rad bare når originalen er ny eller endret', async () => {
   const db = await setup();
-  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9901', '9901', '', 'Prøvestua', 59.9, 10.4, ?, '{}', 315)").run(SRC);
+  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9901', '9901', '', 'Prøvestua', 59.9, 10.4, ?, '{}', 315, 'NO')").run(SRC);
   assert.equal(await recordVersions(db, 1000), 1);
   assert.equal(await recordVersions(db, 2000), 0);
   db.raw.prepare("UPDATE fl_sites SET descr = ? WHERE key = 's9901'").run(SRC + '\n\nNy parkering ved veien.');
@@ -67,8 +67,8 @@ test('versjonene: ny rad bare når originalen er ny eller endret', async () => {
 });
 test('jobben: skriver om med modellen, lagrer bare godkjent tekst som synlig, og Admin kan merke den kvalitetssjekket', async () => {
   const db = await setup();
-  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9901', '9901', 'NO', 'Prøvestua', 59.9, 10.4, ?, '{}', 315)").run(SRC);
-  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9902', '9902', 'NO', 'Feilheia', 60.1, 10.5, ?, '{}', 315)").run(SRC);
+  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9901', '9901', '31', 'Prøvestua', 59.9, 10.4, ?, '{}', 315, 'NO')").run(SRC);
+  db.raw.prepare("INSERT INTO fl_sites VALUES ('s9902', '9902', '31', 'Feilheia', 60.1, 10.5, ?, '{}', 315, 'NO')").run(SRC);
   db.raw.prepare("INSERT INTO app_kv VALUES ('fltext', ?)").run(JSON.stringify({ on: true, per_run: 5 }));
   const fetcher = async (_u, init) => {
     const body = JSON.parse(init.body), bad = body.messages[0].content.includes('Feilheia');

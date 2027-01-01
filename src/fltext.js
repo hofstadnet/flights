@@ -225,7 +225,7 @@ export async function flTextJob(env, { fetcher = defaultFetch, clock = Date.now 
   const { results } = await db.prepare(`SELECT s.start_id, s.name, s.lat, s.lon, s.ele, s.descr, s.details, v.seen_at FROM fl_sites s
     JOIN fl_text_versions v ON v.start_id = s.start_id AND v.seen_at = (SELECT max(seen_at) FROM fl_text_versions w WHERE w.start_id = s.start_id)
     LEFT JOIN fl_texts t ON t.start_id = s.start_id
-    WHERE s.country_id IN (${cs.map(() => '?').join(',')}) AND (t.start_id IS NULL OR t.version_at < v.seen_at)
+    WHERE s.country IN (${cs.map(() => '?').join(',')}) AND (t.start_id IS NULL OR t.version_at < v.seen_at)
     ORDER BY (t.start_id IS NULL), length(s.descr) DESC LIMIT ${conf.per_run}`).bind(...cs).all();
   let n = 0, ok = 0;
   for (const row of results) {
