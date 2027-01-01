@@ -23,7 +23,10 @@ mål, sikkerhetskopi og størrelse), aldri brukere, piloter eller turer. Feltet 
 samlede loggen i Avansert der: kall per dag og del, størrelse per dag, jobbene med kort feiltekst uten adresser, og
 revisjonsloggen siste 30 dager med bare handlingen og om det var eieren (`owner`) eller en annen bruker (`user`).
 `detail.backfill` gir prognosen for kostnaden det som gjenstår: klubbsporene som ikke er lagret ennå (`klubbspor`, R2),
-med det som faktisk ble lagret mellom de to siste målingene (`per_day`, også 0) og snittet per fil. `detail.ai` er bruken av
+med det som faktisk ble lagret mellom de to siste målingene (`per_day`, også 0) og snittet per fil, og sporanalysen
+(`sporanalyse`, jobben `trackstats`): sporene med nyeste analyseversjon av alle lagrede, med fart bare mellom to målinger
+med samme versjon. Jobbene som henter data, har `fetch: true` og et kort navn (`FETCH_JOBS` i `src/status.js`) til
+«Henter nå» på statussiden. Navnene sier hva som hentes, aldri fra hvem. `detail.ai` er bruken av
 språkmodellen i «Spør om turene» denne og forrige måned (kall, feilede, tokens inn og ut fra `ask_usage`, modellen og
 taket), så Status kan vise KI-kostnaden. Aldri spørsmålene (`aiUsage` i `src/ask.js`). Sendingen er en egen jobb (`job:report`)
 som ikke er med i `JOBS`, så en feil der aldri gjør helsesjekken rød eller stopper andre jobber.
