@@ -417,8 +417,11 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (fl) $('#stfl').innerHTML = flCard(fl);
   if (!t) {
     // Ingen beskrivelse i registeret: delene sier det i stedet for å stå tomme
-    $('#sthaz').innerHTML = '<p class="st-empty">Ingen farer er beskrevet for dette stedet. Det betyr ikke at stedet er trygt: spør lokale piloter før første tur.</p>';
-    $('#sthazbox')?.classList.add('st-hazbox-none');
+    if (fl?.warn?.length) $('#sthaz').innerHTML = `<p class="small">Fra beskrivelsen øverst på siden:</p>${flWarnList(fl.warn)}<p class="st-empty">Ellers er ingen farer beskrevet. Spør lokale piloter før første tur.</p>`;
+    else {
+      $('#sthaz').innerHTML = '<p class="st-empty">Ingen farer er beskrevet for dette stedet. Det betyr ikke at stedet er trygt: spør lokale piloter før første tur.</p>';
+      $('#sthazbox')?.classList.add('st-hazbox-none');
+    }
     $('#ststart').innerHTML = '<p class="st-empty">Start og landing er ikke beskrevet for dette stedet. Se over landingen før du flyr.</p>';
     return;
   }
@@ -464,12 +467,12 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
-  // Før du starter: farene med hele teksten, ved siden av luftrommet
   // Før du starter: farene med hele teksten, i samme kort som luftrommet. Uten farer i beskrivelsen står det, og at det
   // ikke betyr at stedet er trygt. Siden finner aldri på farer, regler eller landing.
   $('#sthaz').innerHTML = t.hazards?.length ? `<div class="st-haz" role="note">${t.hazards.map((h) => `<div class="st-haz-one"><strong>${esc(h.title)}</strong>${h.text ? `<p>${esc(h.text)}</p>` : ''}</div>`).join('')}</div>`
+    : fl?.warn?.length ? `<p class="small">Fra beskrivelsen øverst på siden:</p>${flWarnList(fl.warn)}<p class="st-empty">Ellers er ingen farer beskrevet. Spør lokale piloter før første tur.</p>`
     : '<p class="st-empty">Ingen farer er beskrevet for dette stedet ennå. Det betyr ikke at stedet er trygt: spør lokale piloter før første tur.</p>';
-  $('#sthazbox')?.classList.toggle('st-hazbox-none', !t.hazards?.length);
+  $('#sthazbox')?.classList.toggle('st-hazbox-none', !t.hazards?.length && !fl?.warn?.length);
 
   // Start og landing: hver start med vindrose og tekst, og landingene med glidet, nummerert som på kartet
   // I mørketida står det én gang over startene, ikke på hver
@@ -928,9 +931,18 @@ async function flDescription(ids) {
   try { sites = (await Store.flSites.byStart(ids)).sites || []; } catch { return null; }
   const clean = (x) => noTags(x.descr).replace(/&lt;|&gt;/g, '').trim();
   const best = sites.filter((x) => clean(x)).sort((a, b) => clean(b).length - clean(a).length)[0];
-  return best ? { text: clean(best).slice(0, 3000), record: best.details?.record || null, dirs: Array.isArray(best.details?.directions) ? best.details.directions : [], url: best.url || flStartUrl(best.startId, best.countryId || '') } : null;
+  return best ? { text: clean(best).slice(0, 3000), warn: flWarnings(clean(best).slice(0, 3000)), record: best.details?.record || null, dirs: Array.isArray(best.details?.directions) ? best.details.directions : [], url: best.url || flStartUrl(best.startId, best.countryId || '') } : null;
 }
-const flCard = (fl, inner) => `<${inner ? 'div' : 'section class="card"'} class="st-fl"><h3>Beskrivelse</h3>${fl.dirs?.length ? `<p class="st-fldirs">${rose(fl.dirs)}<span>Startretninger: <strong>${esc(fl.dirs.map((d) => WIND_NO[d] || d).join(' '))}</strong></span></p>` : ''}${fl.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}
+// Viktige meldinger i beskrivelsen (stengt landing, oppsagt avtale med grunneieren, restriksjonsområder, krav til
+// nivå) løftes fram øverst og under «Før du starter», så de ikke drukner i teksten. Bare avsnitt som står der, aldri
+// noe siden finner på. Høyst fem, og hvert avsnitt kortet ned.
+const FL_WARN = /\b(viktig|vikitig|important|notice|stengt|closed|sagt opp|cancel+ed|restriksjon\w*|restriction|forbudt|prohibited|PP3|SP3|be aware)\b/i;
+function flWarnings(text) {
+  return text.split(/\n+/).map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x && FL_WARN.test(x))
+    .slice(0, 5).map((x) => (x.length > 300 ? x.slice(0, 297).replace(/\s+\S*$/, '') + ' …' : x));
+}
+const flWarnList = (w) => `<ul class="st-fl-warn" role="list">${w.map((x) => `<li>⚠ ${esc(x)}</li>`).join('')}</ul>`;
+const flCard = (fl, inner) => `<${inner ? 'div' : 'section class="card"'} class="st-fl"><h3>Beskrivelse</h3>${fl.warn?.length ? `<div class="st-fl-imp"><strong>Viktig fra beskrivelsen</strong>${flWarnList(fl.warn)}</div>` : ''}${fl.dirs?.length ? `<p class="st-fldirs">${rose(fl.dirs)}<span>Startretninger: <strong>${esc(fl.dirs.map((d) => WIND_NO[d] || d).join(' '))}</strong></span></p>` : ''}${fl.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}
   ${fl.record ? `<p><strong>Stedsrekord:</strong> ${esc(fl.record)}</p>` : ''}
   <p class="muted small">Skrevet av brukerne hos ${EXT_NAME}${/^https:\/\//.test(fl.url || '') ? ` · <a href="${esc(fl.url)}" target="_blank" rel="noopener">Se der ↗</a>` : ''}</p></${inner ? 'div' : 'section'}>`;
 

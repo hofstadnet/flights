@@ -1358,6 +1358,9 @@ det vurderes på nytt mot beslutning 0004.
   vises beskrivelsen og stedsrekorden fra startstedsdatabasen (`GET /api/flsites?start=`) under «Beskrivelse», merket
   med at brukerne hos kilden har skrevet den. Startstedene finnes fra lenkene på siden i registeret, koblingen under
   klubbpiloter og eget flysted. Siden for et startsted som ikke er koblet (`#/flysted/fl-<id>`), viser den også.
+- Avsnitt i den beskrivelsen som gjelder sikkerhet (stengt landing, oppsagt avtale, restriksjonsområder, krav til nivå)
+  løftes fram i «Viktig fra beskrivelsen» øverst i kortet og under «Før du starter». Bare avsnitt som står i teksten,
+  høyst fem, aldri noe siden finner på (`flWarnings` i `public/js/app/search.js`).
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
