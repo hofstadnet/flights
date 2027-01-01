@@ -14,7 +14,7 @@ async function login(page, user) {
 }
 
 test('filtrene på Turer står i adressen og brukes når siden åpnes fra den', async ({ page }) => {
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(() => { location.hash = '#/turer'; });
   await expect(page.locator('#fc')).toBeVisible();
   await page.locator('#fc').selectOption('SPG');
@@ -30,7 +30,7 @@ test('filtrene på Turer står i adressen og brukes når siden åpnes fra den', 
 });
 
 test('fanen på flystedet står i adressen', async ({ page }) => {
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   await page.evaluate(() => {
     Store.LS.set('sites', [...Store.LS.get('sites', []), { site: 'adressetoppen', siteName: 'Adressetoppen', lat: 61.21, lon: 10.41, ele: 700, source: 'eget', custom: true, kind: 'launch', main: true }]);
   });
@@ -56,7 +56,7 @@ test('en pilot man ikke kan se, gir en forklaring og vei videre', async ({ page 
 });
 
 test('svarer ikke startstedsdatabasen, sier Flysteder det og kan prøve igjen', async ({ page }) => {
-  await login(page, 'kristoffer');
+  await login(page, 'eier');
   let fail = true;
   await page.route(/\/api\/flsites\?all=1/, (route) => (fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Intern feil"}' }) : route.fallback()));
   await page.evaluate(() => { location.hash = '#/flysteder'; });

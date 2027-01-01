@@ -46,7 +46,7 @@ test('under app: forsiden lenker til Været og Status på samme side', async ({ 
 test('under app: tokener, administrasjon og bokmerket går til Flyloggs egen adresse', async ({ page, baseURL }) => {
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  await underApp(page, baseURL, 'kristoffer');
+  await underApp(page, baseURL, 'eier');
   await page.goto(APP + '/flylogg/#/innstillinger');
   await expect(page.locator('#view h1')).toHaveText('Innstillinger i Flylogg');
   // API og MCP: ingen «Henter …» som aldri blir ferdig, men en lenke til Konto › Tokener på egen adresse
@@ -73,7 +73,7 @@ test('på egen adresse: tokenene og administrasjonen er som før', async ({ page
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.evaluate(() => { location.hash = '#/innstillinger'; });
   await expect(page.locator('#view a', { hasText: 'Åpne Konto › Tokener' })).toHaveAttribute('href', 'konto/tokener');
   await expect(page.locator('#tklist')).not.toContainText('Henter');
@@ -84,7 +84,7 @@ test('på egen adresse: tokenene og administrasjonen er som før', async ({ page
 test('under app: eierens administrasjon lenker til egen adresse, og serveren stopper den', async ({ page, baseURL }) => {
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  await underApp(page, baseURL, 'kristoffer');
+  await underApp(page, baseURL, 'eier');
   await page.goto(APP + '/flylogg/#/klubb');
   await expect(page.locator('#view a', { hasText: 'Endre klubben' })).toHaveAttribute('href', OWN + '/?egen#/klubb');
   await expect(page.locator('#cform')).toHaveCount(0);
@@ -105,7 +105,7 @@ test('under app: eierens administrasjon lenker til egen adresse, og serveren sto
 // Feil i drift 28.12.2026: fargen eieren har valgt for en klubbpilots vinge ble ikke brukt i 3D under app, fordi
 // POST /wings/shapes (bare lesing) ble behandlet som en endring fra en vanlig bruker.
 test('under app: eieren ser fargen valgt for en klubbpilots vinge i 3D', async ({ page, baseURL }) => {
-  await underApp(page, baseURL, 'kristoffer');
+  await underApp(page, baseURL, 'eier');
   const h = { 'X-Flylogg': '1', Origin: baseURL };
   const set = await page.request.put(baseURL + '/api/wings/colors', { data: { pilot: 'fl-9740099', model: 'phi.maestro-3-light', pick: 'white/lilak' }, headers: h });
   expect(set.status()).toBe(200);

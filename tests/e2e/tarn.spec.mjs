@@ -22,7 +22,7 @@ async function open(page, hash) {
   await page.route(/\/api\/airspace\/contacts\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CONTACTS) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => Store.LS.set('sites', [...Store.LS.get('sites', []).filter((s) => s.site !== 'tarntoppen'), { site: 'tarntoppen', siteName: 'Tårntoppen', lat: 61.4, lon: 10.5, ele: 610, kind: 'launch', main: true }]));
   await page.goto(hash);

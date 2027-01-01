@@ -67,7 +67,7 @@ import { adminViaApp, ownerHere } from './appguard.js';
 import { extUser, isExtViewer } from './extview.js';
 
 const USERS = {
-  kristoffer: { name: 'Kristoffer', fullName: 'Kristoffer (testbruker, eier)', club: 'testklubb', owner: true },
+  eier: { name: 'Eier', fullName: 'Eier (testbruker)', club: 'testklubb', owner: true },
   klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'testklubb', owner: false },
   gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, owner: false },
   // Som VIP i Konto: leser eierens klubbturer (src/extview.js)

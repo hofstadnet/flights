@@ -14,7 +14,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => { location.hash = '#/logg'; });
   const nordøst = [{ climbTo: 1800, glideKm: 4, bearing: 45 }], sørvest = [{ climbTo: 1800, glideKm: 4, bearing: 225 }];

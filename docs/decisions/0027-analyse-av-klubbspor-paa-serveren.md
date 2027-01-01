@@ -5,7 +5,7 @@
 ## Bakgrunn
 Beslutning 0014 la analysen av klubbsporene (avgang, høyde, termikk, XC-poeng) i nettleseren, for at den ikke skulle
 koste CPU på serveren. Den går bare når eieren har siden åpen. I desember 2026 var ingen av de 87 757 lagrede
-klubbsporene analysert, og Kristoffer ville slippe å ha nettleseren åpen. Sammenligningen med været (beslutning 0023
+klubbsporene analysert, og eieren ville slippe å ha nettleseren åpen. Sammenligningen med været (beslutning 0023
 og 0026) trenger termikktoppene fra sporene. Siden har nå Workers Paid.
 
 ## Beslutning

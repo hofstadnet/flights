@@ -3,7 +3,7 @@
 - **Status:** Vedtatt
 
 ## Bakgrunn
-Kristoffer ville vite om det som ble fløyet stemte med varselet, for eksempel om pilotene kom høyere eller lavere enn
+Eieren ville vite om det som ble fløyet stemte med varselet, for eksempel om pilotene kom høyere eller lavere enn
 soundingen tilsa. Oppgavene for lokal flying trenger også varselet for de neste dagene. Været Flylogg lagrer i dag
 (beslutning 0021) er reanalysen, regnet ut i ettertid, ikke det som var varslet.
 

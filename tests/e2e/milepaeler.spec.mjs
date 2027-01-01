@@ -18,7 +18,7 @@ test.beforeAll(async ({ browser }) => {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   // Tolv turer på en time de siste tolv dagene, på fem oppdiktede startsteder uten posisjon
   await page.evaluate(async () => {

@@ -73,7 +73,7 @@ test.beforeAll(async ({ browser }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
   // Testinnlogging (bare lokalt). login() laster siden på nytt.
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store);
   // De andre pilotene og sporene deres, slik bokmerket lagrer dem
   await page.evaluate(async ({ pilots, flights, tracks }) => {
@@ -869,9 +869,9 @@ test('status: eieren ser størrelse, svartider og revisjonslogg', async () => {
   await go('#/status');
   await page.locator('#stmeasure').click();
   await expect(page.locator('.kpis')).toContainText('Klubbturer');
-  await page.evaluate(() => fetch('/api/admin/users/kristoffer', { method: 'PUT', headers: { 'X-Flylogg': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ club: 'testklubb' }) }));
+  await page.evaluate(() => fetch('/api/admin/users/eier', { method: 'PUT', headers: { 'X-Flylogg': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ club: 'testklubb' }) }));
   await page.reload();
-  await expect(page.locator('#staudit tr', { hasText: 'Kristoffer' }).first()).toContainText('Endret klubb');
+  await expect(page.locator('#staudit tr', { hasText: 'Eier' }).first()).toContainText('Endret klubb');
   await expect(page.locator('#stapi')).toContainText('admin/status');
   await expect(page.locator('#stjobs tr', { hasText: 'Sikkerhetskopi' })).toContainText('Ikke kjørt ennå');
   // Én graf der man velger hva den viser. Valget huskes.

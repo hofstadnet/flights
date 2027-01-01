@@ -29,7 +29,7 @@ import { figureFromName } from './firstnames.js';
 export const PATTERNS = {
   // Ozone Zeolite 2: en Y midt på med stammen bak til bakkanten, to striper fra framkanten ved en tredjedel av spennet
   // som deler seg bakover, og en stripe langs bakkanten ytterst mot tuppen. Snudd 29.12. etter Ozones bilde ovenfra
-  // og Kristoffers flybilde: i Ozones 3/4-bilder er den indre kanten av buen framkanten.
+  // og eierens flybilde: i Ozones 3/4-bilder er den indre kanten av buen framkanten.
   zeolite: [
     { t: 'seg', z: 1, w: 0.15, p: [[0.035, 1], [0.035, 0.85], [0.19, 0.59]] },
     { t: 'seg', z: 1, w: 0.15, p: [[0.52, 0], [0.52, 0.26], [0.41, 0.54]] },
@@ -135,7 +135,7 @@ export const PATTERNS = {
     { t: 'seg', z: 2, w: 0.05, p: [[0, 0.45], [0.1, 0.35], [0.2, 0.45], [0.3, 0.35], [0.4, 0.45], [0.5, 0.35], [0.6, 0.45], [0.7, 0.35], [0.8, 0.45], [0.9, 0.35], [1.01, 0.45]] },
   ],
   // Swing Mirage 2 RS: fargen 2 langs hele framkanten, den ene tuppen i farge 2 med en skrå stripe i farge 3, den andre
-  // tuppen i farge 3. Ikke speilet (sg). Kontrollert mot produktbildene og bilder fra Kristoffer (Flash, Nightshade).
+  // tuppen i farge 3. Ikke speilet (sg). Kontrollert mot produktbildene og bilder fra eieren (Flash, Nightshade).
   mirage2: [
     { t: 'poly', sg: 1, z: 1, p: [[-1.01, -0.01], [-1.01, 0.16], [1.01, 0.16], [1.01, -0.01]] },
     { t: 'poly', sg: 1, z: 1, p: [[0.6, -0.01], [0.5, 1.01], [1.01, 1.01], [1.01, -0.01]] },

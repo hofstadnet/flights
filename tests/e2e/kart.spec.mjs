@@ -14,7 +14,7 @@ test('kartet starter ved turene, viser sporene når de slås på, og samler star
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   // Mange startsteder i et felt, og ett ved turene
   const sites = Array.from({ length: 450 }, (_, i) => ({ startId: String(791000 + i), countryId: '160', name: 'Kartfelt ' + i, lat: 64 + (i % 30) * 0.02, lon: 12 + Math.floor(i / 30) * 0.02 }));
@@ -81,7 +81,7 @@ test('trykk på et startsted gir kortet med «Åpne startstedet», og dobbeltkli
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => { location.hash = '#/kart'; });
   const knaus = page.locator('#kmap .kfl', { hasText: '3' });
@@ -106,7 +106,7 @@ test('Kart står i «Mer» på mobil', async ({ browser }) => {
   const page = await ctx.newPage();
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.locator('#tabmore').click();
   await page.locator('#moremenu [data-nav="kart"]').click();
@@ -120,7 +120,7 @@ test('Flysteder og Kart er to faner på samme sted', async ({ page }) => {
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('kristoffer', 'Test'))]);
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => { location.hash = '#/flysteder'; });
   await expect(page.locator('.pagetabs .tab.active')).toHaveText('Flysteder');

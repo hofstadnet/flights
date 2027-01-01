@@ -19,7 +19,7 @@ test('eieren gir en klubbpilots turer til en bruker, og de hentes av seg selv ho
   const guest = await guestCtx.newPage(), owner = await ownerCtx.newPage();
   await login(guest, 'gjest'); // brukeren finnes etter første innlogging
 
-  await login(owner, 'kristoffer');
+  await login(owner, 'eier');
   await owner.evaluate(async (k) => {
     await Store.ext.import([{ extId: '7001', name: 'Test Mottaker' }], [
       { tripId: '8001', pilotExtId: '7001', date: '2025-07-15', time: '10:00', durationSec: 300, starts: 1, glider: 'Testvinge 2', cls: 'PG', takeoff: 'Testtopp', hasTrack: true },
