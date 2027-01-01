@@ -1,7 +1,9 @@
-// Turer på samme rute: to turer er på samme rute når linjen fra avgang gjennom termikkene til landing følger hverandre,
+// Turer på samme rute og turer som gikk samme vei: to turer er på samme rute når linjen fra avgang gjennom termikkene til landing følger hverandre,
 // målt med Fréchet-avstanden (den lengste avstanden mellom to punkter som går langs hver sin linje i samme retning, uten
 // å gå bakover). Startstedet trenger ikke være det samme. Ruta bygges av analysen som alt er lagret på turen (to, th og
 // ld i stats, js/summary.js, og i analysen av klubbsporene, js/extstats.js), så ingen spor må hentes for å finne dem.
+// Samme vei (similar): turene følger hverandre i samme retning et godt stykke, også når den ene landet tidligere, fløy
+// lenger eller startet lenger ute langs ruta. Turen motsatt vei er ikke med (den går bakover langs den andre).
 // Brukes både i nettleseren (#/sammenlign) og på serveren (GET /api/ext/track-stats/route, src/extstats.js). Egen fil, så
 // den kan testes uten resten av appen (tests/unit/routes.test.mjs).
 (function (root) {
@@ -95,6 +97,63 @@
     return d <= b.lim ? { d: Math.round(d), score: d / b.lim } : null;
   }
 
+  // Samme vei: begge går minst 3 km fra start, og den ene følger den andre i samme retning innenfor en korridor på
+  // halvparten av den korteste (minst 2 km), til den ene slutter. Starten kan være et annet sted langs den andre (høyst
+  // 60 % ut), og de må følges minst 3 km og en femdel av ruta det sammenlignes med. Litt bakover går (sirkling i
+  // termikk ved starten): høyst en femdel av korridoren, og minst 800 m.
+  const PART_MIN_M = 3000, PART_REACH = 0.2, DENSE = 97, WIDE = 0.5, WIDE_MIN = 2000, JOIN = 0.6, END = DENSE - 2, BACK_M = 800;
+  const pathLen = (l) => { let t = 0; for (let i = 1; i < l.length; i++) t += dist(l[i - 1], l[i]); return t; };
+
+  /**
+   * Følger punktene i a (i rekkefølge) linjen b i samme retning, innen lim meter, til b slutter? { d: største avvik,
+   * from og to: hvor langs b (0–1) a kom inn og slapp, end: a nådde slutten av b } eller null. a kan komme inn et
+   * stykke ut langs b, men ikke gå bakover langs den.
+   */
+  function follow(a, b, lim = Infinity) {
+    const d = resample(b, DENSE), step = pathLen(d) / (DENSE - 1) || 1;
+    const back = Math.ceil(Math.max(BACK_M, Number.isFinite(lim) ? lim / 5 : 0) / step);
+    let maxD = 0, top = 0, from = 0, end = false;
+    for (const [i, p] of a.entries()) {
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j < d.length; j++) { const x = dist(p, d[j]); if (x < bd) { bd = x; bj = j; } }
+      if (i === 0) { if (bj > JOIN * (DENSE - 1)) return null; from = top = bj; }
+      if (bd > lim || bj < top - back) return null;
+      top = Math.max(top, bj); maxD = Math.max(maxD, bd);
+      if (top >= END) { end = true; break; }
+    }
+    return { d: maxD, from: from / (DENSE - 1), to: top / (DENSE - 1), end };
+  }
+
+  /**
+   * Samme rute, eller samme vei: { kind: 'same' | 'shorter' | 'longer', late, d: avvik i meter, reach, score } eller
+   * null. shorter: l landet tidligere enn b, langs ruta til b. longer: l fortsatte lenger enn b. late: l startet et
+   * stykke ute langs ruta til b. reach: andelen av ruta til b som l fulgte. Lavest score er likest, og samme rute kommer
+   * alltid foran samme vei. Turen motsatt vei er ikke med.
+   */
+  function similar(b, l) {
+    const same = match(b, l);
+    if (same) return { kind: 'same', late: false, d: same.d, reach: 1, score: same.score };
+    if (!b || !l || l.length < 2) return null;
+    const pts = resample(l), ext = extent(pts);
+    if (Math.min(ext, b.ext) < PART_MIN_M) return null;
+    const lim = Math.max(WIDE_MIN, WIDE * Math.min(ext, b.ext)), lb = pathLen(b.pts), ll = pathLen(pts);
+    // l langs b (l startet ved eller etter b), ellers b langs l (l startet før b)
+    const f1 = follow(pts, b.pts, lim), f2 = f1 ? null : follow(b.pts, pts, lim);
+    let hit = null;
+    if (f1) hit = { late: f1.from > 0.08, kind: f1.end ? 'longer' : 'shorter', part: (f1.to - f1.from) * lb, d: f1.d };
+    else if (f2) hit = { late: false, kind: f2.end ? 'shorter' : 'longer', part: (f2.to - f2.from) * ll, d: f2.d };
+    if (!hit || hit.part < Math.max(PART_MIN_M, PART_REACH * lb)) return null;
+    const reach = Math.min(1, hit.part / lb);
+    return { kind: hit.kind, late: hit.late, d: Math.round(hit.d), reach: +reach.toFixed(2), score: 1 + (1 - reach) + hit.d / lim / 2 };
+  }
+
+  /** Den korteste ruta (hvor langt fra start, i meter) som kan være samme rute eller samme vei som b, til filteret i databasen. */
+  const minExtent = (b) => (b.ext < PART_MIN_M ? b.ext * LEN_RATIO : PART_MIN_M);
+  /** Hvor langt fra ruta en tur kan starte og fortsatt være samme vei: korridoren rundt den. */
+  const startRadius = (b) => Math.max(b.lim, b.ext < PART_MIN_M ? 0 : Math.max(WIDE_MIN, WIDE * b.ext));
+  /** Punktene langs ruta der en tur på samme vei kan starte (de første 60 %). */
+  const startPath = (b) => b.pts.slice(0, Math.max(1, Math.ceil(b.pts.length * JOIN)));
+
   /** Ruta som tekst til serveren: «lat,lon;lat,lon;…» med fire desimaler (omtrent 10 m). */
   const encode = (l) => resample(l).map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';');
 
@@ -113,5 +172,5 @@
     return out;
   }
 
-  root.Routes = { N, MIN_M, line, resample, extent, frechet, limit, base, match, encode, decode, dist };
+  root.Routes = { N, MIN_M, PART_MIN_M, line, resample, extent, frechet, limit, base, match, similar, follow, minExtent, startRadius, startPath, encode, decode, dist };
 })(typeof window !== 'undefined' ? window : globalThis);

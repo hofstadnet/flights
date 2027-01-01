@@ -218,13 +218,14 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     return h.json({ ...bestOf(results), clubs: clubs.filter((c) => c.harvest || c.id === club).map((c) => ({ id: c.id, name: c.name, short: c.short, pilots: c.pilots })),
       club });
   }
-  // Klubbturer på samme rute som ruta i ?r= (Routes.encode i public/js/routes.js), de likeste først. Startstedene innen
-  // grensen fra avgangen finnes i flystedsdatabasen (fl_sites og fl_nocoord i hoveddatabasen), og turene derfra leses med
-  // indeksen på startsted (ext_flights_site), med landingen innenfor grensen. Skjulte piloter og kopier er ikke med.
+  // Klubbturer på samme rute eller samme vei som ruta i ?r= (Routes.encode i public/js/routes.js), de likeste først.
+  // Startstedene innen grensen fra avgangen finnes i flystedsdatabasen (fl_sites og fl_nocoord i hoveddatabasen), og
+  // turene derfra leses med indeksen på startsted (ext_flights_site). Turer som gikk for kort fra start til å kunne være
+  // like, tas bort i spørringen, og for lokale turer også de som landet et annet sted. Skjulte piloter og kopier er ikke med.
   if (path === '/ext/track-stats/route' && m === 'GET') {
     const pts = Routes.decode(url.searchParams.get('r') || '');
     if (!pts) return h.err(400, 'Mangler rute');
-    const starts = await routeStarts(env.DB, pts[0], Routes.base(pts).lim);
+    const b = Routes.base(pts), starts = await routeStarts(env.DB, Routes.startPath(b), Routes.startRadius(b));
     if (!starts.length) return h.json({ flights: [], sites: 0, read: 0 });
     const { flights, read } = await routeMatches(db, me, starts, pts);
     return h.json({ flights, sites: starts.length, read, limit: read >= MAX_ROUTE_ROWS ? MAX_ROUTE_ROWS : null });
@@ -259,27 +260,40 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
 // Grader for en avstand i meter rundt et punkt
 const box = (p, m) => { const dLat = m / 111320, dLon = m / (111320 * Math.max(0.1, Math.cos((p.lat * Math.PI) / 180))); return [p.lat - dLat, p.lat + dLat, p.lon - dLon, p.lon + dLon]; };
 
-/** Startstedene hos kilden innen lim meter (og 1 km for posisjonen til startstedet) fra p, de nærmeste først (høyst MAX_SITES). */
-export async function routeStarts(main, p, lim) {
-  if (!main) return [];
-  const r = lim + 1000, [a, b, c, d] = box(p, r), best = new Map();
+/**
+ * Startstedene hos kilden der en tur på samme rute eller samme vei kan ha startet: innen r meter (og 1 km for
+ * posisjonen til startstedet) fra punktene i path (starten av ruta), de nærmeste avgangen først (høyst MAX_SITES).
+ */
+export async function routeStarts(main, path, r) {
+  if (!main || !path.length) return [];
+  const m = r + 1000, boxes = path.map((p) => box(p, m));
+  const [a, b, c, d] = [Math.min(...boxes.map((x) => x[0])), Math.max(...boxes.map((x) => x[1])), Math.min(...boxes.map((x) => x[2])), Math.max(...boxes.map((x) => x[3]))];
+  const best = new Map();
   for (const t of ['fl_sites', 'fl_nocoord']) {
-    const { results } = await main.prepare(`SELECT start_id, lat, lon FROM ${t} WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 AND start_id IS NOT NULL LIMIT 500`)
+    const { results } = await main.prepare(`SELECT start_id, lat, lon FROM ${t} WHERE lat BETWEEN ?1 AND ?2 AND lon BETWEEN ?3 AND ?4 AND start_id IS NOT NULL LIMIT 2000`)
       .bind(a, b, c, d).all();
     for (const x of results) {
-      const k = Routes.dist(p, { lat: x.lat, lon: x.lon });
-      if (k <= r && !(best.get(String(x.start_id)) <= k)) best.set(String(x.start_id), k);
+      const q = { lat: x.lat, lon: x.lon };
+      if (Math.min(...path.map((p) => Routes.dist(p, q))) > m) continue;
+      const k = Routes.dist(path[0], q);
+      if (!(best.get(String(x.start_id)) <= k)) best.set(String(x.start_id), k);
     }
   }
   return [...best].sort((x, y) => x[1] - y[1]).slice(0, MAX_SITES).map(([id]) => id);
 }
 
 /**
- * Turene fra startstedene som er på samme rute som pts (punkter fra Routes.decode), de likeste først. Bare tall,
+ * Turene fra startstedene som er på samme rute eller gikk samme vei som pts (punkter fra Routes.decode), de likeste først. Bare tall,
  * posisjonene for avgang og landing, og navnet på piloten og vingen, som i lista over klubbturer.
  */
 export async function routeMatches(db, me, starts, pts) {
-  const b = Routes.base(pts), [a, z, c, d] = box(pts[pts.length - 1], b.lim);
+  const b = Routes.base(pts), args = [me.id, JSON.stringify(starts), MAX_ROUTE_ROWS, Math.floor(Routes.minExtent(b))];
+  // Lokal tur: bare samme rute er mulig, så landingen må være innen grensen
+  let land = '';
+  if (b.ext < Routes.PART_MIN_M) {
+    args.push(...box(pts[pts.length - 1], b.lim));
+    land = ` AND json_extract(s.data, '$.ld[0]') BETWEEN ?5 AND ?6 AND json_extract(s.data, '$.ld[1]') BETWEEN ?7 AND ?8`;
+  }
   const { results } = await db.prepare(`SELECT f.id, f.date, f.time, f.pilot_id AS pid, p.name AS pilot, f.takeoff, json_extract(f.data, '$.glider') AS glider,
       json_extract(s.data, '$.to') AS "to", json_extract(s.data, '$.ld') AS ld, json_extract(s.data, '$.th') AS th,
       json_extract(s.data, '$.dur') AS dur, json_extract(s.data, '$.xc.km') AS km
@@ -287,16 +301,16 @@ export async function routeMatches(db, me, starts, pts) {
     JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
     JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
     WHERE f.copy_of IS NULL AND p.hidden = 0 AND json_type(s.data, '$.none') IS NULL
-      AND json_extract(s.data, '$.ld[0]') BETWEEN ?3 AND ?4 AND json_extract(s.data, '$.ld[1]') BETWEEN ?5 AND ?6${viewSeen(me)}
-    ORDER BY f.date DESC LIMIT ?7`).bind(me.id, JSON.stringify(starts), a, z, c, d, MAX_ROUTE_ROWS).all();
+      AND json_extract(s.data, '$.maxDist') >= ?4${land}${viewSeen(me)}
+    ORDER BY f.date DESC LIMIT ?3`).bind(...args).all();
   const json = (v) => { try { return v == null ? null : JSON.parse(v); } catch { return null; } };
   const out = [];
   for (const x of results) {
-    const to = json(x.to), ld = json(x.ld), l = Routes.line({ to, ld, th: json(x.th) }), hit = Routes.match(b, l);
+    const to = json(x.to), ld = json(x.ld), l = Routes.line({ to, ld, th: json(x.th) }), hit = Routes.similar(b, l);
     if (!hit) continue;
     out.push({ trip: String(x.id).replace(/^fl-/, ''), date: x.date, time: x.time || null, pilotId: x.pid, pilot: x.pilot, takeoff: x.takeoff || '',
       glider: typeof x.glider === 'string' ? x.glider.slice(0, 120) : '', dur: fin(x.dur) ? x.dur : null, km: fin(x.km) ? x.km : null,
-      to: [rnd(to[0], 5), rnd(to[1], 5)], ld: [rnd(ld[0], 5), rnd(ld[1], 5)], d: hit.d, score: rnd(hit.score, 3) });
+      to: [rnd(to[0], 5), rnd(to[1], 5)], ld: [rnd(ld[0], 5), rnd(ld[1], 5)], d: hit.d, kind: hit.kind, late: hit.late, reach: hit.reach, score: rnd(hit.score, 3) });
   }
   out.sort((x, y) => x.score - y.score || (x.date < y.date ? 1 : -1));
   return { flights: out.slice(0, MAX_ROUTE_OUT), read: results.length };

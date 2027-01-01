@@ -816,17 +816,25 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Nøkkeltallene står side om side: flytid, XC, høyest, over start, lengst fra start, beste stig over 60 s og vind (den du
   logget, og værmodellen ved avgang med skybase, samme oppslag som på tursiden). Det beste i hver kolonne er uthevet.
   Er det samme vinge på alle, står den over tabellen i stedet for i en kolonne.
-- Åpnes fra «Sammenlign» på tursiden (turen og de to nyeste andre herfra) og «Sammenlign mine» under Alle turer herfra
-  på flystedet (de tre nyeste). «Velg turer» bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
-- **Samme rute.** «Velg turer» viser også turene på samme rute som den første turen: dine egne, de andre har delt med deg,
-  og klubbturene for den som ser dem (eieren, og `clubflights` fra Konto, `src/extview.js`). Startstedet kan være et
-  annet. Ruta er linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på
-  turen), jevnet ut til 24 punkter. To ruter er like når Fréchet-avstanden er innen en firedel av hvor langt turen gikk
-  fra start, minst 1,5 km, og den ene ikke er under halvparten så lang (`public/js/routes.js`, samme kode i nettleseren
-  og på serveren). Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden vises én gang.
-- Klubbturene på samme rute: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen grensen fra avgangen
-  i flystedsdatabasen (høyst 20), leser høyst 3 000 av de nyeste turene derfra med indeksen på startsted og landingen
-  innen grensen, og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
+- Åpnes fra «Sammenlign» på tursiden (turen og de to likeste på samme vei, ellers de to nyeste herfra), kortet
+  «Samme vei» på tursiden, og «Sammenlign mine» under Alle turer herfra på flystedet (de tre nyeste). «Velg turer»
+  bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
+- **Samme vei.** Kortet «Samme vei» på tursiden (alle turer med spor, også klubbturer) og «Velg turer» viser turene som
+  fløy samme vei som turen: dine egne, de andre har delt med deg, og klubbturene for den som ser dem (eieren, og
+  `clubflights` fra Konto, `src/extview.js`). Ett trykk sammenligner med én av dem, eller med de tre likeste. Ruta er
+  linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på turen), jevnet
+  ut til 24 punkter. Reglene står i `public/js/routes.js`, samme kode i nettleseren og på serveren:
+  - *Samme rute:* Fréchet-avstanden er innen en firedel av hvor langt turen gikk fra start (minst 1,5 km), og den ene
+    er ikke under halvparten så lang. Står alltid først.
+  - *Samme vei:* begge går minst 3 km fra start, og den ene følger den andre i samme retning innen en korridor på
+    halvparten av den korteste (minst 2 km) i minst 3 km og en femdel av ruta. Den kan ha landet tidligere, fløyet
+    lenger eller startet lenger ute (høyst 60 % ut langs ruta). Turen motsatt vei er ikke med.
+  - Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden (samme dag, avgang innen 300 m og
+    klokka innen et kvarter) vises én gang.
+- Klubbturene på samme vei: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen korridoren langs de
+  første 60 % av ruta i flystedsdatabasen (høyst 20, de nærmeste avgangen først), leser høyst 3 000 av de nyeste turene
+  derfra med indeksen på startsted (bare turer som gikk minst 3 km fra start, eller for en lokal tur, landet innen
+  grensen), og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
 - Kart, 3D og graf er dagsvisningen (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
 
 ## 3D
@@ -1756,6 +1764,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
 | `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
 | `day.js`, `debrief.js` | Dagsvisningen og Sammenlign turer, samlinger og debrief. |
+| `routecmp.js` | Turer på samme rute eller samme vei (`js/routes.js`), til Sammenlign turer og kortet «Samme vei» på tursiden. |
 | `club.js`, `source.js`, `wingfacts.js`, `market.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden og «Nytt på markedet». |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |

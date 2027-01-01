@@ -44,7 +44,8 @@ test('fra turen åpnes sammenligningen med turen og de andre herfra, og tiden re
 
 test('velgeren bytter turer, og «Sammenlign valgte» krever minst to', async () => {
   await page.locator('#cmpchoose summary').click();
-  const picks = page.locator('[data-pick]');
+  // Dine turer herfra (turene på samme vei står i en egen liste under)
+  const picks = page.locator('#cmpchoose > .cmp-list [data-pick]');
   await expect(picks).toHaveCount(3);
   await picks.nth(0).uncheck();
   await expect(page.locator('#cmpgo')).toBeEnabled();
