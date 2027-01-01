@@ -1974,3 +1974,13 @@ a.chip:hover { text-decoration: underline; }
 .mfams { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px 20px; padding: 4px 14px 12px; }
 .mgear-h { font-size: 13px; margin: 12px 0 0; color: var(--soft); text-transform: uppercase; letter-spacing: .05em; }
 @media (max-width: 560px) { .mlogo-lg { width: 160px; height: 64px; } .mbar { padding: 10px 12px; } }
+/* Merkelappene på sonene: navn, klasse og høyder (stedssiden og Tårn og AFIS) */
+.leaflet-tooltip.tw-zlabel { background: rgb(255 255 255 / .85); color: #12354A; border: 0; box-shadow: none; padding: 2px 6px; font-size: 11px; line-height: 1.25; text-align: center; white-space: nowrap; }
+.leaflet-tooltip.tw-zlabel::before { display: none; }
+.tw-far .leaflet-tooltip.tw-zlabel { display: none; }
+.tw-lead { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
+.tw-lead.in { border-left: 4px solid var(--warn-t); }
+.tw-site { container-type: inline-size; }
+.tw-sitegrid { display: grid; gap: 10px; }
+.tw-sitemap { height: 240px; border-radius: 10px; }
+@container (min-width: 640px) { .tw-sitegrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tw-sitemap { height: 280px; } }
