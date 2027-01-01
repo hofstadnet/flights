@@ -25,6 +25,11 @@ ${extra.noLead ? '' : '<div class="lead"><p>Et rolig sted for &laquo;skliturer&r
 <div class="image-grid"><figure><a href="/img/t-1-2400-a.jpeg" class="lightbox-link" data-caption="Oversikt" data-alt="Oversikt over Testheia" data-credit="Ola Test" data-license="CC BY 4.0"
  data-srcset-webp="/img/t-1-400-a.webp 400w, /img/t-1-800-a.webp 800w, /img/t-1-1600-a.webp 1600w"></a></figure></div><a href="#">Se alle 4 bilder</a>
 <a href="https://example.invalid/fl.html?start_id=4242">Logg</a>
+<section class="block"><details><summary><h2 id="h-log">Lenker</h2></summary><div class="link-group"><h3 class="link-group__title">Vær</h3>
+<a class="btn" href="https://vaer.example.invalid/sted/1" target="_blank">Værsiden<span class="visually-hidden"> (åpnes i ny fane)</span></a><a class="btn" href="https://skjult.example.invalid/" hidden>Skjult</a></div>
+<div class="link-group"><h3 class="link-group__title">Logg</h3><a class="big-btn" href="https://example.invalid/fl.html?start_id=4242"><span>Testheia i loggen</span></a></div>
+<div class="link-group"><h3 class="link-group__title">Mer om stedet</h3><a class="big-btn" href="https://heis.example.invalid/"><span>Heisen<small>Åpningstider for heisen</small></span></a>
+<a href="/flysteder/annet/">Intern</a><a href="http://usikker.example.invalid/">Usikker</a><a href="javascript:alert(1)">Skript</a></div></details></section>
 <svg class="airspace-profile"><text class="airspace-profile__label">Landing 120 moh</text></svg>
 <dl class="metadata"><dt>Sist endret</dt><dd>01.02.2026 av Test</dd><dt>Gjennomgått</dt><dd>03.01.2026 av Test</dd></dl></body></html>`;
 
@@ -48,6 +53,12 @@ test('leser det nødvendige fra en side', () => {
   assert.equal(r.photos[0].src, '/img/t-1-800-a.webp');
   assert.equal(r.photos[0].big, '/img/t-1-1600-a.webp');
   assert.equal(r.photosTotal, 4);
+  // Lenkene: gruppene som på siden, bare https, uten skjulte, uten lenken til startstedet hos kilden og uten registeret selv
+  const l = parseSitePage(page(), 'https://register.example.invalid').links;
+  assert.deepEqual(l, [
+    { title: 'Vær', items: [{ text: 'Værsiden', note: null, href: 'https://vaer.example.invalid/sted/1' }] },
+    { title: 'Mer om stedet', items: [{ text: 'Heisen', note: 'Åpningstider for heisen', href: 'https://heis.example.invalid/' }] },
+  ]);
   assert.equal(r.updated, '01.02.2026');
   assert.equal(r.reviewed, '03.01.2026');
   assert.deepEqual(r.startIds, ['4242']);

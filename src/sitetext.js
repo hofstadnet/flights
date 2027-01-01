@@ -120,7 +120,7 @@ export function parseRoutes(list, html = '') {
  * Det mest nødvendige fra én side i registeret, eller { error } når oppbygningen ikke er som ventet.
  * Kaster aldri. Bare tekst og tall, ingen HTML.
  */
-export function parseSitePage(html) {
+export function parseSitePage(html, base = null) {
   html = String(html || '');
   const dataM = /<script type="application\/json" id="site-data">([\s\S]*?)<\/script>/.exec(html);
   let d = null;
@@ -191,6 +191,20 @@ export function parseSitePage(html) {
 
   const meta = Object.fromEntries([...html.matchAll(/<dt>(Sist endret|Gjennomgått)<\/dt>\s*<dd>([^<]*)<\/dd>/g)].map((x) => [x[1] === 'Sist endret' ? 'updated' : 'reviewed', (/\d{2}\.\d{2}\.\d{4}/.exec(x[2]) || [])[0] || null]));
   const startIds = [...new Set([...html.matchAll(/start_id=(\d{1,9})/g)].map((x) => x[1]))].slice(0, 10);
+  // Lenkene på siden (vær, mer om stedet), gruppert som der. Bare https, ikke lenker til registeret selv, ikke skjulte,
+  // og ikke lenker til startstedet hos kilden (start_id), som stedssiden viser fra oppsettet.
+  const linkPart = (/<h2 id="h-log">[\s\S]*?<\/details>/.exec(html) || [])[0] || '';
+  const links = [...linkPart.matchAll(/<h3 class="link-group__title">([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3 class="link-group__title">|<\/details>)/g)].map((g) => ({
+    title: cut(plain(g[1], 40), 40),
+    items: [...g[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter(([, a]) => !/\shidden\b/.test(a)).map(([, a, inner]) => {
+      const href = attr('<a' + a + '>', 'href') || '';
+      let u = null; try { u = new URL(href); } catch { /* ikke en gyldig adresse */ }
+      if (!u || u.protocol !== 'https:' || /start_id=/.test(href) || (base && u.origin === base)) return null;
+      const note = plain((/<small>([\s\S]*?)<\/small>/.exec(inner) || [])[1], 100);
+      const text = plain(inner.replace(/<small>[\s\S]*?<\/small>/g, '').replace(/<span class="visually-hidden">[\s\S]*?<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, ''), 60);
+      return text ? { text: cut(text, 60), note: cut(note, 100) || null, href: u.href.slice(0, 400) } : null;
+    }).filter(Boolean).slice(0, 6),
+  })).filter((g) => g.title && g.items.length).slice(0, 4);
 
   return {
     name: cut(d.name, 80),
@@ -215,6 +229,7 @@ export function parseSitePage(html) {
     updated: meta.updated || null,
     reviewed: meta.reviewed || null,
     startIds,
+    links,
     landingEle: num((/Landing (\d{1,4}) moh/.exec(block(html, 'airspace-profile')?.html || '') || [])[1]),
   };
 }
@@ -249,7 +264,7 @@ export async function siteTextJob(env, { now = Date.now(), fetcher = fetchOut } 
     try {
       const r = await fetcher(p.url, { headers: { 'User-Agent': UA, Accept: 'text/html' } }, { ms: 10e3 });
       if (!r.ok) error = 'svarte ' + r.status;
-      else { parsed = parseSitePage(await r.text()); error = parsed.error || null; }
+      else { parsed = parseSitePage(await r.text(), new URL(p.url).origin); error = parsed.error || null; }
     } catch (e) { error = String(e?.message || e).slice(0, 80); }
     if (error) {
       bad++;

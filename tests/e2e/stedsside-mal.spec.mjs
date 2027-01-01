@@ -57,3 +57,32 @@ test('mobil: én kolonne i rekkefølgen vinden nå, før du starter, start og la
   expect(new Set(lefts).size).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('flyaktivitet: tre tall, de siste dagene som rader og én knapp videre til Statistikk', async ({ page }) => {
+  await open(page, 'aktivheia', thin, { stations: [], cameras: [] });
+  await page.evaluate(async () => {
+    for (let i = 0; i < 4; i++) await Store.putFlight({ id: 'akt-' + i, date: `2026-06-${10 + (i % 3)}`, start: null, category: 'PG', duration: 900, starts: 1, siteId: 'aktivheia', launchName: 'aktivheia', visibility: 'privat', createdAt: 1 });
+  });
+  await page.reload();
+  const card = page.locator('#stsum .st-act');
+  await expect(card.locator('.st-act-k dd').first()).toHaveText('4');
+  await expect(card.locator('.st-act-k dt')).toHaveText(['turer herfra', 'pilot', 'siste tur']);
+  await expect(card.locator('.st-act-days li')).toHaveCount(3);
+  await expect(card.locator('.st-act-days li').last()).toContainText('2 turer');
+  await expect(card.locator('[data-go]')).toHaveCount(1);
+  await card.locator('[data-go]').click();
+  await expect(page.locator('#st-stat')).toBeVisible();
+});
+
+test('lenkene fra beskrivelsen i grupper, og «Meld fra om endring» på hvert sted', async ({ page }) => {
+  const links = [{ title: 'Vær', items: [{ text: 'Værsiden', note: null, href: 'https://vaer.example.invalid/1' }] },
+    { title: 'Mer om stedet', items: [{ text: 'Heisen', note: 'Åpningstider for heisen', href: 'https://heis.example.invalid/' }] }];
+  await open(page, 'lenkeheia', { ...thin, links }, { stations: [], cameras: [] });
+  const card = page.locator('#stlinks .st-links');
+  await expect(card.locator('.st-now-group')).toHaveText(['Vær', 'Mer om stedet']);
+  await expect(card.locator('a').nth(1)).toHaveAttribute('href', 'https://heis.example.invalid/');
+  await expect(card.locator('a').nth(1)).toHaveAttribute('target', '_blank');
+  await expect(card.locator('a small')).toHaveText('Åpningstider for heisen');
+  await expect(page.locator('#stjump [data-jump="stlinks"]')).toHaveText('Lenker');
+  await expect(page.locator('#streport #streportgo')).toHaveText('Meld fra om endring');
+});

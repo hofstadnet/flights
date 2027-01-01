@@ -1291,6 +1291,12 @@ det vurderes på nytt mot beslutning 0004.
      eller bruk piltastene, for avstand, høyde og stigning der, med et merke på samme sted på kartet; bratte biter over
      25 % i rødt) og GPX til nedlasting, faktaene om veien opp og veibeskrivelse til hver parkering.
   5. Alle bildene fra registeret (høyst 8), og datoene for beskrivelsen.
+  6. «Lenker»: lenkene fra beskrivelsen (vær, mer om stedet) i gruppene derfra, bare https og aldri til registeret selv
+     eller startstedet hos kilden (`links` i `src/sitetext.js`). Så «Meld fra om endring», som åpner den felles
+     «Meld fra» i menyen med stedets navn fylt inn (`openReport(me, { text, kind })` fra fellespakken i Konto).
+  Veibeskrivelsen til parkeringen er én knapp under Adkomst: Apple Kart på iPhone og iPad, ellers Google Maps.
+  «Flyaktivitet» viser antall turer herfra, piloter og siste tur, de tre siste dagene med turer og én knapp til
+  Statistikk.
   Samme mal for alle steder. Mangler noe, sier delen det («Ingen farer er beskrevet for dette stedet ennå. Det betyr
   ikke at stedet er trygt …», «Landingen er ikke beskrevet ennå», «Ikke beskrevet ennå» i adkomsten), og siden finner
   aldri på farer, regler eller landing. Tekst som bare sier at beskrivelsen mangler, vises ikke som innhold.
