@@ -118,3 +118,14 @@ test('peker man på en landing eller parkeringen i lista, lyser merket opp på k
   await page.locator('#ststart li.st-hot[data-s="0"]').hover();
   expect(await lit()).toBe(1);
 });
+
+test('viktige meldinger i beskrivelsen fra startstedsdatabasen (stengt landing, restriksjon, nivå) står øverst og under «Før du starter»', async ({ page }) => {
+  await page.route(/\/flsites\?start=/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sites: [{ startId: '9901', countryId: '', url: 'https://start.example.invalid/9901',
+    descr: 'VIKTIG MELDING: grunneieren har sagt opp avtalen om landing på jordet.\n\nTAKE OFF\n\nFin start mot sør.\n\nCliff launch - PP3 is required\n\nLANDING: The landing area is currently closed!\n\nLanding: use the main field.\n\nParkering ved veien.', details: {} }] }) }));
+  await open(page, 'stengtheia', { ...thin, start: { text: [], launches: [] }, startIds: ['9901'] }, { stations: [], cameras: [] });
+  const imp = page.locator('#stfl .st-fl-imp li');
+  await expect(imp).toHaveText(['⚠ VIKTIG MELDING: grunneieren har sagt opp avtalen om landing på jordet.', '⚠ Cliff launch - PP3 is required', '⚠ LANDING: The landing area is currently closed!']);
+  await expect(page.locator('#sthaz .st-fl-warn li')).toHaveCount(3);
+  await expect(page.locator('#sthazbox')).not.toHaveClass(/st-hazbox-none/);
+  await expect(page.locator('#ststart')).toContainText('Landingen er ikke beskrevet ennå');
+});

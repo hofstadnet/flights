@@ -1466,6 +1466,9 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-more summary { cursor: pointer; color: var(--soft); }
 .st-more p, .st-fl p { margin: 4px 0; font-size: 14px; }
 .st-fl h3 { font-size: 15px; margin: 8px 0 4px; }
+.st-fl-imp { border-left: 4px solid var(--warn, #F28B3D); background: var(--warn-bg, rgba(242, 139, 61, .12)); border-radius: 8px; padding: 8px 12px; margin: 6px 0 10px; }
+.st-fl-warn { list-style: none; margin: 4px 0; padding: 0; }
+.st-fl-warn li { margin: 4px 0; font-size: 14px; }
 .st-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr)); gap: 8px; margin: 8px 0 4px; }
 .st-photos figure { margin: 0; min-width: 0; }
 .st-photos img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
