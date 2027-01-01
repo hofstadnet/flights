@@ -6,7 +6,7 @@ import './ready.js';
 import { $, esc, num, view } from './base.js';
 import { LAUNCHES, loadSites } from './sites.js';
 import { cleanup, pageToken } from './router.js';
-import { mapFullscreen, standardLayers } from './layers.js';
+import { airspaceFor, airspaceLayer, mapFullscreen, standardLayers, topoLayer } from './layers.js';
 
 const NEAR_KM = 10; // flysteder så nær en sone regnes som «ved sonen»
 const KIND = { TWR: 'tårn', AFIS: 'AFIS', APP: 'innflyging' };
@@ -65,9 +65,6 @@ const unitName = (u) => `${esc(u.name)} ${esc(kindOf(u.type))}`;
 const zonesHtml = (zones) => (zones.length
   ? zones.map((z) => `<div><b>${esc(z.name)}</b> <span class="muted">${[z.typeLabel || z.type, z.cls ? `klasse ${z.cls}` : '', heights(z)].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('')
   : '<span class="muted">Ingen sone koblet i AIP</span>');
-const sitesHtml = (sites) => (sites.length
-  ? sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>${s.inside ? '' : ` <span class="muted">${num(s.km, 1)} km utenfor</span>`}`).join(' · ')
-  : `<span class="muted">Ingen innen ${NEAR_KM} km</span>`);
 const sourceLine = (r) => {
   const s = Object.values(r?.sources || {})[0];
   const ed = editionOf(s?.edition), day = fmtDay(s?.at);
@@ -87,22 +84,20 @@ async function pageTowers() {
   const units = (r.units || []).map((u) => ({ ...u, sites: sitesIn(u.zones || []) }));
   const missing = (r.missingZones || []).map((z) => ({ ...z, sites: sitesIn([z]) }));
   // Enhetene med flysteder i eller ved sonene først, så de som gjelder klubben, står øverst
-  const ours = units.filter((u) => u.sites.length).sort((a, b) => b.sites.length - a.sites.length || a.name.localeCompare(b.name, 'nb'));
-  const rest = units.filter((u) => !u.sites.length);
+  const all = [...units].sort((a, b) => a.name.localeCompare(b.name, 'nb'));
   // Kort og tabellrad har de samme feltene i samme rekkefølge: telefon, luftrom, flysteder. Mangler et felt, står det.
   const rawQ = (u) => [u.name, kindOf(u.type), u.icao, ...u.zones.map((z) => z.name), ...u.sites.map((s) => s.name)].join(' ').toLowerCase();
   const qOf = (u) => esc(rawQ(u));
   const card = (u) => `<article class="card tw-unit" data-q="${qOf(u)}">
     <div class="tw-top"><h3>${unitName(u)}</h3><span class="muted small">${esc(u.icao || '')}</span></div>
     <dl class="tw-dl"><dt>Telefon</dt><dd class="tw-phones">${phonesHtml(u)}</dd>
-      <dt>Luftrom</dt><dd>${zonesHtml(u.zones)}</dd>
-      <dt>Flysteder</dt><dd class="tw-sites">${sitesHtml(u.sites)}</dd></dl>
+      <dt>Luftrom</dt><dd>${zonesHtml(u.zones)}</dd></dl>
   </article>`;
   const row = (u) => `<tr data-q="${qOf(u)}"><td><b>${unitName(u)}</b><div class="muted small">${esc(u.icao || '')}</div></td>
-    <td><div class="tw-phones">${phonesHtml(u)}</div></td><td>${zonesHtml(u.zones)}</td><td class="tw-sites">${sitesHtml(u.sites)}</td></tr>`;
+    <td><div class="tw-phones">${phonesHtml(u)}</div></td><td>${zonesHtml(u.zones)}</td></tr>`;
   // Tabellen er én tabell med en rad for hver del, så kolonnene står likt i begge delene
-  const table = (parts) => `<section class="card flush"><div class="hscroll"><table class="tbl small tw-table"><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th><th>Flysteder</th></tr></thead>
-    ${parts.map(([h, l]) => `<tbody>${h ? `<tr class="tw-sec"><th colspan="4">${h}</th></tr>` : ''}${l.map(row).join('') || '<tr><td colspan="4" class="muted">Ingen enheter her.</td></tr>'}</tbody>`).join('')}</table></div></section>`;
+  const table = (parts) => `<section class="card flush"><div class="hscroll"><table class="tbl small tw-table"><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th></tr></thead>
+    ${parts.map(([h, l]) => `<tbody>${h ? `<tr class="tw-sec"><th colspan="3">${h}</th></tr>` : ''}${l.map(row).join('') || '<tr><td colspan="3" class="muted">Ingen enheter her.</td></tr>'}</tbody>`).join('')}</table></div></section>`;
   const MODES = ['kort', 'tabell', 'kart'];
   let mode = MODES.includes(Store.LS.get('prefs', {}).towerView) ? Store.LS.get('prefs', {}).towerView : 'kort';
   const cards = (l) => (l.length ? `<div class="tw-list">${l.map(card).join('')}</div>` : '<div class="hn-empty"><p>Ingen enheter her.</p></div>');
@@ -119,12 +114,12 @@ async function pageTowers() {
       <button type="button" class="btn" id="twvcf" title="Kontaktfil for telefonen. Tar med det søket viser.">Til kontakter (vCard)</button></div>
     <div id="twunits"></div>
     ${missing.length ? `<h2 class="tw-h">Soner uten nummer i AIP</h2><section class="card"><p class="small muted">For disse sonene står det ingen enhet med telefon i AIP-utgaven vi har lest. Finn kontakten i AIP eller IPPC før du flyr der.</p>
-      <ul class="tw-miss">${missing.map((z) => `<li data-q="${esc([z.name, ...z.sites.map((s) => s.name)].join(' ').toLowerCase())}"><strong>${esc(z.name)}</strong> <span class="muted small">${esc(z.typeLabel || z.type || '')}</span>${z.sites.length ? ` · ${z.sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>`).join(', ')}` : ''}</li>`).join('')}</ul></section>` : ''}
+      <ul class="tw-miss">${missing.map((z) => `<li data-q="${esc([z.name, ...z.sites.map((s) => s.name)].join(' ').toLowerCase())}"><strong>${esc(z.name)}</strong> <span class="muted small">${esc(z.typeLabel || z.type || '')}</span></li>`).join('')}</ul></section>` : ''}
     <p class="muted small">${units.length} enheter og ${missing.length} soner uten nummer.</p>`;
   const q = $('#twq');
   const term = () => q.value.trim().toLowerCase();
   const hit = (u) => !term() || rawQ(u).includes(term());
-  const shown = () => [...ours, ...rest].filter(hit);
+  const shown = () => all.filter(hit);
   let mapView = null;
   const filter = () => {
     const t = term();
@@ -136,7 +131,7 @@ async function pageTowers() {
   };
   const draw = () => {
     mapView?.remove(); mapView = null;
-    const parts = ours.length ? [['Ved flystedene', ours], ['Alle andre', rest]] : [['', rest]];
+    const parts = [['', all]];
     if (mode === 'kart') {
       $('#twunits').innerHTML = `<section class="card flush kart-card tw-mapcard"><div id="twmap" class="kmap"></div></section>
         <p class="muted small"><span class="kl tw-kl-u" aria-hidden="true"></span> Sone med tårn eller AFIS, trykk for nummeret · <span class="kl tw-kl-m" aria-hidden="true"></span> Sone uten nummer i AIP.
@@ -144,7 +139,7 @@ async function pageTowers() {
       mapView = towersMap($('#twmap'), $('.tw-mapcard'));
     } else {
       $('#twunits').innerHTML = mode === 'tabell' ? table(parts)
-        : parts.map(([h, l]) => `<h2 class="tw-h">${h || 'Alle'}</h2>${cards(l)}`).join('');
+        : cards(all);
     }
     view.querySelectorAll('#twview button').forEach((b) => { const on = b.dataset.v === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     filter();
@@ -166,10 +161,9 @@ async function pageTowers() {
     sheet.id = 'twsheet';
     sheet.className = 'tw-sheet';
     sheet.innerHTML = `<h1>Tårn og AFIS</h1><p>${sourceLine(r)} Laget ${esc(fmtDay(Date.now()))}${term() ? `, søk «${esc(q.value.trim())}»` : ''}. Sjekk AIP og NOTAM før du flyr: numrene kan endres.</p>
-      <table><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th><th>Flysteder</th></tr></thead><tbody>${l.map((u) => `<tr><td><b>${unitName(u)}</b><br>${esc(u.icao || '')}</td>
+      <table><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th></tr></thead><tbody>${l.map((u) => `<tr><td><b>${unitName(u)}</b><br>${esc(u.icao || '')}</td>
         <td>${[...(u.phones || []).map((p) => esc(p.text)), ...(u.extra || []).map((p) => `${esc(p.text)} (${esc(p.label)})`)].join('<br>') || 'Nummer mangler i AIP'}</td>
-        <td>${u.zones.map((z) => `${esc(z.name)}${z.cls ? ` (${esc(z.cls)})` : ''} ${esc(heights(z))}`).join('<br>') || '–'}</td>
-        <td>${u.sites.map((x) => esc(x.name)).join(', ') || '–'}</td></tr>`).join('')}</tbody></table>`;
+        <td>${u.zones.map((z) => `${esc(z.name)}${z.cls ? ` (${esc(z.cls)})` : ''} ${esc(heights(z))}`).join('<br>') || '–'}</td></tr>`).join('')}</tbody></table>`;
     // Arket står rett under body, så resten av siden kan tas helt bort på utskriften
     document.body.append(sheet);
     document.body.classList.add('tw-printing');
@@ -188,6 +182,7 @@ async function pageTowers() {
   draw();
 }
 
+const lim = (m, gnd) => (Number.isFinite(m) ? { m, gnd: !!gnd || m === 0 } : null);
 // Kartet: sonene til hver enhet med nummeret i et kort, og sonene uten nummer stiplet. Følger søket.
 function towersMap(el, box) {
   const map = L.map(el, { zoomControl: true });
@@ -197,7 +192,10 @@ function towersMap(el, box) {
   map.setView([65, 14], 5);
   const ll = (poly) => poly.map(([lon, lat]) => [lat, lon]);
   const pop = (u) => `<div class="kpop tw-pop"><b>${unitName(u)}</b> <span class="muted small">${esc(u.icao || '')}</span>
-    <div class="tw-phones">${phonesHtml(u)}</div><div class="small">${zonesHtml(u.zones)}</div>${u.sites.length ? `<div class="small">${sitesHtml(u.sites)}</div>` : ''}</div>`;
+    <div class="tw-phones">${phonesHtml(u)}</div><div class="small">${zonesHtml(u.zones)}</div></div>`;
+  // Merkelappene vises først når kartet er zoomet inn nok til at de ikke dekker hverandre
+  const near = () => el.classList.toggle('tw-far', map.getZoom() < 8);
+  map.on('zoomend', near); near();
   let first = true;
   return {
     show(list, missing) {
@@ -206,13 +204,13 @@ function towersMap(el, box) {
       for (const u of list) for (const z of u.zones) {
         if (!Array.isArray(z.poly) || z.poly.length < 3) continue;
         const p = ll(z.poly); pts.push(...p);
-        L.polygon(p, { color: '#2E7D5B', weight: 2, fillOpacity: 0.12 }).bindTooltip(`${esc(u.name)} ${esc(kindOf(u.type))} · ${esc(z.name)}`)
+        L.polygon(p, { color: '#2E7D5B', weight: 2, fillOpacity: 0.12 }).bindTooltip(zoneLabel(z.name, z.cls, lim(z.lo, z.loGnd), lim(z.hi, z.hiGnd)), { permanent: true, direction: 'center', className: 'tw-zlabel' })
           .bindPopup(pop(u), { className: 'kpopw', autoPanPadding: [20, 20] }).addTo(units);
       }
       for (const z of missing) {
         if (!Array.isArray(z.poly) || z.poly.length < 3) continue;
         const p = ll(z.poly); pts.push(...p);
-        L.polygon(p, { color: '#B7791F', weight: 2, dashArray: '6 5', fillOpacity: 0.06 }).bindTooltip(esc(z.name))
+        L.polygon(p, { color: '#B7791F', weight: 2, dashArray: '6 5', fillOpacity: 0.06 }).bindTooltip(zoneLabel(z.name, z.cls, lim(z.lo, z.loGnd), lim(z.hi, z.hiGnd)), { permanent: true, direction: 'center', className: 'tw-zlabel' })
           .bindPopup(`<div class="kpop"><b>${esc(z.name)}</b><div class="tw-none">Nummer mangler i AIP</div><div class="muted small">Finn kontakten i AIP eller IPPC.</div></div>`, { className: 'kpopw' }).addTo(miss);
       }
       if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10, animate: !first });
@@ -237,7 +235,8 @@ function vcards(list, edition) {
   }).join('\r\n') + '\r\n';
 }
 
-// Kortet på stedssiden: sonene ved starten og hvem man ringer. Mangler nummeret, står det.
+// Kortet på stedssiden: hvem man ringer, øverst i klartekst, og et lite kart med starten og sonene rundt.
+// Mangler nummeret, står det.
 async function siteContacts(m, stale) {
   if (m?.lat == null || m?.lon == null) return;
   const r = await ask('contacts', { lat: m.lat, lon: m.lon, km: NEAR_KM });
@@ -246,12 +245,55 @@ async function siteContacts(m, stale) {
   const list = r.contacts || [];
   const known = r.coverage === 'full';
   if (!list.length && !known) return;
-  const row = (c) => `<li class="tw-row"><div><strong>${esc(c.zone.name)}</strong> <span class="muted small">${c.inside ? 'starten ligger i sonen' : `${num(c.km, 1)} km fra starten`}${c.zone.cls ? ` · klasse ${esc(c.zone.cls)}` : ''}</span>
-      <div class="small">${c.unit ? `${esc(c.unit.name)} ${esc(kindOf(c.unit.type))}` : 'Ingen enhet i AIP'}</div></div>
+  const unitLine = (c) => (c.unit ? `${esc(c.unit.name)} ${esc(kindOf(c.unit.type))}` : 'Ingen enhet i AIP');
+  const row = (c) => `<li class="tw-row"><div><strong>${esc(c.zone.name)}</strong> <span class="muted small">${c.inside ? 'starten ligger i sonen' : `${num(c.km, 1)} km fra starten`}${c.zone.cls ? ` · klasse ${esc(c.zone.cls)}` : ''}${heights(c.zone) ? ` · ${esc(heights(c.zone))}` : ''}</span>
+      <div class="small">${unitLine(c)}</div></div>
     <div class="tw-phones">${c.unit ? phonesHtml(c.unit) : '<span class="tw-none">Nummer mangler i AIP</span>'}</div></li>`;
+  // Det viktigste først: ligger starten i en sone, hvem ringer du. Ellers den nærmeste.
+  const inside = list.filter((c) => c.inside), first = inside[0] || list[0];
+  const lead = !first ? `Ingen kontrollsone eller TIZ innen ${NEAR_KM} km fra starten.`
+    : first.inside ? `Starten ligger i <b>${esc(first.zone.name)}</b>${inside.length > 1 ? ` og ${inside.length - 1} sone${inside.length > 2 ? 'r' : ''} til` : ''}. ${first.unit ? `Ring <b>${unitLine(first)}</b> før start.` : '<span class="tw-none">Nummeret mangler i AIP.</span>'}`
+      : `Starten ligger utenfor sonene. Nærmeste er <b>${esc(first.zone.name)}</b>, ${num(first.km, 1)} km unna: ring ${first.unit ? `<b>${unitLine(first)}</b>` : 'tårnet'} før du flyr inn i den.`;
   el.innerHTML = `<section class="card tw-site"><div class="card-head flushhead"><h2>Ring før du flyr</h2><span class="sp"></span><a class="small" href="#/tarn">Alle tårn →</a></div>
-    ${list.length ? `<ul class="tw-rows">${list.map(row).join('')}</ul>` : `<p>Ingen kontrollsone eller TIZ innen ${NEAR_KM} km fra starten.</p>`}
-    <p class="muted small">${sourceLine(r)} ${esc(r.contactNotice || '')}</p></section>`;
+    <p class="tw-lead${first?.inside ? ' in' : ''}">${lead}</p>
+    ${list.length ? `<div class="tw-sitegrid"><ul class="tw-rows">${list.map(row).join('')}</ul><div id="sttwmap" class="tw-sitemap" role="img" aria-label="Kart over starten og sonene rundt"></div></div>` : ''}
+    <p class="muted small">${sourceLine(r)} ${esc(r.contactNotice || '')} Trykk på en sone på kartet for nummeret.</p></section>`;
+  if (list.length) siteZoneMap($('#sttwmap'), m, list, stale);
 }
 
-export { pageTowers, siteContacts };
+// Det lille kartet på stedssiden: starten og sonene fra kortet, tegnet med luftromslaget (trykk gir nummeret)
+async function siteZoneMap(el, m, list, stale) {
+  const map = L.map(el, { zoomControl: true, attributionControl: true });
+  cleanup.push(() => map.remove());
+  topoLayer().addTo(map);
+  map.setView([m.lat, m.lon], 10);
+  L.circleMarker([m.lat, m.lon], { radius: 7, color: '#12354A', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Starten').addTo(map);
+  const pad = NEAR_KM / 100;
+  const fs = await airspaceFor([m.lat - pad, m.lon - pad * 2, m.lat + pad, m.lon + pad * 2]);
+  if (stale() || !el.isConnected) return;
+  const names = new Set(list.map((c) => words(c.zone.name)));
+  const mine = fs.filter((ft) => names.has(words(ft.properties.name)));
+  if (!mine.length) return;
+  const layer = airspaceLayer(mine).addTo(map);
+  // Grensene med navn, klasse og høyder står fast på hver sone
+  layer.eachLayer((l) => { const q = l.feature.properties; l.unbindTooltip().bindTooltip(zoneLabel(q.name, q.class, q.lo, q.hi), { permanent: true, direction: 'center', className: 'tw-zlabel' }); });
+  map.fitBounds(layer.getBounds().extend([m.lat, m.lon]), { padding: [12, 12], maxZoom: 11, animate: false });
+}
+// Merkelappen på en sone: navnet, og klasse og høyder på linja under. lo/hi er { m, gnd }.
+const hTxt = (h) => (h.gnd && !h.m ? 'bakken' : `${num(Math.round(h.m / 10) * 10)} m${h.gnd ? ' o. bakken' : ''}`);
+const zoneLabel = (name, cls, lo, hi) => `<b>${esc(name)}</b><br>${cls ? `klasse ${esc(cls)} · ` : ''}${lo && hi ? `${hTxt(lo)}–${hTxt(hi)}` : ''}`;
+const words = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, ' ').trim();
+
+// Kortet når man trykker på en kontrollsone eller TIZ i luftromslaget på kartene (layers.js): tårnet og numrene for
+// sonen der man trykket. Hentes først ved trykket.
+async function zoneContactHtml(props, lat, lon) {
+  const r = await ask('contacts', { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4, km: 0 });
+  const w = words(props.name);
+  const c = (r?.contacts || []).find((x) => words(x.zone.name) === w) || (r?.contacts || []).find((x) => x.zone.type === props.type);
+  const head = `<b>${esc(props.name)}</b><div class="muted small">${esc(props.label || '')}</div>`;
+  if (!r || r.missing) return `<div class="kpop tw-pop">${head}<div class="small">Telefonlista svarer ikke nå. Sjekk AIP.</div></div>`;
+  return `<div class="kpop tw-pop">${head}${c?.unit ? `<div><b>${esc(c.unit.name)} ${esc(kindOf(c.unit.type))}</b></div><div class="tw-phones">${phonesHtml(c.unit)}</div>`
+    : '<div class="tw-none">Nummer mangler i AIP</div>'}<a class="small" href="#/tarn">Alle tårn og AFIS →</a></div>`;
+}
+
+export { pageTowers, siteContacts, zoneContactHtml };

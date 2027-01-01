@@ -236,8 +236,21 @@ function airspaceLayer(features) {
   return L.geoJSON({ type: 'FeatureCollection', features: features.filter((ft) => ft.properties.lo.m <= AS_MAX) }, {
     attribution: asAttr(),
     style: (ft) => ({ color: ft.properties.color, weight: 1.5, fillColor: ft.properties.color, dashArray: ft.properties.unconfirmed ? '2 4' : ft.properties.byNotam ? '5 5' : null, fillOpacity: ft.properties.unconfirmed ? 0.04 : 0.1 }),
-    onEachFeature: (ft, l) => l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}<br><span class="muted">${esc(asNote())}</span>`, { sticky: true }),
+    onEachFeature: (ft, l) => {
+      l.bindTooltip(`<b>${esc(ft.properties.name)}</b><br>${esc(ft.properties.label)}${CALL_TYPES.has(ft.properties.type) ? '<br>Trykk for tårnet og nummeret' : ''}<br><span class="muted">${esc(asNote())}</span>`, { sticky: true });
+      if (CALL_TYPES.has(ft.properties.type)) l.on('click', (e) => zonePopup(l, ft.properties, e));
+    },
   });
+}
+// Soner der man ringer tårnet eller AFIS før man flyr inn. Trykk viser hvem, hentet fra telefonlista (towers.js, lastet
+// først ved trykket, så kartene ikke trenger den ellers).
+const CALL_TYPES = new Set(['CTR', 'TIZ', 'TIA', 'ATZ', 'MCTR', 'MATZ']);
+async function zonePopup(l, props, e) {
+  L.DomEvent.stop(e);
+  l.unbindPopup().bindPopup(`<div class="kpop"><b>${esc(props.name)}</b><div class="muted small">Henter tårnet …</div></div>`, { className: 'kpopw', autoPanPadding: [20, 20] }).openPopup(e.latlng);
+  const { zoneContactHtml } = await import('./towers.js');
+  const html = await zoneContactHtml(props, e.latlng.lat, e.latlng.lng);
+  if (l.isPopupOpen()) l.setPopupContent(html);
 }
 // Luftrommet for det kartet viser, hentet på nytt når kartet flyttes mens laget er på
 function liveAirspace(map, group) {

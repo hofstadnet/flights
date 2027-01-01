@@ -16,9 +16,13 @@ const CONTACTS = { at: 1, coverage: 'full', km: 10, contactNotice: 'Numrene er f
   contacts: [{ zone: { name: 'PRØVEBY CTR', type: 'CTR', cls: 'D', lo: 0, hi: 762 }, inside: true, km: 0, country: 'NO', unit: PROVE },
     { zone: { name: 'UTENNUMMER TIZ', type: 'TIZ', cls: 'G', lo: 0, hi: 300 }, inside: false, km: 3.4, country: 'NO', unit: null }] };
 
+const AS = { at: 1, credit: { label: 'Prøvekilde' }, features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...sq(10.4, 61.3, 0.2), [10.4, 61.3]]] },
+  properties: { name: 'PRØVEBY CTR', type: 'CTR', typeLabel: 'Kontrollsone', class: 'D', lower: { value: 0, unit: 'FT', ref: 'GND' }, upper: { value: 2500, unit: 'FT', ref: 'MSL' } } }] };
+
 async function open(page, hash) {
   await page.route((url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1', (route) => route.fulfill({ status: 404, body: '' }));
   await page.route(/\/api\/airspace\/units/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UNITS) }));
+  await page.route(/\/api\/airspace\?bbox=/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(AS) }));
   await page.route(/\/api\/airspace\/contacts\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CONTACTS) }));
   await page.goto('/');
   await page.waitForFunction(() => window.Store);
@@ -28,16 +32,16 @@ async function open(page, hash) {
   await page.goto(hash);
 }
 
-test('tårnlista: tårnet ved flystedet står først med nummer, og en sone uten nummer sier det', async ({ page }) => {
+test('tårnlista: like felt på kortene, nummer, og en sone uten nummer sier det', async ({ page }) => {
   await open(page, '/#/tarn');
   await expect(page.locator('#view h1')).toHaveText('Tårn og AFIS');
-  const first = page.locator('.tw-list').first().locator('.tw-unit').first();
+  // Én liste i alfabetisk rekkefølge: Annenby, Prøveby
+  const first = page.locator('.tw-unit', { hasText: 'Prøveby' });
   await expect(first.locator('h3')).toHaveText('Prøveby tårn');
   await expect(first.locator('a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
   // Klubbens nummer står etter AIP-nummeret, merket
   await expect(first.locator('a.tw-extra')).toHaveAttribute('href', 'tel:+4700000009');
   await expect(first.locator('a.tw-extra')).toContainText('Oppgitt til klubben');
-  await expect(first.locator('.tw-sites')).toContainText('Tårntoppen');
   await expect(page.locator('.tw-note')).toContainText('utgaven fra 2026-11-26');
   await expect(page.locator('.tw-miss')).toContainText('UTENNUMMER TIZ');
   // Søket skjuler det som ikke passer
@@ -46,8 +50,11 @@ test('tårnlista: tårnet ved flystedet står først med nummer, og en sone uten
   await expect(page.locator('.tw-unit:visible h3')).toHaveText('Annenby AFIS');
   // Alle kortene har de samme feltene i samme rekkefølge, også enheten uten sone og flysted
   await page.fill('#twq', '');
-  for (const c of await page.locator('.tw-unit').all()) await expect(c.locator('dt')).toHaveText(['Telefon', 'Luftrom', 'Flysteder']);
-  await expect(page.locator('.tw-unit', { hasText: 'Annenby' }).locator('dd').nth(2)).toHaveText('Ingen innen 10 km');
+  for (const c of await page.locator('.tw-unit').all()) await expect(c.locator('dt')).toHaveText(['Telefon', 'Luftrom']);
+  await expect(page.locator('.tw-unit', { hasText: 'Annenby' }).locator('dd').nth(1)).toHaveText('Ingen sone koblet i AIP');
+  // Søket finner fortsatt tårnet ved et flysted, selv om flystedene ikke står i lista
+  await page.fill('#twq', 'tårntoppen');
+  await expect(page.locator('.tw-unit:visible h3')).toHaveText('Prøveby tårn');
 });
 
 test('tårnlista: bytte til tabell, og valget huskes', async ({ page }) => {
@@ -55,10 +62,11 @@ test('tårnlista: bytte til tabell, og valget huskes', async ({ page }) => {
   await page.click('#twview button[data-v="tabell"]');
   await expect(page.locator('#twview button[data-v="tabell"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.tw-unit')).toHaveCount(0);
-  const first = page.locator('.tw-table tbody tr[data-q]').first();
+  const first = page.locator('.tw-table tbody tr[data-q]', { hasText: 'Prøveby' });
   await expect(first).toContainText('Prøveby tårn');
   await expect(first.locator('a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
   await expect(first.locator('a.tw-extra')).toContainText('Oppgitt til klubben');
+  await expect(page.locator('.tw-table th')).toHaveText(['Enhet', 'Telefon', 'Luftrom']);
   await page.fill('#twq', 'annenby');
   await expect(page.locator('.tw-table tbody tr[data-q]:visible')).toHaveCount(1);
   await page.reload();
@@ -104,4 +112,12 @@ test('stedssiden: «Ring før du flyr» med tårnet og en sone uten nummer', asy
   await expect(rows.nth(0).locator('a.tw-extra')).toContainText('Oppgitt til klubben');
   await expect(rows.nth(1)).toContainText('Nummer mangler i AIP');
   await expect(card.locator('a[href="#/tarn"]')).toBeVisible();
+  // Det viktigste først, og et kart med grensene: navn, klasse og høyder på sonen, trykk gir nummeret
+  await expect(card.locator('.tw-lead')).toContainText('Starten ligger i PRØVEBY CTR');
+  await expect(card.locator('.tw-lead')).toContainText('Ring Prøveby tårn før start');
+  const label = card.locator('#sttwmap .tw-zlabel');
+  await expect(label).toContainText('PRØVEBY CTR');
+  await expect(label).toContainText('klasse D · bakken–760 m');
+  await card.locator('#sttwmap path.leaflet-interactive').first().click({ force: true });
+  await expect(card.locator('#sttwmap .tw-pop a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
 });
