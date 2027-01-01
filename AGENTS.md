@@ -10,7 +10,7 @@ Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen står i
 | `npm run test:unit` | Etter endringer i `src/` eller `scripts/` |
 | `npm run test:load` | Etter endringer i utregningene for klubbdataene (`src/ext.js`, `src/quality.js` m.fl.): like mye oppdiktet data som i drift, tar 5–8 min. CI kjører den på pull requests som endrer dem |
 | `npm run build && npm run check` | Etter endringer i `public/`, før hver pull request |
-| `npm run build && npm run test:e2e` | Nettlesertestene. Etter endringer i `public/` eller `src/`. CI kjører dem på pull requests som endrer `public/`, `src/`, `tests/e2e/` eller bygget, og publiseringen venter på dem. Første gang: `npx playwright install chromium` |
+| `npm run build && npm run test:e2e` | Nettlesertestene. Etter endringer i `public/` eller `src/`. CI kjører et utvalg på pull requesten og hele settet etter publiseringen, med tilbakerulling ved feil. Endringer i database, innlogging, tilganger, sletting og bygget får hele settet før publisering ([beslutning 0047](docs/decisions/0047-rask-publisering.md)). Første gang: `npx playwright install chromium` |
 | `npm run dev` | For å teste lokalt på http://localhost:4341/ |
 
 ## Regler

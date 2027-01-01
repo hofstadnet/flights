@@ -118,6 +118,28 @@ For hånd, uten lokal wrangler:
 
 Med lokal wrangler: `npx wrangler deployments list` og `npx wrangler rollback <versjon> --message "<hvorfor>"`.
 
+## Rask publisering
+
+Til vanlig går en endring i drift uten å vente på hele settet nettlesertester ([beslutning 0047](decisions/0047-rask-publisering.md)):
+
+1. Pull requesten: bygg, enhetstester, CSP, sikkerhetssjekkene og jobben `rask` (de endrede testfilene, testfiler som
+   heter som en endret fil, og `public` og `feil`). Et par minutter.
+2. Køen: bygg og enhetstester på det sammenslåtte treet.
+3. main: publisering og røyktest, og samtidig hele settet i jobben `etter`.
+4. Feiler `etter`, setter jobben `tilbake` Workeren tilbake til versjonen fra før (hvis den fortsatt kjører, og
+   skjemaet tillater det), og `melding` åpner issuen «Nettlesertestene feilet etter publisering» og skriver til pull
+   requesten. Mens issuen er åpen, testes alle endringer fullt før publisering. Den lukkes av seg selv når hele settet
+   har bestått på main. Rett feilen framover med en ny pull request.
+
+Hele settet før publisering, som før, gjelder alltid når endringen rører det en tilbakerulling ikke retter: skjema og
+sletting (`migrate`, `db`, `extdb`, `backup`, `flightdelete`, eller SQL som `DELETE FROM`, `ALTER TABLE`, `CREATE
+TABLE`/`INDEX`, `addColumn`), innlogging og tilganger (`access`, `appguard`, `konto`, `members`, `applink`, `trackkey`,
+`audit`, `eksport`), sikkerhetsoppsettet i nettleseren (`_headers`, `_redirects`, `sw.js`, `store.js`, `sso.js`,
+`security.js`, import og innstillinger), og bygge- og testoppsettet. Lista står i jobben `changes` i `ci.yml`.
+
+Slå av rask publisering (for eksempel når andre enn eieren bruker Flylogg): repovariabelen `E2E_BEFORE_DEPLOY` = `true`,
+lagt inn i `github.json` i hofstadnet/operations. Da testes alt fullt på pull requesten og i køen før publisering.
+
 ## Pause publiseringen
 
 Settings → Secrets and variables → Actions → Variables → New repository variable: `DEPLOY_PAUSED` = `true`. Da hopper
