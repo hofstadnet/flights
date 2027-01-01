@@ -1,7 +1,7 @@
 // Flylogg: klubben, medlemskap, piloter og driftsstatus.
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
-import { $, $$, CATS, MONTHS, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
+import { $, $$, CATS, MONTHS, ago, esc, fmtClock, fmtDate, fmtDur, hours, kpi, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, siteMain, siteName, startLabel } from './sites.js';
 import { wingById } from './wings.js';
 import { mapFullscreen, standardLayers } from './layers.js';
@@ -155,10 +155,10 @@ async function pageStatus() {
     <section class="card flush"><div class="card-head"><h2>Faste jobber</h2></div><div class="hscroll"><table class="tbl small" id="stjobs"><thead><tr><th>Jobb</th><th>Tilstand</th><th>Sist fullført</th><th></th></tr></thead><tbody>${s.jobs.map(jobRow).join('')}</tbody></table></div></section>
     <section class="card flush"><div class="card-head"><h2>Svartider siste 7 dager</h2></div>${s.api.length ? `<div class="hscroll"><table class="tbl small" id="stapi">
       <thead><tr><th>Del av API-et</th><th class="r">Kall</th><th class="r">Snitt</th><th class="r">Tregeste</th><th class="r">Over 2 s</th><th class="r">Feil</th><th>Siste feil</th></tr></thead><tbody>
-      ${s.api.map((x) => `<tr><td>${esc(x.area)}</td><td class="r">${num(x.n)}</td><td class="r">${ms(x.avg)}</td><td class="r">${ms(x.max)}</td><td class="r">${num(x.slow)}</td><td class="r">${num(x.errors)}</td><td class="muted nowrap">${x.lastError ? when(x.lastError) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted pad">Ingen kall er målt ennå.</p>'}
+      ${s.api.map((x) => `<tr><td>${esc(x.area)}</td><td class="r">${num(x.n)}</td><td class="r">${ms(x.avg)}</td><td class="r">${ms(x.max)}</td><td class="r">${num(x.slow)}</td><td class="r">${num(x.errors)}</td><td class="muted nowrap">${x.lastError ? when(x.lastError) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hn-empty">Ingen kall er målt ennå.</p>'}
       <p class="muted small pad">Tiden på serveren, uten nettet mellom deg og Cloudflare. Tallene er omtrentlige.</p></section>
     <section class="card flush"><div class="card-head"><h2>Revisjonslogg</h2></div><div class="hscroll"><table class="tbl small" id="staudit"><thead><tr><th>Tid</th><th>Hvem</th><th>Handling</th><th>Gjelder</th></tr></thead>
-      <tbody>${log.rows.map(row).join('')}</tbody></table></div>${log.rows.length ? '' : '<p class="muted pad">Ingen handlinger er logget ennå.</p>'}
+      <tbody>${log.rows.map(row).join('')}</tbody></table></div>${log.rows.length ? '' : '<p class="hn-empty">Ingen handlinger er logget ennå.</p>'}
       ${log.more ? '<p class="pad"><button class="btn sm" id="stmore">Vis eldre</button></p>' : ''}
       <p class="muted small pad">Tilganger, brukere, API-nøkler, slettinger og endringer i klubben. Radene slettes etter ett år.</p></section>`;
   const drawTrend = () => {
@@ -408,7 +408,6 @@ const xSiteHref = (f) => (f.own ? siteHrefOf(f.own.siteId) : extStartHref(f.star
 // Startstedet til en tur i dagsvisningen: flystedet i Flylogg, ellers startstedet hos kilden for klubbturer
 const flightSiteHref = (f) => siteHrefOf(f.siteId) || (f.ext ? extStartHref(f.startId) : '');
 const xUsedHref = (u) => (u.startId != null ? extStartHref(u.startId) : null);
-const fetchedAgo = (t) => { const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `${fmtDate(new Date(t).toISOString().slice(0, 10))}`; };
 async function pageClubExt(cl, join, xclubs, yearArg, stale) {
   const prefs = Store.LS.get('prefs', {});
   const mine = cl.club?.reg?.id ? xclubs.find((c) => c.reg === cl.club.reg.id) : null;
@@ -466,14 +465,14 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
       ${kpi('Distanse', num(T.km, 0) + ' km', `${nOf(F.filter((f) => kmOf(f) >= 15).length, 'tur', 'turer')} over 15 km${!year && fx.limited ? ' blant de nyeste' : ''}`)}
     </section>
     <section class="card flush" id="xrecent"><div class="card-head pad"><h2>Siste turer${year && year !== String(new Date().getFullYear()) ? ' ' + year : ''}</h2>
-        <span class="muted small">${x.lastRun ? `hentet ${esc(fetchedAgo(x.lastRun))}` : 'ikke hentet ennå'}</span><span class="sp"></span>
+        <span class="muted small">${x.lastRun ? `hentet ${esc(ago(x.lastRun))}` : 'ikke hentet ennå'}</span><span class="sp"></span>
         <a class="btn sm" href="${esc('#/klubbpiloter?klubb=' + x.id)}">Alle ${num(x.pilots)} pilotene</a></div>
       <div id="xrecentl"></div></section>
     <section class="card flush"><h2 class="pad">Lengste turer${inYear || ', alle år'}</h2>
       ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
         ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td>
           <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
-      </tbody></table></div>` : `<p class="muted pad">Ingen turer med distanse${year ? ' dette året' : ''}.</p>`}</section>
+      </tbody></table></div>` : `<p class="hn-empty">Ingen turer med distanse${year ? ' dette året' : ''}.</p>`}</section>
     <div class="grid2">
       <section class="card">${yList.length ? `<h2>Turer per år</h2>${Charts.bars(yList.map((y) => ({ label: yList.length > 8 ? "'" + y.slice(2) : y, value: F.filter((f) => f.date.startsWith(y + '-')).length })), { unit: 'turer', decimals: 0, name: 'Turer per år' })}${fx.limited ? `<p class="muted small">De ${num(F.length)} nyeste turene.</p>` : ''}` : ''}
         <h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
@@ -505,7 +504,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
           <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
           <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
       </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`
-      : `<p class="muted pad">Ingen turer${inYear ? ' i' + inYear : ''}.</p>`;
+      : `<p class="hn-empty">Ingen turer${inYear ? ' i' + inYear : ''}.</p>`;
     const more = $('#xrecentm');
     if (more) more.onclick = () => { shown += RECENT_ROWS; recentRows(); };
   };
@@ -617,7 +616,7 @@ async function pageClub(yearArg) {
     <section class="card flush"><h2 class="pad">Lengste turer${lastN.d === 365 ? ' siste år' : lastN.d ? ` siste ${lastN.d} dager` : ''}</h2>
       ${lastN.l.length ? `<table class="tbl small"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Type</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
         ${lastN.l.map((f) => `<tr data-href="#/tur/${f.id}" class="${isMine(f) ? 'mine' : ''}"><td class="nowrap">${tripLink(f.id, fmtDate(f.date))}</td><td>${nameLink(pilotHrefOf(f), esc(pilotName(f)))}</td><td>${nameLink(siteHrefOf(f.siteId), flightTitle(f))}</td><td>${catBadge(f.category)} ${esc(f.stats?.score?.type || '')}</td><td class="r"><b>${num(flightKm(f), 1)}</b></td><td class="r">${fmtDur(f.duration)}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="muted pad">Ingen delte turer med distanse det siste året.</p>'}</section>
+      </tbody></table>` : '<p class="hn-empty">Ingen delte turer med distanse det siste året.</p>'}</section>
     <div class="grid2">
       <section class="card"><h2>Turer per måned</h2>${Charts.bars(months, { unit: 'turer', decimals: 0, name: 'Turer per måned' })}
         <p class="muted small">Bare turer som er delt med klubben eller offentlig, telles.${minePrivate ? ` ${minePrivate} av dine turer er private og er ikke med. Synligheten endrer du på hver tur.` : ''}</p></section>

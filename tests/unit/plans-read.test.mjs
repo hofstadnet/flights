@@ -37,3 +37,27 @@ test('leserutene for startsteder og dager slår opp i indeksen, aldri alle klubb
   }
   assert.deepEqual(bad, []);
 });
+
+// «Spør om turene» (src/ask.js): klubbturene fra noen startsteder og analysene av sporene deres, aldri alle klubbturene
+test('spørsmålene leser klubbturene for startstedene og analysene i indeksen', async () => {
+  const { AskData, runTool } = await import('../../src/ask.js');
+  const db = timedD1();
+  await seed(db, { pilots: 40, flights: 6000, tracked: 0.3, maxPerPilot: 800, big: 2 });
+  db.raw.exec(`CREATE INDEX IF NOT EXISTS ext_flights_site ON ext_flights (owner, start_id, date);
+    CREATE TABLE IF NOT EXISTS kv (user_id TEXT, key TEXT, value TEXT, PRIMARY KEY (user_id, key));
+    CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, full_name TEXT, club TEXT);
+    CREATE TABLE IF NOT EXISTS flights (id TEXT PRIMARY KEY, owner TEXT, visibility TEXT, data TEXT);
+    CREATE TABLE IF NOT EXISTS fl_sites (key TEXT PRIMARY KEY, start_id TEXT, name TEXT, lat REAL, lon REAL);
+    INSERT OR IGNORE INTO fl_sites VALUES ('a', '1001', 'Oppdiktet start', 60.5, 10.0);`);
+  const env = { DB: db, TRACKS: { get: async () => null } }, d = new AskData(env, { id: 'eier' }, { owner: true, names: async () => [{ name: 'Oppdiktet topp', type: 'Fjell', kommune: '', lat: 60.52, lon: 10.05 }] });
+  db.sqls.length = 0;
+  const p = await runTool(d, 'find_place', { q: 'Oppdiktet topp' });
+  const r = await runTool(d, 'find_flights', { scope: 'alle', takeoff: ['fl-1001'], toward: p.names[0].id, sort: 'goal' });
+  assert.ok(!r.error, JSON.stringify(r));
+  assert.ok(d.other.list.some((x) => x.src === 'club'), 'klubbturene fra startstedet er lest');
+  const bad = [];
+  for (const sql of new Set(db.sqls.filter((x) => /^\s*(SELECT|WITH)\b/i.test(x) && /ext_/.test(x)))) {
+    for (const q of db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all()) if (WHOLE_OWNER.test(q.detail)) bad.push(`${q.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 90)}`);
+  }
+  assert.deepEqual(bad, []);
+});

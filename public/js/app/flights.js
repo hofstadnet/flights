@@ -107,7 +107,7 @@ function gapTable(list, g) {
     <div class="hscroll"><table class="tbl cards gaps"><thead><tr><th>${cbx(`id="gall" aria-label="Velg alle" ${rows.length && rows.every((f) => g.sel.has(f.id)) ? 'checked' : ''}`)}</th><th>Tur</th><th>Hull og forslag</th></tr></thead>
       <tbody>${rows.map(row).join('')}</tbody></table></div>
     ${list.length > rows.length ? `<div class="row-actions pad2"><button class="btn" data-gmore>Vis ${Math.min(GAP_PAGE, list.length - rows.length)} til</button> <span class="muted small">${rows.length} av ${list.length}</span></div>` : ''}`
-    : `<div class="empty"><p>${g.counts.total ? 'Ingen hull av denne typen i utvalget.' : 'Ingen hull i loggen i utvalget. Bra ført!'}</p></div>`}`;
+    : `<div class="hn-empty"><p>${g.counts.total ? 'Ingen hull av denne typen i utvalget.' : 'Ingen hull i loggen i utvalget. Bra ført!'}</p></div>`}`;
 }
 const FLIGHT_FIELDS = ['q', 'fc', 'fy', 'fw', 'fs', 'fv', 'fl'];
 async function pageFlights(arg, arg2) {
@@ -154,8 +154,8 @@ async function pageFlights(arg, arg2) {
     src: (f) => (f.track ? f.track.format : ''), vis: (f) => f.visibility || '',
   };
   // Tom liste: enten er loggen tom, eller så treffer ikke utvalget
-  const noFlights = (any) => (any ? '<div class="empty"><p>Ingen turer passer med utvalget.</p><button class="btn" type="button" data-clear>Nullstill utvalget</button></div>'
-    : '<div class="empty"><p>Du har ingen turer i loggen ennå. Last opp sporfiler, eller skriv inn turer uten spor.</p><a class="btn primary" href="#/logg">Logg tur</a></div>');
+  const noFlights = (any) => (any ? '<div class="hn-empty"><p>Ingen turer passer med utvalget.</p><button class="btn" type="button" data-clear>Nullstill utvalget</button></div>'
+    : '<div class="hn-empty"><p>Du har ingen turer i loggen ennå. Last opp sporfiler, eller skriv inn turer uten spor.</p><a class="btn primary" href="#/logg">Logg tur</a></div>');
   const apply = (whole) => {
     const q = $('#q').value.toLowerCase(), c = $('#fc').value, y = $('#fy').value, w = $('#fw').value, s = $('#fs').value, v = $('#fv').value, tgOnly = $('#ftg').checked, lg = $('#fl').value;
     const gctx = gap.ctx = lg === 'hull' ? gapCtx(all) : null;

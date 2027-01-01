@@ -271,7 +271,7 @@ function groupTable(list, g) {
   list.forEach((f) => { const k = keyFn(f); if (!m.has(k)) m.set(k, []); m.get(k).push(f); });
   const rows = [...m.entries()].map(([k, l]) => ({ k, label: labelFn(k), ...agg(l), last: l.map((f) => f.date).sort().pop() }));
   rows.sort(g === 'aar' ? (a, b) => b.k.localeCompare(a.k) : (a, b) => b.sec - a.sec);
-  if (!rows.length) return '<p class="muted pad">Ingen turer.</p>';
+  if (!rows.length) return '<p class="hn-empty">Ingen turer.</p>';
   return `<div class="hscroll"><table class="tbl stick"><thead><tr><th>${first}</th><th class="r">Turer</th><th class="r m-hide">Starter</th><th class="r">Timer</th><th class="r">XC km</th><th class="r m-hide">Lengst XC</th><th class="r m-hide">XContest p</th><th class="r m-hide" title="Høydegevinst delt på tid i termikk">Arb.stig</th><th class="r m-hide" title="Median av glidetallet per tur">Glidetall</th><th class="r m-hide">Maks høyde</th><th class="m-hide">Sist</th></tr></thead><tbody>
     ${rows.map((r) => `<tr data-grp="${esc(filter)}" data-gv="${esc(r.k)}"><td><button type="button" class="link rowlink">${r.label}</button></td><td class="r">${r.n}</td><td class="r m-hide">${r.starts}</td><td class="r">${hours(r.sec)}</td><td class="r">${num(r.km, 1)}</td><td class="r m-hide">${r.maxKm ? num(r.maxKm, 1) + ' km' : '–'}</td>
       <td class="r m-hide">${r.xcPts ? num(r.xcPts, 1) : '–'}</td><td class="r m-hide">${r.climb != null ? num(r.climb, 2) + ' m/s' : '–'}</td><td class="r m-hide">${r.glide ? num(r.glide, 1) + ':1' : '–'}</td>

@@ -244,7 +244,7 @@ async function pageTasks(id) {
     <section class="card flush">${list.length ? `<table class="tbl"><thead><tr><th>Oppgave</th><th>Startsted</th><th class="r">Lengde</th><th class="r">Forsøk</th><th>Beste</th></tr></thead><tbody>
       ${list.map((t) => `<tr><td><a href="#/oppgaver/${esc(t.id)}"><b>${esc(t.name)}</b></a></td><td>${t.site ? esc(siteName(t.site)) : '<span class="muted">–</span>'}</td>
         <td class="r">${km(taskKm(t))}</td><td class="r">${num((t.attempts || []).filter((a) => a.started).length)}</td><td>${esc(attemptText(bestAttempt(t)))}</td></tr>`).join('')}
-    </tbody></table>` : '<p class="muted pad">Du har ingen oppgaver ennå. Trykk «Ny oppgave» og klikk på kartet for å sette ut punktene, eller les inn en oppgave fra XCTrack.</p>'}</section>`;
+    </tbody></table>` : '<p class="hn-empty">Du har ingen oppgaver ennå. Trykk «Ny oppgave» og klikk på kartet for å sette ut punktene, eller les inn en oppgave fra XCTrack.</p>'}</section>`;
   if ($('#sggo')) $('#sggo').onclick = () => suggestDay($('#sgsite').value, +$('#sgday').value).catch((e) => { $('#sgout').textContent = 'Kunne ikke lage forslag: ' + e.message; });
   $('#timp').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;

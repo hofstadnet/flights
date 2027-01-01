@@ -71,7 +71,7 @@ const USERS = {
   klubbvenn: { name: 'Klubbvenn', fullName: 'Klubbvenn (testbruker)', club: 'testklubb', owner: false },
   gjest: { name: 'Gjest', fullName: 'Gjest (testbruker, ikke i klubben)', club: null, owner: false },
   // Som VIP i Konto: leser eierens klubbturer (src/extview.js)
-  vip: { name: 'Vip', fullName: 'Vip (testbruker, leser klubbturene)', club: 'testklubb', owner: false, rights: ['clubflights'] },
+  vip: { name: 'Vip', fullName: 'Vip (testbruker, leser klubbturene og kan spørre)', club: 'testklubb', owner: false, rights: ['clubflights', 'ask'] },
 };
 const DEV_OWNER = Object.keys(USERS).find((k) => USERS[k].owner);
 const VIS = ['privat', 'klubb', 'offentlig'];
@@ -544,7 +544,7 @@ async function api(req, env, url) {
     const own = me.id === env.OWNER_ID || (dev && !!(USERS[me.id] || {}).owner);
     // extRead: leser eierens klubbturer uten å kunne endre dem (src/extview.js), så appen skjuler knappene for det
     // ask: kan stille spørsmål om turene (src/ask.js)
-    const ask = askAllowed(env, await askConf(env.DB), own);
+    const ask = askAllowed(env, await askConf(env.DB), own, me);
     return json({ user: { ...publicUser(me, dev, own), extRead: isExtViewer(xenv, me, own), ask }, kv, kvRev });
   }
 

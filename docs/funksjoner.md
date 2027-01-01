@@ -469,32 +469,47 @@ lenker dit ([beslutning 0037](decisions/0037-konto-avgjor-tilgangen.md)).
 
 ## Spør om turene
 
-`src/ask.js`, [beslutning 0042](decisions/0042-sporsmal-om-turene.md). En prøve, bare for eieren: et felt øverst på Søk
-(`#/sok`) der piloten spør i vanlig tekst, f.eks. «lengste tur med speedvinge» eller «turene fra A til B».
+`src/ask.js`, `public/js/app/ask.js`, [beslutning 0042](decisions/0042-sporsmal-om-turene.md) og
+[0046](decisions/0046-ruter-og-sporsmal-for-vip.md). Egen side `#/spor` («Spør om turene» i menyen under Fellesskap, og
+en lenke fra Søk) for eieren og dem som har rettigheten `ask` i Konto (VIP og Admin som utgangspunkt). Piloten spør i
+vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot C via B».
 
 - En språkmodell tolker spørsmålet og velger mellom faste, lesende oppslag (`find_place`, `find_flights`, `flight_stats`)
   med parametere, aldri SQL. Den avslutter med `answer` (tekst, hvilket oppslag som skal vises, og om kartet er ønsket).
   Høyst fem runder per spørsmål.
-- Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`) og hva som er brukt (filtre og sortering) kommer fra
-  oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers står det
-  «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet, så flytid
-  ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
+- Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`), kartet og hva som er brukt (filtre og sortering)
+  kommer fra oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers
+  står det «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet,
+  så flytid ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
 - Sortering på sporets lengde bruker lengden (`trackKm`), og tabellen viser da «Spor km» ved siden av «XC km».
-- «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt. «Fra A til B» er startsted A og
-  innom B: sporet har vært innen 1 km av B, også når turen landet der. Det sjekkes bare på egne turer med spor, høyst
-  80 spor per spørsmål, og bare de som kunne ha nådd stedet (lengste avstand fra start). Turer uten spor teller i
-  antall og flytid, men har ingen distanse og er ikke med når det sorteres på den.
+- «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt.
+- Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
+  (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
+  høyst 150 km unna. Adresser, bygninger og veier er ikke med.
+- Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
+  mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
+  av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
+  spørsmål, innen 1 km). Ellers brukes linjen fra avgangen gjennom termikkene til landingen fra analysen som alt er
+  lagret (egne turer og klubbsporene i `ext_track_stats`), med punkter hver 250 m og grensen 1,5 km. Svaret sier
+  hvor mange som er sjekket langs linjen, og hvor mange uten spor eller analyse som ikke er med. Turer som ikke kan ha
+  nådd via-stedene (lengste avstand fra start), hoppes over.
 - Turene er de samme som piloten ellers ser: egne (standard), eller med «alle» også delte turer og klubbturene for
-  eieren og dem med `clubflights`. Modellen får dato, sted, landing, vinge, gren og tall, aldri notater eller navn på
-  andre piloter (de heter P1, P2 …, og navnene settes inn av koden etterpå).
-- «Vis sporene på kartet» åpner Kart med bare turene fra svaret (`#/kart?t=<id>,…`, høyst 60 egne turer med spor), med
-  sporene uansett zoom.
+  eieren og dem med `clubflights` (alle klubbene og pilotene eieren har, uten skjulte). Med startsted leses bare
+  klubbturene derfra (`json_each` først, så indeksen brukes), uten startsted bare de 20 000 nyeste, og svaret sier det.
+  Modellen får dato, sted, landing, vinge, gren og tall, aldri notater eller navn på andre piloter (de heter P1, P2 …,
+  og navnene settes inn av koden etterpå).
+- Kartet i svaret (bare på det siste svaret) viser rutene til høyst 60 turer, grønne når de nådde fram, oransje ellers,
+  og stedene fra spørsmålet (start hvit, via gul, mål rød). Trykk på en rute åpner turen. «Vis egne spor på Kart» åpner
+  Kart med bare egne turer fra svaret (`#/kart?t=<id>,…`, høyst 60).
+- Oppfølging: nettleseren sender de tre siste spørsmålene og svarene med (`prev`), og de står som sammenheng i samme
+  melding til modellen. Samtalen holdes bare på siden, og «Ny samtale» tømmer den.
 - Oppsett i `app_kv` `ask` (valgfritt, JSON): `models` (første brukes, standard `claude-haiku-5-5`, så
-  `claude-sonnet-5-6`), `effort` (standard `low`), `max_month` (tak for spørsmål i måneden, standard 300), `audience`
-  (`off`, `owner` standard, `all`) og `nok_per_usd` (for anslaget, standard 11). Nøkkelen er hemmeligheten `ASK_KEY`.
-  Uten den er feltet borte.
-- Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`. Under
-  hvert svar står modellen, tokens og et anslag i øre. Selve spørsmålene lagres og logges ikke.
+  `claude-sonnet-5-6`), `effort` (standard `low`), `max_month` (tak for alle i måneden, standard 1000), `max_user` (tak
+  per person i måneden, standard 60, ikke for eieren), `audience` (`off`, `owner`, `right` standard, `all`) og
+  `nok_per_usd` (for anslaget, standard 11). Nøkkelen er hemmeligheten `ASK_KEY`. Uten den er siden borte.
+- Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`, og antall
+  spørsmål per person og måned i `ask_user` (intern id og et tall). Under hvert svar står modellen, tokens og et
+  anslag i øre. Selve spørsmålene lagres og logges ikke.
 - Prøve uten siden: legg `{ "questions": [...], "models": [...] }` i `app_kv` `ask_trial`. Jobben `ask` (hvert femte
   minutt, bare med nøkkelen) stiller dem som eieren, sletter raden og legger svarene i `ask_trial_result`.
 
@@ -994,6 +1009,9 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 [docs/like-funksjoner.md i account](https://github.com/hofstadnet/account/blob/main/docs/like-funksjoner.md)):
 
+- **Tomme lister** er én setning i `.hn-empty` fra fellespakken, midtstilt, eventuelt med en knapp under, som i Status.
+- **Hvor lenge siden** er «nå nettopp», «for 12 min siden», «for 5 t siden» og så datoen (`Format.ago` i `js/format.js`,
+  samme tilfeller som `public/ago.js` i Status).
 - **Hvem sine turer** er alltid knappene Alle, Klubb, Mine i den rekkefølgen (`scopeSeg` i `js/app/common.js`), i adressen
   som `?vis=`. Klubb vises for eieren og den med `clubflights`. Standard er Alle på sider om steder, kart og rekorder, og
   Mine på sider om egen logg (Utvikling).

@@ -59,6 +59,6 @@ export async function pageClubTrips(vis) {
     : club.limited ? `<p class="muted small pad">Viser de ${num(CLUB_LIMIT)} nyeste klubbturene i ${year}.</p>` : '';
   box.innerHTML = note + (rows.length ? `<div class="hscroll"><table class="tbl small rows"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
       ${rows.slice(0, LIST_PAGE).map(row).join('')}</tbody></table></div>`
-    : club.failed ? '' : `<p class="muted pad">Ingen turer i ${year}.</p>`);
+    : club.failed ? '' : `<p class="hn-empty">Ingen turer i ${year}.</p>`);
   if (rows.length > LIST_PAGE) growRows($('#tlist tbody'), rows, LIST_PAGE, row);
 }
