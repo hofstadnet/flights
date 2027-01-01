@@ -1031,7 +1031,7 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 - Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
 - **Ny fane og forhåndsvisning** (`js/app/preview.js`): rader i tabellene som åpner noe (`tr[data-href]`), åpner i ny
   fane med Ctrl/⌘-klikk, Shift-klikk og midtklikk, og i samme fane med vanlig klikk. Det samme gjelder turene på kartene
-  (Kart, Debrief, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
+  (Kart, Debrief, Spør om turene, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
   langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i litt under et halvt sekund: kartet
   med sporet (start grønn, landing rød), høydeprofilen, flytid, distanse, maks høyde og termikker, og knappene «Åpne» og
   «Ny fane». Sporet hentes først når kortet vises, forenkles til rundt 400 punkter og huskes for de 40 siste turene i

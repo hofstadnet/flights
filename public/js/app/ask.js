@@ -6,6 +6,7 @@ import './ready.js';
 import { $, esc, fmtDate, nOf, num, view } from './base.js';
 import { standardLayers } from './layers.js';
 import { cleanup, pageToken } from './router.js';
+import { go as openHref } from './preview.js';
 
 // Samtalen på siden: [{ q, r }], nyeste sist. Tømmes med «Ny samtale» og når siden lastes på nytt.
 let talk = [];
@@ -99,7 +100,7 @@ function drawMap(el, res) {
     if (!Array.isArray(l.pts) || l.pts.length < 2) continue;
     const color = l.reached === true ? COLORS.reached : l.reached === false ? COLORS.other : COLORS.plain;
     const line = L.polyline(l.pts, { color, weight: l.reached ? 3 : 2, opacity: 0.8 }).addTo(map);
-    line.on('click', () => { location.hash = '#/tur/' + encodeURIComponent(l.id); });
+    line.on('click', (e) => openHref('#/tur/' + encodeURIComponent(l.id), e));
     all.push(...l.pts);
   }
   for (const m of res.marks || []) {
