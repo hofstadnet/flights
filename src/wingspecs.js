@@ -2489,6 +2489,23 @@ export const SPECS = {
       XL: { w: [110, 130], kg: 5.7, en: "B", ar: 5.16 },
     },
   },
+  "vril.one": {
+    url: "https://vril-wings.com/vrilone/",
+    read: "2027-01-01",
+    sizes: {
+      "12": { w: [45, 104], kg: 1.1, ar: 5.5 },
+      "14": { w: [45, 104], kg: 1.2, ar: 5.5 },
+      "16": { w: [45, 104], kg: 1.3, ar: 5.5 },
+    },
+  },
+  "apco.force-sp": {
+    read: "2027-01-01",
+    sizes: {
+      S: { w: [70, 100], kg: 6.2, ar: 5.54 },
+      M: { w: [85, 120], kg: 6.6, ar: 5.76 },
+      L: { w: [110, 140], kg: 7, ar: 6 },
+    },
+  },
   "ozone.buzz-z7": {
     url: "https://flyozone.com/paragliders/products/gliders/buzz-z7",
     read: "2026-12-29",

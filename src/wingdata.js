@@ -152,7 +152,11 @@ Firebird
 
 Apco = apco aviation
 T: Fiesta Bi
-?: Zephira, Futura, Fun, Fun 2, Lift, Lift EZ, Lift EZ 2, Bagheera, Hybrid, Allegra, Presta, Presta HQ, Vista, Vista 2, Vista 3, Simba, Sierra, Thrust, Karma, Keara, Salsa, Lambada, Prima, Fiesta, Fiesta 2
+P: Force SP / Force Sport
+?: Zephira, Futura, Fun, Fun 2, Lift, Lift EZ, Lift EZ 2, Force, Force 2, Bagheera, Hybrid, Allegra, Presta, Presta HQ, Vista, Vista 2, Vista 3, Simba, Sierra, Thrust, Karma, Keara, Salsa, Lambada, Prima, Fiesta, Fiesta 2
+
+Vril = vril wings
+M: One / Vrilone / Vril One
 
 Sol = sol paragliders
 A: Ellus / Elus, Ellus 2-5
