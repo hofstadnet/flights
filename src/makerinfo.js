@@ -15,7 +15,8 @@
 import { models } from './wings.js';
 import { MAKERS } from './makers.js';
 
-// Per produsent (navnet som i vingeregisteret): country, site, logo (filnavn uten .png i public/img/makers/), bg.
+// Per produsent (navnet som i vingeregisteret): country, site, logo (filnavn uten .png i public/img/makers/), bg,
+// gone (finnes ikke lenger) og note (kort tekst på produsentsiden, f.eks. at vingene er fra tidligere).
 export const PROFILES = {
   Ozone: { country: 'Frankrike', site: 'https://flyozone.com/paragliders', logo: 'ozone', bg: 'light' },
   Advance: { country: 'Sveits', site: 'https://www.advance.ch/en', logo: 'advance', bg: 'light' },
@@ -57,7 +58,7 @@ export const PROFILES = {
   Davinci: { country: 'Sør-Korea', logo: 'davinci', bg: 'light' },
   Paramania: { country: 'Storbritannia', site: 'https://flyparamania.com/', logo: 'paramania', bg: 'light' },
   'Air G': { country: 'Østerrike', logo: 'airg', bg: 'light' },
-  'Flight Design': { country: 'Tyskland' },
+  'Flight Design': { country: 'Tyskland', logo: 'flightdesign', bg: 'light', note: 'Lager småfly i dag. Vingene her er paraglidere og hangglidere fra tidligere.' },
 };
 
 // Nordiske land hos kilden (FL_COUNTRY i public/js/app/source.js): Norge, Sverige, Danmark, Finland, Island, Svalbard,
@@ -100,10 +101,10 @@ export function makerSlug(name) {
 const profile = (x) => {
   const p = PROFILES[x.name] || {};
   return { slug: x.slug, name: x.name, country: p.country || null, site: p.site || null, logo: p.logo ? `img/makers/${p.logo}.png` : null,
-    bg: p.logo ? p.bg || 'light' : null, gone: !!p.gone };
+    bg: p.logo ? p.bg || 'light' : null, gone: !!p.gone, note: p.note || null };
 };
 
-/** Alle produsentene med antall modeller: [{ slug, name, country, site, logo, bg, gone, models }]. */
+/** Alle produsentene med antall modeller: [{ slug, name, country, site, logo, bg, gone, note, models }]. */
 export function makerList() {
   return [...index().values()].map((x) => ({ ...profile(x), models: x.models.length }));
 }

@@ -73,3 +73,9 @@ test('siden for én produsent: modellene, generasjonene og seler og nødskjermer
   assert.equal(makerPage('finnes-ikke'), null);
   assert.deepEqual(makerPage('nova').gear, []);
 });
+
+test('en kort merknad om produsenten følger med til siden', () => {
+  const m = makerList().find((x) => x.name === 'Flight Design');
+  assert.match(m.note, /tidligere/);
+  assert.equal(makerList().find((x) => x.name === 'Ozone').note, null);
+});
