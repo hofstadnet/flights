@@ -179,6 +179,10 @@ async function pageSite(id) {
       <div id="sthaz"></div><div id="stair"></div><div id="sttwr"></div></section>
     <div id="stphotos"></div>
     <div id="stsum"></div>
+    <div id="stlinks"></div>
+    <section class="card st-report" id="streport" aria-labelledby="streporth"><h2 id="streporth">Meld fra om endring</h2>
+      <p class="muted">Ny landing, stengt vei, ny fare eller noe som er feil? Skriv kort hva og hvor.</p>
+      <button type="button" class="btn sm" id="streportgo">Meld fra om endring</button></section>
     </div>
     </div>
     ${Places.sourceCard(place, EXT_NAME)}
@@ -279,10 +283,13 @@ async function pageSite(id) {
     // og veien videre til rekordene og resten av statistikken
     const days = [];
     for (const f of all) { if (!(f.date > '0000')) continue; const d = days.find((x) => x.date === f.date); if (d) { d.n++; d.sec += f.duration || 0; } else if (days.length < 3) days.push({ date: f.date, f, n: 1, sec: f.duration || 0 }); }
-    $('#stsum').innerHTML = `<section class="card st-act" aria-labelledby="stacth"><div class="card-head"><h2 id="stacth">Flyaktivitet</h2><span class="sp"></span><button type="button" class="link small" data-go="stat">Statistikk →</button></div>
-      ${all.length ? `<div class="st-act-k"><div><strong>${num(all.length)}</strong><span>${all.length === 1 ? 'tur' : 'turer'} herfra</span></div><div><strong>${num(pilotsAll)}</strong><span>${pilotsAll === 1 ? 'pilot' : 'piloter'}</span></div><div><strong>${last ? esc(dateOf(last)) : '–'}</strong><span>siste tur</span></div></div>
-      <p class="st-now-group">Siste dager med turer</p><ul class="st-act-days">${days.map((d) => `<li><a href="${esc('#/dag/' + d.date + '/' + encodeURIComponent(id))}">${esc(dateOf(d.f))}</a> · ${d.n === 1 ? '1 tur' : num(d.n) + ' turer'}${d.sec ? ', ' + (d.n > 1 ? 'til sammen ' : '') + esc(fmtDur(d.sec)) : ''}</li>`).join('')}</ul>
-      <p><button type="button" class="btn sm" data-go="stat">Rekorder og all statistikk</button></p>` : '<p class="st-empty">Ingen turer herfra ennå.</p>'}</section>`;
+    // Kort dato uten år når turen er fra det siste året («31. des.»), ellers med år
+    const shortDate = (d) => { const t = Date.parse(d + 'T12:00:00Z'); if (!Number.isFinite(t)) return d; const o = { day: 'numeric', month: 'short', timeZone: 'Europe/Oslo' };
+      if (Date.now() - t > 330 * 864e5) o.year = 'numeric'; return new Date(t).toLocaleDateString('nb-NO', o); };
+    $('#stsum').innerHTML = `<section class="card st-act" aria-labelledby="stacth"><h2 id="stacth">Flyaktivitet</h2>
+      ${all.length ? `<dl class="st-act-k"><div><dd>${num(all.length)}</dd><dt>${all.length === 1 ? 'tur' : 'turer'} herfra</dt></div><div><dd>${num(pilotsAll)}</dd><dt>${pilotsAll === 1 ? 'pilot' : 'piloter'}</dt></div><div><dd>${last ? esc(shortDate(last.date)) : '–'}</dd><dt>siste tur</dt></div></dl>
+      <p class="st-now-group">Siste dager med turer</p><ul class="st-act-days">${days.map((d) => `<li><a href="${esc('#/dag/' + d.date + '/' + encodeURIComponent(id))}">${esc(shortDate(d.date))}</a><span>${d.n === 1 ? '1 tur' : num(d.n) + ' turer'}${d.sec ? ' · ' + esc(fmtDur(d.sec)) : ''}</span></li>`).join('')}</ul>
+      <button type="button" class="btn sm st-act-go" data-go="stat">Rekorder og all statistikk →</button>` : '<p class="st-empty">Ingen turer herfra ennå.</p>'}</section>`;
     $$('#stsum [data-go]').forEach((b) => b.onclick = () => { $('#sttabs [data-tab="stat"]')?.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     // Turer per år for alle år (høyst de siste 15), og per måned for året som er valgt
     const span = years.length ? years.slice(-15) : [];
@@ -432,7 +439,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     if (Object.keys(q).length) { stSectors = q; $$('#stnow svg.st-dial .ring').forEach((c) => { if (!c.nextElementSibling?.classList.contains('sector')) c.insertAdjacentHTML('afterend', dialSectors(q)); }); }
   }
   // Hopp til delene, som på flystedssiden: knapper, fordi adressen brukes av sidevalget
-  const parts = [['stnowbox', 'Nå'], ['sthazbox', 'Før du starter'], ['stland', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder'], ['stsum', 'Flyaktivitet']];
+  const parts = [['stnowbox', 'Nå'], ['sthazbox', 'Før du starter'], ['stland', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder'], ['stsum', 'Flyaktivitet'], ['stlinks', 'Lenker']];
   const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; spy(on); };
   // Markerer delen man står i, som på flystedssiden
   let io = null;
@@ -447,6 +454,13 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     }, { rootMargin: '-80px 0px -55% 0px' });
     on.forEach(([k]) => { const el = $('#' + k); if (el) io.observe(el); });
   };
+  // «Meld fra om endring»: den felles «Meld fra» fra menyen, med stedet fylt inn. Kan den ikke åpnes med teksten
+  // (eldre meny), trykkes menyens egen knapp.
+  $('#streportgo')?.addEventListener('click', async () => {
+    let ok = false;
+    try { const mod = await import(new URL('konto/shell/v1/shell.js', document.baseURI).href); ok = await mod.openReport?.(null, { text: `${m.name || t.name || id}: `, kind: 'forslag' }); } catch { /* prøver menyknappen */ }
+    if (!ok) document.querySelector('.hn-me-meld')?.click();
+  });
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
@@ -481,7 +495,11 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   // Adkomst: parkeringen med veibeskrivelse, gangrutene med lengde, høydemeter, gangtid, høydeprofil og GPX, og
   // teksten om veien opp. Et trykk på ruten viser den på kartet.
   const park = acc.facts?.find((x) => /parkering/i.test(x.label) && !missing(x.text));
-  const drive = (pt.parking || []).filter((x) => x.lat != null).map((x) => `<a class="btn sm" href="${esc(`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}`)}" target="_blank" rel="noopener">Veibeskrivelse${(pt.parking.length > 1 && x.name) ? ' til ' + esc(x.name) : ''} ↗</a>`);
+  // Veibeskrivelse til hver parkering: én knapp. På iPhone og iPad åpner kartadressen til Apple kartappen telefonen
+  // bruker; ellers Google Maps, som åpner appen på Android og nettsiden på PC.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const route = (x) => (ios ? `https://maps.apple.com/?daddr=${x.lat},${x.lon}&dirflg=d` : `https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}`);
+  const drive = (pt.parking || []).filter((x) => x.lat != null).map((x) => `<a class="btn primary st-drive-go" href="${esc(route(x))}" target="_blank" rel="noopener">Veibeskrivelse til ${esc((pt.parking.length > 1 && x.name) || 'parkeringen')} ↗</a>`);
   const rRows = routes.map((r, i) => {
     const facts = [r.km != null && num(r.km, 1) + ' km', r.up != null && '↑ ' + num(r.up) + ' m', r.walkMin && 'ca. ' + r.walkMin + ' min'].filter(Boolean).join(' · ');
     const gpx = /^api\/sitetext\/gpx\?/.test(r.gpx || '') ? ` <a href="${esc(r.gpx)}" download>GPX ↓</a>` : '';
@@ -496,13 +514,16 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     ${rRows.length ? `<ul class="st-dirs">${rRows.join('')}</ul>` : ''}
     ${facts.length ? `<dl class="st-acc-f">${facts.map((x) => `<div><dt>${esc(x.label)}</dt><dd${missing(x.text) ? ' class="st-empty"' : ''}>${esc(missing(x.text) ? 'Ikke beskrevet ennå' : x.text)}</dd></div>`).join('')}</dl>`
       : rRows.length || stats.length ? '' : '<p class="st-empty">Adkomsten er ikke beskrevet ennå.</p>'}
-    ${drive.length ? `<p class="st-drive">${drive.join(' ')}</p>` : ''}</section>`;
+    ${drive.length ? `<div class="st-drive">${drive.join('')}</div>` : ''}</section>`;
 
   const ph = t.photos || [];
   // Bildene: det første stort, de andre under. Alle åpnes i den felles bildevisningen, der man blar i dem.
   if (ph.length) $('#stphotos').innerHTML = `<section class="card st-gal"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
     <div class="st-photos" data-gallery="bilder">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
+  // Lenkene fra beskrivelsen (vær, mer om stedet), gruppert som der. Åpnes i ny fane.
+  const links = (t.links || []).filter((g) => g.items?.length);
+  $('#stlinks').innerHTML = links.length ? `<section class="card st-links"><h2>Lenker</h2>${links.map((g) => `<p class="st-now-group">${esc(g.title)}</p><ul class="st-links-l">${g.items.map((x) => `<li><a href="${esc(x.href)}" target="_blank" rel="noopener"><span>${esc(x.text)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span aria-hidden="true">↗</span></a></li>`).join('')}</ul>`).join('')}</section>` : '';
   const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
   $('#stmeta').textContent = `${when ? 'Beskrivelsen er ' + when + '. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
   jump(); setTimeout(jump, 2500);
