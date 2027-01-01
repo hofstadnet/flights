@@ -121,7 +121,7 @@ test('debriefen viser klubbpilotens vinge i fargen eieren har valgt', async ({ b
 });
 
 test('et år uten felles dager (nytt år) lenker til året før', async ({ browser }) => {
-  await open(browser, 'kristoffer');
+  await open(browser, 'eier');
   await page.evaluate(() => { location.hash = '#/debrief?aar=2026'; });
   await expect(page.locator('#dbnone')).toContainText('Ingen dager med minst to piloter fra samme sted i 2026');
   await page.locator('#dbnone a', { hasText: 'Se 2025' }).click();
