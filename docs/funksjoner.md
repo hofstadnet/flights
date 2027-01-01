@@ -224,8 +224,13 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   flytid, id-en til den lengste, første og siste turen og turer og timer per år per vingetekst (`sums.g`, `sums.gv` = 4; eldre summer fylles i bolker fra
   timesjobben, `fillGliders`),
   og teksten kobles til en modell når siden leses (`matchGlider` i `src/wings.js`). Størrelsen holdes for seg. Teksten
-  står som ukjent når den har to vinger, et merke uten modell, en generasjon eller utgave som ikke er i registeret
-  (Zeolite GT er ikke Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der.
+  står som ukjent når den har to vinger, en generasjon eller utgave som ikke er i registeret (Zeolite GT er ikke
+  Zeolite), eller et modellnavn som finnes hos flere produsenter uten at merket står der. Tekster som ikke sier hvilken
+  vinge det er («skolevinge», «tandem», «ukjent», én bokstav), og tekster med bare produsenten (og størrelse eller
+  farge), får egne grupper (`why` = `generell` og `merke`) og teller ikke som mangler i registeret. På Klubb › Vinger står
+  de samlet i én linje over lista over tekster som ikke er koblet, og lista viser de 100 med flest turer. Hangglidere har
+  klassen H (gren HG); tallet etter modellen er der størrelsen (Litespeed 4), ikke en generasjon. Vanlige skrivefeil
+  («teqila», «alpna», «russsssh») rettes i `WORDS` i `src/wings.js`, og Icaro og Icaro 2000 deler ordet «icaro».
 - **Klubb › Vinger** (`#/vinger`) viser modellene med produsent, modell, klasse, gren (når alle grenene vises), antall
   piloter, turer, timer, lengste tur, høyeste punkt, raskeste snittfart, landet med flest turer og første og siste tur
   (med lenke til turen og piloten), med søk, gren og sortering på hver kolonne. Kortet **Statistikk** under lista fordeler
@@ -1670,7 +1675,9 @@ Koden er i `src/tripwx.js` (serveren) og `public/js/tripwx.js` (radene og oppsum
   informasjonssone (TIZ). Numrene kommer fra den samme tjenesten, som leser dem fra AIP ved hver utgave og kobler hver
   enhet til sonene den har ansvaret for (RPC `units` og `contacts`). `GET /api/airspace/units?country=NO` gir hele lista
   med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
-  flystedene»). Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
+  flystedene»). Lista vises som kort eller tabell (valget `Kort | Tabell` huskes i `prefs.towerView`), og begge har de
+  samme feltene i samme rekkefølge: telefon, luftrom (sone, klasse og høyder) og flysteder. Mangler et felt, står det.
+  Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
   På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
   (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Numre som ikke står i AIP (for eksempel et nummer
   klubben har fått oppgitt), legges i luftromstjenestens oppsett og vises etter AIP-numrene med merkelappen, aldri i

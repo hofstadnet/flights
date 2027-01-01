@@ -1751,14 +1751,21 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .fit-chip.fit-maybe { background: var(--fit-maybe); border-color: var(--fit-maybe); color: var(--fit-maybe-t); }
 /* Tårn og AFIS (#/tarn) og «Ring før du flyr» på stedssiden (js/app/towers.js) */
 .tw-h { margin: 22px 0 10px; font-size: 16px; }
-.tw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.tw-unit { margin: 0; }
+.tw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.tw-unit { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.tw-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tw-dl { display: grid; grid-template-columns: 72px 1fr; gap: 6px 10px; margin: 0; font-size: 13px; }
+.tw-dl dt { color: var(--soft); font-weight: 600; font-size: 12px; padding-top: 2px; }
+.tw-dl dd { margin: 0; min-width: 0; }
+.tw-table td { vertical-align: top; }
+.tw-table td:first-child { min-width: 150px; }
+.tw-table td:nth-child(2) { min-width: 300px; }
+.tw-table tr.tw-sec th { position: static; font-size: 13px; color: var(--ink); text-transform: none; letter-spacing: 0; padding-top: 14px; }
 .tw-unit h3 { margin: 0 0 2px; font-size: 16px; }
-.tw-top { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.tw-top { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
 .tw-phones { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .tw-call { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tw-none { font-size: 13px; font-weight: 600; color: var(--warn-t); }
-.tw-sites { margin: 6px 0 0; }
 .tw-note p { margin: 0 0 6px; }
 .tw-miss { margin: 0; padding-left: 18px; columns: 2 280px; }
 .tw-miss li { margin: 2px 0; break-inside: avoid; }

@@ -59,6 +59,14 @@ const phonesHtml = (u) => (u.phones?.length
   ? u.phones.map((p, i) => `<a class="btn${i ? '' : ' primary'} tw-call" href="tel:${esc(p.tel)}" title="Fra AIP">${esc(p.text)}</a>`).join('')
   : '<span class="tw-none">Nummer mangler i AIP</span>')
   + (u.extra || []).map((p) => `<a class="btn tw-call tw-extra" href="tel:${esc(p.tel)}" title="${esc(p.label)}, står ikke i AIP">${esc(p.text)}<span class="tw-lbl">${esc(p.label)}</span></a>`).join('');
+const unitName = (u) => `${esc(u.name)} ${esc(kindOf(u.type))}`;
+// Én linje per sone: navn, type, klasse og høyder. Enheten uten sone sier det.
+const zonesHtml = (zones) => (zones.length
+  ? zones.map((z) => `<div><b>${esc(z.name)}</b> <span class="muted">${[z.typeLabel || z.type, z.cls ? `klasse ${z.cls}` : '', heights(z)].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('')
+  : '<span class="muted">Ingen sone koblet i AIP</span>');
+const sitesHtml = (sites) => (sites.length
+  ? sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>${s.inside ? '' : ` <span class="muted">${num(s.km, 1)} km utenfor</span>`}`).join(' · ')
+  : `<span class="muted">Ingen innen ${NEAR_KM} km</span>`);
 const sourceLine = (r) => {
   const s = Object.values(r?.sources || {})[0];
   const ed = editionOf(s?.edition), day = fmtDay(s?.at);
@@ -80,28 +88,53 @@ async function pageTowers() {
   // Enhetene med flysteder i eller ved sonene først, så de som gjelder klubben, står øverst
   const ours = units.filter((u) => u.sites.length).sort((a, b) => b.sites.length - a.sites.length || a.name.localeCompare(b.name, 'nb'));
   const rest = units.filter((u) => !u.sites.length);
-  const card = (u) => `<article class="card tw-unit" data-q="${esc([u.name, u.icao, ...u.zones.map((z) => z.name), ...u.sites.map((s) => s.name)].join(' ').toLowerCase())}">
-    <div class="tw-top"><div><h3>${esc(u.name)} ${esc(kindOf(u.type))}</h3><div class="muted small">${esc(u.icao || '')}${u.zones.length ? ' · ' + u.zones.map((z) => esc(z.name) + (z.cls ? ` (klasse ${esc(z.cls)})` : '')).join(', ') : ''}</div></div>
-      <div class="tw-phones">${phonesHtml(u)}</div></div>
-    ${u.zones.length ? `<p class="small muted">${u.zones.map((z) => `${esc(z.typeLabel || z.type || '')} ${esc(heights(z))}`).join(' · ')}</p>` : ''}
-    ${u.sites.length ? `<p class="small tw-sites">${u.sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>${s.inside ? '' : ` <span class="muted">${num(s.km, 1)} km utenfor</span>`}`).join(' · ')}</p>` : ''}
+  // Kort og tabellrad har de samme feltene i samme rekkefølge: telefon, luftrom, flysteder. Mangler et felt, står det.
+  const qOf = (u) => esc([u.name, u.icao, ...u.zones.map((z) => z.name), ...u.sites.map((s) => s.name)].join(' ').toLowerCase());
+  const card = (u) => `<article class="card tw-unit" data-q="${qOf(u)}">
+    <div class="tw-top"><h3>${unitName(u)}</h3><span class="muted small">${esc(u.icao || '')}</span></div>
+    <dl class="tw-dl"><dt>Telefon</dt><dd class="tw-phones">${phonesHtml(u)}</dd>
+      <dt>Luftrom</dt><dd>${zonesHtml(u.zones)}</dd>
+      <dt>Flysteder</dt><dd class="tw-sites">${sitesHtml(u.sites)}</dd></dl>
   </article>`;
+  const row = (u) => `<tr data-q="${qOf(u)}"><td><b>${unitName(u)}</b><div class="muted small">${esc(u.icao || '')}</div></td>
+    <td><div class="tw-phones">${phonesHtml(u)}</div></td><td>${zonesHtml(u.zones)}</td><td class="tw-sites">${sitesHtml(u.sites)}</td></tr>`;
+  // Tabellen er én tabell med en rad for hver del, så kolonnene står likt i begge delene
+  const table = (parts) => `<section class="card flush"><div class="hscroll"><table class="tbl small tw-table"><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th><th>Flysteder</th></tr></thead>
+    ${parts.map(([h, l]) => `<tbody>${h ? `<tr class="tw-sec"><th colspan="4">${h}</th></tr>` : ''}${l.map(row).join('') || '<tr><td colspan="4" class="muted">Ingen enheter her.</td></tr>'}</tbody>`).join('')}</table></div></section>`;
+  let mode = Store.LS.get('prefs', {}).towerView === 'tabell' ? 'tabell' : 'kort';
+  const cards = (l) => (l.length ? `<div class="tw-list">${l.map(card).join('')}</div>` : '<div class="hn-empty"><p>Ingen enheter her.</p></div>');
   view.innerHTML = `
     <header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a></div><h1>Tårn og AFIS</h1>
       <div class="muted">Hvem du ringer før du flyr i en kontrollsone (CTR) eller informasjonssone (TIZ)</div></div>
-      <input type="search" id="twq" placeholder="Søk tårn, sone eller flysted" aria-label="Søk tårn, sone eller flysted"></header>
+      <div class="tw-tools"><input type="search" id="twq" placeholder="Søk tårn, sone eller flysted" aria-label="Søk tårn, sone eller flysted">
+      <div class="seg" id="twview" role="group" aria-label="Visning"><button type="button" data-v="kort">Kort</button><button type="button" data-v="tabell">Tabell</button></div></div></header>
     <section class="card tw-note"><p><strong>Ring før start</strong> når du skal fly i eller nær en kontrollsone, og følg det tårnet sier. ${esc(r.contactNotice || '')}</p>
       <p class="muted small">${sourceLine(r)} ${r.stale ? 'Tjenesten svarte ikke, så dette er siste kjente liste. ' : ''}Sjekk alltid luftrom og NOTAM i <a href="https://ippc.no" target="_blank" rel="noopener">IPPC ↗</a>.</p></section>
-    ${ours.length ? `<h2 class="tw-h">Ved flystedene</h2><div class="tw-list">${ours.map(card).join('')}</div>` : ''}
-    <h2 class="tw-h">${ours.length ? 'Alle andre' : 'Alle'}</h2><div class="tw-list">${rest.map(card).join('') || '<p class="muted">Ingen.</p>'}</div>
+    <div id="twunits"></div>
     ${missing.length ? `<h2 class="tw-h">Soner uten nummer i AIP</h2><section class="card"><p class="small muted">For disse sonene står det ingen enhet med telefon i AIP-utgaven vi har lest. Finn kontakten i AIP eller IPPC før du flyr der.</p>
       <ul class="tw-miss">${missing.map((z) => `<li data-q="${esc([z.name, ...z.sites.map((s) => s.name)].join(' ').toLowerCase())}"><strong>${esc(z.name)}</strong> <span class="muted small">${esc(z.typeLabel || z.type || '')}</span>${z.sites.length ? ` · ${z.sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>`).join(', ')}` : ''}</li>`).join('')}</ul></section>` : ''}
     <p class="muted small">${units.length} enheter og ${missing.length} soner uten nummer.</p>`;
   const q = $('#twq');
-  q.oninput = () => {
+  const filter = () => {
     const t = q.value.trim().toLowerCase();
     view.querySelectorAll('[data-q]').forEach((el) => { el.hidden = !!t && !el.dataset.q.includes(t); });
   };
+  const draw = () => {
+    const parts = ours.length ? [['Ved flystedene', ours], ['Alle andre', rest]] : [['', rest]];
+    $('#twunits').innerHTML = mode === 'tabell' ? table(parts)
+      : parts.map(([h, l]) => `<h2 class="tw-h">${h || 'Alle'}</h2>${cards(l)}`).join('');
+    view.querySelectorAll('#twview button').forEach((b) => { const on = b.dataset.v === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    filter();
+  };
+  $('#twview').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.v === mode) return;
+    mode = b.dataset.v;
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), towerView: mode });
+    draw();
+  };
+  q.oninput = filter;
+  draw();
 }
 
 // Kortet på stedssiden: sonene ved starten og hvem man ringer. Mangler nummeret, står det.

@@ -31,6 +31,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await page.evaluate((t) => Store.ext.import([{ extId: 97401, name: 'Prøvepilot Alfa', flClub: 9974 }, { extId: 97402, name: 'Prøvepilot Beta', flClub: 9975 }], t), [
     trip(9740001, 97401, '2025-05-10', 'Ozone Zeolite 2 MS', 3600, 42), trip(9740002, 97401, '2025-06-10', 'zeolite2', 5400, 61),
     trip(9740003, 97402, '2025-06-11', 'ozon zeolite 2 (rød)', 1800, 12), trip(9740004, 97402, '2025-06-12', 'Prøvevinge uten navn', 600, 0),
+    trip(9740005, 97402, '2025-06-13', 'Skolevinge', 300, 0),
   ]);
   await page.evaluate(() => { location.hash = '#/vinger'; });
   const row = page.locator('#wl tr[data-href="#/vinger/ozone.zeolite-2"]');
@@ -93,6 +94,9 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await page.locator('[data-fold="wunk"] summary').click();
   const unk = page.locator('[data-fold="wunk"] tr', { hasText: 'prøvevinge uten navn' });
   await expect(unk).toBeVisible();
+  // «Skolevinge» sier ikke hvilken vinge det er: den står i linja over tabellen, ikke som mangler i registeret
+  await expect(page.locator('[data-fold="wunk"] tr', { hasText: 'skolevinge' })).toHaveCount(0);
+  await expect(page.locator('[data-fold="wunk"]')).toContainText('«skolevinge»');
   await expect.poll(() => page.locator('#wmodels option').count()).toBeGreaterThan(900);
   await unk.locator('input').fill('Gin Bolero 6');
   await unk.locator('input').dispatchEvent('change');

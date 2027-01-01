@@ -775,7 +775,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const clubs = id ? await clubNames(db, me.id) : null;
     const per = new Map(), unknown = new Map(), pilots = [];
     let waiting = 0, total = 0, linked = 0;
-    const byYear = {}, air = {}, lands = {};
+    const byYear = {}, air = {}, lands = {}, unknownBy = {}; // unknownBy: turer uten kobling per grunn (why i matchGlider)
     // Turene per land for vingen: { land-id: [turer, piloter] } (bare på siden for én vinge), og for lista de 20 landene
     // med flest turer per modell
     const addLand = (to, c) => { for (const [cid, cn] of Object.entries(c || {})) if (/^\d{1,5}$/.test(cid) && +cn > 0) to.set(cid, (to.get(cid) || 0) + +cn); };
@@ -787,7 +787,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years, firstId, lastId, alt, altId, fast, fastId, tracks, airHist, airFlights, airGlides]] of Object.entries(g)) {
         total += n;
         const hit = match(text);
-        if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); continue; }
+        if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); unknownBy[hit.why] = (unknownBy[hit.why] || 0) + n; continue; }
         linked += n;
         const x = mine.get(hit.id) || { n: 0, sec: 0, km: 0, last: null, first: null, kmSum: 0, maxSec: 0, longest: null, alt: 0, altTrip: null, fast: 0, fastTrip: null, tracks: 0, sizes: new Set(), texts: new Set(), lands: new Map() };
         if (gc && gc[text] && typeof gc[text] === 'object') addLand(x.lands, gc[text]);
@@ -847,7 +847,7 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     return h.json({ club, clubs: clubList0.filter((c) => c.pilots).map((c) => ({ id: c.id, name: c.name, short: c.short, reg: c.reg, pilots: c.pilots })),
       wings: [...per].map(([mid, { lands: tl, ...t }]) => ({ ...info(mid), ...t, km: Math.round(t.km * 10) / 10, alt: t.alt || null, fast: t.fast || null,
         countries: [...tl].sort((a, b) => b[1] - a[1]).slice(0, 20) })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),
-      unknown: [...unknown.values()].sort((a, b) => b.n - a.n).slice(0, 300), total, linked, waiting, canFix: isOwner });
+      unknown: [...unknown.values()].sort((a, b) => b.n - a.n).slice(0, 300), unknownBy, total, linked, waiting, canFix: isOwner });
   }
   // Rett koblingen for en vingetekst (bare eieren av siden): id = modell, '' = ikke en vinge, null = fjern rettingen
   if (path === '/ext/wings-fix' && m === 'PUT') {
