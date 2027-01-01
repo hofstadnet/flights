@@ -44,6 +44,25 @@ test('tårnlista: tårnet ved flystedet står først med nummer, og en sone uten
   await page.fill('#twq', 'annenby');
   await expect(page.locator('.tw-unit:visible')).toHaveCount(1);
   await expect(page.locator('.tw-unit:visible h3')).toHaveText('Annenby AFIS');
+  // Alle kortene har de samme feltene i samme rekkefølge, også enheten uten sone og flysted
+  await page.fill('#twq', '');
+  for (const c of await page.locator('.tw-unit').all()) await expect(c.locator('dt')).toHaveText(['Telefon', 'Luftrom', 'Flysteder']);
+  await expect(page.locator('.tw-unit', { hasText: 'Annenby' }).locator('dd').nth(2)).toHaveText('Ingen innen 10 km');
+});
+
+test('tårnlista: bytte til tabell, og valget huskes', async ({ page }) => {
+  await open(page, '/#/tarn');
+  await page.click('#twview button[data-v="tabell"]');
+  await expect(page.locator('#twview button[data-v="tabell"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.tw-unit')).toHaveCount(0);
+  const first = page.locator('.tw-table tbody tr[data-q]').first();
+  await expect(first).toContainText('Prøveby tårn');
+  await expect(first.locator('a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
+  await expect(first.locator('a.tw-extra')).toContainText('Oppgitt til klubben');
+  await page.fill('#twq', 'annenby');
+  await expect(page.locator('.tw-table tbody tr[data-q]:visible')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.tw-table tbody tr[data-q]')).toHaveCount(2);
 });
 
 test('stedssiden: «Ring før du flyr» med tårnet og en sone uten nummer', async ({ page }) => {
