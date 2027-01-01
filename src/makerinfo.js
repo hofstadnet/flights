@@ -37,7 +37,7 @@ export const PROFILES = {
   Firebird: { country: 'Tyskland', gone: true },
   Apco: { country: 'Israel', site: 'https://www.apcoaviation.com/', logo: 'apco', bg: 'dark' },
   Sol: { country: 'Brasil', site: 'https://solparagliders.com.br/', logo: 'sol', bg: 'light' },
-  Icaro: { country: 'Tyskland', site: 'https://icaro-paragliders.com/en/' },
+  Icaro: { country: 'Tyskland', site: 'https://icaro-paragliders.com/en/', logo: 'icaro', bg: 'dark' },
   Axis: { country: 'Tsjekkia', site: 'https://axispara.cz/' },
   'Triple Seven': { country: 'Slovenia', site: 'https://777gliders.com/', logo: 'triple-seven', bg: 'dark' },
   Dudek: { country: 'Polen', site: 'https://dudek.eu/' },

@@ -1987,3 +1987,13 @@ a.chip:hover { text-decoration: underline; }
 .whocmp .hx5 { background: rgb(46 125 175 / .68); }
 .wwhere { margin-bottom: 0; }
 @media (max-width: 760px) { .wwhere { grid-template-columns: 1fr; } }
+/* Merkelappene på sonene: navn, klasse og høyder (stedssiden og Tårn og AFIS) */
+.leaflet-tooltip.tw-zlabel { background: rgb(255 255 255 / .85); color: #12354A; border: 0; box-shadow: none; padding: 2px 6px; font-size: 11px; line-height: 1.25; text-align: center; white-space: nowrap; }
+.leaflet-tooltip.tw-zlabel::before { display: none; }
+.tw-far .leaflet-tooltip.tw-zlabel { display: none; }
+.tw-lead { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
+.tw-lead.in { border-left: 4px solid var(--warn-t); }
+.tw-site { container-type: inline-size; }
+.tw-sitegrid { display: grid; gap: 10px; }
+.tw-sitemap { height: 240px; border-radius: 10px; }
+@container (min-width: 640px) { .tw-sitegrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tw-sitemap { height: 280px; } }
