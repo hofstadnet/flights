@@ -63,7 +63,7 @@ export const PROFILES = {
   Pegas: { country: 'Tsjekkia', logo: 'pegas', bg: 'light' },
   'Flying Planet': { logo: 'flyingplanet', bg: 'light' },
   'Wills Wing': { country: 'USA', site: 'https://www.willswing.com/', logo: 'willswing', bg: 'light' },
-  Moyes: { country: 'Australia', site: 'https://www.moyes.com.au/' },
+  Moyes: { country: 'Australia', site: 'https://www.moyes.com.au/', logo: 'moyes', bg: 'dark' },
   Aeros: { country: 'Ukraina', site: 'https://aeros.com.ua/', logo: 'aeros', bg: 'dark' },
   Icaro2000: { country: 'Italia', site: 'https://www.icaro2000.com/', logo: 'icaro2000', bg: 'light' },
   Airborne: { country: 'Australia', logo: 'airborne', bg: 'light' },

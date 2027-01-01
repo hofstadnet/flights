@@ -11,7 +11,7 @@ også knyttes til et land, og det skal gå an å se hva som flys hvor i Norge, N
 - Produsentsidene bygger på vingeregisteret (`src/wingdata.js`). Profilen (hjemland, side, logo) står i
   `src/makerinfo.js`. Generasjonene regnes ut av navnet: tallet er generasjonen, resten er familien.
 - Logoene er produsentenes egne merker, hentet én gang for hånd fra produsentens egen side eller brosjyre (AirDesign fra
-  logopakken deres, Gradient, Axis, Windtech, Air G, Davinci, Flight Design og Flare fra eieren, Advance fra en
+  logopakken deres, Gradient, Axis, Windtech, Air G, Davinci, Flight Design, Flare og Moyes fra eieren, Advance fra en
   logosamling eieren pekte på, Aircross, Edel, Airwave, Firebird, Team5, Pegas og Flying Planet fra en samleside for
   utstyr eieren pekte på, kontrollert mot merket) og lagret som PNG i `public/img/makers/` (høyde høyst 96 px,
   gjennomsiktig bakgrunn, vist på lys eller mørk flate). Små bilder forstørres ikke: de vises aldri større enn fila.
