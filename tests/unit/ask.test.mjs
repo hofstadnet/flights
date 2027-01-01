@@ -330,3 +330,18 @@ test('flight_stats per pilot: modellen ser meg, P1 …, siden navnene; registere
   assert.deepEqual((await runTool(d, 'find_place', { q: 'Månen' })).register, []);
   assert.deepEqual((await runTool(d, 'find_place', { q: 'Storlitind' })).register.map((r) => r.id), ['fl-902']);
 });
+
+test('startsted fra stedslista i appen (ikke i egne steder): finnes med navnet, og turene uten spor telles', async () => {
+  const env = await setup();
+  const add = (f) => env.DB.raw.prepare('INSERT INTO flights VALUES (?,?,?,?,?)').run(f.id, 'u1', f.date, 'privat', JSON.stringify(f));
+  add(fl('k1', { siteId: 'lista-fjell', launchName: 'Listefjellet', track: { f: 1 }, stats: { to: [61.0, 11.0], ld: [61.0, 11.01] } }));
+  add(fl('k2', { siteId: 'lista-fjell', launchName: 'Listefjellet' }));
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k9', '950', 'Oppdiktet Listefjellet Nord', 61.002, 11.0);
+  const d = new AskData(env, me, { owner: true, names: async () => [] });
+  const p = await runTool(d, 'find_place', { q: 'Listefjellet' });
+  assert.deepEqual(p.own.map((x) => [x.id, x.flights]), [['lista-fjell', 2]]);
+  const own = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'none', takeoff: ['lista-fjell'] });
+  assert.equal(own.groups[0].flights, 2);
+  const reg = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'none', takeoff: ['fl-950'] });
+  assert.equal(reg.groups[0].flights, 2, 'også turen uten spor, via posisjonen fra turen med spor');
+});

@@ -276,6 +276,25 @@ export class AskData {
     this.wings = new Map((Array.isArray(wings) ? wings : []).filter((w) => w && w.id).map((w) => [w.id, w]));
     const { results } = await this.env.DB.prepare('SELECT id, owner, data FROM flights WHERE owner = ?').bind(this.me.id).all();
     this.flights = results.map((r) => { try { return this.ownRow(JSON.parse(r.data)); } catch { return null; } }).filter(Boolean);
+    // Startsteder på turene som ikke står i pilotens egne steder (fra stedslista i appen): navnet fra turene og posisjonen
+    // fra avgangen på turene med spor. Da finnes også turene uten spor derfra.
+    this.logged = new Map();
+    for (const f of this.flights) {
+      if (!f.siteId || this.sites.has(f.siteId)) continue;
+      const e = this.logged.get(f.siteId) || { id: f.siteId, name: f.takeoff, n: 0, pts: [] };
+      e.n++; if (f.to && e.pts.length < 50) e.pts.push(f.to);
+      this.logged.set(f.siteId, e);
+    }
+    for (const e of this.logged.values()) {
+      const mid = (k) => { const v = e.pts.map((p) => p[k]).sort((x, y) => x - y); return v[v.length >> 1]; };
+      if (e.pts.length) { e.lat = mid('lat'); e.lon = mid('lon'); }
+      delete e.pts;
+    }
+  }
+  /** Posisjonen til et eget startsted (egne steder, eller anslått fra turene), eller null. */
+  siteAt(id) {
+    const s = this.sites.get(id) || this.logged.get(id);
+    return s && Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon } : null;
   }
   siteName(id, fallback) { return clean(this.sites.get(id)?.siteName || fallback || '') || null; }
   ownRow(f) {
@@ -344,6 +363,7 @@ export class AskData {
     await this.load();
     if (this.named.has(id)) return this.named.get(id);
     if (this.sites.has(id)) { const s = this.sites.get(id); return { id, name: this.siteName(id), lat: s.lat, lon: s.lon }; }
+    if (this.logged.has(id)) { const s = this.logged.get(id); return { id, name: s.name, lat: s.lat ?? null, lon: s.lon ?? null }; }
     const m = /^fl-(\d{1,9})$/.exec(id || '');
     if (!m) return null;
     const r = await this.env.DB.prepare('SELECT start_id, name, lat, lon FROM fl_sites WHERE start_id = ? AND lat IS NOT NULL LIMIT 1').bind(m[1]).first().catch(() => null);
@@ -368,6 +388,8 @@ async function findPlace(data, a) {
   for (const f of data.flights) { if (f.siteId) counts.set(f.siteId, (counts.get(f.siteId) || 0) + 1); if (f.landingSite) counts.set(f.landingSite, (counts.get(f.landingSite) || 0) + 0.001); }
   const own = [...data.sites.values()].filter((s) => s.siteName && (!q || norm(s.siteName).includes(q) || norm(s.site).includes(q) || (q.length >= 4 && norm(s.siteName).startsWith(q.slice(0, 4)))))
     .map((s) => ({ id: s.site, name: clean(s.siteName), kind: s.kind === 'landing' ? 'landing' : 'start', flights: Math.floor(counts.get(s.site) || 0) }))
+    .concat([...data.logged.values()].filter((s) => s.name && (!q || norm(s.name).includes(q) || norm(s.id).includes(q) || (q.length >= 4 && norm(s.name).startsWith(q.slice(0, 4)))))
+      .map((s) => ({ id: s.id, name: clean(s.name), kind: 'start', flights: s.n })))
     .sort((x, y) => y.flights - x.flights).slice(0, 15);
   let reg = [];
   if (q.length >= 3) {
@@ -418,8 +440,10 @@ async function filtered(data, a) {
   if (f.from) { list = list.filter((x) => x.date >= f.from); used.push('fra ' + f.from); }
   if (f.to) { list = list.filter((x) => x.date <= f.to); used.push('til ' + f.to); }
   if (ps) {
+    // Egne turer: samme sted, avgangen nær stedet, eller (uten spor) et eget startsted som ligger nær stedet
+    const near = (pos) => pos && ps.some((p) => Number.isFinite(p.lat) && kmBetween(pos, p) <= NEAR_KM);
     list = list.filter((x) => (x.siteId && ids.has(x.siteId)) || (x.startId && starts.has(x.startId))
-      || (x.src !== 'club' && x.to && ps.some((p) => Number.isFinite(p.lat) && kmBetween(x.to, p) <= NEAR_KM)));
+      || (x.src !== 'club' && (near(x.to) || (!x.to && x.siteId && near(data.siteAt(x.siteId))))));
     used.push('fra ' + ps.map((p) => p.name).join(' / '));
   }
   if (a.landing) {

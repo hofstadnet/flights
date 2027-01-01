@@ -512,6 +512,8 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`, og antall
   spørsmål per person og måned i `ask_user` (intern id og et tall). Under hvert svar står modellen, tokens og et
   anslag i øre. Selve spørsmålene lagres og logges ikke.
+- Startsteder fra stedslista i appen som ikke står blant pilotens egne steder, finnes med navnet fra turene. Posisjonen
+  anslås fra avgangen på turene med spor, så turene uten spor derfra også telles når det spørres om et sted i registeret.
 - Summene kan også deles per pilot («hvem har flest turer»). Modellen ser bare meg, P1, P2 …, og siden viser navnene.
 - Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
   Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som
