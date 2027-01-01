@@ -61,6 +61,17 @@ export const PROFILES = {
   'Flight Design': { country: 'Tyskland', logo: 'flightdesign', bg: 'light', note: 'Lager småfly i dag. Vingene her er paraglidere og hangglidere fra tidligere.' },
   Pegas: { country: 'Tsjekkia', logo: 'pegas', bg: 'light' },
   'Flying Planet': { logo: 'flyingplanet', bg: 'light' },
+  'Wills Wing': { country: 'USA', site: 'https://www.willswing.com/', logo: 'willswing', bg: 'light' },
+  Moyes: { country: 'Australia', site: 'https://www.moyes.com.au/' },
+  Aeros: { country: 'Ukraina', site: 'https://aeros.com.ua/', logo: 'aeros', bg: 'dark' },
+  Icaro2000: { country: 'Italia', site: 'https://www.icaro2000.com/', logo: 'icaro2000', bg: 'light' },
+  Airborne: { country: 'Australia', logo: 'airborne', bg: 'light' },
+  Avian: { country: 'Storbritannia', site: 'https://www.avianonline.co.uk/', logo: 'avian', bg: 'light' },
+  Bautek: { country: 'Tyskland', site: 'https://www.bautek.com/', logo: 'bautek', bg: 'light' },
+  'La Mouette': { country: 'Frankrike', site: 'https://lamouette.com/', logo: 'lamouette', bg: 'light' },
+  Finsterwalder: { country: 'Tyskland', site: 'https://www.finsterwalder-charly.de/' },
+  Atos: { country: 'Tyskland', site: 'https://www.air-atos.de/', logo: 'atos', bg: 'dark', note: 'Atos-vingene lages av A-I-R (Aeronautic Innovation).' },
+  Vril: { site: 'https://vril-wings.com/', logo: 'vril', bg: 'light' },
 };
 
 // Nordiske land hos kilden (FL_COUNTRY i public/js/app/source.js): Norge, Sverige, Danmark, Finland, Island, Svalbard,
