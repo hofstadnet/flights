@@ -124,6 +124,14 @@ test('rekordene per startsted: beste per klasse i hver kategori, bare turer med 
   assert.ok(!r.records.some((x) => ['21', '25', '26', '27', '28'].includes(x.trip)));
   assert.equal(r.older, 3);
   assert.deepEqual(r.basis, { n: 4, pilots: 1 });
+  // Turer med spor hos kilden som ikke er analysert ennå: antallet og den lengste per klasse etter distansen hos kilden
+  add('fl-29', 3000, { pilot: 'fl-2' }); setKm('fl-29', 90); // skjult pilot: ikke med
+  add('fl-19', 3000, { date: '2015-00-00' }); setKm('fl-19', 80); // ukjent dato: ikke med
+  add('fl-18', 3000, { starts: 3 }); setKm('fl-18', 70); // flere starter: distansen er summen
+  const w = (await route('/ext/track-stats/records?start=7')).waiting;
+  assert.equal(w.n, 2);
+  assert.deepEqual(w.best, [{ cls: 'PG', trip: '21', date: '2026-06-01', pilotId: 'fl-1', pilot: 'Testpilot', km: 30 }]);
+  assert.deepEqual((await route('/ext/track-stats/records?start=8')).waiting, { n: 0, best: [] });
   assert.deepEqual((await route('/ext/track-stats/records?start=7&ar=2025')).records, []);
   assert.equal((await route('/ext/track-stats/records?start=x')).status, 400);
 });

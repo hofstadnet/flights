@@ -82,15 +82,26 @@
     const warn = o.failed ? o.failText || 'Klubbturene kunne ikke hentes nå, så rekordene under gjelder bare turene i Flylogg, ikke alle herfra.'
       : o.stale ? `Databasen er opptatt nå, så dette er rekordene fra ${o.stale}.` : '';
     const basis = o.basis && o.basis.n > 0 ? `Gjelder alle piloter: ${num(o.basis.n)} ${o.basis.n === 1 ? 'tur' : 'turer'} med spor fra ${num(o.basis.pilots)} ${o.basis.pilots === 1 ? 'pilot' : 'piloter'} herfra.` : '';
+    // Klubbturer herfra med spor som ikke er hentet og analysert ennå: rekordene kan mangle dem. Er den lengste av dem
+    // (distansen hos kilden) lengre enn rekorden i fri distanse, står det øverst, så rekorden ikke leses som den beste herfra.
+    const wait = o.waiting && o.waiting.n > 0 ? o.waiting : null;
+    const wBest = wait && (wait.best || []).find((x) => (x.cls || 'ANNET') === cls && fin(x.km));
+    const freeTop = rows.find(([k]) => k === 'free')?.[3][0]?.val || 0;
+    const wLead = wait ? `${num(wait.n)} ${wait.n === 1 ? 'tur' : 'turer'} med spor herfra er ikke hentet og analysert ennå, så ${wait.n === 1 ? 'den' : 'de'} er ikke med i rekordene.` : '';
+    const wTrip = wBest ? ` Lengst av dem etter distansen hos kilden: ${link(/^\d{1,9}$/.test(String(wBest.trip)) ? '#/tur/x-' + wBest.trip : '', esc(num(wBest.km, 1) + ' km'))}, `
+      + `${link(/^fl-\d{1,9}$/.test(wBest.pilotId || '') ? '#/klubbpiloter/' + wBest.pilotId : '', esc(wBest.pilot || 'Ukjent'))}${wBest.date ? ', ' + esc((o.clubDate || ((d) => d))(wBest.date)) : ''}.` : '';
+    const wBeats = !!wBest && wBest.km > freeTop;
     const notes = [
       o.loading ? 'Henter klubbturene herfra …' : '',
       o.older > 0 ? `${num(o.older)} klubbspor herfra er ikke regnet ut på nytt ennå. Til de er det, mangler firkanten og noen av trekantene for dem.` : '',
     ].filter(Boolean);
     return `<div class="card-head"><h2>${esc(o.title || 'Rekorder herfra')}</h2><span class="sp"></span>${tabs}</div>
       ${warn ? `<div class="srec-warn" role="status"><span>${esc(warn)}</span>${o.failed ? '<button type="button" class="btn sm" data-rretry>Prøv igjen</button>' : ''}</div>` : ''}
+      ${wait && wBeats ? `<div class="srec-warn srec-wait" role="status"><span>Rekordene kan mangle turer. ${esc(wLead)}${wTrip}</span></div>` : ''}
       ${basis ? `<p class="muted small srec-basis">${esc(basis)}</p>` : ''}
       ${rows.length ? `<div class="srec-grid">${rows.map(tile).join('')}</div>` : o.loading ? '' : '<p class="muted">Ingen rekorder i denne klassen ennå.</p>'}
       ${notes.map((x) => `<p class="muted small">${esc(x)}</p>`).join('')}
+      ${wait && !wBeats ? `<p class="muted small srec-wait">${esc(wLead)}${wTrip}</p>` : ''}
       <details class="muted small srec-how"><summary>Slik regnes rutene</summary><p>Fri distanse: fra start via inntil tre vendepunkter til mål, eller distansen som er ført hos kilden når den er lengre.
       Trekant og firkant: lukket rute, der avstanden mellom start og slutt er høyst 20 % av omkretsen, og den trekkes fra.
       FAI-trekant: den korteste siden er minst 28 % av omkretsen. Firkant: hver side er minst 15 % av omkretsen.

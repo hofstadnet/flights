@@ -60,3 +60,20 @@ test('kortet vises med feilen også uten turer, og overskriften kan byttes', () 
   assert.match(card({ local: [], club: [], who, dateOf, failed: true }), /srec-warn/);
   assert.match(card({ local: [], club: [{ k: 'free', cls: 'PG', trip: '1', val: 5 }], who, dateOf, title: 'Rekorder <alle>' }), /<h2>Rekorder &lt;alle&gt;<\/h2>/);
 });
+
+test('turer med spor som ikke er analysert ennå: øverst når den lengste slår rekorden, ellers som merknad', () => {
+  const club = [{ k: 'free', cls: 'PG', trip: '501', date: '2025-07-02', pilotId: 'fl-9', pilot: 'Testpilot B', val: 20 }];
+  const waiting = { n: 1686, best: [{ cls: 'PG', trip: '777', date: '2016-07-04', pilotId: 'fl-7', pilot: 'Testpilot <D>', km: 26.7 }] };
+  const html = card({ club, who, dateOf, waiting });
+  assert.match(html, /srec-warn srec-wait/);
+  assert.match(html, /Rekordene kan mangle turer/);
+  assert.match(html, /1\s686 turer med spor herfra er ikke hentet/);
+  assert.match(html, /href="#\/tur\/x-777">26,7 km/);
+  assert.match(html, /href="#\/klubbpiloter\/fl-7">Testpilot &lt;D&gt;/);
+  const low = card({ club, who, dateOf, waiting: { n: 1, best: [{ ...waiting.best[0], km: 5 }] } });
+  assert.doesNotMatch(low, /srec-warn/);
+  assert.match(low, /1 tur med spor herfra er ikke hentet og analysert ennå, så den er ikke med/);
+  assert.doesNotMatch(card({ club, who, dateOf, waiting: { n: 0, best: [] } }), /srec-wait/);
+  // Den lengste i en annen klasse nevnes ikke i paraglider-visningen
+  assert.doesNotMatch(card({ club, who, dateOf, waiting: { n: 2, best: [{ ...waiting.best[0], cls: 'PPG', km: 90 }] } }), /90,0 km/);
+});
