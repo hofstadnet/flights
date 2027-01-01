@@ -1,5 +1,5 @@
 // Produsentsidene i Flylogg (Klubb › Vinger › produsent, #/vinger/produsent/<slug>): hvem produsenten er, hjemlandet,
-// logoen, og modellene deres i vingeregisteret (src/wingdata.js) ordnet i generasjoner (beslutning 0050).
+// logoen, og modellene deres i vingeregisteret (src/wingdata.js) ordnet i generasjoner (beslutning 0051).
 //
 // - Logoen er produsentens eget merke, hentet fra produsentens egen side og lagret som PNG i public/img/makers/
 //   (høyde 96 px, gjennomsiktig bakgrunn). Den brukes bare til å vise hvem produsenten er, aldri som pynt eller

@@ -277,6 +277,14 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   Navnet og lenkemalene for testlista står i oppsettet (`links.wingtest`, [docs/kilder.md](kilder.md)). Tallene er lest hos
   produsenten og står i `src/wingspecs.js`; det som mangler der, står tomt. Celler og mål fra 3D-registeret
   (`src/wingshapes.js`) brukes i stedet for å lagres to ganger (`GET /api/wings/info/<id>`,
+  [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)). Tabellen har også flat og projisert spenn og
+  linelengde per størrelse når 3D-registeret har dem.
+- **Lineplan og dokumenter:** nederst i «Om vingen» står lenker til produsentens lineplan, håndbok, korte innføring,
+  servicehefte, produktark og testrapportene produsenten legger ut, med størrelse og språk der filnavnet sier det
+  (Ozone: mappen med håndbøker, lineplan og vedlikehold per modell). Lenkene står i `src/wingdocs.js` ([beslutning 0050](decisions/0050-vingedokumenter-som-lenker.md)), funnet på
+  produsentens modellside i `src/wingspecs.js` der robotreglene tillater det, og bare på produsentens eget domene.
+  Filene kopieres aldri til oss. Modeller uten egne lenker får produsentens nedlastingsside (`MAKER_DOCS`) når den
+  finnes, og uten egen lineplan står det at den som regel er bakerst i håndboka.
   [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
 - **Produsentene:** `#/vinger/produsenter` viser alle produsentene i vingeregisteret med logo, hjemland, antall modeller,
   modeller i bruk, turer, andel og modellen det flys mest med, med valget Norge, Norden eller Verden (turene er fra de
@@ -288,7 +296,7 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   (forrige og neste), smulestien går via produsenten, og produsenten i lista og statistikken lenker til produsentsiden.
   Profilen og logoene står i `src/makerinfo.js` og `public/img/makers/`; tallene regnes i nettleseren fra
   klubbvingene (`js/app/makers.js`, `GET /api/wings/makers`, `GET /api/wings/makers/<slug>`,
-  [beslutning 0050](decisions/0050-produsentsider-og-logoer.md)).
+  [beslutning 0051](decisions/0051-produsentsider-og-logoer.md)).
 - **Nytt på markedet:** eieren ser et kort med vinger som mangler i vingeregisteret, og seler og nødskjermer som er
   kommet til siden første sjekk. Én gang i uka leser Workeren den første siden av testlista over godkjent utstyr
   (oppsettet `server.market`, [docs/kilder.md](kilder.md)) og modellsidene til produsentene i produsentregisteret
@@ -1675,9 +1683,12 @@ Koden er i `src/tripwx.js` (serveren) og `public/js/tripwx.js` (radene og oppsum
   informasjonssone (TIZ). Numrene kommer fra den samme tjenesten, som leser dem fra AIP ved hver utgave og kobler hver
   enhet til sonene den har ansvaret for (RPC `units` og `contacts`). `GET /api/airspace/units?country=NO` gir hele lista
   med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
-  flystedene»). Lista vises som kort eller tabell (valget `Kort | Tabell` huskes i `prefs.towerView`), og begge har de
-  samme feltene i samme rekkefølge: telefon, luftrom (sone, klasse og høyder) og flysteder. Mangler et felt, står det.
-  Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
+  flystedene»). Lista vises som kort, tabell eller kart (valget `Kort | Tabell | Kart` huskes i `prefs.towerView`). Kort
+  og tabell har de samme feltene i samme rekkefølge: telefon, luftrom (sone, klasse og høyder) og flysteder. Mangler et
+  felt, står det. Kartet tegner sonene til hver enhet (trykk gir nummeret) og sonene uten nummer stiplet. Søket over lista
+  filtrerer på tårn, type, ICAO, sone og flysted i alle tre visningene, og viser hvor mange som passer. «Kontaktark (PDF)»
+  skriver ut en enkel tabell med AIP-utgaven og datoen (`#twsheet`, bare på utskriften), og «Til kontakter (vCard)» laster
+  ned en kontaktfil med ett kort per enhet og utgaven i notatet. Begge tar med det søket viser. Soner uten enhet i AIP står for seg, med at nummeret mangler.
   På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
   (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Numre som ikke står i AIP (for eksempel et nummer
   klubben har fått oppgitt), legges i luftromstjenestens oppsett og vises etter AIP-numrene med merkelappen, aldri i
