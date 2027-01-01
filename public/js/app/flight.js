@@ -19,6 +19,7 @@ import { EXT_CLS, extDate } from './source.js';
 import { download } from './settings.js';
 import { filmButton } from './film.js';
 import { addShare, canvasImage, mapShot, shot3d } from './snapshare.js';
+import { TRIP, RULE, lineOfAnalysis, routeCandidates, who, logFacts, extFacts } from './routecmp.js';
 
 // ---------- Én tur ----------
 const PHASE_LABEL = { termikk: 'Termikk', soaring: 'Soaring', glid: 'Glid', 'forsøk': 'Sirkling uten løft' };
@@ -77,7 +78,7 @@ async function pageFlight(id) {
         <div class="muted">${f.ext ? `<b>${esc(f.pilot.name)}</b> · ${nameLink(dayHrefOf(f), extDate(f.date))}` : nameLink(dayHrefOf(f), fmtDate(f.date))}${f.start ? ' · ' + fmtClock(f.start) : ''} · ${esc(wing ? wing.name : f.gliderInFile || 'Ukjent vinge')}
           ${f.track ? ` · ${esc(f.track.device || f.track.format)}${f.track.signed ? ' · signert IGC' : ''}` : ''} · ${visBadge(f)}${f.own === false && !f.ext ? ` · delt av ${esc(f.sharedBy)}` : ''}</div>
         ${Array.isArray(f.capped) && isOwner(f) ? `<div class="muted">Serveren lagret ikke ${esc(f.capped.map((k) => CAPPED[k] || k).join(', '))}, fordi tallet ikke kan stemme med sporet eller er over grensen. De andre ser turen uten dem.</div>` : ''}</div>
-      <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isMine(f) && !f.ext ? `<a class="btn" id="cmpbtn" href="${esc('#/sammenlign?t=' + encodeURIComponent(f.id))}" title="Turen i samme kart og graf som andre turer herfra eller på samme rute">Sammenlign</a>` : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
+      <div class="actions">${f.ext ? `<a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>` : ''}${isOwner(f) ? '<button class="btn" id="editbtn">Rediger</button>' : ''}${f.track && isMine(f) && !f.ext ? `<a class="btn" id="cmpbtn" href="${esc('#/sammenlign?t=' + encodeURIComponent(f.id))}" title="Turen i samme kart og graf som de to likeste turene på samme vei">Sammenlign</a>` : ''}${f.track && isOwner(f) ? '<button class="btn" id="dl">Last ned spor</button>' : ''}${isOwner(f) ? '<button class="btn" id="del">Slett</button>' : ''}</div>
     </header>`;
   if (!f.track) {
     view.innerHTML = head + `<section class="kpis">${kpi('Flytid', fmtDur(f.duration), '')}${kpi('Starter', f.starts || 1, '')}${kpi('Gren', f.ext ? EXT_CLS[f.cls] || f.cls : CATS[f.category], '')}</section>` + (f.ext ? extInfoCard(f) : logbookCard(f) + nextIncomplete(f));
@@ -149,6 +150,9 @@ async function pageFlight(id) {
   const peersHtml = peerRows.length ? `<section class="card peers"><h2>Mot de andre i lufta</h2>
       <dl class="facts">${peerRows.map((r) => `<dt>${r.label}</dt><dd><b>${peerVal(r.key, r.value)}</b> · nr. ${r.rank} av ${r.n} <span class="muted small">median ${peerVal(r.key, r.median)}, best ${peerVal(r.key, r.best)}</span></dd>`).join('')}</dl>
       <p class="muted small">Pilotene i lista over${onlySame ? ' fra samme startsted' : ''}, regnet fra sporene fra avgang til landing. Over start er høyeste punkt minus høyden der hver pilot tok av.</p></section>` : '';
+  // Turer som fløy samme vei (js/app/routecmp.js): fylles inn når de er funnet, med ett trykk til Sammenlign turer
+  const simHtml = f.track && an.hasTime && lineOfAnalysis(an) ? `<section class="card simroute" id="simroute"><h2>Samme vei</h2>
+      <p class="muted small" id="simst" role="status">Finner turer som fløy samme vei …</p></section>` : '';
   const vizHtml = `
     <section class="card flush viz">
       <div class="viz-tabs"><button class="tab active" data-v="3d" aria-pressed="true">3D</button><button class="tab" data-v="map" aria-pressed="false">Kart</button>
@@ -186,7 +190,7 @@ async function pageFlight(id) {
       ${kpi('Glidetall', an.avgGlideRatio ? num(an.avgGlideRatio, 1) + ' : 1' : '–', `median · ${num(an.glideKm, 0)} km glid`)}
       ${kpi('Vind (estimert)', an.wind ? `${num(an.wind.speed, 1)} m/s` : '–', an.wind ? `fra ${compass(an.wind.from)} (${num(an.wind.from)}°), beregnet fra ${nOf(an.wind.n, 'sirkling', 'sirklinger')}` : 'trenger sirkling')}
     </section>
-    ${narrow ? compsHtml + peersHtml : compsHtml + peersHtml + vizHtml}
+    ${narrow ? compsHtml + peersHtml + simHtml : compsHtml + peersHtml + simHtml + vizHtml}
 
     <section class="card flush">
       <div class="card-head"><h2>Grafer</h2><span class="sp"></span>
@@ -258,6 +262,7 @@ async function pageFlight(id) {
     ${f.ext || isOwner(f) ? '' : logbookCard(f)}`;
   bindCommon(f, tr);
   taskCard(f, an).catch((e) => console.warn('Oppgaver', e.message));
+  if (simHtml) similarCard(f, an, anKey).catch((e) => { console.warn('Samme vei', e.message); const st = $('#simst'); if (st) st.textContent = 'Turene på samme vei kunne ikke hentes nå.'; });
 
   // Synkronisert avspilling: 3D, kart, grafer og direkteverdier
   let cur = A, v3d = null, map = null, mapMarker = null, mapOthers = {}, playing = false, raf = 0;
@@ -1007,6 +1012,39 @@ function logbookCard(f, ask = false) {
       <div class="wide"><button class="btn primary">Lagre endringer</button> <span class="muted small" id="lbmsg" role="status"></span></div>
     </form></section>`;
 }
+// ---------- Samme vei: forslag til turer å sammenligne med ----------
+// Turene på samme rute eller samme vei som turen (dine egne, de andre har delt med deg og klubbturene for den som ser
+// dem), de likeste først. Svaret huskes for turen, så siden kan tegnes på nytt uten å spørre igjen.
+const SIM_SHOW = 6, SIM_TOP = 3, simCache = new Map();
+async function similarCard(f, an, key) {
+  let r = simCache.get(key);
+  if (!r) {
+    const all = (await Store.allFlights()).filter((x) => x.track && !x.ext);
+    r = await routeCandidates(lineOfAnalysis(an), f, all);
+    simCache.set(key, r);
+    if (simCache.size > 8) simCache.delete(simCache.keys().next().value);
+  }
+  const box = $('#simroute');
+  if (!box || !r) return;
+  // Turen selv står først i sammenligningen: i t= når den er i Flylogg, ellers i x=
+  const self = f.ext ? { x: [String(f.id).slice(2)], t: [] } : { t: [f.id], x: [] };
+  const href = (items) => '#/sammenlign?' + new URLSearchParams([['t', [...self.t, ...items.filter((i) => i.f).map((i) => i.f.id)].join(',')],
+    ['x', [...self.x, ...items.filter((i) => i.x).map((i) => String(i.x.trip))].join(',')], ['sted', '']].filter(([k, v]) => v || k === 'sted'));
+  const list = [...r.log, ...r.ext.filter((i) => TRIP.test(String(i.x.trip)))].sort((a, b) => a.hit.score - b.hit.score);
+  if (!list.length) {
+    box.innerHTML = `<h2>Samme vei</h2><p class="muted">Ingen andre turer med spor har fløyet samme vei ennå.</p><p class="muted small">${RULE(r.lim)}</p>`;
+    return;
+  }
+  const row = (i) => `<tr><td data-m="a"><b>${i.f ? esc(who(i.f) || 'Meg · ') : esc((i.x.pilot || 'Klubbpilot') + ' · ')}</b>${fmtDate(i.f ? i.f.date : i.x.date)}
+      <div class="muted small">${i.f ? logFacts(i.f, i.hit, f.siteId) : extFacts(i.x, i.hit)}</div></td>
+    <td data-m="end" class="r nowrap"><a class="btn sm" href="${esc(href([i]))}">Sammenlign</a></td></tr>`;
+  box.innerHTML = `<div class="card-head flushhead"><h2>Samme vei</h2><span class="sp"></span>
+      <a class="btn sm primary" id="simtop" href="${esc(href(list.slice(0, SIM_TOP)))}">Sammenlign med de ${Math.min(SIM_TOP, list.length)} likeste</a></div>
+    <table class="tbl rows simtbl"><tbody>${list.slice(0, SIM_SHOW).map(row).join('')}</tbody></table>
+    ${list.length > SIM_SHOW ? `<p class="muted small">${SIM_SHOW} av ${list.length}. Alle står under «Velg turer» i Sammenlign.</p>` : ''}
+    <p class="muted small">${RULE(r.lim)}</p>`;
+}
+
 function bindCommon(f, tr) {
   // Vingen fra kilden lenker til modellen i vingeregisteret når teksten kan kobles
   if (f.ext && f.gliderInFile) matchGliders([f.gliderInFile]).then((m) => { const el = $('#xwing'), id = m.get(f.gliderInFile); if (el && id) el.innerHTML = wingLink(esc(f.gliderInFile), id, { pilot: f.pilotId }); });
@@ -1072,4 +1110,4 @@ function bindCommon(f, tr) {
   if (eb && lb) eb.onclick = () => { if (top) top.open = true; lb.scrollIntoView({ behavior: 'smooth', block: 'center' }); lb.querySelector('input, select').focus({ preventScroll: true }); };
 }
 
-export { compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, kmh, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };
+export { extFlight, compass, windFields, readWind, signed, pageFlight, ready3d, aglSpan, kmh, groundState, liveOthersHtml, firstIdxAt, COMP_COLORS, breathe, EXT_BATCH, mapPool, LITE3D, atTime, parseDur };

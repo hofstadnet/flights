@@ -6,7 +6,7 @@ import { $, $$, CATS, esc, fmtClock, fmtDate, fmtDur, hours, nOf, num, toast, vi
 import { LAUNCHES, SITE_IDS, nearest, siteMain, siteName } from './sites.js';
 import { matchWing, wingById, wings } from './wings.js';
 import { cleanup, keepFocus, pageToken } from './router.js';
-import { LOG_PARTS, VIS_TEXT, catBadge, cbx, defaultVis, flightKm, flightTitle, isMine, isOwner, missingLog, myFlights, osloDate, press, saveDefaultVis, sortFlights, totals, tripLink, visOpts } from './common.js';
+import { LIST_PAGE, LOG_PARTS, VIS_TEXT, catBadge, cbx, defaultVis, growRows, flightKm, flightTitle, isMine, isOwner, missingLog, myFlights, osloDate, press, saveDefaultVis, sortFlights, totals, tripLink, visOpts } from './common.js';
 import { airTogether, flightRow, flightTable } from './overview.js';
 import { parseDur } from './flight.js';
 import { GROUPS, groupTable } from './stats.js';
@@ -18,8 +18,9 @@ import { bindWho, pageClubTrips, visOf, whoSeg } from './clubtrips.js';
 // Søk, utvalg og plassering i lista mens du er inne på en tur (og på dagen eller flystedet derfra), så lista er som
 // før når du kommer tilbake. Bare i minnet: borte når siden lastes på nytt og ved utlogging. route() tømmer den når
 // du går til en annen side.
-// Hundrevis av rader tar tid å tegne. De første vises straks, og resten fylles på i små porsjoner etterpå. En ny tegning
-// av lista (drawing++) stopper påfyllingen av den forrige.
+// drawRest: hundrevis av rader tar tid å tegne. De første vises straks, og resten fylles på i små porsjoner etterpå. En ny
+// tegning av lista (drawing++) stopper påfyllingen av den forrige. Brukes der alle radene må finnes i siden (pilotlista,
+// der søket skjuler rader). Turer kan ha flere tusen rader og tegnes i sider i stedet (growRows i common.js).
 const LIST_FIRST = 60, LIST_MORE = 150;
 function drawRest(tbody, list, at, row, done) {
   const mark = ++appState.drawing;
@@ -134,7 +135,7 @@ async function pageFlights(arg, arg2) {
       <div> <span class="muted small">Bare meg: ingen andre. Klubben: innloggede medlemmer av klubben din. Alle i Flylogg: alle innloggede. Notater, det du lærte, vurdering og hendelser vises aldri til andre. Vingenavnet vises, og sporet med tid, posisjon og høyde, også før avgang og etter landing. Resten av sporfilen får bare du.</span></div>
       <div class="visctl">
         <label>Nye turer <select id="vdef">${visOpts(defaultVis())}</select></label>
-        <label>De <b id="vn">0</b> turene som vises <select id="vbulk">${visOpts('')}</select></label>
+        <label>De <b id="vn">0</b> turene i utvalget <select id="vbulk">${visOpts('')}</select></label>
         <button class="btn sm" id="vapply">Endre</button>
       </div>
     </details>
@@ -168,8 +169,10 @@ async function pageFlights(arg, arg2) {
     shown = [...shown].sort((a, b) => { const x = sv(a), y2 = sv(b); return (x < y2 ? -1 : x > y2 ? 1 : 0) * sort.dir || sortVal.date(b).localeCompare(sortVal.date(a)); });
     const t = totals(shown), focus = keepFocus($('#list'));
     $('#sum').innerHTML = `<b>${t.n}</b> ${t.n === 1 ? 'tur' : 'turer'} · <b>${t.starts}</b> ${t.starts === 1 ? 'start' : 'starter'} · <b>${hours(t.sec)}</b> timer · <b>${num(t.km, 1)}</b> km XC`;
-    // Alt på én gang når plasseringen i lista skal beholdes: tilbake fra en tur, rullet ned, eller en rad har fokus
-    const tg = together || new Map(), first = whole === true || window.scrollY > 200 || document.activeElement?.closest('#list td') ? shown.length : LIST_FIRST;
+    // Sider på LIST_PAGE rader (growRows). Like mange rader som før når plasseringen i lista skal beholdes: tilbake fra en
+    // tur, rullet ned, eller en rad har fokus. Ellers (nytt søk eller utvalg) fra toppen.
+    const keep = whole === true || window.scrollY > 200 || document.activeElement?.closest('#list td');
+    const tg = together || new Map(), first = Math.max(LIST_PAGE, keep ? state.shown || 0 : 0);
     appState.drawing++;
     $('#grp').hidden = lg === 'hull';
     if (lg === 'hull') {
@@ -179,7 +182,8 @@ async function pageFlights(arg, arg2) {
       [...gap.sel].forEach((id) => { if (!ids.has(id)) gap.sel.delete(id); });
       $('#list').innerHTML = gapTable(shown, gap);
     } else $('#list').innerHTML = !shown.length ? noFlights(all.length) : group === 'tur' ? flightTable(shown.slice(0, first), tg, sort) : groupTable(shown, group);
-    if (lg !== 'hull' && group === 'tur' && shown.length > first) drawRest($('#list tbody'), shown, first, flightRow(tg, sort));
+    state.shown = Math.min(first, shown.length);
+    if (lg !== 'hull' && group === 'tur' && shown.length > first) growRows($('#list tbody'), shown, first, flightRow(tg, sort), { onMore: (n) => { state.shown = n; } });
     press($$('#grp button'), (b) => b.dataset.v === group);
     $('#vn').textContent = shown.length;
     focus();
@@ -201,7 +205,9 @@ async function pageFlights(arg, arg2) {
     await Promise.all(Array.from({ length: 6 }, async () => { while (list.length) { const f = list.pop(); f.visibility = v; f.updatedAt = Date.now(); await Store.putFlight(f); n++; } }));
     toast(`${n} turer satt til ${VIS_TEXT[v].toLowerCase()}`); apply();
   };
-  $$('.filters input, .filters select').forEach((el) => el.addEventListener('input', apply));
+  // Søket venter til du slutter å skrive (hver bokstav ville tegnet lista på nytt), de andre utvalgene virker straks
+  let typing = 0;
+  $$('.filters input, .filters select').forEach((el) => el.addEventListener('input', el.id === 'q' ? () => { clearTimeout(typing); typing = setTimeout(() => { if (!stale()) apply(); }, 200); } : apply));
   bindWho();
   $('#csv').onclick = () => {
     const rows = [['dato', 'start', 'gren', 'flysted', 'landing', 'vinge', 'sekunder', 'starter', 'xc_type', 'xc_km', 'xc_poeng', 'maks_hoyde', 'notat']];
@@ -305,11 +311,13 @@ async function pageFlights(arg, arg2) {
     FLIGHT_FIELDS.forEach((id) => { const el = $('#' + id); el.value = kept[id] || ''; if (el.selectedIndex === -1) el.value = ''; });
     $('#ftg').checked = !!kept.tg; group = kept.group || group; together = kept.together || null;
   }
-  const state = appState.flightsState = { hash: location.hash };
+  // shown: radene som står i tabellen, så like mange tegnes når du kommer tilbake fra en tur
+  const state = appState.flightsState = { hash: location.hash, shown: kept ? kept.shown : 0 };
   apply(!!kept);
   if (kept) window.scrollTo(0, kept.top || 0);
   cleanup.push(() => { state.top = window.scrollY; });
-  airTogether(all).then((tg) => { if (stale()) return; together = tg; apply(); });
+  // Samtidig-kolonnen fylles når svaret kommer. Uten noen i lufta samtidig er lista den samme, og tegnes ikke på nytt.
+  airTogether(all).then((tg) => { if (stale()) return; together = tg; if (tg.size || $('#ftg').checked || sort.key === 'tg') apply(); });
 }
 
 export { LIST_FIRST, drawRest, gapOwn, gapCtx, pageFlights };

@@ -6,6 +6,7 @@ import { $, $$, esc, fmtClock, nOf, num, toast } from './app/base.js';
 import { cleanFileSiteNames } from './app/import.js';
 import { buildTabbar, flRunning, keepFocus, mayLeave, navigate, pageOf, route } from './app/router.js';
 import { checkShared } from './app/pgapp.js';
+import './app/preview.js';
 import { setSidebarAvatar } from './app/settings.js';
 
 // ---------- Pålogging ----------

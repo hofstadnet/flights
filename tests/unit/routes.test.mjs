@@ -35,6 +35,35 @@ test('samme rute fra et annet startsted er lik, og motsatt retning, annen retnin
   assert.equal(Routes.match(b, Routes.line(outBack)), null, 'ut og tilbake');
 });
 
+test('samme vei: turen som landet tidligere, og den som fløy lenger, er med, men ikke motsatt vei eller en kort tur', () => {
+  const b = Routes.base(Routes.line(flight(40, 45)));
+  const half = Routes.similar(b, Routes.line(flight(20, 45, { th: 3, wobble: 600 })));
+  assert.equal(half?.kind, 'shorter');
+  assert.ok(half.reach > 0.4 && half.reach < 0.6, String(half.reach));
+  const more = Routes.similar(b, Routes.line(flight(80, 45, { th: 12 })));
+  assert.equal(more?.kind, 'longer');
+  assert.equal(Routes.similar(b, Routes.line(flight(40, 45, { from: [500, 0] })))?.kind, 'same');
+  // Samme rute kommer foran samme vei
+  assert.ok(Routes.similar(b, Routes.line(flight(40, 45))).score < half.score);
+  assert.equal(Routes.similar(b, Routes.line(flight(20, 225))), null, 'motsatt vei fra samme start');
+  assert.equal(Routes.similar(b, Routes.line(flight(20, 100))), null, 'annen retning');
+  assert.equal(Routes.similar(b, Routes.line(flight(2, 45))), null, 'lokal tur');
+  // Motsatt vei langs hele ruta: starter der den andre landet
+  const back = flight(30, 225, { from: [Math.sin(Math.PI / 4) * 40000, Math.cos(Math.PI / 4) * 40000] });
+  assert.equal(Routes.similar(b, Routes.line(back)), null);
+  // Startet lenger ute langs ruta (et annet startsted 10 km ut) og fløy samme vei
+  const late = Routes.similar(b, Routes.line(flight(30, 45, { from: [Math.sin(Math.PI / 4) * 10000, Math.cos(Math.PI / 4) * 10000] })));
+  assert.equal(late?.late, true);
+  // Startet før og fortsatte forbi: ruta det sammenlignes med, ligger inni den
+  assert.equal(Routes.similar(b, Routes.line(flight(70, 45, { from: [-Math.sin(Math.PI / 4) * 10000, -Math.cos(Math.PI / 4) * 10000] })))?.kind, 'longer');
+  // Glid uten termikk: bare start og landing, 11 km vestover med landingen 2 km lenger sør, er samme vei
+  const glide = Routes.base(Routes.line({ to: [...at(0, 0), 500], ld: [...at(-11200, 1800), 0], th: [] }));
+  assert.ok(Routes.similar(glide, Routes.line({ to: [...at(-600, -600), 500], ld: [...at(-9400, -2000), 0], th: [] })));
+  assert.equal(Routes.similar(glide, Routes.line({ to: [...at(-9400, -2000), 500], ld: [...at(-600, -600), 0], th: [] })), null, 'motsatt vei');
+  // Filteret i databasen slipper gjennom alt som kan være likt
+  assert.ok(Routes.minExtent(b) <= 0.2 * 40000 + 1);
+});
+
 test('lokale turer: grensen er minst 1,5 km, og en tur et annet sted er ikke med', () => {
   const b = Routes.base(Routes.line(flight(0.8, 90)));
   assert.equal(b.lim, Routes.MIN_M);
@@ -71,7 +100,7 @@ test('klubbturene på samme rute: fra startsteder i nærheten, de likeste først
   const add = (id, start, s, { pilot = 'fl-1', date = '2026-06-01' } = {}) => {
     db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, track_saved) VALUES (?, 'eier', ?, ?, '12:00', ?, 1, 1)`)
       .run(id, pilot, date, JSON.stringify({ startId: start, cls: 'PG', glider: 'Testvinge', takeoff: 'Testtopp ' + start }));
-    db.raw.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at) VALUES ('eier', ?, 2, ?, 0)`).run(id, JSON.stringify({ ...s, dur: 3600, xc: { km: 40 } }));
+    db.raw.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at) VALUES ('eier', ?, 2, ?, 0)`).run(id, JSON.stringify({ ...s, dur: 3600, xc: { km: 40 }, maxDist: s.ld ? Routes.extent(Routes.line(s)) : null }));
   };
   add('fl-10', '71', flight(40, 45, { wobble: 800 }));
   add('fl-11', '72', flight(41, 45, { from: [0, -2000] }), { date: '2026-06-02' });
@@ -79,10 +108,14 @@ test('klubbturene på samme rute: fra startsteder i nærheten, de likeste først
   add('fl-13', '71', flight(40, 45), { pilot: 'fl-2' }); // skjult pilot
   add('fl-14', '73', flight(40, 45, { from: [30000, -30000] })); // samme retning, men langt unna
   add('fl-15', '71', { none: 1 });
+  add('fl-16', '71', flight(20, 45, { th: 3 }), { date: '2026-06-03' }); // samme vei, landet tidligere
+  add('fl-17', '71', flight(1, 45, { th: 1 }), { date: '2026-06-04' }); // lokal tur: tas bort i spørringen
   const route = (q) => extStatsRoutes('/ext/track-stats/route', 'GET', {}, { DB: main }, new URL('https://flylogg.test/api/ext/track-stats/route?' + q), { id: 'eier' }, h, { db, moving: false });
   const r = await route('r=' + Routes.encode(Routes.line(flight(40, 45))));
   assert.equal(r.sites, 2);
-  assert.deepEqual(r.flights.map((x) => x.trip), ['10', '11']);
+  assert.deepEqual(r.flights.map((x) => x.trip), ['10', '11', '16']);
+  assert.deepEqual(r.flights.map((x) => x.kind), ['same', 'same', 'shorter']);
+  assert.equal(r.read, 4, 'den lokale turen og den uten analyse leses ikke');
   assert.ok(r.flights.every((x) => x.pilot === 'Testpilot' && x.glider === 'Testvinge' && x.d >= 0 && x.to.length === 2 && x.ld.length === 2));
   assert.ok(r.flights[0].score <= r.flights[1].score);
   assert.equal((await route('r=61,10')).status, 400);

@@ -147,6 +147,7 @@ test('turlista hentes på nytt bare når noe er endret, og kopien slettes ved ut
   expect(await copy()).toBe(false);
 });
 
+// Turer tegnes i sider på 100 (growRows): neste side kommer når «Vis 100 til» nærmer seg skjermen
 test('en lang turliste fylles på til alle turene er med, i riktig rekkefølge og én gang hver', async ({ page }) => {
   await login(page);
   await page.evaluate(async () => {
@@ -156,8 +157,18 @@ test('en lang turliste fylles på til alle turene er med, i riktig rekkefølge o
   await page.goto('/#/turer');
   await page.locator('#q').fill('langlista');
   const rows = page.locator('#list tr[data-href]'), ids = () => rows.evaluateAll((l) => l.map((r) => +r.dataset.href.replace(/\D+/, '')));
+  // Ruller ned til knappen under lista til alle sidene er med
+  const all = async () => { for (let i = 0; i < 6 && await page.locator('.listmore').count(); i++) { await page.locator('.listmore').scrollIntoViewIfNeeded().catch(() => {}); await page.waitForTimeout(100); } };
+  await expect(rows).toHaveCount(100);
+  await expect(page.locator('.listmore')).toContainText('100 av 400');
+  await all();
   await expect(rows).toHaveCount(400);
+  await expect(page.locator('.listmore')).toHaveCount(0);
+  await page.evaluate(() => scrollTo(0, 0));
   await page.locator('#list [data-sk="dur"]').click();
+  // Sorteringen gjelder hele lista, også turene som ikke er tegnet ennå
+  await expect.poll(ids).toEqual(Array.from({ length: 100 }, (_, i) => 399 - i));
+  await all();
   await expect.poll(ids).toEqual(Array.from({ length: 400 }, (_, i) => 399 - i));
   // Et nytt søk mens lista fylles på, gir bare treffene
   await page.evaluate(() => { const q = document.querySelector('#q'); q.value = ''; q.dispatchEvent(new Event('input')); q.value = 'finnes ikke'; q.dispatchEvent(new Event('input')); });

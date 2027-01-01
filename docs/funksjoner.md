@@ -480,12 +480,14 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`), kartet og hva som er brukt (filtre og sortering)
   kommer fra oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers
   står det «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet,
-  så flytid ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
+  så flytid ikke kan godtas som distanse. Tall med enhet i filtrene og merknadene («innen 1 km») godtas også. Teksten
+  er merket som skrevet av KI.
 - Sortering på sporets lengde bruker lengden (`trackKm`), og tabellen viser da «Spor km» ved siden av «XC km».
 - «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt.
 - Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
   (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
   høyst 150 km unna. Adresser, bygninger og veier er ikke med.
+  Står stedet som startsted i registeret, brukes det. Startsteder for paramotor (PPG) er bare med når det spørres om det.
 - Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
   mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
   av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
@@ -831,17 +833,25 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
 - Nøkkeltallene står side om side: flytid, XC, høyest, over start, lengst fra start, beste stig over 60 s og vind (den du
   logget, og værmodellen ved avgang med skybase, samme oppslag som på tursiden). Det beste i hver kolonne er uthevet.
   Er det samme vinge på alle, står den over tabellen i stedet for i en kolonne.
-- Åpnes fra «Sammenlign» på tursiden (turen og de to nyeste andre herfra) og «Sammenlign mine» under Alle turer herfra
-  på flystedet (de tre nyeste). «Velg turer» bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
-- **Samme rute.** «Velg turer» viser også turene på samme rute som den første turen: dine egne, de andre har delt med deg,
-  og klubbturene for den som ser dem (eieren, og `clubflights` fra Konto, `src/extview.js`). Startstedet kan være et
-  annet. Ruta er linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på
-  turen), jevnet ut til 24 punkter. To ruter er like når Fréchet-avstanden er innen en firedel av hvor langt turen gikk
-  fra start, minst 1,5 km, og den ene ikke er under halvparten så lang (`public/js/routes.js`, samme kode i nettleseren
-  og på serveren). Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden vises én gang.
-- Klubbturene på samme rute: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen grensen fra avgangen
-  i flystedsdatabasen (høyst 20), leser høyst 3 000 av de nyeste turene derfra med indeksen på startsted og landingen
-  innen grensen, og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
+- Åpnes fra «Sammenlign» på tursiden (turen og de to likeste på samme vei, ellers de to nyeste herfra), kortet
+  «Samme vei» på tursiden, og «Sammenlign mine» under Alle turer herfra på flystedet (de tre nyeste). «Velg turer»
+  bytter turer, og flystedvalget viser stedene der du har minst to turer med spor.
+- **Samme vei.** Kortet «Samme vei» på tursiden (alle turer med spor, også klubbturer) og «Velg turer» viser turene som
+  fløy samme vei som turen: dine egne, de andre har delt med deg, og klubbturene for den som ser dem (eieren, og
+  `clubflights` fra Konto, `src/extview.js`). Ett trykk sammenligner med én av dem, eller med de tre likeste. Ruta er
+  linjen fra avgang gjennom termikkene til landing (`to`, `th` og `ld` i analysen som alt er lagret på turen), jevnet
+  ut til 24 punkter. Reglene står i `public/js/routes.js`, samme kode i nettleseren og på serveren:
+  - *Samme rute:* Fréchet-avstanden er innen en firedel av hvor langt turen gikk fra start (minst 1,5 km), og den ene
+    er ikke under halvparten så lang. Står alltid først.
+  - *Samme vei:* begge går minst 3 km fra start, og den ene følger den andre i samme retning innen en korridor på
+    halvparten av den korteste (minst 2 km) i minst 3 km og en femdel av ruta. Den kan ha landet tidligere, fløyet
+    lenger eller startet lenger ute (høyst 60 % ut langs ruta). Turen motsatt vei er ikke med.
+  - Turer uten spor eller uten analyse er ikke med. Samme tur i Flylogg og hos kilden (samme dag, avgang innen 300 m og
+    klokka innen et kvarter) vises én gang.
+- Klubbturene på samme vei: `GET /api/ext/track-stats/route?r=<rute>` finner startstedene innen korridoren langs de
+  første 60 % av ruta i flystedsdatabasen (høyst 20, de nærmeste avgangen først), leser høyst 3 000 av de nyeste turene
+  derfra med indeksen på startsted (bare turer som gikk minst 3 km fra start, eller for en lokal tur, landet innen
+  grensen), og gir de 40 likeste. Ruta kommer bare i spørrestrengen, som aldri logges. Ingenting lagres.
 - Kart, 3D og graf er dagsvisningen (`pageDay` med `mode.compare` i `public/js/app/day.js`), så valgene der virker likt.
 
 ## 3D
@@ -1021,6 +1031,13 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 - **Brødsmuler** over overskriften har › mellom leddene.
 - **Vind** står i m/s overalt (også vinden anslått fra sirklene og modellvinden time for time), fart over bakken i km/t.
 - Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
+- **Ny fane og forhåndsvisning** (`js/app/preview.js`): rader i tabellene som åpner noe (`tr[data-href]`), åpner i ny
+  fane med Ctrl/⌘-klikk, Shift-klikk og midtklikk, og i samme fane med vanlig klikk. Det samme gjelder turene på kartene
+  (Kart, Debrief, Spør om turene, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
+  langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i litt under et halvt sekund: kartet
+  med sporet (start grønn, landing rød), høydeprofilen, flytid, distanse, maks høyde og termikker, og knappene «Åpne» og
+  «Ny fane». Sporet hentes først når kortet vises, forenkles til rundt 400 punkter og huskes for de 40 siste turene i
+  side-økten. Kortet lukkes med Esc, når musa går bort, ved rulling og ved ny side. Det vises ikke på berøringsskjerm.
 
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur
@@ -1769,16 +1786,27 @@ eksporterer det andre bruker, i bunnen av fila.
 | `film.js` | Film av avspillingen i 3D til nedlasting. |
 | `snapshare.js` | Del som bilde: 3D, turkartet (`mapShot`), grafene og kortene med grafer, med fellespakkens `share.js`. |
 | `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
-| `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
+| `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker, og `growRows` for lange lister (se under). |
 | `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |
 | `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
 | `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
 | `day.js`, `debrief.js` | Dagsvisningen og Sammenlign turer, samlinger og debrief. |
+| `routecmp.js` | Turer på samme rute eller samme vei (`js/routes.js`), til Sammenlign turer og kortet «Samme vei» på tursiden. |
 | `club.js`, `source.js`, `wingfacts.js`, `market.js` | Klubben, medlemskap og piloter, og det som kommer fra kilden: klubbpiloter, vingeregisteret og flystedene der. Kortet «Om vingen» på modellsiden og «Nytt på markedet». |
 | `stats.js`, `takeoffs.js` | Statistikk, Utvikling og Glidetall, og startstedene fra sporene og Utstyr. |
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
+| `preview.js` | Rader og kart som åpner i ny fane med Ctrl/⌘-klikk og midtklikk (`go`), og kortet med forhåndsvisning av en tur. |
+
+Lange lister tegnes i sider på 100 rader (`growRows` i `common.js`): Turer (Mine) og Turer med Klubb og Alle. Neste
+side legges til når knappen «Vis 100 til» under tabellen kommer nær skjermen, eller når den trykkes, og den viser hvor
+mange av turene som står i lista. Radene som ikke er tegnet, finnes ikke i siden, så søk, utvalg, sum, CSV og endring av
+synlighet gjelder hele utvalget (de lages fra dataene). Tilbake fra en tur tegnes like mange rader som før, og siden
+rulles til samme sted. Søkefeltet venter til du slutter å skrive (200 ms). Med 3 000 egne turer på mobil (4x tregere
+prosessor) var siden opptatt i 12 s og hadde 60 000 elementer da alle radene ble tegnet; med sider er den i ro etter
+1,6 s med 2 400 elementer. Pilotlista på klubbsiden tegner fortsatt alle radene (`drawRest` i `flights.js`), fordi søket
+der skjuler rader i siden, og den har hundrevis, ikke tusenvis.
 
 Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som
 kjøres straks en modul lastes, bruker bare egne verdier og `base.js` og `links.js`, som ikke importerer andre deler.
