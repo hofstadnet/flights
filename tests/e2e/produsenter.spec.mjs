@@ -40,9 +40,13 @@ test('produsenten har egen side med logo, modellene og generasjonene, og lenker 
   // Logoen er lastet fra egen opprinnelse
   await expect.poll(() => oz.locator('.mlogo img').evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
   // Produsenter uten logo står med navnet
-  await page.fill('#mq', 'seedwings');
+  await page.fill('#mq', 'moyes');
   await expect(page.locator('#ml tbody tr')).toHaveCount(1);
-  await expect(page.locator('#ml .mlogo-text')).toHaveText('Seedwings');
+  await expect(page.locator('#ml .mlogo-text')).toHaveText('Moyes');
+  // Andre navn på samme produsent finnes i søket
+  await page.fill('#mq', 'charly');
+  await expect(page.locator('#ml tbody tr')).toHaveCount(1);
+  await expect(page.locator('#ml tbody tr').first()).toContainText('Finsterwalder');
   await page.fill('#mq', '');
   await oz.locator('a.rowlink').click();
   // Siden for produsenten
