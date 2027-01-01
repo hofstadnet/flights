@@ -266,7 +266,8 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`). Har du selv turer med en egen vinge under Utstyr som er
   koblet til modellen, står du i pilotlista merket «deg» og med i tallene øverst og per år, også når du ikke er
   klubbpilot hos kilden. Raden regnes ut i nettleseren fra dine egne turer (`ownModelRow` i `js/app/source.js`),
-  og navnet lenker til turene dine med vingen.
+  og navnet lenker til turene dine med vingen. I oversikten (`#/vinger`, alle klubbpilotene) telles du på samme måte som
+  én pilot til på modellen (`addOwnToModels`), også på modeller bare du flyr. Valget av én klubb viser bare klubben.
   Under kortet «Om vingen» står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
   (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
   ved redusert bevegelse), kan dras rundt og tegnes bare mens den er på skjermen. 3D-koden hentes først der.
@@ -917,6 +918,9 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   sporfargen. Hele vingen er én mesh med tekstur (4 tegnekall per pilot), og andre piloter får en mindre tekstur.
   Bilder av modellene: `node` med `View3D.gliderModel` i en nettleser, se `tests/unit/wingshapes.test.mjs` for
   kontrollen av dataene.
+- **Hangglidere i 3D.** Vinger i klassen H (hangglider i vingeregisteret) tegnes som et deltaseil med pilen bakover,
+  styrebøyle under kjølen og piloten liggende i poden med hodet framover (`hangModel` i `public/js/view3d.js`). Seilet
+  har farge 1 og et bånd i farge 2 langs framkanten.
 - **Piloten i 3D.** Piloten henger i ett av fire seletøy: pod (liggende i et oppblåst skall med hale bak ryggen og lang
   nese), åpent seletøy (sete og rygg, beina henger), lett seletøy (tynn rygg og lårstykker, som til mini- og
   speedvinger) og tandem (to piloter med spredestag). Piloten velger under Utstyr (Seletøy i 3D), ellers gjelder

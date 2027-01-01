@@ -305,7 +305,8 @@ test('vingene sorteres på produsent, modell og klasse, med statistikk per produ
   await expect(nova.locator('td[data-l="Andel"]')).toHaveText(/\d %$/);
   await expect(nova.locator('td[data-l="Andel"] meter')).toHaveCount(1);
   await expect(nova.locator('td[data-l="Mest flydd"] a')).toHaveAttribute('href', '#/vinger/nova.mentor-7');
-  await expect(page.locator('#wstat tr', { hasText: 'Advance' }).locator('td[data-l="Vinger"]')).toHaveText('2');
+  // Advance: Sigma 11 og Alpha 7 fra klubbpilotene, og den egne Iota 2 fra testen over (egne turer telles med)
+  await expect(page.locator('#wstat tr', { hasText: 'Advance' }).locator('td[data-l="Vinger"]')).toHaveText('3');
   // Per land
   await page.locator('#wstatby button[data-v="land"]').click();
   await expect(page.locator('#wstatby button[data-v="land"]')).toHaveAttribute('aria-pressed', 'true');
@@ -348,5 +349,27 @@ test('egne turer med vingen står i pilotlista på modellsiden, også uten klubb
   await expect(me.locator('td[data-l="Siste"] a')).toHaveAttribute('href', '#/tur/bantam-siste');
   // Tallene øverst tar med de egne turene
   await expect(page.locator('#view .kpis .kpi', { has: page.locator('.kpi-l', { hasText: /^Turer$/ }) }).locator('.kpi-v')).toHaveText('2');
+  expect(problems).toEqual([]);
+});
+
+test('egne turer telles med på modellen i oversikten over vingene', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'eier');
+  await page.evaluate(async () => {
+    await Store.saveWings([...Store.wings(), { id: 'w-prove-ibex', name: 'Nova Ibex 2', model: 'nova.ibex-2', modelSet: true, category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]);
+    for (const [id, date] of [['ibex-en', '2024-05-02'], ['ibex-to', '2024-06-09'], ['ibex-tre', '2024-07-09']]) {
+      await Store.putFlight({ id, date, start: new Date(`${date}T12:00:00`).getTime(), category: 'PG', duration: 1200, starts: 1, wingId: 'w-prove-ibex', visibility: 'privat', createdAt: 1 });
+    }
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), wingList: { scope: '', kind: 'alle' } });
+    location.hash = '#/vinger';
+  });
+  // Modellen bare du flyr, står i lista med én pilot og turene dine, og første tur lenker til din tur
+  const row = page.locator('#wl tr[data-href="#/vinger/nova.ibex-2"]');
+  await expect(row.locator('td[data-l="Piloter"]')).toHaveText('1');
+  await expect(row.locator('td[data-l="Turer"]')).toHaveText('3');
+  await expect(row.locator('td[data-l="Første"] a')).toHaveAttribute('href', '#/tur/ibex-en');
+  // Og modellsiden viser de samme tallene
+  await row.locator('a.rowlink').click();
+  await expect(page.locator('#view .kpis .kpi', { has: page.locator('.kpi-l', { hasText: /^Piloter$/ }) }).locator('.kpi-v')).toHaveText('1');
   expect(problems).toEqual([]);
 });

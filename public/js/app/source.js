@@ -190,6 +190,37 @@ async function ownModelRow(model, years) {
     last: byDate.at(-1)?.date || null, lastTrip: byDate.at(-1)?.id || null,
     sizes: [...new Set(ws.map((w) => w.size3d).filter(Boolean))], texts: ws.map((w) => w.name) };
 }
+// Dine egne turer lagt inn i modellene i oversikten (#/vinger, alle klubbpilotene): én pilot til, turene, timene og
+// rekordene dine, med turene dine i ownTrips (de har egne adresser). Modeller bare du flyr, legges til fra registeret.
+async function addOwnToModels(list) {
+  const own = (await ownWingStats().catch(() => [])).filter((w) => w.reg);
+  if (!own.length) return;
+  const rows = await Promise.all([...new Set(own.map((w) => w.reg))].map(async (reg) => ({ reg, row: await ownModelRow(reg, {}) })));
+  const byId = new Map(list.map((w) => [w.id, w]));
+  const reg = rows.some((r) => r.row && !byId.has(r.reg)) ? await Store.wingModels().catch(() => null) : null;
+  const regById = new Map(((reg && reg.models) || []).map((m) => [m.id, m]));
+  const who = { id: 'meg', name: myName() || 'Deg' };
+  for (const { reg: mid, row: me } of rows) {
+    if (!me) continue;
+    let w = byId.get(mid);
+    if (!w) {
+      const m = regById.get(mid);
+      if (!m) continue;
+      w = { id: mid, brand: m.brand, model: m.model, name: `${m.brand} ${m.model}`, cls: m.cls || '', clsName: (reg.classes || {})[m.cls] || m.cls || '', kind: m.kind, checked: m.checked,
+        pilots: 0, n: 0, sec: 0, km: 0, maxKm: 0, alt: null, fast: null, tracks: 0, maxSec: 0, first: null, last: null, holders: {}, countries: [] };
+      list.push(w); byId.set(mid, w);
+    }
+    w.holders = w.holders || {}; w.ownTrips = [];
+    const mark = (t) => { if (t) w.ownTrips.push(t); };
+    w.pilots = (w.pilots || 0) + 1; w.n += me.n; w.sec += me.sec; w.km = Math.round(((w.km || 0) + me.km) * 10) / 10;
+    w.tracks = (w.tracks || 0) + me.tracks; w.maxSec = Math.max(w.maxSec || 0, me.maxSec);
+    if (me.maxKm > (w.maxKm || 0)) { w.maxKm = me.maxKm; w.longest = me.longest; w.holders.km = who; mark(me.longest); }
+    if (me.alt && me.alt > (w.alt || 0)) { w.alt = me.alt; w.altTrip = me.altTrip; w.holders.alt = who; mark(me.altTrip); }
+    if (me.fast && me.fast > (w.fast || 0)) { w.fast = me.fast; w.fastTrip = me.fastTrip; w.holders.fast = who; mark(me.fastTrip); }
+    if (me.first && (!w.first || me.first < w.first)) { w.first = me.first; w.firstTrip = me.firstTrip; w.holders.first = who; mark(me.firstTrip); }
+    if (me.last && (!w.last || me.last > w.last)) { w.last = me.last; w.lastTrip = me.lastTrip; w.holders.last = who; mark(me.lastTrip); }
+  }
+}
 // Rekordene blant vingene i lista: flest turer, timer og piloter, og lengste, høyeste og raskeste tur med piloten.
 // Hver flis lenker til turen (eller vingen), uten lenker inni.
 function wingRecords(list, club, tripHref) {
@@ -223,6 +254,8 @@ async function pageWings(id) {
     st.scope === 'mine' ? Store.wingModels().catch(() => null) : null]);
   // Egne vinger med modell fra registeret får produsent og modell derfra, ellers står navnet som modell
   if (own) { const byId = new Map(((reg0 && reg0.models) || []).map((m) => [m.id, m])); for (const w of own) { const m = byId.get(w.reg); w.brand = m ? m.brand : ''; w.model = m ? m.model : w.name; } }
+  // Alle klubbpilotene: dine egne turer med vinger koblet til registeret telles med på modellen, som på modellsiden
+  if (!own && !club && !d.error) await addOwnToModels(d.wings || (d.wings = []));
   // Vingeregisteret rettes bare på Flyloggs egen adresse (src/appguard.js)
   const ownerInApp = !!d.canFix && IN_APP;
   if (ownerInApp) d.canFix = false;
@@ -256,7 +289,7 @@ async function pageWings(id) {
   const val = { brand: (w) => w.brand || '', model: (w) => w.model || w.name, cls: (w) => w.cls || '', kind: (w) => WING_KIND[w.kind] || w.kind || '',
     land: (w) => (topLand(w) ? flCountry(topLand(w)) : ''), first: (w) => w.first || '', last: (w) => w.last || '' };
   const wingHref = (w) => (w.own ? '#/turer/vinge/' : '#/vinger/') + encodeURIComponent(w.id);
-  const tripHref = (w, t) => (t ? (w.own ? '#/tur/' : '#/tur/x-') + encodeURIComponent(t) : '');
+  const tripHref = (w, t) => (t ? (w.own || (w.ownTrips && w.ownTrips.includes(t)) ? '#/tur/' : '#/tur/x-') + encodeURIComponent(t) : '');
   const cell = (w, v, t, txt) => (v ? (t ? `<a href="${esc(tripHref(w, t))}">${txt}</a>` : txt) : '–');
   const dateCell = (w, d0, t) => (!d0 ? '–' : cell(w, d0, t, own ? fmtDate(d0) : extDate(d0)));
   const filtered = () => { const q = st.q.trim().toLowerCase(); return rows.filter((w) => (st.kind === 'alle' || w.kind === st.kind) && (!q || `${w.brand || ''} ${w.name}`.toLowerCase().includes(q))); };
