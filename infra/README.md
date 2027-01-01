@@ -54,8 +54,9 @@ Nøkler lages manuelt, fordi koden ikke skal kunne lage sine egne nøkler.
    personvernsiden er åpne uten innlogging ([beslutning 0006](../docs/decisions/0006-apen-forside-og-personvern.md)).
 2. **Cloudflare-tokens for OpenTofu** (Manage Account → Account API Tokens → Create Token), *Entire Account*,
    utløp 1 år, ingen IP-filter (GitHub Actions har skiftende adresser):
-   - `flights-tofu`: *Access* (apps og policyer), *Access: Identity Providers*, *D1* og *Workers R2 Storage*, alle
-     Edit.
+   - `flights-tofu`: *Access* (apps og policyer) Edit, og *Access: Identity Providers*, *D1* og *Workers R2 Storage*
+     Read. Fornyeren (hofstadnet/token-rotator) lager det med rettighetene i `tokens.json` der. Endringer i innloggingen
+     (Google-IdP), databasene og bøttene (livssyklus, lås) gjøres fra PC-en med et kortlivet token.
    - `flights-tofu-read`: de samme fire, men Read.
 3. **Cloudflare-token for publisering:** `flights-deploy` lages og fornyes av fornyeren (hofstadnet/token-rotator), med
    rettighetene i `tokens.json` der: *Individual Workers Editor* bare for Workeren `flights`. Kan publisere, endre
