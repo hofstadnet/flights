@@ -1,4 +1,4 @@
-# 0048: Bildene på klubbturene lagres hos oss, i to størrelser
+# 0048: Bildene på klubbturene og startstedene lagres hos oss, i to størrelser
 
 - **Status:** Vedtatt
 
@@ -17,12 +17,16 @@ bildeikon i listene. Kilden merker slike turer med et eget ikon i turlistene, og
 - Bildene ligger i R2 under `xp/<eier>/`, og én rad per bilde i `ext_photos` i klubbdatabasen. De har samme tilgang som
   turen: eieren og den som har klubbturene fra Konto, ikke skjulte piloter, og aldri i det åpne API-et eller MCP.
 - Bildene slettes med piloten, og med brukeren som hentet dem.
+- Bildet av startstedet hos kilden (ett per sted, rundt 2 300 steder) hentes på samme måte, etter bildene på turene og
+  bare av eieren. Det lagres under `sp/` i R2 og i `fl_photos` med adressen det kom fra, så et byttet bilde hentes på
+  nytt. Det hører til startstedsregisteret og ses av alle innloggede, som beskrivelsen, med «Fra brukerne hos …».
 
 ## Konsekvenser
-- Omtrent 4–4,5 GB ekstra i R2 (under 1 krone i måneden), og noen få MB i databasen.
+- Omtrent 6 GB ekstra i R2 (rundt 1 krone i måneden, 2 med sikkerhetskopien), og noen få MB i databasen. Stedsbildene
+  er en liten del av det (rundt 0,5 GB).
 - Kilden er treg (3–20 sekunder per bilde i januar 2027), så alle bildene kommer først etter mange kjøringer av
   bokmerket. Ikonet vises med en gang.
-- Et bilde som piloten bytter hos kilden, hentes ikke på nytt.
+- Et bilde som piloten bytter på en tur hos kilden, hentes ikke på nytt. Et byttet stedsbilde hentes på nytt.
 
 ## Alternativer som ble vurdert
 - **Vise bildet rett fra kilden:** ingen lagring, men nettleseren til hver som ser turen, ville kontaktet kilden, og

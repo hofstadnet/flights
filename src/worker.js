@@ -19,6 +19,7 @@ import { appSchema, appRoutes } from './applink.js';
 import { apiSchema, publicRoutes, tokenRoutes } from './publicapi.js';
 import { backup } from './backup.js';
 import { flSchema, flRoutes } from './flsites.js';
+import { flPhotoSchema, flPhotoRoutes } from './flphotos.js';
 import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors, pilotFigures, cleanFigureChoice, figureFor } from './wingshapes.js';
@@ -95,7 +96,7 @@ const coreSchema = (db) => db.batch([
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
 ]);
-const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema, askSchema];
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema, askSchema, flPhotoSchema];
 
 // Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
 // Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
@@ -396,6 +397,9 @@ async function api(req, env, url) {
   const viaApp = adminViaApp(req, path, realOwner);
   if (viaApp) return err(403, viaApp);
   const isOwner = ownerHere(req, realOwner);
+  // Bildene på startstedene (src/flphotos.js): alle innloggede ser dem, eieren lagrer
+  const flp = await flPhotoRoutes(path, m, req, env, url, me, h, isOwner);
+  if (flp) return flp;
   const flr = await flRoutes(path, m, req, env, url, me, h, isOwner);
   if (flr) return flr;
   // Steder med startene under (src/places.js): navn og starter for alle innloggede, forslag, lagring og retninger for eieren

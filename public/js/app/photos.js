@@ -1,4 +1,4 @@
-// Flylogg: bildene på klubbturene fra kilden. Bokmerket sender bildet slik kilden har det, og siden tegner det på nytt i
+// Flylogg: bildene på klubbturene og startstedene fra kilden. Bokmerket sender bildet slik kilden har det, og siden tegner det på nytt i
 // to størrelser før det lagres (src/extphotos.js): stort (høyst 1600 px) til fullskjerm og lite (høyst 480 px) på
 // tursiden. Å tegne på nytt fjerner all metadata, og Workeren vasker bildet i tillegg.
 // Del av appen (js/app.js), som modul.
@@ -29,11 +29,13 @@ export async function photoSizes(buf) {
   } finally { bmp.close?.(); }
 }
 
-/** Lagrer bildet til en tur: det lille først, så det store. Er det ikke noe bilde, merkes turen så den ikke hentes igjen. */
-export async function savePhoto(tripId, buf) {
+/** Lagrer bildet til en tur (eller et startsted med site): det lille først, så det store. Er det ikke noe bilde, merkes
+ * turen så den ikke hentes igjen. */
+export async function savePhoto(id, buf, site = false) {
+  const to = site ? Store.flSites : Store.ext;
   const s = await photoSizes(buf);
-  if (!s) { await Store.ext.noPhoto(tripId); return false; }
-  await Store.ext.putPhoto(tripId, s.small.blob, true);
-  await Store.ext.putPhoto(tripId, s.big.blob, false, { w: s.big.w, h: s.big.h });
+  if (!s) { await to.noPhoto(id); return false; }
+  await to.putPhoto(id, s.small.blob, true);
+  await to.putPhoto(id, s.big.blob, false, { w: s.big.w, h: s.big.h });
   return true;
 }

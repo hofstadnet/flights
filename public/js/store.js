@@ -406,7 +406,10 @@
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), box: (b, z) => call('GET', `/flsites?bbox=${b.map((v) => v.toFixed(3)).join(',')}&z=${z}`), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),
-      suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
+      suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit),
+      // Bildene på startstedene (src/flphotos.js): de som mangler, de som er lagret, og lagring av en størrelse
+      missingPhotos: () => call('GET', '/flsites/missing-photos').then((x) => x.sites || []), photos: (ids) => call('GET', '/flsites/photos?ids=' + ids.join(',')).then((x) => x.photos || []),
+      putPhoto: (id, blob, small, q = {}) => upload('/flsites/photos/' + id + (small ? '.s' : '') + '?' + new URLSearchParams(q), blob), noPhoto: (id) => call('PUT', '/flsites/photos/' + id + '?none=1', {}), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
     // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning
     places: { byStart: (ids) => call('GET', '/places?start=' + ids.join(',')), byId: (id) => call('GET', '/places?id=' + encodeURIComponent(id)), all: () => call('GET', '/places'),
       suggestions: (min = 20) => call('GET', '/places/suggestions?min=' + min), save: (p) => call('POST', '/places', p), remove: (id) => call('POST', '/places/delete', { id }),

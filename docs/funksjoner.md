@@ -670,6 +670,13 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   med navnet på piloten og lenke til turen hos kilden. Bildene har samme tilgang som sporet, og slettes med piloten og
   brukeren. Turer som ble hentet før bildene kom med, merkes av den faste jobben «photos» fra rådataene (250 sider per
   kjøring, framdrift i `app_kv` «photos:raw»). Filene er med i sikkerhetskopien.
+- Bilder på startstedene (samme beslutning, `src/flphotos.js`): detaljene fra startstedssiden hos kilden har adressen
+  til ett bilde per sted (`fl_sites.details.photos`, med `start_id` og et tidsstempel). Etter bildene på turene henter
+  bokmerket stedsbildene som mangler eller er byttet (`GET /api/flsites/missing-photos`, bare eieren, høyst 400 per
+  kjøring), og siden lagrer to størrelser med `PUT /api/flsites/photos/<start>` og `…/<start>.s` (R2 `sp/`, tabellen
+  `fl_photos` med adressen bildet kom fra). Stedssiden viser dem under Bilder etter registerets bilder, også når
+  registeret ikke har tekst om stedet, med «Fra brukerne hos …» (`GET /api/flsites/photos?ids=`). Alle innloggede ser
+  dem, som beskrivelsen av stedet.
 - Sporene hentes som KML for turer som har spor og ikke er lagret fra før, tre om gangen. Bokmerket ligger høyst 12 spor
   foran det flyloggen har lagret, og kvitteringen for hvert lagret spor vekker det med en gang. Klubbpilotene kommer
   først og piloter utenfor klubbene etterpå, nyeste først i hver gruppe, høyst 20 000 spor per kjøring (`GET /api/ext/missing-tracks`). Resten hentes ved neste kjøring. Har kilden

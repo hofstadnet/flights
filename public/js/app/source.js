@@ -1091,11 +1091,13 @@ async function pageSource() {
       clubTracks = miss.length;
       // Bildene på turene som ikke er hentet ennå, nyeste først (src/extphotos.js). Bokmerket henter dem etter sporene.
       const photos = await Store.ext.missingPhotos().catch(() => []);
-      photoN = photos.length;
+      // Og bildene på startstedene, som bare eieren henter (src/flphotos.js)
+      const sitePhotos = await Store.flSites.missingPhotos().catch(() => []);
+      photoN = photos.length + sitePhotos.length;
       // Startstedene klubbturene bruker, men som mangler i flystedsdatabasen. Bare det nye bokmerket (v3) slår dem opp.
       const sites = bmV >= 3 ? await Store.ext.missingSites().catch(() => []) : [];
       clubSites = new Map(sites.map((s) => [s.startId, s]));
-      window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, photos, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
+      window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, photos, sitePhotos, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
       show(`Klubbenes turer: ${num(clubN)} nye eller endrede. Slår opp ${num(sites.length)} startsteder og henter ${num(miss.length)} spor …`);
     } else if (d.type === 'flylogg-club-site' && d.site && clubSites.has(String(d.site.startId))) {
       const s = clubSites.get(String(d.site.startId));
@@ -1119,14 +1121,14 @@ async function pageSource() {
       })();
       clubP.add(p); p.finally(() => clubP.delete(p));
       if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
-    } else if (d.type === 'flylogg-club-photo' && /^\d{1,9}$/.test(String(d.tripId))) {
+    } else if (d.type === 'flylogg-club-photo' && (/^\d{1,9}$/.test(String(d.tripId)) || /^\d{1,9}$/.test(String(d.startId)))) {
       // Ett bilde om gangen: siden gjør det mindre og lagrer to størrelser (js/app/photos.js). Bokmerket får kvittering
       // for hvert bilde, og venter når det ligger for langt foran.
       const buf = d.buf instanceof ArrayBuffer && d.buf.byteLength <= 25e6 ? d.buf : null;
-      const p = photoQ = photoQ.then(() => savePhoto(String(d.tripId), buf)).then(() => { photoSaved++; }, () => { photoFail++; })
+      const p = photoQ = photoQ.then(() => (d.startId != null ? savePhoto(String(d.startId), buf, true) : savePhoto(String(d.tripId), buf))).then(() => { photoSaved++; }, () => { photoFail++; })
         .then(() => { window.opener?.postMessage({ type: 'flylogg-photo-saved', n: photoSaved + photoFail }, FL); });
       clubP.add(p); p.finally(() => clubP.delete(p));
-      if ((photoSaved + photoFail) % 10 === 0) show(`Bilder på turene: ${num(photoSaved)} av ${num(photoN)} lagret${photoFail ? `, ${num(photoFail)} feilet` : ''} …`);
+      if ((photoSaved + photoFail) % 10 === 0) show(`Bilder på turene og startstedene: ${num(photoSaved)} av ${num(photoN)} lagret${photoFail ? `, ${num(photoFail)} feilet` : ''} …`);
     } else if (d.type === 'flylogg-club-track') {
       // Et spor som ikke kan lagres (f.eks. for stort), telles som feilet, så bokmerket ikke venter på kvittering for det
       clubFail++;
