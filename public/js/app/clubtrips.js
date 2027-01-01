@@ -60,7 +60,7 @@ export async function pageClubTrips(vis) {
         <td data-m="a">${r.pilotHref ? `<a href="${esc(r.pilotHref)}">${esc(r.pilot)}</a>` : esc(r.pilot)}</td><td>${esc(r.site)}</td><td>${r.cls}</td>
         <td class="r" data-m="b" data-u="km">${r.km ? num(r.km, 1) : ''}</td><td class="r" data-m="end">${r.sec ? fmtDur(r.sec) : ''}</td></tr>`).join('')}</tbody></table></div>
       ${rows.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="tmore">Vis flere (${num(Math.min(PAGE, rows.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(rows.length)}</span></p>` : ''}`
-      : club.failed ? '' : `<p class="muted pad">Ingen turer i ${year}.</p>`);
+      : club.failed ? '' : `<p class="muted pad">Ingen turer i ${year}${+year === now ? ' ennå' : ''}.${vis !== 'mine' && +year > 1997 ? ` <a href="${esc(hashOf(vis, +year - 1))}">Se ${+year - 1}</a>` : ''}</p>`);
     const more = $('#tmore'); if (more) more.onclick = () => { shown += PAGE; draw(); };
   };
   draw();
