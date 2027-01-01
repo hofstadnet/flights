@@ -1542,7 +1542,7 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-fit-hist { margin: 6px 0; }
 @media (max-width: 560px) { .st-fit-day { grid-template-columns: 1fr; gap: 2px; } }
 .st-now-arrow { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; fill: currentColor; }
-.st-now-cams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 720px; }
+.st-now-cams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; max-width: 640px; }
 .st-now-cams figure { margin: 0; min-width: 0; }
 .st-now-cams img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; }
 .st-now-cams figcaption { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1556,7 +1556,8 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-lb { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100dvh; width: 100vw; height: 100dvh; margin: 0; }
 .st-lb::backdrop { background: rgba(5, 15, 25, 0.88); }
 .st-lb[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: zoom-out; }
-.st-lb img { max-width: min(96vw, 1600px); max-height: calc(100dvh - 80px); object-fit: contain; border-radius: 6px; }
+/* Bildet fyller vinduet (også små bilder blir store), med plass til teksten under */
+.st-lb img { width: min(96vw, 2400px); height: calc(100dvh - 80px); object-fit: contain; border-radius: 6px; }
 .st-lb p { color: #fff; margin: 0; font-size: 14px; text-align: center; padding: 0 12px; }
 .st-lb-nav { position: fixed; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
 .st-lb-nav:hover, .st-lb-nav:focus-visible { background: rgba(255, 255, 255, 0.3); }
@@ -1726,14 +1727,6 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .site-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: var(--fs-sm); }
 .site-dirs b { color: var(--ink); font-weight: 700; }
 
-/* «Ny her?» øverst på Info på flystedsiden */
-.st-new h2 { margin-bottom: 2px; }
-.st-new-l { display: grid; gap: 6px; margin: 10px 0 0; }
-.st-new-l > div { display: grid; grid-template-columns: 8.5em 1fr; gap: 10px; align-items: baseline; }
-.st-new-l dt { color: var(--soft); font-size: var(--fs-sm); }
-.st-new-l dd { margin: 0; }
-.st-new-l .link { text-align: left; padding: 0; }
-@media (max-width: 560px) { .st-new-l > div { grid-template-columns: 1fr; gap: 0; } }
 .site-now { display: inline-flex; align-items: center; gap: 6px; }
 .fit-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--soft); }
 .fit-chip.fit-yes { background: var(--fit-yes); border-color: var(--fit-yes); color: var(--fit-yes-t); }
@@ -1804,7 +1797,7 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .tprev-act { display: flex; gap: 8px; margin-top: 10px; }
 
 /* Stedssiden som én mal for alle steder (januar 2027), i rekkefølgen fra flystedssiden: på PC hovedkolonnen (vinden nå,
-   start og landing, adkomst) og en smalere kolonne til høyre (ny her, før du starter, bilder, flyaktivitet). På mobil
+   start og landing, adkomst) og en smalere kolonne til høyre (før du starter, bilder, flyaktivitet). På mobil
    én kolonne i den rekkefølgen en pilot trenger. */
 .st-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; margin: 0 0 16px; }
 .st-col { display: grid; gap: 16px; min-width: 0; align-content: start; }
@@ -1813,7 +1806,7 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 @media (max-width: 900px) {
   .st-grid { display: flex; flex-direction: column; gap: 16px; }
   .st-col { display: contents; }
-  #stnowbox { order: 1; } #stnew { order: 2; } #sthazbox { order: 3; } #stland { order: 4; } #staccess { order: 5; } #stphotos { order: 6; } #stsum { order: 7; }
+  #stnowbox { order: 1; } #sthazbox { order: 3; } #stgeo { order: 4; } #stphotos { order: 6; } #stsum { order: 7; }
 }
 /* Kort inne i et kort (Nå, Kan det passe, luftrommet, tårnene) står flatt, med overskriften som underoverskrift */
 .st-sub .card { background: none; box-shadow: none; border: 0; padding: 0; margin: 14px 0 0; }
@@ -1841,3 +1834,55 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .st-gal .st-photos figure:first-child { grid-column: 1 / -1; }
 .st-gal .st-photos figure:first-child img { aspect-ratio: 16 / 11; }
 .st-gal .st-photos a.st-zoom { display: block; cursor: zoom-in; }
+
+/* «Vinden nå – kan det passe?» på brede skjermer: målingene og kameraene til venstre og varselet til høyre, så kortet
+   ikke blir høyere enn det må. Uten varsel tar målingene hele bredden. */
+@media (min-width: 1200px) {
+  .st-nowbox { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .st-nowbox > h2 { grid-column: 1 / -1; }
+  .st-nowbox:has(#stfit:empty) { grid-template-columns: minmax(0, 1fr); }
+  .st-nowbox #stfit:empty { display: none; }
+  .st-nowbox #stfit .st-fit { margin: 0; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--line); }
+  .st-nowbox .st-now-list { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+}
+
+/* Fanene og snarveiene følger med når man ruller, som på flystedssiden, og delen man står i er markert */
+.st-bar { position: sticky; top: var(--hn-top-h, 0px); z-index: 30; margin-left: -8px; margin-right: -8px; padding: 8px; border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.st-jump button.on { color: var(--ink); text-decoration-color: var(--lime, currentColor); text-decoration-thickness: 2px; }
+#stnowbox, #sthazbox, #stland, #staccess, #stphotos, #stsum { scroll-margin-top: calc(var(--hn-top-h, 0px) + 72px); }
+.st-act .card-head { padding: 0; margin: 0 0 10px; }
+
+/* Stasjonene på stedssiden som «Favoritter nå» på I dag: skive, navn og linje, vind og kast til høyre */
+.st-now-list { gap: 0 16px; }
+.st-now-list li + li { border-top: 0; }
+.st-now-list a.st-now-st { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 2px; color: inherit; text-decoration: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.st-now-list a.st-now-st:hover { border-color: var(--line); } .st-now-st:hover .st-now-name { text-decoration: underline; }
+.st-now-nm { display: grid; min-width: 0; }
+.st-now-line { color: var(--soft); font-size: var(--fs-sm); line-height: 1.35; }
+.st-now-line > span { white-space: nowrap; }
+.st-now-warn { color: var(--warn-t, #F7C66B); font-size: var(--fs-sm); }
+.st-now-w { display: grid; justify-items: end; line-height: 1.1; }
+.st-now-w strong { color: var(--ink); font: 800 1.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.st-now-w span { color: var(--soft); font-size: var(--fs-xs); white-space: nowrap; }
+.st-dial { width: 44px; height: 44px; display: block; }
+.st-dial .ring { fill: var(--surface-2); stroke: var(--line); stroke-width: 9; }
+.st-dial .sector { fill: none; stroke: #49C77E; stroke-width: 10; }
+.st-dial .sector.marginal { stroke: #E9BE45; }
+.st-dial .arrow { fill: var(--ink); }
+.st-dial .calm-dot { fill: var(--soft); }
+/* Startene i lista som tenner retningene sine på kartet */
+.st-dirs li.st-hot { cursor: pointer; border-radius: 8px; }
+.st-dirs li.st-hot:hover, .st-dirs li.st-hot:focus-visible { background: var(--hover); outline: none; }
+
+/* Kart og tekst side om side: kartet til høyre blir stående under rullingen (st-geo i pageSite) */
+.st-geo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.st-geo-txt { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.st-geo-txt > :empty { display: none; }
+.st-geo .st-mapcard { margin: 0; padding: 0; overflow: hidden; }
+.st-geo .st-legend { padding: 8px 12px 10px; }
+@media (min-width: 1200px) {
+  .st-geo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; }
+  .st-geo-map { order: 2; position: sticky; top: calc(var(--hn-top-h, 0px) + 64px); }
+  .st-geo .st-bigmap { height: min(calc(100vh - 150px), 640px); }
+}

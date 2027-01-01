@@ -158,19 +158,23 @@ async function pageSite(id) {
     <div id="stlead"></div>
     <div id="stfl"></div>
     <!-- Samme mal for alle steder, i rekkefølgen fra flystedssiden. På PC: hovedkolonnen med vinden nå, start og landing og
-         adkomsten, og til høyre «Ny her?», «Før du starter» med luftrommet, bildene og flyaktiviteten. På mobil én
+         adkomsten, og til høyre «Før du starter» med luftrommet, bildene og flyaktiviteten. På mobil én
          kolonne i rekkefølgen under (order i styles.css). -->
     <div class="st-grid">
     <div class="st-col st-col-main">
     <section class="card st-sub st-nowbox" id="stnowbox" aria-labelledby="stnowh"><h2 id="stnowh">Vinden nå – kan det passe?</h2>
       <div id="stnow"><p class="st-empty small">Henter målingene …</p></div><div id="stfit"></div></section>
-    <section class="card st-sub st-land" id="stland" aria-labelledby="stlandh"><h2 id="stlandh">Start og landing</h2>
-      <div class="st-mapcard" id="stmapcard"><div id="stmap" class="cmap st-bigmap"></div><div id="stlegend" class="st-legend"></div></div>
-      <div id="ststart"></div></section>
-    <div id="staccess"></div>
+    <!-- Kartet står ved siden av start, landing og adkomsten på brede skjermer og blir stående mens man ruller, så det
+         man peker på i lista, synes på kartet. Smalere: kartet først. -->
+    <div class="st-geo" id="stgeo">
+      <div class="st-geo-map"><div class="card st-mapcard" id="stmapcard"><div id="stmap" class="cmap st-bigmap"></div><div id="stlegend" class="st-legend"></div></div></div>
+      <div class="st-geo-txt">
+        <section class="card st-sub st-land" id="stland" aria-labelledby="stlandh"><h2 id="stlandh">Start og landing</h2><div id="ststart"></div></section>
+        <div id="staccess"></div>
+      </div>
+    </div>
     </div>
     <div class="st-col st-col-rail">
-    <div id="stnew"></div>
     <section class="card st-sub st-hazbox" id="sthazbox" aria-labelledby="sthazh"><h2 id="sthazh"><span class="st-haz-i" aria-hidden="true">!</span>Før du starter</h2>
       <div id="sthaz"></div><div id="stair"></div><div id="sttwr"></div></section>
     <div id="stphotos"></div>
@@ -390,25 +394,6 @@ async function pageSite(id) {
   if (!g) lookupRegions([id], { done: (n) => { if (n) pageSite(encodeURIComponent(id)); } });
 }
 
-// «Ny her?» øverst på Info: nivå og kategori, retningene, veien til start, farene, luftrommet og landingen, hver med
-// hopp til delen lenger ned. Bare det teksten har; uten noe av det står kortet ikke.
-function newHere(t, { launches, routes, park, glide, landing }) {
-  const chips = t.hero?.chips || [];
-  const lvl = chips.find((c) => /\bPP\s?[2-5]\b/.test(c)), cats = [...new Set(launches.flatMap((l) => (l.ok ? l.cats || [] : [])))];
-  const main = [...new Set(launches.flatMap((l) => (l.ok ? l.dirs.filter((_, i) => (l.q?.[i] || 'p') === 'p') : [])))];
-  const walk = routes.filter((r) => r.walkMin || r.km).sort((a, b) => (a.walkMin || 1e9) - (b.walkMin || 1e9))[0];
-  const rows = [];
-  if (lvl || cats.length) rows.push(['Hvem', [lvl && `Anbefalt nivå ${lvl}`, cats.length && cats.join('/')].filter(Boolean).join(' · '), 'ststart']);
-  if (main.length) rows.push(['Vind', `Best i ${main.map((d) => WIND_NO[d] || d).join(', ')}`, 'ststart']);
-  if (walk || park) rows.push(['Kom deg dit', [park && 'Parkering', walk && [walk.km != null && num(walk.km, 1) + ' km', walk.up != null && '↑ ' + num(walk.up) + ' m', walk.walkMin && 'ca. ' + walk.walkMin + ' min gange'].filter(Boolean).join(' · ')].filter(Boolean).join(', '), 'staccess']);
-  if (t.hazards?.length) rows.push(['Vær klar over', t.hazards.map((h) => h.title).filter(Boolean).slice(0, 3).join(' · ') + (t.hazards.length > 3 ? ` (+${t.hazards.length - 3})` : ''), 'sthaz']);
-  if (rows.length) rows.push(['Luftrom', 'Sjekk luftrommet og NOTAM før du flyr', 'stair']);
-  if (landing || glide) rows.push(['Landing', [landing, glide && 'glid ' + glide].filter(Boolean).join(' · '), 'ststart']);
-  if (rows.length < 2) return '';
-  return `<section class="card st-new" aria-labelledby="stnewh"><h2 id="stnewh">Ny her?</h2><p class="muted small">Det viktigste før første tur herfra.</p>
-    <dl class="st-new-l">${rows.map(([k, v, to]) => `<div><dt>${esc(k)}</dt><dd><button type="button" class="link" data-jump="${to}">${esc(v)}</button></dd></div>`).join('')}</dl></section>`;
-}
-
 // Teksten om et flysted fra startstedsregisteret. Bare tekst og tall kommer fra API-et, og alt settes inn med esc().
 // Siden er bygd i den rekkefølgen en pilot trenger: toppen med nøkkelfakta, «Nå», «Før du starter» og luftrommet,
 // kartet, start og landing, adkomsten med gangrutene, og bildene. Teksten redigeres i registeret, men siden lenker
@@ -444,12 +429,25 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     if (/^api\/sitetext\/img\//.test(hero.img || '')) { head.classList.add('st-hero'); head.insertAdjacentHTML('afterbegin', `<img class="st-hero-img" src="${esc(hero.img)}" alt="" decoding="async">`); }
     $('#stsub').innerHTML = `${hero.area ? `<span class="st-eyebrow">${esc(hero.area)}</span>` : ''}<ul class="st-chips" aria-label="Nøkkelfakta">${chips.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
     if (Object.keys(q).length) $('#strose').innerHTML = bigRose(q);
+    if (Object.keys(q).length) { stSectors = q; $$('#stnow svg.st-dial .ring').forEach((c) => { if (!c.nextElementSibling?.classList.contains('sector')) c.insertAdjacentHTML('afterend', dialSectors(q)); }); }
   }
   // Hopp til delene, som på flystedssiden: knapper, fordi adressen brukes av sidevalget
   const parts = [['stnowbox', 'Nå'], ['sthazbox', 'Før du starter'], ['stland', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder'], ['stsum', 'Flyaktivitet']];
-  const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; };
+  const jump = () => { const nav = $('#stjump'); if (!nav) return; const on = parts.filter(([k]) => $('#' + k)?.innerHTML.trim()); nav.innerHTML = on.map(([k, n]) => `<button type="button" data-jump="${k}">${n}</button>`).join(''); nav.hidden = on.length < 3; spy(on); };
+  // Markerer delen man står i, som på flystedssiden
+  let io = null;
+  const spy = (on) => {
+    io?.disconnect();
+    if (!('IntersectionObserver' in window)) return;
+    const seen = new Map();
+    io = new IntersectionObserver((es) => {
+      es.forEach((e) => seen.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null));
+      const cur = [...seen].filter(([, t]) => t != null).sort((a, b) => a[1] - b[1])[0]?.[0];
+      $('#stjump')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.jump === cur));
+    }, { rootMargin: '-80px 0px -55% 0px' });
+    on.forEach(([k]) => { const el = $('#' + k); if (el) io.observe(el); });
+  };
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#stnew')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
   // Før du starter: farene med hele teksten, ved siden av luftrommet
@@ -462,7 +460,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   // Start og landing: hver start med vindrose og tekst, og landingene med glidet, nummerert som på kartet
   // I mørketida står det én gang over startene, ikke på hver
   const dark = launches.some((l) => l.ok) && !sunUp(m.lat, m.lon);
-  const sRows = launches.map((l, i) => `<li class="${l.ok ? '' : 'st-no'}"><span class="st-n ${l.ok ? 'st-n-s' : 'st-n-x'}">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.ok && !dark ? sunLine(l.lat ?? m.lat, l.lon ?? m.lon, l.dirs) : ''}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`);
+  const sRows = launches.map((l, i) => `<li class="${l.ok ? '' : 'st-no'}" data-s="${i}"${l.lat != null ? ' tabindex="0"' : ''}><span class="st-n ${l.ok ? 'st-n-s' : 'st-n-x'}">S${i + 1}</span>${rose(l.dirs, l.ok)}<span><strong>${esc(dirs(l.dirs))}</strong>${l.cats?.length ? ' · ' + esc(l.cats.join('/')) : l.ok ? '' : ' · ikke egnet'}${l.ok && !dark ? sunLine(l.lat ?? m.lat, l.lon ?? m.lon, l.dirs) : ''}${l.text ? '<br>' + esc(l.text) : ''}</span></li>`);
   const lRows = (pt.landings || []).map((x, i) => `<li><span class="st-n st-n-l">L${i + 1}</span><span></span><span><strong>${esc(x.name || 'Landing')}</strong>${i === 0 && t.landing?.text?.[0] ? '<br>' + esc(t.landing.text[0]) : ''}</span></li>`);
   if (!lRows.length && t.landing?.text?.length && !/mangler\.?$/i.test(t.landing.text[0])) lRows.push(`<li><span class="st-n st-n-l">L</span><span></span><span><strong>Landing</strong><br>${esc(t.landing.text[0])}</span></li>`);
   const moreLand = (t.landing?.text || []).slice(1);
@@ -503,10 +501,8 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   const ph = t.photos || [];
   // Bildene: det første stort, de andre under. Alle åpnes i den felles bildevisningen, der man blar i dem.
   if (ph.length) $('#stphotos').innerHTML = `<section class="card st-gal"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
-    <div class="st-photos" data-gallery="bilder">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+    <div class="st-photos" data-gallery="bilder">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
-  // «Ny her?»: det viktigste for en som ikke har vært her før, på ett sted øverst, med hopp til delene under
-  $('#stnew').innerHTML = newHere(t, { launches, routes, park: park || pt.parking?.length, glide: t.landing?.glide, landing: pt.landings?.[0]?.name });
   const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
   $('#stmeta').textContent = `${when ? 'Beskrivelsen er ' + when + '. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
   jump(); setTimeout(jump, 2500);
@@ -520,11 +516,12 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
       .bindTooltip(label, { permanent: true, direction: 'center', className: 'st-maplabel' }).addTo(map) });
   // Vindretningene for hver start som sektorer på kartet, som på flystedssiden: 45° per retning, pekende mot der vinden
   // kommer fra. Grønn er best, gul er mulig, grå er ikke egnet. Starter på samme punkt tegnes én gang per retning.
-  const SECT = { p: '#7CC242', m: '#F2C230', n: '#8A97A3' }, drawn = new Set();
-  for (const x of launches) {
-    if (x.lat == null) continue;
+  const SECT = { p: '#7CC242', m: '#F2C230', n: '#8A97A3' }, drawn = new Set(), sectOf = new Map(), keysOf = launches.map(() => []);
+  launches.forEach((x, li) => {
+    if (x.lat == null) return;
     x.dirs.forEach((d, i) => {
       const q = x.q?.[i] || (x.ok ? 'p' : 'n'), key = `${x.lat},${x.lon},${d}`, deg = WIND_DIRS.indexOf(d) * 45;
+      if (deg >= 0) keysOf[li].push(key);
       if (deg < 0 || drawn.has(key)) return;
       drawn.add(key);
       const R = 260, pts = [[x.lat, x.lon]];
@@ -532,9 +529,26 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
         const r = (a * Math.PI) / 180;
         pts.push([x.lat + (R * Math.cos(r)) / 111320, x.lon + (R * Math.sin(r)) / (111320 * Math.cos((x.lat * Math.PI) / 180))]);
       }
-      L.polygon(pts, { color: SECT[q], weight: 1, opacity: 0.9, fillColor: SECT[q], fillOpacity: q === 'n' ? 0.18 : 0.35, interactive: false }).addTo(map);
+      const base = { weight: 1, fillOpacity: q === 'n' ? 0.18 : 0.35 };
+      sectOf.set(key, { base, g: L.polygon(pts, { color: SECT[q], opacity: 0.9, fillColor: SECT[q], interactive: false, ...base }).addTo(map) });
     });
-  }
+  });
+  // Peker man på en start i lista (eller går dit med tastaturet), blir retningene til den starten tydelige på kartet og
+  // de andre dempet, som gangrutene. Et trykk viser starten på kartet.
+  // Kartet rulles fram bare når det ikke alt synes (på brede skjermer står det fast ved siden av lista)
+  const showMap = () => { const c = $('#stmapcard'), r = c?.getBoundingClientRect(); if (r && (r.top < 0 || r.bottom > innerHeight)) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  const lightS = (li) => {
+    const on = li == null ? null : new Set(keysOf[li]);
+    sectOf.forEach(({ base, g }, key) => g.setStyle(on == null ? base : on.has(key) ? { weight: 3, fillOpacity: 0.7 } : { weight: 1, fillOpacity: 0.06 }));
+    if (on) keysOf[li].forEach((k) => sectOf.get(k)?.g.bringToFront());
+  };
+  $$('#ststart .st-dirs li[data-s]').forEach((el) => {
+    const li = +el.dataset.s; if (!keysOf[li]?.length) return;
+    el.classList.add('st-hot');
+    el.addEventListener('pointerenter', () => lightS(li)); el.addEventListener('pointerleave', () => lightS(null));
+    el.addEventListener('focus', () => lightS(li)); el.addEventListener('blur', () => lightS(null));
+    el.addEventListener('click', () => { const x = launches[li]; showMap(); map.setView([x.lat, x.lon], Math.max(map.getZoom(), 15)); lightS(li); });
+  });
   // Gangrutene: hel linje med mørk kant, så de synes på alle kartlag, og et merke der ruten begynner
   const rLayers = routes.map((r, i) => {
     const col = ROUTE_COLORS[i % ROUTE_COLORS.length], tip = `Gangrute${r.name ? ' ' + r.name : ''}${r.km != null ? ', ' + num(r.km, 1) + ' km' : ''}${r.up != null ? ', ↑ ' + num(r.up) + ' m' : ''}`;
@@ -547,7 +561,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   bindProfiles(routes, map);
   $$('#staccess .st-rbtn').forEach((b) => b.onclick = () => {
     const g = rLayers[+b.dataset.route]; if (!g) return;
-    $('#stmapcard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showMap();
     map.fitBounds(g.getBounds(), { padding: [40, 40], maxZoom: 15 });
   });
   // Starter uten eget punkt ligger på hovedstarten: bare den første av dem får et merke, og aldri en som ikke er egnet
@@ -598,8 +612,7 @@ async function siteNow(m, stale) {
   const from = (d) => (Number.isFinite(d) ? WIND_NO[pt[Math.round(((d % 360) + 360) % 360 / 45) % 8]] : '');
   const mins = (t) => { const n = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60e3)); return n < 60 ? `${n} min` : `${Math.round(n / 60)} t`; };
   const one = (v) => (v == null ? '' : (Math.round(v * 10) / 10).toLocaleString('nb-NO'));
-  // Pila peker dit vinden blåser (fra retningen + 180°)
-  const arrow = (d) => (Number.isFinite(d) ? `<svg class="st-now-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 L12 13 L8 10.5 L4 13 Z" transform="rotate(${Math.round(d + 180)} 8 8)"/></svg>` : '');
+  const one1 = (v) => (Math.round(v * 10) / 10).toLocaleString('nb-NO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const wxBase = WX_BASE, inApp = IN_APP, tgt = WX_TGT, wxLink = wxStationHref;
   const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
   // Stasjoner på starten (samme regel som lenken fra Været: innen 500 m og høyst 150 m i høyde) er startens egne
@@ -609,8 +622,13 @@ async function siteNow(m, stale) {
   // Målinger med kvalitetsflagg fra Været (ising, frosset måler): vinden vises ikke som ekte, bare grunnen
   const QTXT = { icing: 'Mulig ising', calm_cold: 'Mulig fastfrosset måler' };
   const doubt = (s) => (s.quality || []).map((k) => QTXT[k]).find(Boolean) || '';
-  const stRow = (s) => `<li><a href="${esc(wxLink(s))}"${tgt}><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
-      <span class="st-now-val">${doubt(s) ? `<span class="st-now-flag" title="${esc(doubt(s))}. Vinden herfra vises ikke">${esc(doubt(s))}</span>` : s.wind_ms != null ? `${arrow(s.dir_deg)}<strong>${one(s.wind_ms)}</strong>${s.gust_ms != null ? ` (${one(s.gust_ms)})` : ''} m/s ${esc(from(s.dir_deg))}` : ''}${s.temp_c != null ? ` · ${one(s.temp_c)} °C` : ''}</span><span class="muted">${mins(s.time)} siden</span></a></li>`;
+  const stRow = (s) => {
+    const flag = doubt(s), calm = s.wind_ms === 0 && !s.gust_ms;
+    const line = [flag ? '' : calm ? 'Stille' : s.dir_deg != null ? 'Fra ' + from(s.dir_deg) : '', s.temp_c != null ? one(s.temp_c) + ' °C' : '', mins(s.time) + ' siden', !isOn(s) && s.km != null ? one(s.km) + ' km unna' : ''].filter(Boolean);
+    return `<li><a class="st-now-st" href="${esc(wxLink(s))}"${tgt}>${dialSvg(flag ? null : s.dir_deg, calm || !!flag)}<span class="st-now-nm"><span class="st-now-name">${esc(s.name)}</span>
+      <span class="st-now-line">${line.map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>${flag ? `<span class="st-now-warn" title="Vinden herfra vises ikke">⚠ ${esc(flag)}</span>` : ''}</span>
+      <span class="st-now-w">${!flag && s.wind_ms != null ? `<strong>${one1(s.wind_ms)}</strong><span>kast ${s.gust_ms != null ? one1(s.gust_ms) : '–'} m/s</span>` : ''}</span></a></li>`;
+  };
   $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
     ${!onStart.length && !r.cameras.length ? '<p class="st-empty small">Ingen målestasjon på starten, og ingen webkamera hører til stedet.</p>' : ''}
     ${onStart.length ? `<p class="st-now-group">På starten</p><ul class="st-now-list">${onStart.map(stRow).join('')}</ul>` : ''}
@@ -619,6 +637,20 @@ async function siteNow(m, stale) {
     ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
   // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
   $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
+}
+
+// Stasjonene på stedssiden ser ut som «Favoritter nå» på I dag og stasjonskortet i Været: en skive med startretningene
+// til stedet (grønn best, gul mulig) og pila dit vinden blåser, navnet med en kort linje, og vind og kast til høyre.
+let stSectors = null;
+const DIAL_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+function dialSectors(q) {
+  if (!q) return '';
+  const pt = (a) => `${(50 + 42 * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(50 - 42 * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
+  return DIAL_DIRS.map((d, i) => (q[d] === 'p' || q[d] === 'm' ? `<path class="sector${q[d] === 'm' ? ' marginal' : ''}" d="M ${pt(i * 45 - 22)} A 42 42 0 0 1 ${pt(i * 45 + 22)}"/>` : '')).join('');
+}
+function dialSvg(dir, calm) {
+  const needle = Number.isFinite(dir) && !calm ? `<g transform="rotate(${Math.round((dir + 180) % 360)} 50 50)"><path class="arrow" d="M 50 22 L 62 45 L 55 42.5 L 55 76 L 45 76 L 45 42.5 L 38 45 Z"/></g>` : '<circle class="calm-dot" cx="50" cy="50" r="5"/>';
+  return `<svg class="st-dial" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="42"/>${dialSectors(stSectors)}${needle}</svg>`;
 }
 
 // «Kan det passe nå?»: varselet de neste to døgnene mot startretningene, fra Været (src/sitewx.js, js/sitefit.js).
@@ -717,6 +749,8 @@ function lightbox() {
   if (d) return d;
   d = document.createElement('dialog'); d.id = 'st-lb'; d.className = 'st-lb'; d.setAttribute('aria-label', 'Bilde');
   const img = document.createElement('img'), cap = document.createElement('p'), n = document.createElement('p'), x = document.createElement('button');
+  // Bildet kan ikke dras (da kommer ikke sveipet fram med mus)
+  img.draggable = false;
   cap.className = 'st-lb-cap'; n.className = 'st-lb-n muted';
   x.type = 'button'; x.className = 'st-lb-x'; x.textContent = '✕'; x.title = 'Lukk (Esc)'; x.setAttribute('aria-label', 'Lukk');
   const nav = (k, t, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = `st-lb-nav st-lb-${k < 0 ? 'prev' : 'next'}`; b.textContent = t; b.title = label; b.setAttribute('aria-label', label);

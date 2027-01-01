@@ -23,7 +23,7 @@ ${extra.noLead ? '' : '<div class="lead"><p>Et rolig sted for &laquo;skliturer&r
 </section><section class="block"><h2 id="h-access">Adkomst</h2><div class="access-stats"><div><strong>2</strong> <span>km</span><small>Gangrute</small></div></div>
 <dl><dt>Parkering</dt><dd>Ved veien.</dd></dl><a href="/flysteder/testheia/testheia-route.gpx" download>GPX</a></section>
 <div class="image-grid"><figure><a href="/img/t-1-2400-a.jpeg" class="lightbox-link" data-caption="Oversikt" data-alt="Oversikt over Testheia" data-credit="Ola Test" data-license="CC BY 4.0"
- data-srcset-webp="/img/t-1-400-a.webp 400w, /img/t-1-800-a.webp 800w"></a></figure></div><a href="#">Se alle 4 bilder</a>
+ data-srcset-webp="/img/t-1-400-a.webp 400w, /img/t-1-800-a.webp 800w, /img/t-1-1600-a.webp 1600w"></a></figure></div><a href="#">Se alle 4 bilder</a>
 <a href="https://example.invalid/fl.html?start_id=4242">Logg</a>
 <svg class="airspace-profile"><text class="airspace-profile__label">Landing 120 moh</text></svg>
 <dl class="metadata"><dt>Sist endret</dt><dd>01.02.2026 av Test</dd><dt>Gjennomgått</dt><dd>03.01.2026 av Test</dd></dl></body></html>`;
@@ -46,6 +46,7 @@ test('leser det nødvendige fra en side', () => {
   assert.deepEqual(r.access.facts, [{ label: 'Parkering', text: 'Ved veien.' }]);
   assert.equal(r.access.gpx, '/flysteder/testheia/testheia-route.gpx');
   assert.equal(r.photos[0].src, '/img/t-1-800-a.webp');
+  assert.equal(r.photos[0].big, '/img/t-1-1600-a.webp');
   assert.equal(r.photosTotal, 4);
   assert.equal(r.updated, '01.02.2026');
   assert.equal(r.reviewed, '03.01.2026');
@@ -132,6 +133,7 @@ test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () =
   const res = await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=s0'), { json, err });
   const j = await res.json();
   assert.equal(j.text.photos[0].src, 'api/sitetext/img/t-1-800-a.webp');
+  assert.equal(j.text.photos[0].big, 'api/sitetext/img/t-1-1600-a.webp');
   assert.equal(j.text.access.gpx, undefined);
   assert.equal(j.text.routes[0].gpx, 'api/sitetext/gpx?site=s0&n=0');
   assert.ok(!JSON.stringify(j.text).includes('reg.example.invalid'));
