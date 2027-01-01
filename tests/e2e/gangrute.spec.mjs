@@ -85,10 +85,16 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await expect(nh).toContainText('Parkering, 3,0 km · ↑ 409 m · ca. 45 min gange');
   await expect(nh).toContainText('Kabel');
   await expect(nh.locator('[data-jump="staccess"]')).toHaveCount(1);
-  await expect(page.locator('#stjump [data-jump]')).toHaveText(['Før du starter', 'Kart', 'Start og landing', 'Adkomst']);
-  const order = await page.evaluate(() => ['sthaz', 'stmapcard', 'ststart', 'staccess'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  await expect(page.locator('#stjump [data-jump]')).toHaveText(['Nå', 'Før du starter', 'Start og landing', 'Adkomst', 'Flyaktivitet']);
+  // Samme mal som flystedssiden: vinden nå, start og landing (kartet først) og adkomsten i hovedkolonnen, og
+  // «Før du starter» med luftrommet i kolonnen til høyre på PC
+  const order = await page.evaluate(() => ['stnowbox', 'stmapcard', 'ststart', 'staccess'].map((id) => document.getElementById(id).getBoundingClientRect().top));
   expect(order[0]).toBeLessThan(order[1]);
   expect(order[1]).toBeLessThan(order[2]);
+  expect(order[2]).toBeLessThan(order[3]);
+  const [main, rail] = await page.evaluate(() => ['stland', 'sthazbox'].map((id) => document.getElementById(id).getBoundingClientRect().left));
+  expect(rail).toBeGreaterThan(main);
+  await expect(page.locator('#sthazbox h2')).toHaveText('!Før du starter');
   // Startretningen fra klubbsporene står under «Start og landing», og kortet med rosene, tabellen og kartet over
   // termikkstedene på Statistikk
   await expect(page.locator('#stflown')).toContainText('Mest mot ØSØ, 50 % av 12 starter');

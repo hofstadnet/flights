@@ -1394,17 +1394,12 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 .st-lg-p1 { background: #7CC242; border-color: #7CC242; }
 .st-lg-m1 { background: #F2C230; border-color: #F2C230; }
 /* Før du starter: hele teksten, med samme farger som varselet */
-.st-haz { background: var(--warn-bg, #FFF3E8); color: var(--warn-t, #7A3E0E); box-shadow: inset 3px 0 0 var(--orange, #F08A24); }
-.st-haz h2 { display: flex; align-items: center; gap: 8px; color: inherit; }
+.st-haz { color: inherit; }
 .st-haz-i { display: inline-flex; justify-content: center; align-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--orange, #F08A24); color: #fff; font-size: 14px; font-weight: 800; }
 .st-haz-one { margin: 8px 0 0; }
 .st-haz-one p { margin: 2px 0 0; font-size: 14px; }
 .st-glide { margin: 10px 0 4px; padding: 8px 12px; border-radius: 10px; background: var(--surface-3); font-size: 14px; }
 .st-glide span { color: var(--soft); }
-.st-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; width: 100%; padding: 14px 18px; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; border: 1px solid var(--rule); }
-.st-sum strong { color: var(--ink); }
-.st-sum-go { margin-left: auto; font-weight: 600; color: var(--link); }
-.st-sum:hover .st-sum-go { text-decoration: underline; }
 /* Fra klubbsporene (js/extsite.js): tallene på én linje, rosene side om side, termikkstedene i tabell og på kart */
 .xs-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 6px 0 12px; }
 .xs-facts > div { display: grid; gap: 1px; }
@@ -1807,3 +1802,42 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .tprev-note { margin: 6px 0 0; }
 .tprev-note:empty { display: none; }
 .tprev-act { display: flex; gap: 8px; margin-top: 10px; }
+
+/* Stedssiden som én mal for alle steder (januar 2027), i rekkefølgen fra flystedssiden: på PC hovedkolonnen (vinden nå,
+   start og landing, adkomst) og en smalere kolonne til høyre (ny her, før du starter, bilder, flyaktivitet). På mobil
+   én kolonne i den rekkefølgen en pilot trenger. */
+.st-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; margin: 0 0 16px; }
+.st-col { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.st-col > :empty { display: none; }
+.st-col > div > .card, .st-col > div > section { margin: 0; }
+@media (max-width: 900px) {
+  .st-grid { display: flex; flex-direction: column; gap: 16px; }
+  .st-col { display: contents; }
+  #stnowbox { order: 1; } #stnew { order: 2; } #sthazbox { order: 3; } #stland { order: 4; } #staccess { order: 5; } #stphotos { order: 6; } #stsum { order: 7; }
+}
+/* Kort inne i et kort (Nå, Kan det passe, luftrommet, tårnene) står flatt, med overskriften som underoverskrift */
+.st-sub .card { background: none; box-shadow: none; border: 0; padding: 0; margin: 14px 0 0; }
+.st-sub .card h2 { font-size: var(--fs-md); }
+.st-nowbox .st-now-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.st-nowbox .st-now { margin-top: 4px; }
+.st-sub .st-fit { padding-top: 12px; border-top: 1px solid var(--line); }
+.st-empty { color: var(--soft); font-style: italic; }
+.st-hazbox { background: linear-gradient(180deg, var(--warn-bg, #FFF3E8), var(--surface) 160px); box-shadow: var(--shadow), inset 0 3px 0 var(--orange, #F08A24); }
+.st-hazbox > h2 { display: flex; align-items: center; gap: 8px; }
+.st-hazbox.st-hazbox-none { background: var(--surface); box-shadow: var(--shadow), inset 0 3px 0 var(--rule); }
+.st-hazbox.st-hazbox-none .st-haz-i { background: var(--soft); }
+.st-land .st-mapcard { border-radius: 12px; overflow: hidden; }
+.st-land .st-text h3, .st-acc h3 { margin: 18px 0 6px; font-size: var(--fs-md); }
+.st-acc-k, .st-act-k { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.st-acc-k > div { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--soft); }
+.st-acc-k strong { font: 800 var(--fs-xl) var(--display); color: var(--ink); }
+.st-acc-k span, .st-act-k span { display: block; font-size: var(--fs-xs); }
+.st-acc-f > div { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.st-acc-f dt { color: var(--soft); font-weight: 600; } .st-acc-f dd { margin: 0; }
+.st-act-k > div { padding: 10px; border-radius: 10px; background: var(--hn-glow); color: #cfe3ee; }
+.st-act-k strong { display: block; font: 800 var(--fs-lg) var(--display); color: #fff; }
+.st-act-days { list-style: none; margin: 0 0 10px; padding: 0; } .st-act-days li { padding: 4px 0; font-size: var(--fs-sm); }
+.st-gal .st-photos { grid-template-columns: 1fr 1fr; }
+.st-gal .st-photos figure:first-child { grid-column: 1 / -1; }
+.st-gal .st-photos figure:first-child img { aspect-ratio: 16 / 11; }
+.st-gal .st-photos a.st-zoom { display: block; cursor: zoom-in; }
