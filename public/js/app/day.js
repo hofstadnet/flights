@@ -11,7 +11,7 @@ import { cbx, flightKm, flightTitle, isMine, nameLink, pilotHrefOf, press, siteH
 import { COMP_COLORS, EXT_BATCH, LITE3D, aglSpan, kmh, atTime, breathe, compass, firstIdxAt, groundState, liveOthersHtml, mapPool, ready3d, signed } from './flight.js';
 import { flightSiteHref } from './club.js';
 import { filmButton } from './film.js';
-import { TRIP, RULE, routeCandidates, who, facts, logFacts, extFacts } from './routecmp.js';
+import { TRIP, RULE, routeCandidates, trackOf, who, facts, logFacts, extFacts } from './routecmp.js';
 
 // ---------- Dagsvisning: alle turer på en dag, spilt av med felles klokke ----------
 const ME_COLOR = '#9BD11E';
@@ -564,7 +564,7 @@ async function pageCompare() {
   const xids = [...new Set((hp.get('x') || '').split(',').filter((x) => TRIP.test(x)))].slice(0, CMP_MAX - ids.length);
   // Turene på samme vei som den første turen (routecmp.js), hentet én gang for siden
   let routeP = null;
-  const routeOf = (f) => (routeP ||= routeCandidates(Routes.line(f.stats), f, all));
+  const routeOf = (f) => (routeP ||= trackOf(f.id).then((pts) => routeCandidates(Routes.line(f.stats), f, all, pts)));
   // Med bare én tur valgt fra tursiden (uten sted): de to likeste på samme rute eller samme vei, fra alle du ser
   let auto = false;
   if (ids.length === 1 && !xids.length && !hp.has('sted') && Routes.line(byId.get(ids[0]).stats)) {
@@ -598,7 +598,7 @@ async function pageCompare() {
     <details class="card cmp-choose" id="cmpchoose"${ids.length + xids.length < 2 ? ' open' : ''}><summary><b>Velg turer</b> <span class="muted small" id="cmpn">${nOf(ids.length + xids.length, 'valgt', 'valgt')} av høyst ${CMP_MAX}</span></summary>
       <h3 class="cmp-h">Dine turer${site ? ' herfra' : ''}</h3>
       ${here.length ? `<div class="cmp-list">${shown.map(row).join('')}</div>${here.length > CMP_LIST ? `<p class="muted small">De ${CMP_LIST} nyeste. Velg et flysted for å se de andre.</p>` : ''}` : '<p class="muted">Ingen egne turer med spor her.</p>'}
-      <section id="cmproute" aria-live="polite">${base ? `<h3 class="cmp-h">Samme vei som ${esc(who(base) + fmtDate(base.date))}</h3><p class="muted small" id="cmprst">Åpne «Velg turer» for å finne turer på samme rute eller samme vei.</p>`
+      <section id="cmproute" aria-live="polite">${base ? `<h3 class="cmp-h">Samme vei som ${isMine(base) ? 'turen din' : esc(who(base).slice(0, -3)) + ' sin tur'} ${fmtDate(base.date)}</h3><p class="muted small" id="cmprst">Åpne «Velg turer» for å finne turer på samme rute eller samme vei.</p>`
         : ''}</section>
       <div class="actions"><button class="btn primary" id="cmpgo">Sammenlign valgte</button></div></details>`;
   // Ruta: lages første gang «Velg turer» er åpen, så sammenligningen ikke venter på den
@@ -619,8 +619,8 @@ async function pageCompare() {
     const extRow = ({ x, hit }) => routeRow('data-xpick', x.trip, xids.includes(String(x.trip)), x.date, (x.pilot || 'Klubbpilot') + ' · ', extFacts(x, hit));
     const own = r.log.filter((c) => isMine(c.f)), others = r.log.filter((c) => !isMine(c.f));
     const html = group('Dine', own, logRow) + group('Andre i Flylogg', others, logRow) + group('Klubbpiloter', r.ext, extRow);
-    box.innerHTML = box.querySelector('h3').outerHTML + (html || '<p class="muted small">Ingen andre turer med spor på samme rute eller samme vei ennå.</p>')
-      + `<p class="muted small">${RULE(r.lim)}</p>`;
+    box.innerHTML = box.querySelector('h3').outerHTML + (html || `<p class="muted small">${esc(r.none || 'Ingen andre turer med spor fulgte samme vei som denne.')}</p>`)
+      + (r.w ? `<p class="muted small">${RULE(r.w)}</p>` : '');
     bindPicks();
   };
   const bindPicks = () => {
@@ -678,8 +678,9 @@ async function pageCompare() {
     const f = it.ext ? (() => { const s = nearest(LAUNCHES, raw[0], 1500);
       return { id: 'x-' + x.tripId, date: x.date, siteId: s ? s.site : null, launchName: x.takeoff || '', startId: x.startId, landingName: '', duration: x.durationSec,
         gliderInFile: x.glider, pilot: { name: x.pilot }, pilotId: x.pilotId, ext: true, url: x.url, stats: { score: { km: x.distanceKm || 0 } } }; })() : it.f;
-    const date = fmtDate(f.date) + (perDay[f.date] > 1 ? ' kl. ' + fmtClock(t0) : '');
-    tracks.push({ f, me: false, name: (it.ext ? (x.pilot || 'Klubbpilot') + ' · ' : who(f)) + date, href: '#/tur/' + encodeURIComponent(f.id),
+    // Navnet står i kartet, grafen og tabellen: «Meg» på dine egne, ellers piloten. Klokka er med når flere turer er samme dag.
+    const clock = perDay[f.date] > 1, date = fmtDate(f.date) + (clock ? ' kl. ' + fmtClock(t0) : '');
+    tracks.push({ f, me: !it.ext && isMine(f), clock, name: (it.ext ? (x.pilot || 'Klubbpilot') + ' · ' : who(f)) + date, href: '#/tur/' + encodeURIComponent(f.id),
       color: colors[tracks.length % colors.length], points: raw.map((p) => ({ ...p, t: p.t - t0 })), an, t0, on: true, abs: raw });
   }
   // Samme flytur både i Flylogg og hos kilden tegnes bare én gang (den i Flylogg står først og beholdes)
@@ -709,7 +710,7 @@ function compareTable(tracks) {
   return `<section class="card flush"><div class="card-head pad"><h2>Nøkkeltall</h2>${oneWing ? `<span class="muted small">Alle med ${esc(wingOf(tracks[0]))}</span>` : ''}</div><div class="hscroll">
       <table class="tbl daytbl cmptbl rows"><thead><tr><th>${cbx('id="dall" aria-label="Vis alle turene" checked')}</th><th>Tur</th>${oneWing ? '' : '<th>Vinge</th>'}<th class="r">Flytid</th><th class="r">XC</th><th class="r">Høyest</th><th class="r">Over start</th><th class="r" title="Lengst fra start">Fra start</th><th class="r" title="Beste stigning over 60 sekunder">Stig 60 s</th><th>Vind</th><th></th></tr></thead><tbody>
       ${tracks.map((c, i) => `<tr><td data-m="v">${cbx(`data-d="${i}" aria-label="Vis turen ${esc(c.name)}" checked`)}</td>
-        <td data-m="a"><b class="nowrap"><span class="sw" style="--c:${c.color}"></span> ${nameLink(c.href, esc(c.name))}</b> <span class="muted small nowrap">kl. ${fmtClock(c.t0)}${c.f.siteId && !oneSite ? ' · ' + esc(siteName(c.f.siteId)) : ''}</span></td>
+        <td data-m="a"><b class="nowrap"><span class="sw" style="--c:${c.color}"></span> ${nameLink(c.href, esc(c.name))}</b> <span class="muted small nowrap">${c.clock ? '' : 'kl. ' + fmtClock(c.t0)}${c.f.siteId && !oneSite ? (c.clock ? '' : ' · ') + esc(siteName(c.f.siteId)) : ''}</span></td>
         ${oneWing ? '' : `<td class="nowrap">${esc(wingOf(c))}</td>`}
         ${cell(i, 'dur', fmtDur, 'data-m="b"')}${cell(i, 'km', (v) => num(v, 1) + ' km', 'data-l="XC"')}${cell(i, 'alt', (v) => num(v) + ' moh', 'data-l="Høyest"')}
         ${cell(i, 'above', (v) => num(v) + ' m', 'data-l="Over start"')}${cell(i, 'far', (v) => km(v), 'data-l="Fra start"')}${cell(i, 'climb', (v) => num(v, 1) + ' m/s', 'data-l="Stig 60 s"')}

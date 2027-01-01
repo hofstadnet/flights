@@ -122,3 +122,77 @@ test('klubbturene på samme rute: fra startsteder i nærheten, de likeste først
   // Ingen startsteder i nærheten: ingen turer, og klubbdatabasen leses ikke
   assert.deepEqual(await route('r=' + Routes.encode(Routes.line(flight(40, 45, { from: [-200000, 0] })))), { flights: [], sites: 0, read: 0 });
 });
+
+// Et oppdiktet spor: punkter hver 50 m langs linjen gjennom punktene (meter øst og nord), med en runde sirkling ved start
+const track = (xy, { circle = 0 } = {}) => {
+  const out = [];
+  for (let k = 0; k < circle * 24; k++) { const a = (k / 24) * 2 * Math.PI; out.push(at(xy[0][0] + 150 * Math.sin(a), xy[0][1] + 150 - 150 * Math.cos(a))); }
+  for (let i = 1; i < xy.length; i++) {
+    const [x0, y0] = xy[i - 1], [x1, y1] = xy[i], n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 50));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push(at(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n));
+  }
+  return out.map(([lat, lon]) => ({ lat, lon }));
+};
+const kmlOf = (t) => `<kml><Placemark><LineString><coordinates>${t.map((p) => `${p.lon},${p.lat},500`).join(' ')}</coordinates></LineString></Placemark></kml>`;
+// Turen det sammenlignes med: først 1 km nord langs ryggen, så 11 km vest, uten termikk
+const BASE = [[0, 0], [0, 1000], [-11000, 2000]];
+
+test('sporene: samme vei langs samme rygg er med, men ikke langs en rygg 3 km unna, motsatt vei eller en lokal tur', () => {
+  const bp = Routes.prep(track(BASE, { circle: 2 }));
+  assert.equal(bp.local, false);
+  assert.ok(bp.w > 1000 && bp.w < 1300, 'korridoren er en tidel av hvor langt turen gikk: ' + bp.w);
+  // Samme vei 200 m ved siden av, og landet halvveis
+  const half = Routes.check(bp, track([[0, 0], [0, 1200], [-5500, 1700]], { circle: 3 }));
+  assert.equal(half?.kind, 'shorter');
+  assert.ok(half.reach > 0.35 && half.reach < 0.65 && half.d < 400, JSON.stringify(half));
+  assert.equal(Routes.check(bp, track([[0, 0], [0, 900], [-11200, 2100]]))?.kind, 'same');
+  assert.equal(Routes.check(bp, track([[0, 0], [0, 1000], [-11000, 2000], [-20000, 2500]]))?.kind, 'longer');
+  // Samme start og retning, men langs en rygg 3 km lenger sør: linjen fra start til landing ligner, sporet gjør det ikke
+  assert.equal(Routes.check(bp, track([[0, 0], [0, -2000], [-11000, -1000]])), null, 'annen rygg');
+  assert.equal(Routes.check(bp, track([[-11000, 2000], [0, 1000], [0, 0]])), null, 'motsatt vei');
+  assert.equal(Routes.check(bp, track([[0, 0], [0, 1000], [-2000, 1200]])), null, 'for kort (under 3 km)');
+  assert.equal(Routes.check(bp, track([[0, 0], [300, 300]])), null, 'lokal tur');
+  // Bilturen før avgangen tas bort med avgang og landing fra analysen
+  const drive = [...track([[5000, -5000], [0, 0]]), ...track([[0, 0], [0, 900], [-11200, 2100]])];
+  assert.notEqual(Routes.check(bp, drive)?.kind, 'same', 'med bilturen ser den ut til å ha startet et annet sted');
+  assert.equal(Routes.check(bp, drive, { to: at(0, 0), ld: at(-11200, 2100) })?.kind, 'same', 'uten bilturen');
+  // Lokale turer: like når begge holdt seg ved start og landet på samme sted
+  const loc = Routes.prep(track([[0, 0], [400, 300], [800, 0]]));
+  assert.equal(loc.local, true);
+  assert.equal(Routes.check(loc, track([[0, 0], [500, 200], [700, 100]]))?.kind, 'same');
+  assert.equal(Routes.check(loc, track([[0, 0], [400, 300], [800, 2500]])), null, 'landet et annet sted');
+  // Strekningen sendt til serveren som 64 punkter gir samme svar
+  const sent = Routes.prep(Routes.decode(Routes.encode(bp.pts, Routes.MAX_POINTS)), bp.ext);
+  assert.equal(Routes.check(sent, track([[0, 0], [0, 1200], [-5500, 1700]], { circle: 3 }))?.kind, 'shorter');
+  assert.equal(Routes.check(sent, track([[0, 0], [0, -2000], [-11000, -1000]])), null);
+});
+
+test('klubbturene på samme vei kontrolleres mot sporene sine: turen langs en annen rygg faller ut', async () => {
+  const db = memD1(), main = memD1();
+  await extSchema(db); await syncSchema(db); await flSchema(main);
+  const [lat, lon] = at(0, 0);
+  main.raw.prepare(`INSERT INTO fl_sites (key, start_id, country_id, name, lat, lon) VALUES ('s81', '81', '160', 'Testtopp 81', ?, ?)`).run(lat, lon);
+  db.raw.exec(`INSERT INTO ext_pilots (id, owner, source, ext_id, name, hidden) VALUES ('fl-1', 'eier', 'ext', '1', 'Testpilot', 0)`);
+  const tracks = new Map();
+  const add = (id, xy, date) => {
+    const t = track(xy), s = { to: [t[0].lat, t[0].lon, 500, 0], th: [], ld: [t[t.length - 1].lat, t[t.length - 1].lon, 0] };
+    db.raw.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, track_saved) VALUES (?, 'eier', 'fl-1', ?, '12:00', ?, 1, 1)`)
+      .run(id, date, JSON.stringify({ startId: '81', cls: 'PG', glider: 'Testvinge', takeoff: 'Testtopp 81' }));
+    db.raw.prepare(`INSERT INTO ext_track_stats (owner, id, v, data, at) VALUES ('eier', ?, 2, ?, 0)`).run(id, JSON.stringify({ ...s, dur: 3600, xc: { km: 11 }, maxDist: Routes.extent(Routes.line(s)) }));
+    tracks.set('x/eier/' + id.slice(3), kmlOf(t));
+  };
+  add('fl-20', [[0, 0], [0, 1100], [-6000, 1800]], '2026-06-01'); // samme rygg, landet tidligere
+  add('fl-21', [[0, 0], [0, -2000], [-11000, -1000]], '2026-06-02'); // annen rygg: rett linje fra start til landing ligner
+  add('fl-22', [[0, 0], [0, 1000], [-11000, 2100]], '2026-06-03'); // samme rute
+  const TRACKS = { get: async (k) => (tracks.has(k) ? { customMetadata: {}, text: async () => tracks.get(k) } : null) };
+  const route = (q) => extStatsRoutes('/ext/track-stats/route', 'GET', {}, { DB: main, TRACKS }, new URL('https://flylogg.test/api/ext/track-stats/route?' + q), { id: 'eier' }, h, { db, moving: false });
+  const base = track(BASE), bp = Routes.prep(base);
+  const r0 = Routes.line({ to: [base[0].lat, base[0].lon], th: [], ld: [base[base.length - 1].lat, base[base.length - 1].lon] });
+  // Uten sporet: bare linjene fra analysen, og turen langs den andre ryggen er med
+  const rough = await route('r=' + Routes.encode(r0));
+  assert.ok(rough.flights.some((x) => x.trip === '21'), 'grovt utvalg');
+  const r = await route(new URLSearchParams({ r: Routes.encode(r0), c: Routes.encode(bp.pts, Routes.MAX_POINTS), e: String(Math.round(bp.ext)) }).toString());
+  assert.deepEqual(r.flights.map((x) => [x.trip, x.kind]), [['22', 'same'], ['20', 'shorter']]);
+  assert.equal(r.checked, rough.flights.length);
+  assert.equal((await route('r=' + Routes.encode(r0) + '&c=61,10&e=5000')).status, 400);
+});

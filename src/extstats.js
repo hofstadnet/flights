@@ -16,6 +16,8 @@ import '../public/js/routes.js';
 import { IN_CLUB, MOVING, R_VERSION, clubList, overloaded } from './ext.js';
 import { viewSeen } from './extview.js';
 import { SEC_SQL } from './quality.js';
+import { getText } from './r2text.js';
+import { trackPoints } from './trackcheck.js';
 
 const { Routes } = globalThis;
 
@@ -25,7 +27,8 @@ export function extStatsSchema(db) {
 
 const MAX_ITEM = 8192, MAX_PUT = 100, MAX_SITES = 20, MAX_SITE_ROWS = 2000;
 // Samme rute: høyst så mange av de nyeste turene fra startstedene nær avgangen leses, og så mange av de likeste gis ut
-const MAX_ROUTE_ROWS = 3000, MAX_ROUTE_OUT = 40;
+// MAX_ROUTE_CHECK: så mange av de likeste kontrolleres mot sporene sine (ett oppslag i R2 hver)
+const MAX_ROUTE_ROWS = 3000, MAX_ROUTE_OUT = 40, MAX_ROUTE_CHECK = 30;
 const MAX_DEV_ROWS = 5000; // Utvikling: de nyeste klubbturene med analysert spor i perioden
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const median = (l) => { if (!l.length) return null; const a = [...l].sort((x, y) => x - y), k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
@@ -227,8 +230,11 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     if (!pts) return h.err(400, 'Mangler rute');
     const b = Routes.base(pts), starts = await routeStarts(env.DB, Routes.startPath(b), Routes.startRadius(b));
     if (!starts.length) return h.json({ flights: [], sites: 0, read: 0 });
-    const { flights, read } = await routeMatches(db, me, starts, pts);
-    return h.json({ flights, sites: starts.length, read, limit: read >= MAX_ROUTE_ROWS ? MAX_ROUTE_ROWS : null });
+    // Sporet til turen (strekningen fra Routes.prep, i ?c= med lengst fra start i ?e=): de likeste kontrolleres mot sporene sine
+    const c = url.searchParams.has('c') ? Routes.prep(Routes.decode(url.searchParams.get('c') || '') || [], Number(url.searchParams.get('e'))) : null;
+    if (url.searchParams.has('c') && !c) return h.err(400, 'Ugyldig spor');
+    const { flights, read, checked } = await routeMatches(db, me, starts, pts, c ? { bp: c, tracks: env.TRACKS } : null);
+    return h.json({ flights, sites: starts.length, read, checked, limit: read >= MAX_ROUTE_ROWS ? MAX_ROUTE_ROWS : null });
   }
   // Stig i termikk, XC og flytid per klubbtur med analysert spor i en periode (?from=&to=, ÅÅÅÅ-MM-DD), for Utvikling.
   // Følger indeksen over lagrede spor. Skjulte piloter og kopier er ikke med. Bare tall, ingen navn.
@@ -286,7 +292,7 @@ export async function routeStarts(main, path, r) {
  * Turene fra startstedene som er på samme rute eller gikk samme vei som pts (punkter fra Routes.decode), de likeste først. Bare tall,
  * posisjonene for avgang og landing, og navnet på piloten og vingen, som i lista over klubbturer.
  */
-export async function routeMatches(db, me, starts, pts) {
+export async function routeMatches(db, me, starts, pts, verify = null) {
   const b = Routes.base(pts), args = [me.id, JSON.stringify(starts), MAX_ROUTE_ROWS, Math.floor(Routes.minExtent(b))];
   // Lokal tur: bare samme rute er mulig, så landingen må være innen grensen
   let land = '';
@@ -313,7 +319,18 @@ export async function routeMatches(db, me, starts, pts) {
       to: [rnd(to[0], 5), rnd(to[1], 5)], ld: [rnd(ld[0], 5), rnd(ld[1], 5)], d: hit.d, kind: hit.kind, late: hit.late, reach: hit.reach, score: rnd(hit.score, 3) });
   }
   out.sort((x, y) => x.score - y.score || (x.date < y.date ? 1 : -1));
-  return { flights: out.slice(0, MAX_ROUTE_OUT), read: results.length };
+  if (!verify) return { flights: out.slice(0, MAX_ROUTE_OUT), read: results.length, checked: 0 };
+  // Linjene fra analysen er grove (en tur uten termikk er en rett linje), så de likeste kontrolleres mot de ekte sporene,
+  // og bare de som fulgte sporet til turen, er med
+  const top = out.slice(0, MAX_ROUTE_CHECK);
+  const texts = await Promise.all(top.map((x) => getText(verify.tracks, `x/${me.id}/${x.trip}`).catch(() => null)));
+  const ok = [];
+  top.forEach((x, i) => {
+    const hit = texts[i] == null ? null : Routes.check(verify.bp, trackPoints(x.trip + '.kml', texts[i]), { to: x.to, ld: x.ld });
+    if (hit) ok.push({ ...x, d: hit.d, kind: hit.kind, late: hit.late, reach: hit.reach, score: rnd(hit.score, 3) });
+  });
+  ok.sort((x, y) => x.score - y.score || (x.date < y.date ? 1 : -1));
+  return { flights: ok.slice(0, MAX_ROUTE_OUT), read: results.length, checked: top.length };
 }
 
 /**

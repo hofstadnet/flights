@@ -1020,7 +1020,7 @@ async function similarCard(f, an, key) {
   let r = simCache.get(key);
   if (!r) {
     const all = (await Store.allFlights()).filter((x) => x.track && !x.ext);
-    r = await routeCandidates(lineOfAnalysis(an), f, all);
+    r = await routeCandidates(lineOfAnalysis(an), f, all, an.points.slice(an.takeoffIdx, an.landingIdx + 1));
     simCache.set(key, r);
     if (simCache.size > 8) simCache.delete(simCache.keys().next().value);
   }
@@ -1032,17 +1032,17 @@ async function similarCard(f, an, key) {
     ['x', [...self.x, ...items.filter((i) => i.x).map((i) => String(i.x.trip))].join(',')], ['sted', '']].filter(([k, v]) => v || k === 'sted'));
   const list = [...r.log, ...r.ext.filter((i) => TRIP.test(String(i.x.trip)))].sort((a, b) => a.hit.score - b.hit.score);
   if (!list.length) {
-    box.innerHTML = `<h2>Samme vei</h2><p class="muted">Ingen andre turer med spor har fløyet samme vei ennå.</p><p class="muted small">${RULE(r.lim)}</p>`;
+    box.innerHTML = `<h2>Samme vei</h2><p class="muted">${esc(r.none || 'Ingen andre turer med spor fulgte samme vei som denne.')}</p>${r.w ? `<p class="muted small">${RULE(r.w)}</p>` : ''}`;
     return;
   }
-  const row = (i) => `<tr><td data-m="a"><b>${i.f ? esc(who(i.f) || 'Meg · ') : esc((i.x.pilot || 'Klubbpilot') + ' · ')}</b>${fmtDate(i.f ? i.f.date : i.x.date)}
+  const row = (i) => `<tr><td data-m="a"><b>${i.f ? esc(who(i.f)) : esc((i.x.pilot || 'Klubbpilot') + ' · ')}</b>${fmtDate(i.f ? i.f.date : i.x.date)}
       <div class="muted small">${i.f ? logFacts(i.f, i.hit, f.siteId) : extFacts(i.x, i.hit)}</div></td>
     <td data-m="end" class="r nowrap"><a class="btn sm" href="${esc(href([i]))}">Sammenlign</a></td></tr>`;
   box.innerHTML = `<div class="card-head flushhead"><h2>Samme vei</h2><span class="sp"></span>
       <a class="btn sm primary" id="simtop" href="${esc(href(list.slice(0, SIM_TOP)))}">Sammenlign med de ${Math.min(SIM_TOP, list.length)} likeste</a></div>
     <table class="tbl rows simtbl"><tbody>${list.slice(0, SIM_SHOW).map(row).join('')}</tbody></table>
     ${list.length > SIM_SHOW ? `<p class="muted small">${SIM_SHOW} av ${list.length}. Alle står under «Velg turer» i Sammenlign.</p>` : ''}
-    <p class="muted small">${RULE(r.lim)}</p>`;
+    <p class="muted small">${RULE(r.w)}</p>`;
 }
 
 function bindCommon(f, tr) {
