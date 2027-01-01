@@ -174,7 +174,8 @@ export const TOOL = {
 
 async function callModel(env, model, src, name, fetcher) {
   const body = { model, max_tokens: 2000, system: [{ type: 'text', text: PROMPT, cache_control: { type: 'ephemeral' } }], tools: [TOOL],
-    tool_choice: { type: 'tool', name: 'site_text' }, messages: [{ role: 'user', content: `I dag: ${new Date().toISOString().slice(0, 10)}\nStartsted: ${name || 'ukjent'}\n\nOriginalen:\n${src.slice(0, MAX_IN)}` }] };
+    // Noen modeller godtar ikke et tvunget verktøy, så valget er auto, og prompten ber om verktøyet
+    tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: `I dag: ${new Date().toISOString().slice(0, 10)}\nStartsted: ${name || 'ukjent'}\n\nOriginalen:\n${src.slice(0, MAX_IN)}` }] };
   const r = await fetcher(API_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': keyOf(env) } });
   // Feilmeldingen fra API-et (type og melding, aldri nøkkelen) tas vare på i prøven, så en feil kan rettes
   if (!r.ok) { let why = ''; try { const e = (await r.json()).error || {}; why = `${e.type || ''} ${String(e.message || '').slice(0, 200)}`.trim(); } catch { /* uten tekst */ } throw Object.assign(new Error(`svar ${r.status} ${why}`.trim()), { status: r.status }); }
