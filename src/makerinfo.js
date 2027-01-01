@@ -75,8 +75,8 @@ export const PROFILES = {
     note: 'Finsterwalder og Charly er samme firma, med felles side og utstyr under begge navnene.' },
   Atos: { country: 'Tyskland', site: 'https://www.air-atos.de/', logo: 'atos', bg: 'dark', note: 'Atos-vingene lages av A-I-R (Aeronautic Innovation).' },
   Vril: { site: 'https://vril-wings.com/', logo: 'vril', bg: 'light' },
-  Seedwings: { logo: 'seedwings', bg: 'light',
-    note: 'To firmaer har brukt navnet: Seedwings i USA (blant annet Sensor) og Seedwings Europe i Østerrike (blant annet Vertigo, Space og Funky). Logoen er Seedwings Europe.' },
+  Seedwings: { country: 'USA' },
+  'Seedwings Europe': { country: 'Østerrike', gone: true, logo: 'seedwings-europe', bg: 'light' },
   Perche: { logo: 'perche', bg: 'light' },
 };
 

@@ -86,3 +86,10 @@ test('andre navn på samme produsent følger med, og registeret kobler dem', () 
   const b = parseRegister().brands.find((x) => x.name === 'Finsterwalder');
   assert.ok(b.aliases.includes('charly'));
 });
+
+test('Seedwings og Seedwings Europe er to produsenter, og bare merket gjettes ikke til en av dem', async () => {
+  const { matchGlider } = await import('../../src/wings.js');
+  assert.equal(matchGlider('Seedwings Sensor 510').id, 'seedwings.sensor');
+  assert.equal(matchGlider('Seedwings Vertigo').id, 'seedwings-europe.vertigo');
+  assert.equal(matchGlider('Seedwings').why, 'merke');
+});

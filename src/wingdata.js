@@ -185,7 +185,10 @@ Avian = avian hang gliders
 H: Amour, Rio, Java, Cheetah, Elan, Evo
 
 Seedwings = seed wings
-H: Vertigo, Spyder, Sensor, Space, Funky
+H: Sensor
+
+Seedwings Europe = seedwings, seed wings, seedwings airsports
+H: Vertigo, Spyder, Space, Funky
 
 Bautek = bautek drachen
 H: Kiss, Pamir, Astir, Twist, Twister, Fizz, Zephir, Saphir
