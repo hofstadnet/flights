@@ -236,6 +236,15 @@ async function pageWings(id) {
     return;
   }
   const share = d.total ? Math.round((d.linked / d.total) * 100) : 0;
+  // Tekster uten kobling: de som mangler i registeret (eller har flere vinger) står i tabellen, mens tekster som ikke sier
+  // hvilken vinge det er («skolevinge», bare produsenten), er samlet i én linje over den, så lista blir kort
+  const VAGUE = { generell: 'sier ikke hvilken vinge', merke: 'bare produsenten' };
+  const all = (d.unknown || []).map((u, i) => [u, i]);
+  const missing = all.filter(([u]) => !VAGUE[u.why]), vague = all.filter(([u]) => VAGUE[u.why]);
+  const vagueNote = vague.length ? `<p class="muted small pad">${Object.entries(VAGUE).map(([k, t]) => {
+    const g = vague.filter(([u]) => u.why === k);
+    return g.length ? `${t[0].toUpperCase() + t.slice(1)}: ${num((d.unknownBy || {})[k] || g.reduce((x, [u]) => x + u.n, 0))} turer (${g.slice(0, 6).map(([u]) => `«${esc(u.text)}»`).join(', ')}${g.length > 6 ? ' …' : ''}).` : '';
+  }).filter(Boolean).join(' ')} De teller ikke som mangler i registeret.</p>` : '';
   const rows = own || d.wings;
   const scopeName = st.scope === 'mine' ? 'dine egne turer' : club ? (d.clubs.find((c) => c.id === club) || {}).short || 'klubben' : 'alle klubbpilotene';
   // Kolonnene kan sorteres: produsent, modell, klasse og gren (når alle grenene vises), tallene, landet med flest turer og
@@ -305,7 +314,7 @@ async function pageWings(id) {
     <section class="card flush"><div class="card-head pad"><h2>Vingene som flys</h2><span class="sp"></span>
       <input id="wq" type="search" placeholder="Søk etter produsent eller modell" aria-label="Søk etter vinge" value="${esc(st.q)}">
       <select id="wscope" aria-label="Hvem">${scopes.map(([k, v]) => `<option value="${esc(k)}" ${st.scope === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-      <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <select id="wk" aria-label="Gren">${[['PG', 'Paraglider'], ['TANDEM', 'Tandem'], ['SPG', 'Speed'], ['PPG', 'Paramotor'], ['HG', 'Hangglider'], ['alle', 'Alle']].map(([k, v]) => `<option value="${k}" ${st.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="pad"><h3 class="wrec-h">Rekorder blant ${esc(scopeName)}</h3><section class="records" id="wrec"></section></div>
       <div id="wl"></div>
       <p class="muted small pad">${own ? 'Vingene under Utstyr, med turene dine.' : `${num(share)} % av turene med vinge er koblet til en modell i vingeregisteret (${num(d.wings.length)} modeller). Størrelsen er holdt utenfor.`}
@@ -317,8 +326,8 @@ async function pageWings(id) {
       <div id="wstat"></div>
       <p class="muted small pad">Fordelingen gjelder vingene i lista over (samme gren og søk${own ? '' : ' og hvem'}). Andel er andelen av turene. ${own ? '' : 'Landet er landet startstedet ligger i hos kilden. '}Klikk på en kolonne for å sortere.</p></section>
     ${d.canFix || ownerInApp ? '<div id="wmarket"></div>' : ''}
-    ${d.unknown.length && !own && !club ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(d.unknown.length)} tekster · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
-      ${d.unknown.slice(0, 150).map((u, i) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
+    ${d.unknown.length && !own && !club ? foldCard('wunk', 'Vingetekster som ikke er koblet', `${num(missing.length)} tekster mangler i registeret${vague.length ? ` · ${num(vague.length)} sier ikke hvilken vinge` : ''} · ${d.canFix ? 'velg riktig vinge' : ownerInApp ? 'rettes på Flyloggs egen adresse' : 'bare eieren kan rette dem'}`, `${vagueNote}<div class="hscroll"><table class="tbl"><thead><tr><th>Tekst hos ${EXT_NAME}</th><th class="r">Turer</th><th class="r">Piloter</th><th>Hvorfor</th>${d.canFix ? '<th>Koble til</th>' : ''}</tr></thead><tbody>
+      ${missing.slice(0, 100).map(([u, i]) => `<tr><td data-l="Tekst">${esc(u.text)}</td><td class="r" data-l="Turer">${num(u.n)}</td><td class="r" data-l="Piloter">${num(u.pilots)}</td>
         <td data-l="Hvorfor" class="muted small">${u.why === 'flere' ? 'flere vinger i feltet' : u.why === 'ukjent' && u.fixed ? 'satt til «ikke en vinge»' : 'finnes ikke i registeret'}</td>
         ${d.canFix ? `<td data-l="Koble til"><input list="wmodels" data-wfix="${i}" aria-label="Vinge for ${esc(u.text)}" placeholder="Merke og modell"> <button class="btn sm" data-wnone="${i}" title="Teksten er ikke en vinge (sele, skolevinge o.l.)">Ikke en vinge</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div><datalist id="wmodels"></datalist>`) : ''}`;
