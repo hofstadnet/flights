@@ -271,7 +271,14 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   Navnet og lenkemalene for testlista står i oppsettet (`links.wingtest`, [docs/kilder.md](kilder.md)). Tallene er lest hos
   produsenten og står i `src/wingspecs.js`; det som mangler der, står tomt. Celler og mål fra 3D-registeret
   (`src/wingshapes.js`) brukes i stedet for å lagres to ganger (`GET /api/wings/info/<id>`,
-  [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
+  [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)). Tabellen har også flat og projisert spenn og
+  linelengde per størrelse når 3D-registeret har dem.
+- **Lineplan og dokumenter:** nederst i «Om vingen» står lenker til produsentens lineplan, håndbok, korte innføring,
+  servicehefte, produktark og testrapportene produsenten legger ut, med størrelse og språk der filnavnet sier det
+  (Ozone: mappen med håndbøker, lineplan og vedlikehold per modell). Lenkene står i `src/wingdocs.js` ([beslutning 0050](decisions/0050-vingedokumenter-som-lenker.md)), funnet på
+  produsentens modellside i `src/wingspecs.js` der robotreglene tillater det, og bare på produsentens eget domene.
+  Filene kopieres aldri til oss. Modeller uten egne lenker får produsentens nedlastingsside (`MAKER_DOCS`) når den
+  finnes, og uten egen lineplan står det at den som regel er bakerst i håndboka.
 - **Nytt på markedet:** eieren ser et kort med vinger som mangler i vingeregisteret, og seler og nødskjermer som er
   kommet til siden første sjekk. Én gang i uka leser Workeren den første siden av testlista over godkjent utstyr
   (oppsettet `server.market`, [docs/kilder.md](kilder.md)) og modellsidene til produsentene i produsentregisteret

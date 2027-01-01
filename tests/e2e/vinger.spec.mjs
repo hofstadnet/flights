@@ -346,3 +346,24 @@ test('egne turer med vingen står i pilotlista på modellsiden, også uten klubb
   await expect(page.locator('#view .kpis .kpi', { has: page.locator('.kpi-l', { hasText: /^Turer$/ }) }).locator('.kpi-v')).toHaveText('2');
   expect(problems).toEqual([]);
 });
+
+test('modellsiden viser lineplan og dokumenter hos produsenten, og spenn og linelengde per størrelse', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'eier');
+  await page.evaluate(() => { location.hash = '#/vinger/nova.factor'; });
+  const docs = page.locator('#wdocs');
+  await expect(docs).toContainText('Lineplan og dokumenter');
+  await expect(docs.locator('li').first()).toContainText('Lineplan');
+  const lines = docs.locator('li').first().locator('a');
+  await expect(lines.first()).toHaveAttribute('href', /^https:\/\/www\.nova\.eu\//);
+  await expect(lines.first()).toHaveAttribute('target', '_blank');
+  await expect(docs).toContainText('Håndbok');
+  await expect(docs).toContainText('Testrapport');
+  await expect(page.locator('#wfacts th', { hasText: 'Linelengde' })).toBeVisible();
+  await expect(page.locator('#wfacts td[data-l="Projisert spenn"]').first()).toContainText('9,04 m');
+  // Uten egne lenker: produsentens nedlastingsside
+  await page.evaluate(() => { location.hash = '#/vinger/ozone.rush-4'; });
+  await expect(page.locator('#wdocs')).toContainText('Nedlastinger hos Ozone');
+  await expect(page.locator('#wdocs a')).toHaveAttribute('href', /^https:\/\/media\.flyozone\.com\//);
+  expect(problems).toEqual([]);
+});
