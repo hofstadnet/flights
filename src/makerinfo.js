@@ -1,10 +1,10 @@
 // Produsentsidene i Flylogg (Klubb › Vinger › produsent, #/vinger/produsent/<slug>): hvem produsenten er, hjemlandet,
 // logoen, og modellene deres i vingeregisteret (src/wingdata.js) ordnet i generasjoner (beslutning 0051).
 //
-// - Logoen er produsentens eget merke, hentet fra produsentens egen side eller brosjyre (ellers en logosamling
-//   eieren har pekt på, kontrollert mot merket produsenten bruker) og lagret som PNG i public/img/makers/
-//   (høyde 96 px, gjennomsiktig bakgrunn). Den brukes bare til å vise hvem produsenten er, aldri som pynt eller
-//   reklame. bg sier om merket står på lys eller mørk flate (light/dark), så det synes i begge visningene.
+// - Logoen er produsentens eget merke, hentet fra produsentens egen side eller brosjyre (ellers en logosamling eieren
+//   har pekt på, kontrollert mot merket produsenten bruker) og lagret som PNG i public/img/makers/ (høyde høyst 96 px,
+//   gjennomsiktig bakgrunn; små bilder forstørres ikke). Den brukes bare til å vise hvem produsenten er, aldri som
+//   pynt eller reklame. bg sier om merket står på lys eller mørk flate (light/dark), så det synes i begge visningene.
 //   Produsenter uten logo vises med navnet som tekst.
 // - Hjemlandet er der produsenten har hovedkontoret sitt, kontrollert 1.1.2027 mot produsentens egen side (adressen i
 //   kontakt eller impressum) eller andre kilder. Uten belegg står landet tomt.
@@ -34,9 +34,9 @@ export const PROFILES = {
   Phi: { country: 'Østerrike', site: 'https://phi-air.com/', logo: 'phi', bg: 'light' },
   Supair: { country: 'Frankrike', site: 'https://supair.com/', logo: 'supair', bg: 'light' },
   Independence: { country: 'Tyskland', site: 'https://www.independence.aero/', logo: 'independence', bg: 'light' },
-  Edel: { country: 'Sør-Korea', gone: true },
-  Airwave: { country: 'Østerrike', gone: true },
-  Firebird: { country: 'Tyskland', gone: true },
+  Edel: { country: 'Sør-Korea', gone: true, logo: 'edel', bg: 'light' },
+  Airwave: { country: 'Østerrike', gone: true, logo: 'airwave', bg: 'light' },
+  Firebird: { country: 'Tyskland', gone: true, logo: 'firebird', bg: 'light' },
   Apco: { country: 'Israel', site: 'https://www.apcoaviation.com/', logo: 'apco', bg: 'light' },
   Sol: { country: 'Brasil', site: 'https://solparagliders.com.br/', logo: 'sol', bg: 'light' },
   Icaro: { country: 'Tyskland', site: 'https://icaro-paragliders.com/en/', logo: 'icaro', bg: 'dark' },
@@ -50,7 +50,7 @@ export const PROFILES = {
   Freex: { country: 'Tyskland', site: 'https://freex.de/', logo: 'freex', bg: 'light' },
   Aerodyne: { country: 'Frankrike', site: 'https://aerodyne.fr/', logo: 'aerodyne', bg: 'light' },
   Windtech: { country: 'Spania', site: 'https://www.windtech.es/', logo: 'windtech', bg: 'light' },
-  Team5: { gone: true },
+  Team5: { gone: true, logo: 'team5', bg: 'light' },
   'Pro-Design': { country: 'Østerrike', site: 'https://www.pro-design.at/', logo: 'pro-design', bg: 'light' },
   ITV: { country: 'Frankrike', site: 'https://www.itv-wings.com/', logo: 'itv', bg: 'dark' },
   Skyman: { country: 'Tyskland', site: 'https://www.skyman.aero/', logo: 'skyman', bg: 'dark' },
@@ -59,6 +59,8 @@ export const PROFILES = {
   Paramania: { country: 'Storbritannia', site: 'https://flyparamania.com/', logo: 'paramania', bg: 'light' },
   'Air G': { country: 'Østerrike', logo: 'airg', bg: 'light' },
   'Flight Design': { country: 'Tyskland', logo: 'flightdesign', bg: 'light', note: 'Lager småfly i dag. Vingene her er paraglidere og hangglidere fra tidligere.' },
+  Pegas: { country: 'Tsjekkia', logo: 'pegas', bg: 'light' },
+  'Flying Planet': { logo: 'flyingplanet', bg: 'light' },
 };
 
 // Nordiske land hos kilden (FL_COUNTRY i public/js/app/source.js): Norge, Sverige, Danmark, Finland, Island, Svalbard,
