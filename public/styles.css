@@ -1917,3 +1917,31 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .st-links-l a:hover, .st-links-l a:focus-visible { border-color: var(--soft); }
 .st-links-l small { display: block; color: var(--soft); font-weight: 400; font-size: var(--fs-xs); }
 .st-report p { margin: 0 0 10px; }
+
+/* Produsentene i Klubb › Vinger (js/app/makers.js): logoen står på lys eller mørk flate etter merket, så den synes i
+   begge visningene. Uten logo står navnet som tekst i samme ramme. */
+.mlogo { display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex: none; overflow: hidden; }
+.mlogo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.mlogo-light { background: #fff; border: 1px solid #E4EAEE; }
+.mlogo-dark { background: #16202B; border: 1px solid #2A3744; }
+.mlogo-text { background: var(--surface-3); color: var(--ink); font-weight: 700; font-size: 12px; text-align: center; line-height: 1.1; }
+.mlogo-sm { width: 76px; height: 32px; padding: 4px 6px; }
+.mlogo-sm.mlogo-text { font-size: 11px; }
+.mlogo-lg { width: 220px; height: 88px; padding: 10px 14px; }
+.mlogo-lg.mlogo-text { font-size: 22px; }
+.mname { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.mname:hover b { text-decoration: underline; }
+.mhead { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+.mfacts { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
+.mreg-bar { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+.mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 14px; }
+.mbar .mall { display: block; }
+.mgen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mgen .chips { margin-top: 0; }
+.chip.on { background: var(--lime); color: var(--marine); font-weight: 600; }
+a.chip { text-decoration: none; }
+a.chip:hover { text-decoration: underline; }
+.chip-off { opacity: .65; }
+.mfams { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px 20px; padding: 4px 14px 12px; }
+.mgear-h { font-size: 13px; margin: 12px 0 0; color: var(--soft); text-transform: uppercase; letter-spacing: .05em; }
+@media (max-width: 560px) { .mlogo-lg { width: 160px; height: 64px; } .mbar { padding: 10px 12px; } }

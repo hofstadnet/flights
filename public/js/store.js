@@ -325,6 +325,9 @@
     // Formen og fargene til vingene i 3D (items: [{ text, pick, pilot }]), og fargen eieren setter på en klubbpilots vinge
     wingShapes: (items) => call('POST', '/wings/shapes', { items }).then((x) => x.shapes),
     wingColors: (model) => call('GET', '/wings/colors?' + new URLSearchParams({ model })).then((x) => x.colors),
+    // Produsentene i vingeregisteret, og siden for én produsent med modellene og generasjonene (src/makerinfo.js)
+    wingMakers: () => cached('wingMakers', () => call('GET', '/wings/makers').then((x) => x.makers)),
+    wingMaker: (slug) => cached('wingMaker:' + slug, () => call('GET', '/wings/makers/' + encodeURIComponent(slug))),
     // Fakta om én modell: produsentens side, størrelser, vekt, klasse og testene (src/wingspecs.js)
     wingInfo: (id) => call('GET', '/wings/info/' + encodeURIComponent(id)).then((x) => x.info),
     // Nytt utstyr på markedet (bare eieren): lista, og skjul/vis igjen

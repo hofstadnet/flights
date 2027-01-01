@@ -273,6 +273,17 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   produsenten og står i `src/wingspecs.js`; det som mangler der, står tomt. Celler og mål fra 3D-registeret
   (`src/wingshapes.js`) brukes i stedet for å lagres to ganger (`GET /api/wings/info/<id>`,
   [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
+- **Produsentene:** `#/vinger/produsenter` viser alle produsentene i vingeregisteret med logo, hjemland, antall modeller,
+  modeller i bruk, turer, andel og modellen det flys mest med, med valget Norge, Norden eller Verden (turene er fra de
+  norske klubbene, så Verden er hvor norske klubbpiloter har fløyet). Hver produsent (`#/vinger/produsent/<slug>`) har
+  logoen, hjemlandet og lenke til produsentens side, tallene i området (turer, modeller i bruk, mest flydd, lengste og
+  siste tur), landene turene er fløyet i, alle modellene (klasse, år, generasjon, piloter, turer, timer, siste tur og
+  lenke til produsentens side), generasjonene av hver modell, og seler og nødskjermer fra sjekken av markedet, med
+  egne vinger og eget utstyr fra produsenten under Utstyr. Modellsiden har en linje med produsenten og generasjonene
+  (forrige og neste), smulestien går via produsenten, og produsenten i lista og statistikken lenker til produsentsiden.
+  Profilen og logoene står i `src/makerinfo.js` og `public/img/makers/`; tallene regnes i nettleseren fra
+  klubbvingene (`js/app/makers.js`, `GET /api/wings/makers`, `GET /api/wings/makers/<slug>`,
+  [beslutning 0050](decisions/0050-produsentsider-og-logoer.md)).
 - **Nytt på markedet:** eieren ser et kort med vinger som mangler i vingeregisteret, og seler og nødskjermer som er
   kommet til siden første sjekk. Én gang i uka leser Workeren den første siden av testlista over godkjent utstyr
   (oppsettet `server.market`, [docs/kilder.md](kilder.md)) og modellsidene til produsentene i produsentregisteret
