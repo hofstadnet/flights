@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, askTrialJob, TOOLS, MAX_TOOLS, routeCheck, densify } from '../../src/ask.js';
+import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, askTrialJob, OUTSIDE, TOOLS, MAX_TOOLS, routeCheck, densify } from '../../src/ask.js';
 
 // Ingen kall ut av testene: stedsnavnregisteret og modellen er falske
 globalThis.fetch = async () => { throw new Error('ingen nett i testene'); };
@@ -370,4 +370,33 @@ test('urimelige verdier (feil i dataene) holdes utenfor sorteringen og nevnes', 
   const r = await runTool(d, 'find_flights', { scope: 'mine', sort: 'distance' });
   assert.notEqual(r.rows[0].id, 'bad'); assert.match(r.implausible, /^1 turer har urimelige verdier/);
   assert.ok(!(await runTool(d, 'find_flights', { scope: 'mine', sort: 'climb' })).rows.some((x) => x.id === 'bad'));
+});
+
+test('plassholdere fra modellen slipper ikke ut, og P1 i klammer får navnet', async () => {
+  const env = await clubSetup();
+  const step1 = [{ type: 'tool_use', id: 't1', name: 'find_flights', input: { scope: 'alle', sort: 'distance' } }];
+  const a = fakeModel([step1, [{ type: 'tool_use', id: 't2', name: 'answer', input: { text: '{P} fløy lengst.', result: 'q1', map: false } }]]);
+  const r = await ask(env, new AskData(env, me, { owner: true, names }), 'Hvem fløy lengst?', { fetcher: a.fetcher });
+  assert.equal(r.checked, false); assert.deepEqual(r.issues, ['plassholder']); assert.doesNotMatch(r.text, /\{|P\d/);
+  const b = fakeModel([step1, [{ type: 'tool_use', id: 't2', name: 'answer', input: { text: '{P1} fløy lengst.', result: 'q1', map: false } }]]);
+  const s = await ask(env, new AskData(env, me, { owner: true, names }), 'Hvem fløy lengst?', { fetcher: b.fetcher });
+  assert.equal(s.checked, true, JSON.stringify(s.issues)); assert.doesNotMatch(s.text, /[{}]|\bP\d/);
+});
+
+test('spørsmål utenfor turene som stoppes, får en fast tekst, og «innen 1 km» godtas uten oppslag', async () => {
+  const env = await setup();
+  const a = fakeModel([[{ type: 'tool_use', id: 't1', name: 'answer', input: { text: 'Den er trygg for nybegynnere.', result: '', map: false } }]]);
+  const r = await ask(env, new AskData(env, me), 'Beste vinge for nybegynnere?', { fetcher: a.fetcher });
+  assert.equal(r.checked, false); assert.equal(r.text, OUTSIDE);
+  const b = fakeModel([[{ type: 'tool_use', id: 't1', name: 'answer', input: { text: 'Jeg leser «til» som landet innen 1 km, men fant ikke stedet.', result: '', map: false } }]]);
+  assert.equal((await ask(env, new AskData(env, me), 'Turer som landet i Byen?', { fetcher: b.fetcher })).checked, true);
+});
+
+test('flight_stats: snitt flytid per tur og antall uten spor står i oppslaget', async () => {
+  const env = await setup(), d = new AskData(env, me);
+  const s = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'none' });
+  assert.equal(s.groups[0].flights, 4); assert.equal(s.groups[0].without_track, 1);
+  assert.equal(s.groups[0].avg_min, Math.round((300 + 420 + 5400 + 3600) / 60 / 4));
+  const y = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'year' });
+  assert.equal(y.total.without_track, 1); assert.equal(y.total.avg_min, s.groups[0].avg_min);
 });

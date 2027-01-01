@@ -520,6 +520,10 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Verdier som må være feil i dataene (over 650 km XC, 20 m/s stig, 9000 moh og lignende) holdes utenfor sorteringen, og
   oppslaget sier hvor mange. Summene har også total: antall grupper og summen over alle.
 - Summene kan også deles per pilot («hvem har flest turer»). Modellen ser bare meg, P1, P2 …, og siden viser navnene.
+- Summene har også snitt flytid per tur (`avg_min`) og antall turer uten spor (`without_track`), så modellen ikke regner
+  selv. Når bare de 20 000 nyeste klubbturene er med, sier merknaden at tallet er for lavt («minst»).
+- Plassholdere i teksten fra modellen (`{P}`, en P-kode som ikke finnes) stopper teksten. Blir teksten stoppet uten at
+  noe er slått opp (spørsmål om annet enn turene), står det at siden bare svarer om turene.
 - Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
   Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som
   rekker på 70 s, og legger resten tilbake til neste kjøring. Svarene legges til i `ask_trial_result` (høyst 400).
