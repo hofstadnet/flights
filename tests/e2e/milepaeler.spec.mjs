@@ -20,10 +20,12 @@ test.beforeAll(async ({ browser }) => {
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
-  // Tolv turer på en time de siste tolv dagene, på fem oppdiktede startsteder uten posisjon
+  // Tolv turer på en time de siste tolv dagene, på fem oppdiktede startsteder uten posisjon. Alle i år, så timemålet
+  // på Klubb (bare for inneværende år) vises også de første dagene i januar.
   await page.evaluate(async () => {
+    const jan1 = Date.UTC(new Date().getUTCFullYear(), 0, 1);
     for (let i = 0; i < 12; i++) {
-      const date = new Date(Date.now() - (i + 1) * 864e5).toISOString().slice(0, 10);
+      const date = new Date(Math.max(jan1, Date.now() - (i + 1) * 864e5)).toISOString().slice(0, 10);
       await Store.putFlight({ id: 'e2e-mil-' + i, date, duration: 3600, starts: 1, category: 'PG', visibility: 'offentlig', launchName: 'Prøvetopp ' + (i % 5), siteId: 'egen-e2e-mil-' + (i % 5), createdAt: Date.now() });
     }
   });
