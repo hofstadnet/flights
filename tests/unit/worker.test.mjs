@@ -4,6 +4,7 @@
 import { SOURCES_JSON } from '../support/sources.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { flightKeySchema } from '../../src/worker.js';
 import { emailHash, clearKontoCache } from '../../src/access.js';
@@ -321,6 +322,15 @@ test('andres profilbilde huskes ikke av nettleseren, ditt eget gjør det', async
   assert.equal(other.status, 200);
   assert.equal(other.headers.get('Cache-Control'), 'no-store');
   assert.equal((await call(GJEST, '/img/u/eier')).status, 404, 'utenfor klubben');
+});
+
+test('profilbildet lagres uten metadata, og det som ikke er et bilde, avvises', async () => {
+  const jpg = readFileSync(new URL('../fixtures/metaclean/test.jpg', import.meta.url));
+  assert.equal((await call(EIER, '/profile/avatar', { method: 'PUT', raw: jpg, headers: { 'Content-Type': 'image/jpeg' } })).status, 200);
+  const saved = Buffer.from(await (await env.TRACKS.get('img/u/eier')).arrayBuffer());
+  assert.ok(jpg.includes('Test Fotograf') && !saved.includes('Test Fotograf') && !saved.includes('SERIE12345'));
+  const half = jpg.subarray(0, 300);
+  assert.equal((await call(EIER, '/profile/avatar', { method: 'PUT', raw: half, headers: { 'Content-Type': 'image/jpeg' } })).status, 415);
 });
 
 test('utmelding av klubben varer, og tilgang tatt i Konto stenger innloggingen og tokenene', async () => {

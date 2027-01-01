@@ -108,6 +108,26 @@ function shareKML(text) {
   return kml(`${desc ? `<description>${desc}</description>` : ''}<Placemark><name>Tracklog</name>${info}<LineString><coordinates>${coords.join(' ')}</coordinates></LineString></Placemark>`);
 }
 
+const xmlText = (s) => String(s || '').replace(/[\u0000-\u001f<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c] || ' ').trim().slice(0, 80);
+
+/**
+ * En gangrute som GPX med bare punktene og høyden: ingen tidspunkter, ingen forfatter, enhet, lenker, kommentarer eller
+ * utvidelser fra fila. Navnet er vårt eget (navnet på ruta fra stedssiden). Gir null når fila ikke har punkter.
+ */
+export function routeGPX(text, name) {
+  const xml = plainXML(String(text || '')), tag = /<trkpt\b/.test(xml) ? 'trkpt' : /<rtept\b/.test(xml) ? 'rtept' : 'wpt';
+  const out = [];
+  for (const { attrs, inner } of elements(xml, tag)) {
+    const lat = num(first(attrs, /\blat\s*=\s*["']([^"']+)/)), lon = num(first(attrs, /\blon\s*=\s*["']([^"']+)/));
+    if (!lat || !lon || Math.abs(+lat) > 90 || Math.abs(+lon) > 180) continue;
+    const ele = num(first(inner, /<ele\b[^<>]*>([^<]*)</));
+    out.push(`<trkpt lat="${lat}" lon="${lon}">${ele ? `<ele>${ele}</ele>` : ''}</trkpt>`);
+  }
+  if (out.length < 2) return null;
+  const n = xmlText(name);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Flylogg" xmlns="http://www.topografix.com/GPX/1/1"><trk>${n ? `<name>${n}</name>` : ''}<trkseg>\n${out.join('\n')}\n</trkseg></trk></gpx>\n`;
+}
+
 export function shareTrack(id, name, text) {
   const ext = String(name || '').toLowerCase().split('.').pop();
   const make = { igc: shareIGC, gpx: shareGPX, kml: shareKML }[ext];

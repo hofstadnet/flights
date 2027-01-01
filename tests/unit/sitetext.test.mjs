@@ -1,6 +1,7 @@
 // Teksten om flystedene fra startstedsregisteret (src/sitetext.js). Oppdiktede steder og adresser på example.invalid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseRoutes, parseSitePage, plain, registerPages, siteTextJob, siteTextRoutes, siteSummaryOf, PER_RUN } from '../../src/sitetext.js';
 
 const data = { name: 'Testheia', launch: { lat: 61.1, lon: 10.1 }, launches: [{ directions: ['S', 'SW'], categories: ['PG'], text: 'Fra toppen.', lat: 61.10012, lon: 10.10034 }, { directions: ['N'], categories: null, text: 'Ikke egnet.' }],
@@ -155,9 +156,18 @@ test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () =
   // GPX-filen hentes fra registeret og sendes videre som nedlasting, bare når den er en GPX-fil
   const real = globalThis.fetch, asked = [];
   try {
-    globalThis.fetch = async (u) => { asked.push(String(u)); return new Response('<?xml version="1.0"?><gpx version="1.1"><trk/></gpx>'); };
+    // Fila fra registeret har tider, forfatter, enhet og kommentarer: bare punktene og høyden går videre
+    const GPX = `<?xml version="1.0"?><gpx version="1.1" creator="Testenhet SN 123"><metadata><author><name>Test Person</name>
+      <email id="test" domain="example.invalid"/></author><time>2026-06-01T10:00:00Z</time></metadata><trk><name>Fra fila</name><cmt>privat</cmt>
+      <trkseg><trkpt lat="60.1" lon="10.1"><ele>100.5</ele><time>2026-06-01T10:00:00Z</time><extensions><hr>120</hr></extensions></trkpt>
+      <!-- <trkpt lat="1" lon="1"/> --><trkpt lat="60.2" lon="10.2"><ele>150</ele></trkpt></trkseg></trk></gpx>`;
+    globalThis.fetch = async (u) => { asked.push(String(u)); return new Response(GPX); };
     const g = await siteTextRoutes('/sitetext/gpx', 'GET', env, new URL('https://x.example.invalid/api/sitetext/gpx?site=s0&n=0'), { json, err });
     assert.equal(g.status, 200);
+    const out = await g.text();
+    assert.equal((out.match(/<trkpt /g) || []).length, 2);
+    assert.match(out, /<trkpt lat="60.1" lon="10.1"><ele>100.5<\/ele><\/trkpt>/);
+    for (const s of ['Test Person', 'example.invalid', '<time>', 'Testenhet', 'privat', 'Fra fila', '<hr>', 'lat="1"']) assert.ok(!out.includes(s), s);
     assert.equal(g.headers.get('Content-Type'), 'application/gpx+xml');
     assert.match(g.headers.get('Content-Disposition'), /filename="s0-gangrute\.gpx"/);
     assert.deepEqual(asked, ['https://reg.example.invalid/flysteder/testheia/testheia-route.gpx']);
@@ -168,6 +178,17 @@ test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () =
   const none = await (await siteTextRoutes('/sitetext', 'GET', env, new URL('https://x.example.invalid/api/sitetext?site=zz'), { json, err })).json();
   assert.equal(none.text, null);
   assert.equal(await siteTextRoutes('/sitetext/img/../x.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err }), null);
+  // Bildene vaskes for metadata (fotograf, kamera, miniatyrbilde) før de sendes videre
+  const webp = readFileSync(new URL('../fixtures/metaclean/test.webp', import.meta.url));
+  try {
+    globalThis.fetch = async () => new Response(webp, { headers: { 'Content-Type': 'image/webp' } });
+    const im = await siteTextRoutes('/sitetext/img/t-1-800-a.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err });
+    assert.equal(im.status, 200);
+    const b = Buffer.from(await im.arrayBuffer());
+    assert.ok(Buffer.from(webp).includes('Test Fotograf') && !b.includes('Test Fotograf') && !b.includes('XMP '));
+    globalThis.fetch = async () => new Response('RIFF....WEBPtull', { headers: { 'Content-Type': 'image/webp' } });
+    assert.equal((await siteTextRoutes('/sitetext/img/t-1-800-a.webp', 'GET', env, new URL('https://x.example.invalid/'), { json, err })).status, 404);
+  } finally { globalThis.fetch = real; }
 });
 
 test('sammendraget til filtrene: retninger med vurdering, kategorier, nivå, farer og korteste gangrute', () => {
