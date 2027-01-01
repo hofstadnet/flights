@@ -1009,6 +1009,9 @@ Gamle lenker (`#/statistikk/<år>`) sendes til oversikten.
 Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 [docs/like-funksjoner.md i account](https://github.com/hofstadnet/account/blob/main/docs/like-funksjoner.md)):
 
+- **Tomme lister** er én setning i `.hn-empty` fra fellespakken, midtstilt, eventuelt med en knapp under, som i Status.
+- **Hvor lenge siden** er «nå nettopp», «for 12 min siden», «for 5 t siden» og så datoen (`Format.ago` i `js/format.js`,
+  samme tilfeller som `public/ago.js` i Status).
 - **Hvem sine turer** er alltid knappene Alle, Klubb, Mine i den rekkefølgen (`scopeSeg` i `js/app/common.js`), i adressen
   som `?vis=`. Klubb vises for eieren og den med `clubflights`. Standard er Alle på sider om steder, kart og rekorder, og
   Mine på sider om egen logg (Utvikling).

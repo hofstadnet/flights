@@ -42,7 +42,7 @@ async function pageSearch() {
   const list = (title, items, v) => {
     const hits = items.filter((x) => norm(x.name + ' ' + (x.alt || '')).includes(v)).sort((a, b) => (norm(a.name).startsWith(v) ? 0 : 1) - (norm(b.name).startsWith(v) ? 0 : 1) || (b.n || 0) - (a.n || 0) || a.name.localeCompare(b.name, 'nb'));
     return `<section class="card flush"><div class="card-head pad"><h2>${title}</h2><span class="sp"></span><span class="muted small">${num(hits.length)}</span></div>
-      ${hits.length ? `<ul>${hits.slice(0, 30).map((x) => `<li><a href="${esc(x.href)}">${esc(x.name)}</a>${x.note ? ` <span class="muted small">${esc(x.note)}</span>` : ''}</li>`).join('')}</ul>${hits.length > 30 ? `<p class="muted small pad">Og ${num(hits.length - 30)} til. Skriv mer.</p>` : ''}` : '<p class="muted pad">Ingen treff.</p>'}</section>`;
+      ${hits.length ? `<ul>${hits.slice(0, 30).map((x) => `<li><a href="${esc(x.href)}">${esc(x.name)}</a>${x.note ? ` <span class="muted small">${esc(x.note)}</span>` : ''}</li>`).join('')}</ul>${hits.length > 30 ? `<p class="muted small pad">Og ${num(hits.length - 30)} til. Skriv mer.</p>` : ''}` : '<p class="hn-empty">Ingen treff.</p>'}</section>`;
   };
   const run = async () => {
     const raw = $('#sq')?.value.trim() || '', v = norm(raw);
@@ -63,7 +63,7 @@ function extStartTable(box, list) {
   const tid = (f) => String(f.tripId ?? String(f.id || '').slice(3));
   let shown = 100;
   const draw = () => {
-    box.innerHTML = !list.length ? '<p class="muted pad">Ingen klubbturer herfra.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr><th>Dato</th><th>Pilot</th><th>Klubb</th><th>Klasse</th><th class="r">Tid</th><th class="r">km</th></tr></thead><tbody>
+    box.innerHTML = !list.length ? '<p class="hn-empty">Ingen klubbturer herfra.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr><th>Dato</th><th>Pilot</th><th>Klubb</th><th>Klasse</th><th class="r">Tid</th><th class="r">km</th></tr></thead><tbody>
       ${list.slice(0, shown).map((f) => `<tr><td class="nowrap" data-m="a">${/^\d{1,9}$/.test(tid(f)) ? `<a class="rowlink" href="#/tur/x-${tid(f)}">${extDate(f.date)}</a>` : extDate(f.date)}${f.time ? ` <span class="muted small">${esc(f.time)}</span>` : ''}</td>
         <td data-m="b">${/^fl-\d{1,9}$/.test(f.pilotId || '') ? `<a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot || '')}</a>` : esc(f.pilot || '')}</td><td>${esc(f.club || '')}</td>
         <td>${esc(EXT_CLS[f.cls] || f.cls || '')}</td><td class="r">${f.durationSec ? fmtDur(f.durationSec) : ''}</td><td class="r">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td></tr>`).join('')}</tbody></table></div>

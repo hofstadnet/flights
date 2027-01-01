@@ -1305,8 +1305,9 @@ dialog.wide-dlg.full .pmap { flex: 1; height: auto; min-height: 300px; }
 #boot { display: none; }
 #login[hidden] ~ #app[hidden] ~ #boot { display: block; margin: 40vh 16px 0; text-align: center; color: var(--soft); animation: boot-in .2s 1s both; }
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
-.empty { padding: 22px; text-align: center; color: var(--soft); }
-.empty p { margin: 0 0 14px; }
+/* Tomme lister: .hn-empty fra fellespakken (konto/shell/v1/shell.css), som i de andre delene. Her bare avstanden når
+   teksten står i en egen <p> med en knapp under. */
+.hn-empty p { margin: 0 0 14px; }
 /* Avkryssingsboksen står på linje med teksten, også i skjemaer der feltene ellers står under hverandre */
 .fgrid label.chk { display: flex; align-items: flex-start; gap: 8px; }
 .fgrid label.chk input { flex: none; margin-top: 2px; }
