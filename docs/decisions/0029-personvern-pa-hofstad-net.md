@@ -1,7 +1,8 @@
 # 0029: Personvernet står på den felles personvernsiden på hofstad.net
 
 - **Status:** Vedtatt. Erstatter personvernsiden i [0006](0006-apen-forside-og-personvern.md). Forsiden er fortsatt
-  åpen.
+  åpen. Endret 1.1.2027: siden er flyttet fra hofstad.net til appen, https://app.hofstad.net/personvern/ (beslutning
+  0005 i hofstadnet/app), og teksten står i `src/personvern-tekst.js` der. hofstad.net har bare bloggen.
 
 ## Bakgrunn
 Flylogg, Været, Status og hofstad.net deler domene, innlogging (Cloudflare Access og hintet fra

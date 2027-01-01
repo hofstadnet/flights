@@ -16,7 +16,7 @@ import { cleanImage } from './metaclean.js';
 import { routeGPX } from './tracktext.js';
 import { loadSources, pick } from './sources.js';
 
-const UA = 'flights.hofstad.net stedsside (+https://flights.hofstad.net/personvern)';
+const UA = 'flights.hofstad.net stedsside (+https://app.hofstad.net/personvern/)';
 export const PER_RUN = 20;
 const MAX_AGE = 20 * 3600e3;
 const MAX_PHOTOS = 8;

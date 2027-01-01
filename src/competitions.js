@@ -12,7 +12,7 @@
 import { fetchOut } from './outbound.js';
 import { loadSources, pick } from './sources.js';
 
-const UA = 'flights.hofstad.net konkurranseoversikt (+https://flights.hofstad.net/personvern)';
+const UA = 'flights.hofstad.net konkurranseoversikt (+https://app.hofstad.net/personvern/)';
 const DISCIPLINES = { 'paragliding-xc': 'xc', 'paragliding-hike-fly': 'hf' };
 const MAX_PAGES = 15;
 const KEEP_DAYS = 30; // ferdige konkurranser blir liggende så lenge
