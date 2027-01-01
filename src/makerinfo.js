@@ -35,7 +35,7 @@ export const PROFILES = {
   Edel: { country: 'Sør-Korea', gone: true },
   Airwave: { country: 'Østerrike', gone: true },
   Firebird: { country: 'Tyskland', gone: true },
-  Apco: { country: 'Israel', site: 'https://www.apcoaviation.com/', logo: 'apco', bg: 'dark' },
+  Apco: { country: 'Israel', site: 'https://www.apcoaviation.com/', logo: 'apco', bg: 'light' },
   Sol: { country: 'Brasil', site: 'https://solparagliders.com.br/', logo: 'sol', bg: 'light' },
   Icaro: { country: 'Tyskland', site: 'https://icaro-paragliders.com/en/', logo: 'icaro', bg: 'dark' },
   Axis: { country: 'Tsjekkia', site: 'https://axispara.cz/' },

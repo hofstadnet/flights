@@ -1954,7 +1954,7 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .mlogo-light { background: #fff; border: 1px solid #E4EAEE; }
 .mlogo-dark { background: #16202B; border: 1px solid #2A3744; }
 .mlogo-text { background: var(--surface-3); color: var(--ink); font-weight: 700; font-size: 12px; text-align: center; line-height: 1.1; }
-.mlogo-sm { width: 76px; height: 32px; padding: 4px 6px; }
+.mlogo-sm { width: 88px; height: 36px; padding: 4px 6px; }
 .mlogo-sm.mlogo-text { font-size: 11px; }
 .mlogo-lg { width: 220px; height: 88px; padding: 10px 14px; }
 .mlogo-lg.mlogo-text { font-size: 22px; }
