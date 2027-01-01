@@ -258,7 +258,10 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   km, lengste tur, første og siste tur og størrelse. Lista kan sorteres på hver kolonne og filtreres på klubb. Turene
   (lengste, første og siste) lenker til selve turen, og bare pilotnavnet til pilotsiden; klubben lenker til klubben. Alle skrivemåtene av samme modell telles sammen. Tallene kommer fra summene, så siden regner ikke
   ut noe når den åpnes (eierens valg 29.12.2026). Samme innsyn som Klubbpiloter: bare for den som hentet dataene, uten
-  skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`).
+  skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`). Har du selv turer med en egen vinge under Utstyr som er
+  koblet til modellen, står du i pilotlista merket «deg» og med i tallene øverst og per år, også når du ikke er
+  klubbpilot hos kilden. Raden regnes ut i nettleseren fra dine egne turer (`ownModelRow` i `js/app/source.js`),
+  og navnet lenker til turene dine med vingen.
   Under kortet «Om vingen» står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
   (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
   ved redusert bevegelse), kan dras rundt og tegnes bare mens den er på skjermen. 3D-koden hentes først der.

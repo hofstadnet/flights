@@ -325,3 +325,24 @@ test('vingene sorteres på produsent, modell og klasse, med statistikk per produ
   await expect(kpiOf('Turer').locator('a[href="#/tur/x-9770001"]')).toHaveCount(1);
   expect(problems).toEqual([]);
 });
+
+test('egne turer med vingen står i pilotlista på modellsiden, også uten klubbpilot hos kilden', async ({ page }) => {
+  const problems = watch(page);
+  await login(page, 'eier');
+  await page.evaluate(async () => {
+    await Store.saveWings([...Store.wings(), { id: 'w-prove-bantam', name: 'Nova Bantam', model: 'nova.bantam', modelSet: true, category: 'PG', cls: '', aliases: [], active: true, ownership: 'egen' }]);
+    for (const [id, date, duration] of [['bantam-forste', '2024-04-02', 600], ['bantam-siste', '2025-08-09', 900]]) {
+      await Store.putFlight({ id, date, start: new Date(`${date}T12:00:00`).getTime(), category: 'PG', duration, starts: 1, wingId: 'w-prove-bantam', visibility: 'privat', createdAt: 1 });
+    }
+  });
+  await page.evaluate(() => { location.hash = '#/vinger/nova.bantam?vinge=w-prove-bantam'; });
+  const me = page.locator('#wpilots tr', { has: page.locator('.badge', { hasText: 'deg' }) });
+  await expect(me).toHaveCount(1);
+  await expect(me.locator('a.rowlink')).toHaveAttribute('href', '#/turer/vinge/w-prove-bantam');
+  await expect(me.locator('td[data-l="Turer"]')).toHaveText('2');
+  await expect(me.locator('td[data-l="Første"] a')).toHaveAttribute('href', '#/tur/bantam-forste');
+  await expect(me.locator('td[data-l="Siste"] a')).toHaveAttribute('href', '#/tur/bantam-siste');
+  // Tallene øverst tar med de egne turene
+  await expect(page.locator('#view .kpis .kpi', { has: page.locator('.kpi-l', { hasText: /^Turer$/ }) }).locator('.kpi-v')).toHaveText('2');
+  expect(problems).toEqual([]);
+});
