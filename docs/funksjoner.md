@@ -480,12 +480,14 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Svaret er koden sitt: tabellen med turene, lenkene (`#/tur/…`), kartet og hva som er brukt (filtre og sortering)
   kommer fra oppslagene. Teksten fra modellen vises bare når alle tallene i den står i oppslagene (`checkText`), ellers
   står det «Fant N turer. Se tabellen.». Et tall med enhet (km, m, m/s, min, timer) må stå i et felt med samme enhet,
-  så flytid ikke kan godtas som distanse. Teksten er merket som skrevet av KI.
+  så flytid ikke kan godtas som distanse. Tall med enhet i filtrene og merknadene («innen 1 km») godtas også. Teksten
+  er merket som skrevet av KI.
 - Sortering på sporets lengde bruker lengden (`trackKm`), og tabellen viser da «Spor km» ved siden av «XC km».
 - «Lengste» er XC-distanse om ikke annet er sagt, og svaret sier hva som er brukt.
 - Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
   (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
   høyst 150 km unna. Adresser, bygninger og veier er ikke med.
+  Står stedet som startsted i registeret, brukes det. Startsteder for paramotor (PPG) er bare med når det spørres om det.
 - Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
   mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
   av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
