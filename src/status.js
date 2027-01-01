@@ -83,6 +83,9 @@ export async function measure(env, { files = false, now = Date.now() } = {}) {
     // Samme vilkår som i indeksene ext_flights_saved og ext_flights_missing, så ikke hele tabellen leses
     extTracks: await xn('SELECT COUNT(*) AS n FROM ext_flights WHERE track_saved = 1'),
     extMissing: await xn('SELECT COUNT(*) AS n FROM ext_flights WHERE has_track = 1 AND track_saved = 0'),
+    // Sporanalysen med nyeste versjon (den høyeste i tabellen): én gjennomgang av nøklene og versjonen, ikke analysene
+    ...(await patient(() => x.prepare('SELECT v, COUNT(*) AS n FROM ext_track_stats GROUP BY v ORDER BY v DESC LIMIT 1').all())
+      .then((r) => (r.results[0] ? { extAnalyzed: r.results[0].n, extAnalyzedV: r.results[0].v } : {})).catch(() => ({}))),
     extPilots: await xn('SELECT COUNT(*) AS n FROM ext_pilots WHERE merged_into IS NULL'),
     flights: await n('SELECT COUNT(*) AS n FROM flights'), users: await n('SELECT COUNT(*) AS n FROM users'),
     ...(had.files != null ? { files: had.files, fileBytes: had.fileBytes } : {}),
@@ -285,7 +288,8 @@ export async function detail(env, rows, last, now = Date.now()) {
     size_days: days.slice(-31).map((x) => { const d = JSON.parse(x.data); return { day: x.day, db_bytes: int0(d.dbBytes), rows: Number.isInteger(d.flights) && Number.isInteger(d.extFlights) ? d.flights + d.extFlights : null }; }),
     jobs: Object.keys(JOBS).filter((id) => id !== 'move' || last.move?.error).map((id) => {
       const j = last[id];
-      return { id, state: jobState(id, j, now), last_at: isoMs(j?.at), ok_at: isoMs(j?.ok), ms: ms0(j?.ms), every_h: JOBS[id] <= 26 ? JOBS[id] : null, error: j?.error ? cleanError(j.error) : null };
+      return { id, state: jobState(id, j, now), last_at: isoMs(j?.at), ok_at: isoMs(j?.ok), ms: ms0(j?.ms), every_h: JOBS[id] <= 26 ? JOBS[id] : null, error: j?.error ? cleanError(j.error) : null,
+        ...(FETCH_JOBS[id] ? { fetch: true, label: FETCH_JOBS[id] } : {}) };
     }),
     events,
     ...(backfill(days).length ? { backfill: backfill(days) } : {}),
@@ -305,8 +309,19 @@ export function backfill(days) {
   const gap = prev ? (Date.parse(now.day) - Date.parse(prev.day)) / DAY : 0;
   const perDay = prev && gap > 0 ? Math.max(0, Math.round((now.extTracks - prev.extTracks) / gap)) : null;
   const bytes = Number.isInteger(now.files) && now.files > 0 && Number.isInteger(now.fileBytes) ? Math.round(now.fileBytes / now.files) : null;
-  return [{ id: 'klubbspor', label: 'Klubbspor', done: now.extTracks, total: now.extTracks + now.extMissing, per_day: perDay, rows_per_unit: 0, bytes_per_unit: bytes, store: 'r2' }];
+  const out = [{ id: 'klubbspor', label: 'Klubbspor', done: now.extTracks, total: now.extTracks + now.extMissing, per_day: perDay, rows_per_unit: 0, bytes_per_unit: bytes, store: 'r2' }];
+  // Sporanalysen (jobben trackstats): sporene med nyeste versjon av alle lagrede spor. Farten regnes bare mellom to
+  // målinger med samme versjon, fordi en ny versjon starter telleren på nytt.
+  if (Number.isInteger(now.extAnalyzed) && now.extTracks > 0) {
+    const same = prev && gap > 0 && Number.isInteger(prev.extAnalyzed) && prev.extAnalyzedV === now.extAnalyzedV;
+    out.push({ id: 'sporanalyse', label: 'Sporanalyse', done: Math.min(now.extAnalyzed, now.extTracks), total: now.extTracks,
+      per_day: same ? Math.max(0, Math.round((now.extAnalyzed - prev.extAnalyzed) / gap)) : null, rows_per_unit: null, bytes_per_unit: null, store: 'd1', job: 'trackstats' });
+  }
+  return out;
 }
+// Jobbene som henter data, med et kort navn til «Henter nå» på statussiden. Navnene sier hva som hentes, aldri fra hvem.
+export const FETCH_JOBS = { trackstats: 'Sporanalyse', weather: 'Vær til turene', forecast: 'Værvarsel til turene', sitetext: 'Tekst om flystedene',
+  startnames: 'Startsteder', competitions: 'Konkurranser', market: 'Nytt utstyr', places: 'Stedsnavn' };
 
 /** Sender sammendraget. Uten binding sendes ingenting. Egen frist, så sendingen aldri holder på resten. */
 export async function sendStatus(env, { now = Date.now(), timeoutMs = 10e3 } = {}) {

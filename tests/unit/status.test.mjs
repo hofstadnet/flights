@@ -184,3 +184,13 @@ test('backfill: lagret per døgn mellom de to siste målingene, og ingenting ute
   const b = backfill([row('2026-07-12', { extTracks: 30, extMissing: 70, files: 4, fileBytes: 1000 }), row('2026-07-10', { extTracks: 10, extMissing: 90 }), { day: '2026-07-11', data: 'ikke json' }])[0];
   assert.deepEqual(b, { id: 'klubbspor', label: 'Klubbspor', done: 30, total: 100, per_day: 10, rows_per_unit: 0, bytes_per_unit: 250, store: 'r2' });
 });
+
+test('backfill: sporanalysen med nyeste versjon, fart bare mellom målinger med samme versjon', async () => {
+  const { backfill, FETCH_JOBS } = await import('../../src/status.js');
+  const row = (day, d) => ({ day, data: JSON.stringify(d) });
+  const a = backfill([row('2026-07-10', { extTracks: 100, extMissing: 0, extAnalyzed: 20, extAnalyzedV: 3 }), row('2026-07-12', { extTracks: 100, extMissing: 0, extAnalyzed: 60, extAnalyzedV: 3 })]);
+  assert.deepEqual(a.find((x) => x.id === 'sporanalyse'), { id: 'sporanalyse', label: 'Sporanalyse', done: 60, total: 100, per_day: 20, rows_per_unit: null, bytes_per_unit: null, store: 'd1', job: 'trackstats' });
+  const b = backfill([row('2026-07-10', { extTracks: 100, extMissing: 0, extAnalyzed: 90, extAnalyzedV: 2 }), row('2026-07-11', { extTracks: 100, extMissing: 0, extAnalyzed: 5, extAnalyzedV: 3 })]);
+  assert.equal(b.find((x) => x.id === 'sporanalyse').per_day, null, 'ny versjon: ingen fart ennå');
+  assert.equal(FETCH_JOBS.trackstats, 'Sporanalyse');
+});
