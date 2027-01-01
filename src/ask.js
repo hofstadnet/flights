@@ -220,7 +220,7 @@ export const TOOLS = [
       properties: {
         scope: { type: 'string', enum: ['mine', 'alle'] }, category: { type: 'string', enum: ['PG', 'SPG', 'TANDEM', 'HG'] }, wing: { type: 'string' },
         takeoff: { type: 'array', items: { type: 'string' } }, from: { type: 'string' }, to: { type: 'string' },
-        group_by: { type: 'string', enum: ['none', 'year', 'month', 'takeoff', 'wing', 'category'] },
+        group_by: { type: 'string', enum: ['none', 'year', 'month', 'takeoff', 'wing', 'category', 'pilot'], description: 'pilot: per pilot (meg, P1, P2 …), for «hvem har flest turer». Bruk scope alle.' },
       },
     },
   },
@@ -244,6 +244,9 @@ Regler:
 - «Lengste» uten mer betyr XC-distanse (sort distance). Si i svaret hva som er brukt, og nevn flytid som alternativ når det kan være ment.
 - «Fra A til B»: startsted A (takeoff) og via [B]. Si i svaret at «til» er lest som innom eller landet innen 1 km av B.
 - «Fra A mot C via B»: takeoff A, via [B] og toward C, sort goal. «Mot» er ikke det samme som å lande der: si hvor mange som nådde fram, og hvor nær de andre kom.
+- «A–B» eller «A til B» der B er et område, en kommune eller en by: takeoff A og toward B, sort goal. Bruk aldri samme sted både i via og toward.
+- «Hvem har flest turer/timer»: flight_stats med group_by pilot og scope alle.
+- Finner find_place ikke stedet med det navnet (bare navn som ligner), si at du ikke fant det. Velg ikke et annet sted som bare ligner.
 - Fjell og steder som ikke er startsteder, finner du i names fra find_place. Bruk near med startstedet, så du velger stedet i samme område. Står stedet i register med samme navn i området, bruk det.
 - Startsteder med «PPG» i navnet er for paramotor. Ta dem bare med når spørsmålet gjelder paramotor.
 - Ruter og spørsmål om andre piloter, klubben eller «alle turer» gjelder scope alle.
@@ -368,8 +371,11 @@ async function findPlace(data, a) {
     .sort((x, y) => y.flights - x.flights).slice(0, 15);
   let reg = [];
   if (q.length >= 3) {
-    const { results } = await data.env.DB.prepare('SELECT start_id, name FROM fl_sites WHERE name LIKE ?1 AND lat IS NOT NULL LIMIT 10').bind(`%${clean(a.q, 40).replace(/[%_]/g, '')}%`).all().catch(() => ({ results: [] }));
-    reg = results.map((r) => ({ id: 'fl-' + r.start_id, name: clean(r.name), kind: 'start', flights: null }));
+    const { results } = await data.env.DB.prepare('SELECT start_id, name FROM fl_sites WHERE name LIKE ?1 AND lat IS NOT NULL LIMIT 40').bind(`%${clean(a.q, 40).replace(/[%_]/g, '')}%`).all().catch(() => ({ results: [] }));
+    // Bare treff der navnet har et ord som begynner med søket («Storlitind» gir Storlitinden, «Månen» ikke Vemånen)
+    const qw = q.split(/[^a-z0-9]+/).filter(Boolean);
+    const wordStart = (name) => { const ws = norm(name).split(/[^a-z0-9]+/); return qw.every((p) => ws.some((w) => w.startsWith(p))); };
+    reg = results.filter((r) => wordStart(r.name)).slice(0, 10).map((r) => ({ id: 'fl-' + r.start_id, name: clean(r.name), kind: 'start', flights: null }));
   }
   // Fjell og andre steder fra stedsnavnregisteret, nærmest først (fra near eller pilotens mest brukte startsted)
   let names = [];
@@ -539,7 +545,7 @@ async function findFlights(data, a) {
 async function flightStats(data, a) {
   const r = await filtered(data, a);
   if (r.error) return { error: r.error };
-  const keyOf = { none: () => 'alle', year: (x) => x.date.slice(0, 4), month: (x) => x.date.slice(0, 7), takeoff: (x) => x.takeoff || 'ukjent', wing: (x) => x.wing || 'ukjent', category: (x) => CATS[x.category] || 'ukjent' }[a.group_by] || (() => 'alle');
+  const keyOf = { none: () => 'alle', year: (x) => x.date.slice(0, 4), month: (x) => x.date.slice(0, 7), takeoff: (x) => x.takeoff || 'ukjent', wing: (x) => x.wing || 'ukjent', category: (x) => CATS[x.category] || 'ukjent', pilot: (x) => pilotAlias(data, x) }[a.group_by] || (() => 'alle');
   const g = new Map();
   for (const x of r.list) {
     const k = keyOf(x), s = g.get(k) || { group: k, flights: 0, starts: 0, sec: 0, xc: 0, best: 0, tracks: 0 };
@@ -549,7 +555,10 @@ async function flightStats(data, a) {
   const groups = [...g.values()].sort((x, y) => (a.group_by === 'year' || a.group_by === 'month' ? y.group.localeCompare(x.group) : y.flights - x.flights)).slice(0, 40)
     .map((s) => ({ group: s.group, flights: s.flights, starts: s.starts, hours: Math.round(s.sec / 360) / 10, xc_km_sum: Math.round(s.xc * 10) / 10, longest_xc_km: r1(s.best), with_track: s.tracks }));
   const id = nextId(data);
-  data.results.set(id, { kind: 'stats', groups, used: r.used, by: a.group_by });
+  // Siden viser navnene på pilotene, modellen ser bare meg, P1, P2 …
+  const names = new Map([...data.pilots].map(([name, alias]) => [alias, name]));
+  const shownGroups = a.group_by === 'pilot' ? groups.map((x) => ({ ...x, group: x.group === 'meg' ? 'Deg' : names.get(x.group) || x.group })) : groups;
+  data.results.set(id, { kind: 'stats', groups: shownGroups, used: r.used, by: a.group_by });
   return { id, kind: 'stats', filters: r.used, note: r.note || undefined, groups };
 }
 

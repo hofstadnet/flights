@@ -40,6 +40,7 @@ kontrollen i hofstadnet/operations (`contracts.json`). Endres en kontrakt hos ei
 | Varsel | Betyr | Gjør dette |
 |---|---|---|
 | Forsiden svarte ikke 200 | Workeren eller filene er ikke tilgjengelige | «Siden er nede» |
+| Forsiden svarte … etter videresendingen | `/` sendes videre til den samlede siden, og den svarer ikke 200 | Se om app.hofstad.net er oppe. Er den nede, ta bort `APP_REDIRECT` i `wrangler.jsonc` og publiser, så svarer Flylogg selv igjen. |
 | `/api/v1/me` svarte ikke 401 | API-et svarer feil uten innlogging | Gå tilbake til forrige versjon med en gang. Finn så årsaken. |
 | Uvanlig mange feil: siden | Minst 2 % av kallene du merker, feiler | Se kolonnen «Feil» på Status. `db.overloaded` i loggen betyr at databasen er opptatt, `api.failed` at koden feilet. |
 | Uvanlig mange feil: henting av klubbdata | Bokmerket får feil når det lagrer | Stopp hentingen, vent noen minutter og start den igjen. Det som er lagret, hentes ikke på nytt. |

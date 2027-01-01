@@ -487,7 +487,7 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Steder: egne steder, startstedene i registeret hos kilden, og fjell, topper og andre steder fra stedsnavnregisteret
   (`NAMES_URL`, bare navnet sendes), nærmest startstedet i spørsmålet eller pilotens mest brukte startsted først, og
   høyst 150 km unna. Adresser, bygninger og veier er ikke med.
-  Står stedet som startsted i registeret, brukes det. Startsteder for paramotor (PPG) er bare med når det spørres om det.
+  Står stedet som startsted i registeret, brukes det. Registeret gir bare treff der et ord i navnet begynner med søket. Startsteder for paramotor (PPG) er bare med når det spørres om det.
 - Ruter: `via` er steder i rekkefølge, `toward` er målet. Ruta må ha vært innom via-stedene i den rekkefølgen, og med
   mål kommet nærmere enn 70 % av avstanden fra siste via-sted til målet. Turen har «nådd fram» når ruta var innen 1 km
   av målet, og tabellen viser ellers hvor mange km som var igjen, og om turen landet der. Egne spor leses (høyst 80 per
@@ -512,6 +512,7 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`, og antall
   spørsmål per person og måned i `ask_user` (intern id og et tall). Under hvert svar står modellen, tokens og et
   anslag i øre. Selve spørsmålene lagres og logges ikke.
+- Summene kan også deles per pilot («hvem har flest turer»). Modellen ser bare meg, P1, P2 …, og siden viser navnene.
 - Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
   Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som
   rekker på 70 s, og legger resten tilbake til neste kjøring. Svarene legges til i `ask_trial_result` (høyst 400).
@@ -947,13 +948,14 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   mobil, eller 1280 × 720), om de andre i lufta skal være med (`setSolo` i `view3d.js`) og om navnene skal vises. Bildet
   tegnes i filmens størrelse uansett skjerm (`startCapture`), med dato og sted øverst, pilot, klokke, høyde og stig
   nederst til venstre, og krediteringen for kartlaget, terrenget og stedsnavnene fra oppsettet for kildene nederst til
-  høyre. Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
+  høyre (uten navnet på siden). Filmen lages i nettleseren med `MediaRecorder` mens turen spilles av, så den tar like lang tid som den er lang,
   og ingenting sendes til serveren. MP4 (H.264) der nettleseren kan, ellers WebM. På telefon og nettbrett kan filmen
   deles rett til en app. Skjules fanen, står opptaket stille til den vises igjen.
   Vinduet med valgene lukkes når siden byttes (også med Tilbake), så det ikke blir stående over neste side.
 - **Del som bilde.** «Del bilde» ved 3D og Kart på egne turer lager et bilde av det som vises: 3D slik det står nå, med
   høydeprofilen under, eller kartet med sporet, termikken og merkene (uten knapper, lagvalg og navnelapper), med
-  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget. Kartflisene fra kilden kan ikke leses av
+  dato, sted, flytid, distanse og krediteringen for kartlaget og terrenget lite oppå bildet (ingen adresse og ingen felt over
+  eller under). Grafene og kortene får bare tiden bildet ble laget i en smal linje under, siden kortet har sin egen tittel. Kartflisene fra kilden kan ikke leses av
   lerretet, så når kartet deles, hentes flisene i utsnittet på nytt fra egen opprinnelse (`GET /api/basemap/<lag>/<z>/<x>/<y>`,
   `src/basemap.js`, bare lagene `tiles.topo`, `tiles.base` og `tiles.sat` i oppsettet og bare for innloggede). Navnelappene på de andre i lufta er tatt bort
   fra bildet. «Del» ved Grafer gjør det samme med grafene, og kortene med grafer på oversikten, Utvikling og Glidetall har
