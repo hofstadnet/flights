@@ -1563,6 +1563,15 @@ body.hn-shell .taskwide > .card { top: calc(var(--hn-top-h, 56px) + 16px); }
 .st-lb[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: zoom-out; }
 .st-lb img { max-width: min(96vw, 1600px); max-height: calc(100dvh - 80px); object-fit: contain; border-radius: 6px; }
 .st-lb p { color: #fff; margin: 0; font-size: 14px; text-align: center; padding: 0 12px; }
+.st-lb-nav { position: fixed; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
+.st-lb-nav:hover, .st-lb-nav:focus-visible { background: rgba(255, 255, 255, 0.3); }
+.st-lb-prev { left: max(8px, env(safe-area-inset-left)); }
+.st-lb-next { right: max(8px, env(safe-area-inset-right)); }
+.st-lb .st-lb-n { color: rgba(255, 255, 255, 0.75); font-size: 13px; }
+.st-lb img { touch-action: pan-y pinch-zoom; }
+@media (max-width: 600px) { .st-lb-nav { width: 40px; height: 52px; font-size: 28px; background: rgba(0, 0, 0, 0.35); } }
+.st-now-flag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--warn-bg); color: var(--warn-t); }
+.st-now-view { display: block; color: var(--soft); font-size: 11px; white-space: normal; }
 .st-lb-x { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 20px; cursor: pointer; }
 /* Steder (js/places.js): kommunen dempet ved navnet, og feltene i eierens liste over forslag */
 .place-area { font-weight: 400; font-size: .6em; }
