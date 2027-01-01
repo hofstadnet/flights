@@ -81,6 +81,8 @@ De fleste driftsproblemene har kommet fra spørringer som leste mye mer enn vent
   nummer, og `npm run check` stopper det.
 - Oppdater `docs/funksjoner.md`, `README.md` og personvernsiden i hofstadnet-web i samme omgang når det trengs.
 - Slå på auto-merge. Køen tester grenen sammen med det som ligger foran, så grenen trenger ikke være oppdatert.
+- Pull requesten kjører bare et utvalg nettlesertester (`rask`). Kjør testfilene for det du har endret lokalt først, og
+  legg nye tester i en fil som heter som koden (`src/x.js` → `tests/e2e/x.spec.mjs`), så tas de med i utvalget.
 - Følsomme stier (`AGENTS.md`, flerperspektiv-vurdering steg 3) får `/code-review` før sammenslåing.
 - En rød sjekk rettes. Ingen tester hoppes over for å bli grønn.
 
@@ -88,7 +90,9 @@ De fleste driftsproblemene har kommet fra spørringer som leste mye mer enn vent
 
 Grønne sjekker er ikke nok. Kontroller i drift:
 
-1. Publiseringen i `ci.yml` gikk grønt etter sammenslåingen.
+1. Publiseringen i `ci.yml` gikk grønt etter sammenslåingen, og jobbene `etter (3d)` og `etter (resten)` (hele settet
+   nettlesertester, et kvarter etter). Feiler de, er Workeren satt tilbake og issuen «Nettlesertestene feilet etter
+   publisering» åpen: rett feilen framover med en ny pull request ([docs/drift.md](../../../docs/drift.md#rask-publisering)).
 2. Helsesjekken `/api/v1/health` og Status viser ingen feil på jobbene.
 3. Siden er lastet helt på nytt før du vurderer den. Navigering med `#` beholder de gamle modulene og stilarket.
 4. Siden virker både på egen adresse og under den samlede siden (`/flylogg/`), på mobil og på PC.

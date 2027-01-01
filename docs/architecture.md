@@ -67,16 +67,23 @@ Workeren lager `connect-src` og `img-src` for siden fra det ([kilder.md](kilder.
 
 ```mermaid
 flowchart LR
-  pr["Pull request"] --> checks["Bygg, enhetstester, nettlesertester,<br/>CodeQL og kontroll av avhengigheter"]
+  pr["Pull request"] --> checks["Bygg, enhetstester, utvalg av nettlesertester,<br/>CodeQL og kontroll av avhengigheter"]
   checks -->|"grønne sjekker"| main["main"]
   main -->|"ci.yml"| deploy["Publisering av Workeren"]
   deploy --> smoke["Røyktest"]
   smoke -->|"feil"| rollback["Tilbake til forrige versjon"]
+  deploy --> after["Hele settet nettlesertester"]
+  after -->|"feil"| rollback
   main -->|"endringer i infra/"| plan["OpenTofu plan"]
   plan -->|"godkjenning"| apply["OpenTofu apply"]
 ```
 
-Nettlesertestene kjører i to jobber samtidig, med hver sin lokale Worker og database: `3d` er `tests/e2e/app.spec.mjs`
+Til vanlig publiseres en endring etter bygget, enhetstestene, sikkerhetssjekkene og et lite utvalg nettlesertester, og
+hele settet kjøres rett etter publiseringen. Feiler det, settes Workeren tilbake. Endringer i database, innlogging,
+tilganger, sletting og byggeoppsettet får hele settet før publisering, og repovariabelen `E2E_BEFORE_DEPLOY` gjør det
+samme for alle ([beslutning 0047](decisions/0047-rask-publisering.md), [docs/drift.md](drift.md#rask-publisering)).
+
+Hele settet kjører i to jobber samtidig, med hver sin lokale Worker og database: `3d` er `tests/e2e/app.spec.mjs`
 med de tunge 3D-testene, og `resten` er alle de andre filene (`projects` i `playwright.config.mjs`). Hver del tar
 omtrent ti minutter, mot rundt tjue for alt i én jobb. Den påkrevde sjekken `e2e` venter på begge. Blir én del mye
 lengre enn den andre, flyttes filer mellom dem der.

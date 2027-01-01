@@ -42,7 +42,10 @@ gjennom eieren eller Konto som en vanlig innlogging (`accessUser` i `src/access.
 ## Publisering
 
 - **Workeren:** jobben `deploy` i [ci.yml](.github/workflows/ci.yml) publiserer etter merge til `main`, i miljøet
-  `production`, bare når bygget og nettlesertestene har bestått ([beslutning 0015](docs/decisions/0015-publisering-etter-testene.md)).
+  `production`, når bygget, enhetstestene og et utvalg nettlesertester har bestått. Hele settet kjøres rett etter, og
+  Workeren settes tilbake hvis det feiler. Endringer i database, innlogging, tilganger og sletting får hele settet før
+  publisering ([beslutning 0015](docs/decisions/0015-publisering-etter-testene.md),
+  [0047](docs/decisions/0047-rask-publisering.md), [docs/drift.md](docs/drift.md#rask-publisering)).
 - **Cloudflare-ressursene:** [infra.yml](.github/workflows/infra.yml) med plan, godkjenning og apply. Se
   [infra/README.md](infra/README.md), også for nøklene som lages én gang.
 

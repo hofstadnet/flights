@@ -1,22 +1,38 @@
 name: Build
 
 # Sjekker hver pull request, køen før sammenslåing (merge queue) og main, og publiserer fra main når alt er grønt.
-#  - changes: hvilke filer som er endret. Avgjør om nettlesertestene trengs, og om noe skal publiseres. På main
-#    sammenlignes med det som sist ble publisert (miljøet «production»), ikke med forrige commit, så en kjøring som
-#    hoppes over eller feiler, tas med i neste publisering.
+#
+# To måter å teste på (beslutning 0047, docs/drift.md#rask-publisering):
+#  - Rask (standard): før publisering bygg, enhetstester, CSP, sikkerhetssjekkene og et lite utvalg nettlesertester på
+#    pull requesten (jobben rask). Hele settet kjøres på main rett etter publiseringen (etter). Feiler det, settes Workeren
+#    tilbake (tilbake), og en issue åpnes og pull requesten får beskjed (melding). Mens den issuen er åpen, testes alt fullt.
+#  - Full: hele settet på pull requesten og i køen før publisering, som før. Gjelder alltid endringer i database,
+#    innlogging, tilganger, sletting, sikkerhetsoppsett og byggeoppsett, fordi tilbakerulling ikke retter data. Gjelder
+#    alt når repovariabelen E2E_BEFORE_DEPLOY er «true» (slås på når andre enn eieren bruker Flylogg).
+#
+#  - changes: hvilke filer som er endret. Avgjør om nettlesertestene trengs, rask eller full, og om noe skal publiseres.
+#    På main sammenlignes med det som sist ble publisert (miljøet «production»), ikke med forrige commit, så en kjøring
+#    som hoppes over eller feiler, tas med i neste publisering.
 #  - build: signaturene på npm-pakkene, enhetstester, bygget, CSP-sjekken og Workeren pakket uten å publisere. På main
 #    lastes dist/ og den pakkede Workeren opp, så publiseringen bruker nøyaktig det som ble bygget og testet.
-#  - nettleser: nettlesertestene (Playwright mot en lokal Worker med oppdiktede data), i to deler samtidig («3d» og
-#    «resten»). På pull requests og i køen når siden, Workeren, testene eller byggeoppsettet er endret. På main bare
-#    når køen ikke allerede har testet nøyaktig de samme filene (samme tre).
+#  - nettleser: hele settet nettlesertester (Playwright mot en lokal Worker med oppdiktede data), i to deler samtidig
+#    («3d» og «resten»), før publisering. Bare ved full test: på pull requests og i køen når siden, Workeren, testene
+#    eller byggeoppsettet er endret, og på main når køen ikke allerede har testet nøyaktig de samme filene (samme tre).
+#  - rask: ved rask test på pull requesten: testfilene som er endret, filene som heter som en endret fil, og to faste
+#    (public, feil). Tar et par minutter.
 #  - lasttest: omregningene i klubbdatabasen mot like mye oppdiktet data som i drift (tests/load/). På pull requests og
 #    i køen når koden for klubbdataene er endret.
-#  - e2e: den påkrevde sjekken. Grønn når begge delene av nettleser og lasttesten besto, eller når de med rette ble
-#    hoppet over.
+#  - e2e: den påkrevde sjekken. Grønn når testene som gjelder (nettleser eller rask, og lasttesten) besto, eller når de
+#    med rette ble hoppet over.
 #  - deploy: publiserer til flights.hofstad.net i miljøet «production», bare fra main og bare når build og e2e har bestått.
 #    Jobben kjører ikke bygget eller testene selv, så ingen kode fra pakkene kjører der hemmelighetene finnes, utenom wrangler.
 #    Røyktesten etter publiseringen sjekker siden og API-et, og går tilbake til forrige versjon hvis noe svarer feil.
-#    Står repovariabelen DEPLOY_PAUSED til «true», publiseres ingenting (se rollback.yml og docs/drift.md).
+#    Står repovariabelen DEPLOY_PAUSED til «true», publiseres ingenting (se rollback.yml og docs/drift.md). Er main
+#    kommet lenger, publiserer den nyeste kjøringen i stedet, så en eldre versjon aldri legges over en nyere.
+#  - etter: ved rask test hele settet nettlesertester på main, samtidig med og etter publiseringen.
+#  - tilbake: feilet etter, settes Workeren tilbake til versjonen fra før, hvis den nye fortsatt er den som kjører.
+#  - melding: åpner issuen «Nettlesertestene feilet etter publisering» og skriver til pull requesten, eller lukker issuen
+#    når hele settet har bestått på main. Ingen hemmeligheter.
 #  - crosscheck: etter publiseringen sjekker skriptet i hofstadnet/operations at sidene virker sammen (forsidene,
 #    /api/ lukket, statussiden har ferske rapporter, lenkene). Ingen hemmeligheter. Feil her setter ikke noe tilbake.
 #  - token: åpner en issue når publiseringstokenet utløper om under 30 dager (eller ikke har utløp), og lukker den når
@@ -34,8 +50,10 @@ on:
 permissions:
   contents: read
 
+# main: hver kjøring for seg, så neste publisering ikke venter på testene etter den forrige. Publiseringen har sin egen
+# kø (deploy), og tilbakerullingen sin (tilbake).
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -46,8 +64,11 @@ jobs:
       contents: read
       actions: read # finne køens kjøring av samme tre
       deployments: read # finne det som sist ble publisert
+      issues: read # er issuen om tester som feilet etter publisering åpen?
     outputs:
       e2e: ${{ steps.diff.outputs.e2e }}
+      full: ${{ steps.mode.outputs.full }}
+      specs: ${{ steps.diff.outputs.specs }}
       deploy: ${{ steps.diff.outputs.deploy }}
       tested: ${{ steps.tested.outputs.tested }}
       load: ${{ steps.diff.outputs.load }}
@@ -96,13 +117,56 @@ jobs:
             if grep -qvE '^(docs/|infra/)|\.md$' <<< "$files"; then deploy=true; else deploy=false; fi
             # Utregningene i klubbdatabasen og det de bygger på
             if grep -qE '^(src/(ext|extsync|extstats|quality|trackstats|brake|migrate)\.js$|tests/load/|package(-lock)?\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)' <<< "$files"; then load=true; else load=false; fi
+            # Full test før publisering: det tilbakerulling ikke retter (data, skjema, sletting), innlogging og tilganger,
+            # sikkerhetsoppsettet i nettleseren, og bygge- og testoppsettet selv
+            if grep -qE '^(src/(migrate|db|extdb|backup|access|appguard|konto|members|flightdelete|applink|trackkey|audit|eksport)\.js|public/(_headers|_redirects|sw\.js|js/(store|sso|security)\.js|js/app/(import|settings)\.js)|wrangler\.jsonc|package(-lock)?\.json|\.nvmrc|playwright\.config\.mjs|tests/e2e/(reset|fixtures)\.mjs|tests/support/.*|\.github/workflows/ci\.yml|\.github/actions/.*)$' <<< "$files"; then risk=true
+            # ... og SQL som endrer skjemaet eller sletter, uansett fil
+            elif git diff -U0 "$BASE" "$HEAD" -- src public | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' | grep -qiE 'DELETE FROM|DROP (TABLE|INDEX)|ALTER TABLE|CREATE (UNIQUE )?(TABLE|INDEX)|addColumn'; then risk=true
+            else risk=false; fi
+            # Utvalget til rask: endrede testfiler, testfiler som heter som en endret fil, og de to faste. Ikke app.spec.mjs:
+            # den tar 7–10 minutter alene og kjøres i etter.
+            specs="tests/e2e/public.spec.mjs tests/e2e/feil.spec.mjs"
+            while IFS= read -r f; do
+              case "$f" in
+                tests/e2e/*.spec.mjs) t="$f" ;;
+                src/*.js|public/js/*.js|public/js/app/*.js) t="tests/e2e/$(basename "$f" .js).spec.mjs" ;;
+                *) continue ;;
+              esac
+              if [[ "$t" =~ ^tests/e2e/[a-z0-9-]+\.spec\.mjs$ ]] && [ -f "$t" ] && [ "$t" != "tests/e2e/app.spec.mjs" ] && ! grep -qw -- "$t" <<< "$specs"; then specs="$specs $t"; fi
+            done <<< "$files"
           else
-            e2e=true; deploy=true; load=true
+            e2e=true; deploy=true; load=true; risk=true; specs=""
           fi
+          echo "risk=$risk" >> "$GITHUB_OUTPUT"
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
           echo "load=$load" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
-          echo "Nettlesertester: $e2e. Lasttest: $load. Publisering: $deploy."
+          echo "Nettlesertester: $e2e. Krever full test: $risk. Lasttest: $load. Publisering: $deploy."
+
+      # Rask eller full test (se øverst). Full når variabelen sier det, ved endringer som krever det, ved Run workflow, og
+      # mens issuen om tester som feilet etter publisering er åpen.
+      - id: mode
+        name: Rask eller full
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RISK: ${{ steps.diff.outputs.risk }}
+          FULL_VAR: ${{ vars.E2E_BEFORE_DEPLOY }}
+        run: |
+          set -uo pipefail
+          full=false; why=""
+          if [ "$FULL_VAR" = "true" ]; then full=true; why="E2E_BEFORE_DEPLOY er på"
+          elif [ "$RISK" != "false" ]; then full=true; why="endringen gjelder data, innlogging, tilganger, sletting eller oppsettet"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then full=true; why="Run workflow"
+          else
+            # Får vi ikke sjekket, testes alt
+            open=$(gh api "repos/$GH_REPO/issues?state=open&per_page=100" --jq '[.[] | select(.pull_request == null and .title == "Nettlesertestene feilet etter publisering")] | length') || open=1
+            if [ "$open" != "0" ]; then full=true; why="nettlesertestene feilet etter en publisering, og issuen er åpen"; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          if [ "$full" = "true" ]; then echo "Full test før publisering: $why."; else echo "Rask test før publisering, hele settet etter."; fi
 
       # Har køen alt kjørt nettlesertestene på nøyaktig de samme filene? Da kjøres de ikke på nytt på main.
       # Får matrisen i nettleser flere deler, må tallet 2 under endres samtidig.
@@ -167,18 +231,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Nettlesertestene i to deler samtidig, med hver sin Worker og database (projects i playwright.config.mjs): «3d» er
-  # filen med de tunge 3D-testene, «resten» er alle de andre. Hver del tar omtrent halvparten av tiden for hele.
+  # Hele settet nettlesertester før publisering, i to deler samtidig, med hver sin Worker og database (projects i
+  # playwright.config.mjs): «3d» er filen med de tunge 3D-testene, «resten» er alle de andre.
   nettleser:
     needs: changes
-    # Kjører også om changes feilet, så en feil der ikke gjør den påkrevde sjekken grønn.
-    # Pull request og kø: når relevante filer er endret. main: med mindre køen har testet samme tre.
+    # Bare ved full test. Kjører også om changes feilet (full er da tom), så en feil der ikke gjør den påkrevde sjekken
+    # grønn. Pull request og kø: når relevante filer er endret. main: med mindre køen har testet samme tre.
     # Run workflow: alltid.
     if: >-
       ${{ !cancelled() && (
         github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && needs.changes.outputs.tested != 'true') ||
-        ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.e2e != 'false')
+        (needs.changes.outputs.full != 'false' && (
+          (github.event_name == 'push' && needs.changes.outputs.tested != 'true') ||
+          ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.e2e != 'false')
+        ))
       ) }}
     strategy:
       # Den andre delen kjører ferdig selv om den ene feiler, så alle feilene vises i samme runde
@@ -192,36 +258,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/nettleser # zizmor: ignore[self-repository] lokal action i samme repo, låst til samme commit
         with:
-          node-version-file: .nvmrc
+          tests: --project=${{ matrix.del }}
+          report: playwright-report-${{ matrix.del }}
 
-      - run: npm ci --ignore-scripts
-
-      - name: Bygg
-        run: npm run build
-
-      # Chromium i versjonen som hører til @playwright/test i låsefilen
-      - name: Nettleser
-        run: npx playwright install --with-deps chromium
-
-      - name: Nettlesertester
-        run: npm run test:e2e -- --project="$DEL"
-        env:
-          CI: 'true'
-          DEL: ${{ matrix.del }}
-
-      # Rapport og spor ved feil og ved tester som bare besto på nytt forsøk. Inneholder bare de oppdiktede testdataene.
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  # Rask test på pull requesten: et lite utvalg nettlesertester (changes lager lista). Hele settet kjøres etter
+  # publiseringen (etter).
+  rask:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.result == 'success' &&
+        needs.changes.outputs.full == 'false' && needs.changes.outputs.e2e != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: playwright-report-${{ matrix.del }}
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+          persist-credentials: false
+      - uses: ./.github/actions/nettleser # zizmor: ignore[self-repository] lokal action i samme repo, låst til samme commit
+        with:
+          tests: ${{ needs.changes.outputs.specs }}
+          report: playwright-report-rask
 
   # Omregningene i klubbdatabasen (summer, kvalitet, vinger) mot like mye oppdiktet data som i drift: hver bolk må holde
   # seg under grensen i tests/load/. 29.12.2026 stoppet en for tung utregning klubbdatabasen i timevis.
@@ -249,14 +307,17 @@ jobs:
   # endringer på en pull request eller i køen, eller køen har testet samme tre før main). Navnet brukes også av
   # «Testet i køen» over og av regelsettet, så det endres ikke.
   e2e:
-    needs: [changes, nettleser, lasttest]
+    needs: [changes, nettleser, rask, lasttest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Begge delene
+      - name: Testene som gjelder
         env:
+          CHANGES: ${{ needs.changes.result }}
+          FULL: ${{ needs.changes.outputs.full }}
+          RASK: ${{ needs.rask.result }}
           RESULT: ${{ needs.nettleser.result }}
           EVENT: ${{ github.event_name }}
           E2E: ${{ needs.changes.outputs.e2e }}
@@ -264,10 +325,22 @@ jobs:
           LOAD: ${{ needs.lasttest.result }}
           LOAD_NEEDED: ${{ needs.changes.outputs.load }}
         run: |
+          if [ "$CHANGES" != "success" ]; then echo "::error::Fant ikke ut hva som er endret ($CHANGES)."; exit 1; fi
           echo "Lasttesten: $LOAD"
           if [ "$LOAD" != "success" ] && ! { [ "$LOAD" = "skipped" ] && { [ "$LOAD_NEEDED" = "false" ] || [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_dispatch" ]; }; }; then
             echo "::error::Lasttesten besto ikke ($LOAD)."
             exit 1
+          fi
+          # Rask test: utvalget på pull requesten, og hele settet etter publiseringen (jobben etter)
+          if [ "$FULL" = "false" ] && [ "$EVENT" != "workflow_dispatch" ]; then
+            echo "Rask test. Utvalget: $RASK"
+            case "$EVENT" in
+              pull_request)
+                [ "$RASK" = "success" ] && exit 0
+                [ "$RASK" = "skipped" ] && [ "$E2E" = "false" ] && { echo "Ingen endringer som trenger nettlesertestene."; exit 0; }
+                echo "::error::Utvalget av nettlesertester besto ikke ($RASK)."; exit 1 ;;
+              *) echo "Hele settet kjøres etter publiseringen."; exit 0 ;;
+            esac
           fi
           echo "Nettlesertestene: $RESULT"
           if [ "$RESULT" = "success" ]; then exit 0; fi
@@ -296,6 +369,9 @@ jobs:
       cancel-in-progress: false
     outputs:
       days: ${{ steps.expiry.outputs.days }}
+      deployed: ${{ steps.ready.outputs.ready == 'true' }}
+      before: ${{ steps.before.outputs.version }}
+      after: ${{ steps.after.outputs.version }}
     steps:
       # Bare for wrangler.jsonc og wrangler i låsefilen. Koden som publiseres, kommer fra build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -313,9 +389,19 @@ jobs:
           name: site
 
       - id: ready
-        name: Er infra på plass?
+        name: Er infra på plass, og er dette det nyeste på main?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          if grep -q '"database_id": "00000000-0000-0000-0000-000000000000"' wrangler.jsonc || grep -q '"ACCESS_AUD": ""' wrangler.jsonc; then
+          # Kjøringene på main går side om side. Er main kommet lenger, publiserer den nyeste kjøringen (den sammenligner
+          # med det som sist ble publisert, så denne endringen er med), og en eldre versjon legges aldri over en nyere.
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha) || head=""
+          if [ -n "$head" ] && [ "$head" != "$SHA" ] && [ "$(gh api "repos/$GH_REPO/compare/$SHA...$head" --jq .status || true)" = "ahead" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main er kommet lenger (${head:0:7}). Den nyeste kjøringen publiserer."
+          elif grep -q '"database_id": "00000000-0000-0000-0000-000000000000"' wrangler.jsonc || grep -q '"ACCESS_AUD": ""' wrangler.jsonc; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::notice::database_id eller ACCESS_AUD mangler i wrangler.jsonc. Kjør infra først (se infra/README.md)."
           else
@@ -364,6 +450,19 @@ jobs:
           set -o pipefail
           node -e 'const e=process.env; process.stdout.write(JSON.stringify({OWNER_EMAIL:e.OWNER_EMAIL,OWNER_ID:e.OWNER_ID,OWNER_NAME:e.OWNER_NAME,TOKEN_KEY:e.TOKEN_KEY,...(e.ASK_KEY?{ASK_KEY:e.ASK_KEY}:{})}))' \
             | npx wrangler deploy worker-bundle/worker.js --no-bundle --secrets-file /dev/stdin --tag "$(node scripts/rollback-check.mjs --tag)"
+
+      # Versjonen som nå kjører, så tilbake bare setter tilbake denne og aldri en nyere
+      - id: after
+        name: Versjonen etter
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+        run: |
+          set -o pipefail
+          v=$(npx wrangler deployments status --json | sed -n '/^{/,$p' | jq -r '[.versions[] | select(.percentage == 100) | .version_id][0] // empty') || v=""
+          if ! [[ "$v" =~ ^[0-9a-f-]{36}$ ]]; then v=""; echo "::warning::Fant ikke den nye versjonen, så den kan ikke settes tilbake automatisk."; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # Når utløper publiseringstokenet? Bare antall dager går videre til jobben token. Tokenet sendes til curl på stdin,
       # aldri som argument. Kontotokener sjekkes hos kontoen, brukertokener hos brukeren.
@@ -465,4 +564,129 @@ jobs:
           Issuen lukkes av seg selv ved neste publisering etter at det nye tokenet er lagt inn."
           elif [ -n "$open" ]; then
             gh issue close "$open" --comment "Det nye tokenet er på plass ($DAYS dager igjen)."
+          fi
+
+  # Rask test: hele settet nettlesertester på main etter publiseringen, i de samme to delene som nettleser. Testene går
+  # mot en lokal Worker med oppdiktede data, ikke mot drift, og har ingen hemmeligheter.
+  etter:
+    needs: [changes, deploy]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.deploy.result == 'success' &&
+        needs.deploy.outputs.deployed == 'true' && needs.changes.outputs.full == 'false' && needs.changes.outputs.tested != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        del: ['3d', resten]
+    name: etter (${{ matrix.del }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nettleser # zizmor: ignore[self-repository] lokal action i samme repo, låst til samme commit
+        with:
+          tests: --project=${{ matrix.del }}
+          report: playwright-report-etter-${{ matrix.del }}
+
+  # Feilet hele settet etter publiseringen, settes Workeren tilbake til versjonen fra før, men bare hvis versjonen denne
+  # kjøringen publiserte, fortsatt er den som kjører (ellers har en nyere kjøring tatt over, og dens tester avgjør).
+  # Samme sjekk mot skjemaet som røyktesten i deploy. Databasen endres ikke.
+  tilbake:
+    needs: [deploy, etter]
+    if: ${{ !cancelled() && needs.etter.result == 'failure' && needs.deploy.outputs.before != '' && needs.deploy.outputs.after != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency:
+      group: tilbake
+      cancel-in-progress: false
+    outputs:
+      done: ${{ steps.back.outputs.done }}
+    steps:
+      # Bare for wrangler i låsefilen
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci --ignore-scripts
+
+      - id: back
+        name: Tilbake til versjonen fra før
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b055719a9337c9d844c7b41ee78fcad9
+          BEFORE: ${{ needs.deploy.outputs.before }}
+          AFTER: ${{ needs.deploy.outputs.after }}
+          SHA: ${{ github.sha }}
+          APP_SMOKE: https://app.hofstad.net
+        run: |
+          set -o pipefail
+          now=$(npx wrangler deployments status --json | sed -n '/^{/,$p' | jq -r '[.versions[] | select(.percentage == 100) | .version_id][0] // empty') || now=""
+          if [ "$now" != "$AFTER" ]; then
+            echo "done=newer" >> "$GITHUB_OUTPUT"
+            echo "::warning::En annen versjon kjører nå (${now:-ukjent}), så den settes ikke tilbake herfra."
+            exit 0
+          fi
+          if ! why=$(npx wrangler versions view "$BEFORE" --json | node scripts/rollback-check.mjs); then
+            echo "done=no" >> "$GITHUB_OUTPUT"
+            echo "::error::Versjonen fra før ($BEFORE) kan ikke tas i bruk: $why. Rett feilen framover (docs/drift.md)."
+            exit 1
+          fi
+          npx wrangler rollback "$BEFORE" --message "Nettlesertestene feilet etter publisering av ${SHA:0:7}" --yes
+          echo "done=yes" >> "$GITHUB_OUTPUT"
+          echo "::error::Nettlesertestene feilet etter publiseringen. Workeren er satt tilbake til $BEFORE."
+          bash scripts/smoke.sh https://flights.hofstad.net
+
+  # Beskjed om testene etter publiseringen: en issue (som gjør at alt testes fullt til den lukkes) og en kommentar på
+  # pull requesten som ble slått sammen. Lukker issuen når hele settet har bestått på main. Ingen hemmeligheter.
+  melding:
+    needs: [changes, nettleser, deploy, etter, tilbake]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # åpne og lukke issuen
+      pull-requests: write # kommentar på pull requesten
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ETTER: ${{ needs.etter.result }}
+      NETTLESER: ${{ needs.nettleser.result }}
+      TESTED: ${{ needs.changes.outputs.tested }}
+      BACK: ${{ needs.tilbake.outputs.done }}
+      TITLE: Nettlesertestene feilet etter publisering
+    steps:
+      - name: Åpne eller lukk issuen
+        run: |
+          set -euo pipefail
+          open=$(gh api "repos/$GH_REPO/issues?state=open&per_page=100" --jq "[.[] | select(.pull_request == null and .title == \"$TITLE\")][0].number // empty")
+          if [ "$ETTER" = "failure" ]; then
+            case "$BACK" in
+              yes) back="Workeren er satt tilbake til versjonen fra før." ;;
+              newer) back="En nyere versjon var alt publisert, så Workeren er ikke satt tilbake herfra." ;;
+              *) back="Workeren er IKKE satt tilbake. Se kjøringen og docs/drift.md." ;;
+            esac
+            text="Hele settet nettlesertester feilet etter publiseringen av ${SHA:0:7}. $back
+
+          Kjøringen: $RUN
+
+          Til issuen er lukket, testes alle endringer fullt før publisering. Den lukkes av seg selv når hele settet har bestått på main."
+            if [ -n "$open" ]; then gh api "repos/$GH_REPO/issues/$open/comments" -f body="$text" > /dev/null
+            else gh api "repos/$GH_REPO/issues" -f title="$TITLE" -f body="$text" > /dev/null; fi
+            for pr in $(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[].number' || true); do
+              gh api "repos/$GH_REPO/issues/$pr/comments" -f body="$text" > /dev/null || true
+            done
+            exit 0
+          fi
+          # Hele settet har bestått på dette treet: etter, nettleser på main, eller i køen
+          if [ -n "$open" ] && { [ "$ETTER" = "success" ] || [ "$NETTLESER" = "success" ] || [ "$TESTED" = "true" ]; }; then
+            gh api "repos/$GH_REPO/issues/$open/comments" -f body="Hele settet nettlesertester har bestått på main (${SHA:0:7}): $RUN" > /dev/null
+            gh api -X PATCH "repos/$GH_REPO/issues/$open" -f state=closed > /dev/null
           fi

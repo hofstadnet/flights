@@ -348,7 +348,10 @@ test('Ctrl holdt inne over kartet zoomer kartet, ikke siden, også når hjulet k
   // Noen mus sender hjulet uten Ctrl selv om tasten holdes, eller gjør Ctrl+hjul om til Ctrl+minus
   await page.evaluate(() => document.getElementById('map').scrollIntoView({ block: 'center' }));
   const b = await page.locator('#map').boundingBox();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  // Venstre del av kartet: lista over pilotene i lufta kan ligge over midten, avhengig av hvor langt avspillingen har
+  // kommet, og da traff hjulet lista i stedet for kartet
+  const at = { x: b.x + b.width * 0.2, y: b.y + b.height / 2 };
+  await page.mouse.move(at.x, at.y);
   const zoom = () => page.evaluate(() => document.querySelector('#map .leaflet-proxy')?.style.transform);
   const z0 = await zoom();
   await page.keyboard.down('Control');
@@ -359,7 +362,7 @@ test('Ctrl holdt inne over kartet zoomer kartet, ikke siden, også når hjulet k
     const k = new KeyboardEvent('keydown', { key: '-', ctrlKey: true, bubbles: true, cancelable: true });
     document.body.dispatchEvent(k);
     return { wheel: w.defaultPrevented, key: k.defaultPrevented, hint: !!document.querySelector('#map .wheel-hint.on, .viz-body > .wheel-hint.on') };
-  }, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  }, at);
   await page.keyboard.up('Control');
   expect(r.wheel, 'siden zoomer ikke').toBe(true);
   expect(r.key, 'Ctrl+minus zoomer ikke siden').toBe(true);

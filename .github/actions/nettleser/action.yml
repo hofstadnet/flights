@@ -1,0 +1,63 @@
+name: Nettlesertester
+description: >-
+  Bygger siden og kjører nettlesertestene (Playwright mot en lokal Worker med oppdiktede data). Brukes av jobbene
+  nettleser, rask og etter i ci.yml. Repoet må være sjekket ut først.
+
+inputs:
+  tests:
+    description: >-
+      Hva som kjøres: «--project=3d», «--project=resten», eller testfiler (tests/e2e/<navn>.spec.mjs), skilt med mellomrom.
+      Alt annet avvises.
+    required: true
+  report:
+    description: Navnet på rapporten som lastes opp
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+
+    - name: Pakkene
+      shell: bash
+      run: npm ci --ignore-scripts
+
+    - name: Bygg
+      shell: bash
+      run: npm run build
+
+    # Bare den hodeløse nettleseren, som testene bruker, i versjonen som hører til @playwright/test i låsefilen
+    - name: Nettleser
+      shell: bash
+      run: npx playwright install --with-deps --only-shell chromium
+
+    # Argumentene kommer fra filnavn i endringen, så de sjekkes mot et fast mønster og gis aldri til skallet som tekst
+    - name: Nettlesertester
+      shell: bash
+      env:
+        CI: 'true'
+        ARGS: ${{ inputs.tests }}
+      run: |
+        set -euo pipefail
+        set -f
+        args=()
+        for a in $ARGS; do
+          if [[ "$a" =~ ^--project=(3d|resten)$ || "$a" =~ ^tests/e2e/[a-z0-9-]+\.spec\.mjs$ ]]; then args+=("$a")
+          else echo "::error::Ukjent argument til nettlesertestene"; exit 1; fi
+        done
+        [ "${#args[@]}" -gt 0 ] || { echo "::error::Ingen tester å kjøre"; exit 1; }
+        printf 'Kjører: %s\n' "${args[@]}"
+        npm run test:e2e -- "${args[@]}"
+
+    # Rapport og spor ved feil og ved tester som bare besto på nytt forsøk. Inneholder bare de oppdiktede testdataene.
+    - if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.report }}
+        path: |
+          playwright-report/
+          test-results/
+        if-no-files-found: ignore
+        retention-days: 7
