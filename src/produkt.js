@@ -12,6 +12,7 @@ import { extDb } from './extdb.js';
 import { extOf, viewSeen } from './extview.js';
 import { displayNames } from './startnames.js';
 import { reminders } from '../public/js/app/gearplan.js';
+import { askAllowed, askConf } from './ask.js';
 
 const HEADERS = { 'Cache-Control': 'private, max-age=60' };
 const SEARCH_PAGE = 500;
@@ -27,6 +28,7 @@ const MENU = [
   { id: 'utstyr', label: 'Utstyr', href: '#/utstyr', icon: 'utstyr', group: 'Meg' },
   { id: 'oppgaver', label: 'Oppgaver', href: '#/oppgaver', icon: 'oppgaver', group: 'Meg' },
   { id: 'sok', label: 'Søk', href: '#/sok', icon: 'sok', group: 'Fellesskap' },
+  { id: 'spor', label: 'Spør om turene', href: '#/spor', icon: 'sok', group: 'Fellesskap', ask: true },
   { id: 'dag', label: 'Dagsvisning', href: '#/dag', icon: 'dag', group: 'Fellesskap', tab: true },
   { id: 'klubb', label: 'Klubb', href: '#/klubb', icon: 'klubb', group: 'Fellesskap' },
   { id: 'konkurranser', label: 'Konkurranser', href: '#/konkurranser', icon: 'konkurranser', group: 'Fellesskap' },
@@ -304,7 +306,11 @@ export async function produktRoutes(path, m, env, url, me, h) {
   if (m !== 'GET') return h.err(405, 'Bare lesing');
   if (!me) return h.json(EMPTY[r[1]], 200, HEADERS);
   // Punkter merket admin bare for Admin: eieren eller Admin i Konto (ingen nå; Debrief er en fane i Dagsvisning)
-  if (r[1] === 'meny') return h.json({ v: 1, items: MENU.filter((x) => !x.admin || me.admin).map(({ admin, ...x }) => x).slice(0, LIMITS.items) }, 200, HEADERS);
+  // Spør om turene bare for dem som kan spørre (src/ask.js)
+  if (r[1] === 'meny') {
+    const ask = askAllowed(env, await askConf(env.DB), me.admin, me);
+    return h.json({ v: 1, items: MENU.filter((x) => (!x.admin || me.admin) && (!x.ask || ask)).map(({ admin, ask: _a, ...x }) => x).slice(0, LIMITS.items) }, 200, HEADERS);
+  }
   if (r[1] === 'kort') return h.json(await cards(env, me), 200, HEADERS);
   if (r[1] === 'varsler') return h.json(await alerts(env, me), 200, HEADERS);
   return h.json(await search(env, me, url.searchParams.get('q')), 200, HEADERS);

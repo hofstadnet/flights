@@ -21,9 +21,8 @@ async function pageSearch() {
   const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
   view.innerHTML = `<header class="page-head"><div><h1>Søk</h1><div class="muted">Piloter og flysteder</div></div></header>
     <p><input type="search" id="sq" placeholder="Navn på pilot eller flysted" aria-label="Søk etter pilot eller flysted" autocomplete="off" value="${esc(q0)}"></p>
-    ${Store.me?.ask ? askBox() : ''}
+    ${Store.me?.ask ? '<p class="ask-link"><a class="btn" href="#/spor">Spør om turene i vanlig tekst →</a></p>' : ''}
     <div id="sres" class="sres" aria-live="polite"></div>`;
-  if (Store.me?.ask) bindAsk();
   loadSites();
   let data = null;
   const load = () => (data ||= (async () => {
@@ -793,45 +792,5 @@ async function flDescription(ids) {
 const flCard = (fl, inner) => `<${inner ? 'div' : 'section class="card"'} class="st-fl"><h3>Beskrivelse</h3>${fl.dirs?.length ? `<p class="st-fldirs">${rose(fl.dirs)}<span>Startretninger: <strong>${esc(fl.dirs.map((d) => WIND_NO[d] || d).join(' '))}</strong></span></p>` : ''}${fl.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}
   ${fl.record ? `<p><strong>Stedsrekord:</strong> ${esc(fl.record)}</p>` : ''}
   <p class="muted small">Skrevet av brukerne hos ${EXT_NAME}${/^https:\/\//.test(fl.url || '') ? ` · <a href="${esc(fl.url)}" target="_blank" rel="noopener">Se der ↗</a>` : ''}</p></${inner ? 'div' : 'section'}>`;
-
-// ---------- Spør om turene (src/ask.js) ----------
-// En prøve, bare for eieren: spørsmålet tolkes av en språkmodell, men tallene, tabellen og lenkene kommer fra databasen.
-// Teksten fra KI-en vises bare når alle tallene i den står i treffene (kontrollen på serveren).
-const askBox = () => `<section class="card ask" id="ask"><h2>Spør om turene <span class="badge muted" title="Prøve">Prøve</span></h2>
-    <form id="askf" class="ask-form"><input type="text" id="askq" maxlength="300" placeholder="F.eks. lengste tur med speedvinge, eller alle turer fra ett sted til et annet" aria-label="Spørsmål om turene" autocomplete="off">
-      <button class="btn primary" id="askgo" type="submit">Spør</button></form>
-    <p class="muted small">Spørsmålet og treffene (dato, sted, vinge og tall, ikke notater eller navn) sendes til KI-tjenesten, som tolker spørsmålet. Svaret kommer fra turene dine. Spørsmålene lagres ikke.</p>
-    <div id="askres" aria-live="polite"></div></section>`;
-function bindAsk() {
-  const f = $('#askf');
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    const q = $('#askq').value.trim(), out = $('#askres');
-    if (q.length < 3) { out.innerHTML = '<p class="muted">Skriv et spørsmål.</p>'; return; }
-    $('#askgo').disabled = true;
-    out.innerHTML = '<p class="muted" role="status">Leter i turene …</p>';
-    try { out.innerHTML = askHtml(await Store.ask(q)); } catch (err) { out.innerHTML = `<p class="err">${esc(err.message)}</p>`; } finally { $('#askgo').disabled = false; }
-  };
-}
-const kmTxt = (v) => (v > 0 ? num(v, 1) + ' km' : '');
-function askHtml(r) {
-  const res = r.result;
-  const head = `<p class="ask-text">${esc(r.text)}</p>
-    ${r.checked ? '<p class="muted small">Teksten er skrevet av KI. Tallene er kontrollert mot treffene.</p>' : '<p class="muted small">Teksten fra KI-en ble holdt tilbake fordi den hadde tall som ikke står i treffene. Tabellen er fra databasen.</p>'}`;
-  let body = '';
-  if (res?.kind === 'flights') {
-    body = `<p class="muted small">${esc([`${nOf(res.total, 'tur', 'turer')}`, res.sort && 'sortert etter ' + res.sort, ...(res.used || [])].filter(Boolean).join(' · '))}</p>
-      ${res.rows.length ? `<div class="hscroll"><table class="tbl"><thead><tr><th>Dato</th>${res.rows.some((x) => x.pilot) ? '<th>Pilot</th>' : ''}<th>Start</th><th>Landing</th><th>Vinge</th><th>Tid</th><th title="XC-distanse">XC km</th>${res.rows.some((x) => x.trackKm) ? '<th title="Lengden på sporet">Spor km</th>' : ''}<th>Moh</th></tr></thead><tbody>
-      ${res.rows.map((x) => `<tr><td><a href="${esc(x.href)}">${esc(fmtDate(x.date))}</a></td>${res.rows.some((y) => y.pilot) ? `<td>${esc(x.pilot || 'Meg')}</td>` : ''}<td>${esc(x.takeoff || '')}</td><td>${esc(x.landing || '')}</td>
-        <td>${esc(x.wing || '')}</td><td>${esc(x.duration || '')}</td><td>${esc(kmTxt(x.km))}</td>${res.rows.some((y) => y.trackKm) ? `<td>${esc(kmTxt(x.trackKm))}</td>` : ''}<td>${x.alt ? esc(num(x.alt)) : ''}</td></tr>`).join('')}</tbody></table></div>
-      ${res.total > res.rows.length ? `<p class="muted small">De ${res.rows.length} første av ${num(res.total)}.</p>` : ''}` : ''}
-      ${r.map ? `<p><a class="btn${r.mapAsked ? ' primary' : ''}" href="${esc(r.map)}">Vis sporene på kartet</a></p>` : ''}`;
-  } else if (res?.kind === 'stats') {
-    body = `<p class="muted small">${esc((res.used || []).join(' · '))}</p><div class="hscroll"><table class="tbl"><thead><tr><th>${res.by === 'none' ? '' : 'Gruppe'}</th><th>Turer</th><th>Starter</th><th>Timer</th><th>XC-km</th><th>Lengste</th></tr></thead><tbody>
-      ${res.groups.map((g) => `<tr><td>${esc(g.group)}</td><td>${num(g.flights)}</td><td>${num(g.starts)}</td><td>${num(g.hours, 1)}</td><td>${num(g.xc_km_sum, 1)}</td><td>${esc(kmTxt(g.longest_xc_km))}</td></tr>`).join('')}</tbody></table></div>`;
-  }
-  const cost = Number.isFinite(r.nok) ? `<p class="muted small">${esc(r.model)} · ${num(r.tokens.in)} tokens inn, ${num(r.tokens.out)} ut · ca. ${num(r.nok * 100, 2)} øre</p>` : '';
-  return head + body + cost;
-}
 
 export { pageSearch, pageNames, pageSite };
