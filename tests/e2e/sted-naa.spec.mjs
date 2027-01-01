@@ -48,7 +48,7 @@ test('stedets egne målinger og kameraer, isingen merket og kameraet som er kobl
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('4,2');
   // Den isede måleren viser grunnen, ikke 0 m/s som om det var stille
-  await expect(rows.nth(1).locator('.st-now-flag')).toHaveText('Mulig ising');
+  await expect(rows.nth(1).locator('.st-now-warn')).toHaveText('⚠ Mulig ising');
   await expect(rows.nth(1)).not.toContainText('m/s');
   await expect(card.locator('.st-now-cams figure')).toHaveCount(3);
   await expect(card.locator('.st-now-cams figure').nth(2)).toContainText('Ser mot Nåtoppen fra sør');
@@ -61,6 +61,10 @@ test('bildevisningen: stort bilde, bla med piltaster, knapper og sveip, og lukk'
   const lb = page.locator('#st-lb');
   await expect(lb).toBeVisible();
   await expect(lb.locator('.st-lb-n')).toHaveText('1 / 3');
+  // Bildet fyller vinduet, også når filen er liten
+  const full = await lb.locator('img').boundingBox(), vp = page.viewportSize();
+  expect(full.width).toBeGreaterThan(vp.width * 0.9);
+  expect(full.height).toBeGreaterThan(vp.height * 0.8);
   await expect(lb.locator('.st-lb-cap')).toHaveText('Toppen mot nord · På starten');
   await page.keyboard.press('ArrowRight');
   await expect(lb.locator('.st-lb-n')).toHaveText('2 / 3');

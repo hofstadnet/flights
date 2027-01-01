@@ -78,13 +78,16 @@ test('gangrutene står hele på kartet og i lista, med GPX fra Workeren og uten 
   await expect(page.locator('#stlegend')).toContainText('Gangrute 2');
   await expect(page.locator('#ststart')).toContainText('2 km, 400 m ned');
   await expect(page.locator('#staccess .st-drive a')).toHaveAttribute('href', /destination=61\.3,10\.5$/);
-  // «Ny her?» øverst: vinden, veien til start (raskeste gangrute), farene, luftrommet og landingen, med hopp ned
-  const nh = page.locator('#stnew .st-new');
-  await expect(nh.locator('dt')).toHaveText(['Vind', 'Kom deg dit', 'Vær klar over', 'Luftrom', 'Landing']);
-  await expect(nh).toContainText('Best i S');
-  await expect(nh).toContainText('Parkering, 3,0 km · ↑ 409 m · ca. 45 min gange');
-  await expect(nh).toContainText('Kabel');
-  await expect(nh.locator('[data-jump="staccess"]')).toHaveCount(1);
+  await expect(page.locator('#stnew')).toHaveCount(0);
+  // Peker man på en start i lista, blir retningene dens tydelige på kartet
+  const hot = page.locator('#ststart .st-dirs li.st-hot').first();
+  await expect(hot).toBeVisible();
+  const widths = () => page.evaluate(() => [...document.querySelectorAll('#stmap path.leaflet-interactive, #stmap svg path')].map((p) => p.getAttribute('stroke-width')).filter((w) => w === '3').length);
+  expect(await widths()).toBe(0);
+  await hot.hover();
+  expect(await widths()).toBeGreaterThan(0);
+  await page.mouse.move(5, 5);
+  expect(await widths()).toBe(0);
   await expect(page.locator('#stjump [data-jump]')).toHaveText(['Nå', 'Før du starter', 'Start og landing', 'Adkomst', 'Flyaktivitet']);
   // Samme mal som flystedssiden: vinden nå, start og landing (kartet først) og adkomsten i hovedkolonnen, og
   // «Før du starter» med luftrommet i kolonnen til høyre på PC

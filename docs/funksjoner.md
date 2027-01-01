@@ -1260,10 +1260,6 @@ det vurderes på nytt mot beslutning 0004.
   lengre enn den beste flate trekanten. Ikke med i poengreglene (XContest og Leonardo har den ikke).
 - «Samtidig» i «Alle turer herfra»: hvor mange andre som var i lufta herfra samme dag med overlappende tid fra start til
   landing, med lenke til dagen. Turer uten klokkeslett telles ikke.
-- «Ny her?» øverst på Info, under ingressen (`newHere` i `public/js/app/search.js`): det viktigste for en som ikke har
-  vært på stedet før, fra teksten i registeret: anbefalt nivå og kategori, hovedretningene, veien til start (parkering og
-  raskeste gangrute), farene, en påminnelse om luftrom og NOTAM, og landingen med glidet. Hver linje hopper ned til delen.
-  Kortet står bare når teksten har minst to av dem.
 - Filtrene på Flysteder, som på flystedssiden: vindretning (flere kan velges), kategori (PG, SPG, PPG, hang, vinsj) og
   nivå («PP3 og lavere»), med «Nullstill filtre». Under navnet i lista står hovedretningene (sterke) og de mulige
   (dempet), nivået, gangtiden og antall farer. Sammendraget kommer fra `GET /api/sitetext/list` (`siteSummaryOf` i
@@ -1278,13 +1274,18 @@ det vurderes på nytt mot beslutning 0004.
   1. Toppen: oversiktsbildet bak navnet (når registeret har et), området, nøkkelfaktaene (høyde, høydeforskjell til
      landing, kategorier, sesong) og en vindrose for hele stedet (grønn best, gul mulig). Fanene Info og Statistikk
      står som en bryter til venstre, og på samme linje, etter en delestrek, lenker som hopper til delene på Info (de
-     ruller sidelengs på mobil og er borte under Statistikk).
+     ruller sidelengs på mobil og er borte under Statistikk). Raden følger med når man ruller, og delen man står i er
+     markert.
   2. Ingressen, så to kolonner på PC (én kolonne på mobil, i rekkefølgen under). Til venstre «Vinden nå – kan det
      passe?» (værstasjonene og webkameraene ved stedet og varselet), så «Start og landing»: et stort kart med
      forklaring under (startene S1, S2 … med vindretningene som sektorer, grønn best, gul mulig, grå ikke egnet;
      landingene L1 …, parkeringene P og gangrutene i hver sin farge; merker som ville ligget oppå hverandre, flyttes ut
      i en ring med en strek tilbake), hver start med en liten vindrose, kategoriene, når sola står på starten i dag
      (`js/sun.js`) og teksten, startene per vindretning, glidet til landing og landingene.
+     På brede skjermer (fra 1200 px) står kartet til høyre for start, landing og adkomsten og blir stående mens man
+     ruller. Peker man på en start i lista (eller går dit med tastaturet), blir retningene dens tydelige på kartet og de
+     andre dempet; et trykk viser starten på kartet. Stasjonene under «Vinden nå» ser ut som «Favoritter nå» på I dag:
+     en skive med stedets startretninger og pila, navnet med retning, temperatur og alder, og vind og kast til høyre.
   3. Til høyre (på mobil rett etter «Vinden nå»): «Før du starter» med hele teksten for hver fare og luftrommet over
      starten som en tegning sett fra siden, så Bilder og «Flyaktivitet» (antall turer herfra, piloter, siste tur og de
      siste dagene med turer, med lenke til Statistikk).
@@ -1316,7 +1317,8 @@ det vurderes på nytt mot beslutning 0004.
   Stasjonene står i to grupper: «På starten» (innen 500 m og 150 m i høyde, startens egne målinger) og «I nærheten»
   (med avstand og høyde).
 - Bildene på stedssiden (stedsbildene og kamerabildene) åpnes i ett felles vindu. Man blar i bildene i samme gruppe
-  med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Trykk på bildet, ✕ eller Esc lukker.
+  med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Bildet fyller vinduet, og stedsbildene
+  hentes da i større utgave (1600 px bredt) enn på siden (800 px). Trykk på bildet, ✕ eller Esc lukker.
 - «Kan det passe nå?» under «Nå» på Info: varselet de neste to døgnene mot startretningene, time for time i dagslys
   mellom 10 og 18. Været vurderer med samme regel som Flyvær (RPC `takeoffFit`, beslutning 0020 i wx), og bare id-en
   til stedet sendes dit (`GET /api/sitewx/fit?site=<id>`, `src/sitewx.js`, som bare slipper gjennom kjente koder og
