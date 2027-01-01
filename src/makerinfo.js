@@ -23,7 +23,7 @@ export const PROFILES = {
   Gin: { country: 'Sør-Korea', site: 'https://www.gingliders.com/en/', logo: 'gin', bg: 'dark' },
   Niviuk: { country: 'Spania', site: 'https://niviuk.com/en', logo: 'niviuk', bg: 'light' },
   Skywalk: { country: 'Tyskland', site: 'https://skywalk.info/', logo: 'skywalk', bg: 'dark' },
-  Gradient: { country: 'Tsjekkia' },
+  Gradient: { country: 'Tsjekkia', logo: 'gradient', bg: 'light' },
   UP: { country: 'Tyskland', site: 'https://www.up-paragliders.com/', logo: 'up', bg: 'light' },
   Swing: { country: 'Tyskland', site: 'https://www.swing.de/en/', logo: 'swing', bg: 'light' },
   BGD: { country: 'Frankrike', site: 'https://www.flybgd.com/', logo: 'bgd', bg: 'light' },
