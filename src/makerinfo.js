@@ -5,7 +5,8 @@
 //   (høyde 96 px, gjennomsiktig bakgrunn). Den brukes bare til å vise hvem produsenten er, aldri som pynt eller
 //   reklame. bg sier om merket står på lys eller mørk flate (light/dark), så det synes i begge visningene.
 //   Produsenter uten logo vises med navnet som tekst.
-// - Hjemlandet er der produsenten har hovedkontoret sitt, etter produsentens egen side.
+// - Hjemlandet er der produsenten har hovedkontoret sitt, kontrollert 1.1.2027 mot produsentens egen side (adressen i
+//   kontakt eller impressum) eller andre kilder. Uten belegg står landet tomt.
 // - Seler og nødskjermer kommer fra den ukentlige sjekken av produsentsidene og testlista (src/market.js): bare navn,
 //   lenken til produsentens side og testdatoen, aldri navnet på testlista.
 //
@@ -40,21 +41,21 @@ export const PROFILES = {
   Axis: { country: 'Tsjekkia', site: 'https://axispara.cz/' },
   'Triple Seven': { country: 'Slovenia', site: 'https://777gliders.com/', logo: 'triple-seven', bg: 'dark' },
   Dudek: { country: 'Polen', site: 'https://dudek.eu/' },
-  Aircross: { country: 'Belgia' },
+  Aircross: {},
   'Little Cloud': { country: 'Frankrike', site: 'https://littlecloud.fr/', logo: 'little-cloud', bg: 'dark' },
   Flow: { country: 'Australia', site: 'https://www.flowparagliders.com.au/', logo: 'flow', bg: 'dark' },
   AirDesign: { country: 'Østerrike', site: 'https://ad-gliders.com/' },
   Freex: { country: 'Tyskland', site: 'https://freex.de/', logo: 'freex', bg: 'light' },
   Aerodyne: { country: 'Frankrike', site: 'https://aerodyne.fr/', logo: 'aerodyne', bg: 'light' },
   Windtech: { country: 'Spania', site: 'https://www.windtech.es/' },
-  Team5: { country: 'Tyskland' },
+  Team5: {},
   'Pro-Design': { country: 'Østerrike', site: 'https://www.pro-design.at/', logo: 'pro-design', bg: 'light' },
   ITV: { country: 'Frankrike', site: 'https://www.itv-wings.com/', logo: 'itv', bg: 'dark' },
   Skyman: { country: 'Tyskland', site: 'https://www.skyman.aero/', logo: 'skyman', bg: 'dark' },
-  Flare: { country: 'Tyskland' },
+  Flare: {},
   Davinci: { country: 'Sør-Korea' },
   Paramania: { country: 'Storbritannia' },
-  'Air G': { country: 'Hellas' },
+  'Air G': { country: 'Østerrike' },
   'Flight Design': { country: 'Tyskland' },
 };
 
