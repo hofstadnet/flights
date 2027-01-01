@@ -12,12 +12,15 @@
 // - Bare offentlig tekst om stedene lagres. Ingenting om brukerne sendes til registeret.
 
 import { fetchOut } from './outbound.js';
+import { cleanImage } from './metaclean.js';
+import { routeGPX } from './tracktext.js';
 import { loadSources, pick } from './sources.js';
 
 const UA = 'flights.hofstad.net stedsside (+https://flights.hofstad.net/personvern)';
 export const PER_RUN = 20;
 const MAX_AGE = 20 * 3600e3;
 const MAX_PHOTOS = 8;
+const MAX_IMG_BYTES = 8e6;
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export function siteTextSchema(db) {
@@ -310,7 +313,8 @@ export function siteSummaryOf(t) {
  * GET /api/sitetext?site=<id>: teksten for ett sted, eller { text: null } når den mangler.
  * GET /api/sitetext/list: sammendraget av alle stedene (retninger, kategorier, nivå, farer, gangrute) til filtrene.
  * GET /api/sitetext/img/<fil>.webp: et bilde fra registeret, gjennom Workeren, fordi sidene bare viser bilder fra egen
- * opprinnelse. Bare filer under /img/ hos registeret, og bare webp.
+ * opprinnelse. Bare filer under /img/ hos registeret, og bare webp. Vasket for metadata før det sendes videre.
+ * GET /api/sitetext/gpx?site=<id>&n=<nr>: gangruta som GPX med bare punkter og høyde (routeGPX i src/tracktext.js).
  */
 export async function siteTextRoutes(path, m, env, url, { json, err }) {
   if (m !== 'GET') return null;
@@ -338,21 +342,26 @@ export async function siteTextRoutes(path, m, env, url, { json, err }) {
   if (path === '/sitetext/gpx') {
     const site = String(url.searchParams.get('site') || '').slice(0, 80), n = +url.searchParams.get('n') || 0;
     const row = site ? await env.DB.prepare('SELECT url, data FROM site_texts WHERE site = ?1').bind(site).first().catch(() => null) : null;
-    const file = row?.data ? JSON.parse(row.data).routes?.[n]?.gpx : null;
+    const route = row?.data ? JSON.parse(row.data).routes?.[n] : null, file = route?.gpx;
     if (!file || !GPX_RE.test(file)) return err(404, 'Ukjent gangrute');
     const r = await fetchOut(new URL(file, row.url).href, { headers: { 'User-Agent': UA, Accept: 'application/gpx+xml' } }, { ms: 10e3 });
     const body = r.ok ? await r.text() : '';
-    if (!/^\s*(<\?xml[^>]*>\s*)?<gpx\b/.test(body) || body.length > 2e6) return err(404, 'Ukjent gangrute');
+    // Bare punktene og høyden går videre (src/tracktext.js): ingen tider, navn på enheter eller andre felt fra fila
+    const clean = /^\s*(<\?xml[^>]*>\s*)?<gpx\b/.test(body) && body.length <= 2e6 ? routeGPX(body, route.name) : null;
+    if (!clean) return err(404, 'Ukjent gangrute');
     const name = (site + (n ? '-' + (n + 1) : '') + '-gangrute.gpx').replace(/[^A-Za-z0-9_.-]/g, '');
-    return new Response(body, { headers: { 'Content-Type': 'application/gpx+xml', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+    return new Response(clean, { headers: { 'Content-Type': 'application/gpx+xml', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
   }
   const im = /^\/sitetext\/img\/([A-Za-z0-9_-]{1,120}\.webp)$/.exec(path);
   if (im) {
     const pages = registerPages(await loadSources(env));
     if (!pages.length) return err(404, 'Ukjent bilde');
     const r = await fetchOut(new URL(pages[0].url).origin + '/img/' + im[1], { headers: { 'User-Agent': UA, Accept: 'image/webp' } }, { ms: 10e3 });
-    if (!r.ok || r.headers.get('Content-Type') !== 'image/webp') return err(404, 'Ukjent bilde');
-    return new Response(r.body, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff' } });
+    if (!r.ok || r.headers.get('Content-Type') !== 'image/webp' || Number(r.headers.get('Content-Length')) > MAX_IMG_BYTES) { await r.body?.cancel(); return err(404, 'Ukjent bilde'); }
+    // Vasket for metadata (fotograf, rettigheter, kamera, miniatyrbilde) før bildet vises (src/metaclean.js)
+    const buf = await r.arrayBuffer(), img = buf.byteLength <= MAX_IMG_BYTES ? cleanImage(buf) : null;
+    if (!img || img.type !== 'image/webp') return err(404, 'Ukjent bilde');
+    return new Response(img.bytes, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff' } });
   }
   return null;
 }

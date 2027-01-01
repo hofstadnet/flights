@@ -9,6 +9,7 @@
 
 import { addColumn } from './db.js';
 import { readBytes } from './body.js';
+import { cleanImage } from './metaclean.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 
 const MAX_IMG = 256 * 1024;
@@ -76,19 +77,13 @@ export async function ensureClub(db, id) {
   await db.prepare('INSERT OR IGNORE INTO clubs (id, name, short, updated_at) VALUES (?1, ?2, ?2, ?3)').bind(id, id.toUpperCase(), Date.now()).run();
 }
 
-function imageType(buf) {
-  const b = new Uint8Array(buf.slice(0, 12));
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
-  if (String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
-  return null;
-}
-
+// Profilbilde og logo lagres uten metadata (posisjon, kamera, tidspunkt, navn), selv om nettleseren alt har tegnet
+// bildet på nytt (src/metaclean.js). Det som ikke kan leses som JPEG, PNG eller WebP, avvises.
 async function readImage(req) {
   const buf = await readBytes(req, MAX_IMG, 'Bildet er for stort (høyst 256 KB)');
-  const type = imageType(buf);
-  if (!type) throw Object.assign(new Error('Bare JPEG, PNG og WebP'), { status: 415 });
-  return { buf, type };
+  const img = cleanImage(buf);
+  if (!img) throw Object.assign(new Error('Bare JPEG, PNG og WebP'), { status: 415 });
+  return { buf: img.bytes, type: img.type };
 }
 
 // cache: false for bilder som bare noen får se (andres profilbilde). Da gjenbruker ikke nettleseren bildet etter at

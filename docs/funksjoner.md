@@ -1308,7 +1308,9 @@ det vurderes på nytt mot beslutning 0004.
   døgnet, lagret i tabellen `site_texts`. Har en side ikke stedsdataene eller ingressen, er oppbygningen endret: den
   siste gode teksten blir stående, og jobben `sitetext` feiler på Status. `GET /api/sitetext?site=<id>` gir teksten, og
   `GET /api/sitetext/img/<fil>.webp` bildene og `GET /api/sitetext/gpx?site=<id>&n=<nr>` GPX-filene, gjennom Workeren
-  fordi siden bare viser bilder fra egen opprinnelse og ikke lenker ut til registeret.
+  fordi siden bare viser bilder fra egen opprinnelse og ikke lenker ut til registeret. Bildene vaskes for metadata
+  (fotograf, rettigheter, kamera, miniatyrbilde) med `src/metaclean.js`, og GPX-filene lages på nytt med bare punktene,
+  høyden og navnet på ruta (`routeGPX` i `src/tracktext.js`): ingen tider, forfattere, enheter eller kommentarer.
   Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
   Starter som ikke er egnet (bare de lista i registeret merker slik), står grå og har ikke merke på kartet. Merker som
   ville ligget oppå hverandre på kartet, flyttes ut i en ring med en strek tilbake til punktet.
@@ -1700,7 +1702,9 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 - Innstillinger › Pilotprofil: profilbilde, sertifikatene som hos kilden (IPPI-nivå for paraglider, speedflying og hang, og ja/nei for stiv hang, paramotor, motorhang, seilfly og ballong), og «om meg». Profilen lagres
   på serveren og vises under Klubb › Medlemmer hvis piloten krysser av for det, og for alle hvis statistikken også er
   synlig for alle. Bildet beskjæres og skaleres ned til
-  256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet).
+  256 × 256 i nettleseren, og serveren godtar bare JPEG, PNG og WebP under 256 KB (sjekket på innholdet). Serveren
+  vasker også bildet og klubblogoen for metadata før de lagres (posisjon, kamera, tidspunkt, navn, kommentarer;
+  `src/metaclean.js`, samme kode som i Konto og Været, [beslutning 0010 i account](https://github.com/hofstadnet/account/blob/main/docs/decisions/0010-bilder-uten-metadata.md)).
 - Klubb: klubben har navn, kortnavn og logo, som den som driver siden endrer på klubbsiden. Logoen kan også ha en egen
   versjon for mørkt tema (`PUT /api/club/logo/dark`, lagret som `img/club-dark/<klubb>` i R2). Uten den lager nettleseren en
   (`public/js/logodark.js`): hvit bakgrunn som henger sammen med kanten, blir gjennomsiktig, og mørk, grå skrift og mørke
