@@ -318,3 +318,15 @@ test('kontrollen: tall med enhet fra filtrene og merknadene i oppslagene godtas 
   assert.deepEqual(checkText('Nådd fram betyr innen 1 km, og linjen er sjekket innen 1,5 km. Lengste var 9,5 km.', src), []);
   assert.notDeepEqual(checkText('Den kom 3 km fra.', src), []);
 });
+
+test('flight_stats per pilot: modellen ser meg, P1 …, siden navnene; registeret gir bare treff på starten av et ord', async () => {
+  const env = await setup();
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k1', '901', 'Bergen, Vemånen', 60.4, 5.3);
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k2', '902', 'Oppdiktet Storlitinden Vest', 60.4, 5.3);
+  const d = new AskData(env, me, { owner: true, names: async () => [] });
+  const s = await runTool(d, 'flight_stats', { scope: 'mine', group_by: 'pilot' });
+  assert.deepEqual(s.groups.map((g) => g.group), ['meg']);
+  assert.equal(d.results.get(s.id).groups[0].group, 'Deg');
+  assert.deepEqual((await runTool(d, 'find_place', { q: 'Månen' })).register, []);
+  assert.deepEqual((await runTool(d, 'find_place', { q: 'Storlitind' })).register.map((r) => r.id), ['fl-902']);
+});
