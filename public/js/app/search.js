@@ -255,7 +255,7 @@ async function pageSite(id) {
     const known = new Set(l.map((f) => String(f.extRef?.tripId || '')).filter(Boolean));
     const club = filt === 'mine' ? [] : (recClub?.records || []).filter((r) => !known.has(r.trip));
     const html = SiteRecords.card({ local, club, cls: recCls, loading: !!stFlIds.length && !recClub && filt !== 'mine', failed: !!recClub?.failed && filt !== 'mine',
-      older: filt === 'mine' ? 0 : recClub?.older || 0, basis: filt === 'mine' ? null : recClub?.basis || null,
+      older: filt === 'mine' ? 0 : recClub?.older || 0, basis: filt === 'mine' ? null : recClub?.basis || null, waiting: filt === 'mine' ? null : recClub?.waiting || null,
       stale: filt !== 'mine' && recClub?.stale && recClub.at ? clock(recClub.at) : '', who: (f) => ({ name: pilotName(f), href: pilotHrefOf(f) }), dateOf, clubDate: extDate });
     box.hidden = !html; box.innerHTML = html;
     $$('#strec [data-rc]').forEach((b) => b.onclick = () => { recCls = b.dataset.rc; drawRecords(); });

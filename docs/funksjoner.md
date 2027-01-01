@@ -1252,6 +1252,10 @@ det vurderes på nytt mot beslutning 0004.
   kategori for alle klubbturene herfra med spor, ikke bare de 5 000 nyeste i lista. Svaret har `basis` (turer og piloter
   rekordene bygger på, vist under overskriften) og `older`: klubbspor som ikke er analysert med versjon 3 ennå. For dem
   brukes den beste typen fra den gamle analysen, og kortet sier at firkanten og noen trekanter mangler til de er regnet om.
+  `waiting` er turene herfra som har spor hos kilden, men ikke er hentet og analysert ennå (`n`), med den lengste per
+  klasse etter distansen hos kilden (`best`, bare turer med én start og kjent dato). Er den lengre enn rekorden i fri
+  distanse, står det øverst i kortet at rekordene kan mangle turer, med lenke til turen. Ellers står antallet som en
+  merknad under. 1.1.2027 gjaldt det 2 266 av 5 053 startsteder, fordi om lag 132 000 klubbspor ikke var hentet.
   Svaret lagres et kvarter i `app_kv` i hoveddatabasen (`rec:<eier>:<o|v>:<steder>:<år>`). Er klubbdatabasen opptatt
   (bokmerket henter), sendes det sist lagrede med `stale`, og kortet sier fra hvilket tidspunkt rekordene er. Feiler det
   helt, står en advarsel øverst i kortet om at bare turene i Flylogg er med, med «Prøv igjen», og siden prøver selv én

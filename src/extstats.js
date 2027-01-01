@@ -93,6 +93,19 @@ const basisSql = (where) => `SELECT COUNT(*) AS n, COUNT(DISTINCT f.pilot_id) AS
   JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
   JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
   WHERE f.copy_of IS NULL AND p.hidden = 0 AND f.date NOT LIKE '%-00%' AND json_type(s.data, '$.none') IS NULL${where}`;
+// Turene herfra som har spor hos kilden, men som ikke er hentet og analysert ennå, så rekordene kan mangle dem: antallet, og
+// den lengste per klasse etter distansen hos kilden (bare turer med én start). Samme vilkår som grunnlaget ellers.
+const waitingSql = (where) => `WITH w AS (SELECT f.id, f.date, f.pilot_id AS pid, p.name, f.cls, CASE WHEN COALESCE(f.starts, 1) = 1 THEN COALESCE(f.km, 0) ELSE 0 END AS km
+  FROM json_each(?2) j CROSS JOIN ext_flights f ON f.owner = ?1 AND f.start_id = j.value
+  JOIN ext_pilots p ON p.owner = f.owner AND p.id = f.pilot_id
+  LEFT JOIN ext_track_stats s ON s.owner = f.owner AND s.id = f.id
+  WHERE f.copy_of IS NULL AND p.hidden = 0 AND f.date NOT LIKE '%-00%' AND f.has_track = 1 AND s.id IS NULL${where})
+SELECT (SELECT COUNT(*) FROM w) AS n, x.* FROM (SELECT w.*, ROW_NUMBER() OVER (PARTITION BY cls ORDER BY km DESC, date, id) AS rn FROM w WHERE km > 0) x WHERE rn = 1
+UNION ALL SELECT (SELECT COUNT(*) FROM w), NULL, NULL, NULL, NULL, NULL, NULL, NULL`;
+/** Svaret fra waitingSql som { n, best: [{ cls, trip, date, pilotId, pilot, km }] }. */
+export function waitingOf(rows) {
+  return { n: rows[0]?.n || 0, best: rows.filter((r) => r.id).map((r) => ({ cls: r.cls || 'ANNET', trip: String(r.id).replace(/^fl-/, ''), date: r.date, pilotId: r.pid, pilot: r.name, km: r.km })) };
+}
 // Svaret lagres i hoveddatabasen (app_kv) et kvarter, og brukes også når klubbdatabasen er opptatt (bokmerket henter):
 // da vises de sist kjente rekordene med tidspunktet, i stedet for ingen.
 const RECORDS_FRESH_MS = 15 * 60e3;
@@ -197,8 +210,9 @@ export async function extStatsRoutes(path, m, req, env, url, me, h, ext = { db: 
     try {
       const { results } = await db.prepare(recordsSql(inYear + viewSeen(me))).bind(...args).all();
       const [basis = { n: 0, pilots: 0, older: 0 }] = (await db.prepare(basisSql(inYear + viewSeen(me))).bind(...args).all()).results;
+      const waiting = waitingOf((await db.prepare(waitingSql(inYear + viewSeen(me))).bind(...args).all()).results);
       const body = { records: results.map((r) => ({ k: r.k, cls: r.cls || 'ANNET', trip: String(r.id).replace(/^fl-/, ''), date: r.date, time: r.time || '',
-        pilotId: r.pid, pilot: r.name, val: r.val })), older: basis.older, basis: { n: basis.n, pilots: basis.pilots }, at: Date.now() };
+        pilotId: r.pid, pilot: r.name, val: r.val })), older: basis.older, basis: { n: basis.n, pilots: basis.pilots }, waiting, at: Date.now() };
       if (kv) await kv.prepare('INSERT INTO app_kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
         .bind(key, JSON.stringify({ at: body.at, body })).run().catch(() => {});
       return h.json(body);
