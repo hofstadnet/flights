@@ -1751,7 +1751,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `film.js` | Film av avspillingen i 3D til nedlasting. |
 | `snapshare.js` | Del som bilde: 3D, turkartet (`mapShot`), grafene og kortene med grafer, med fellespakkens `share.js`. |
 | `router.js` | Ruting, menyen og vakten mot å forlate et halvferdig skjema. |
-| `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker. |
+| `common.js` | Felles byggesteiner for sidene: faner, merker, synlighet og lenker, og `growRows` for lange lister (se under). |
 | `import.js` | Import av sporfiler og lagring av nye turer (`saveCandidate`). |
 | `overview.js` | Oversikt, appen på telefonen (deling til Flylogg) og turtabellen (`flightTable`). |
 | `flights.js`, `log.js`, `flight.js` | Turer og Hull i loggen, Logg tur, og siden for én tur. |
@@ -1761,6 +1761,15 @@ eksporterer det andre bruker, i bunnen av fila.
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
+
+Lange lister tegnes i sider på 100 rader (`growRows` i `common.js`): Turer (Mine) og Turer med Klubb og Alle. Neste
+side legges til når knappen «Vis 100 til» under tabellen kommer nær skjermen, eller når den trykkes, og den viser hvor
+mange av turene som står i lista. Radene som ikke er tegnet, finnes ikke i siden, så søk, utvalg, sum, CSV og endring av
+synlighet gjelder hele utvalget (de lages fra dataene). Tilbake fra en tur tegnes like mange rader som før, og siden
+rulles til samme sted. Søkefeltet venter til du slutter å skrive (200 ms). Med 3 000 egne turer på mobil (4x tregere
+prosessor) var siden opptatt i 12 s og hadde 60 000 elementer da alle radene ble tegnet; med sider er den i ro etter
+1,6 s med 2 400 elementer. Pilotlista på klubbsiden tegner fortsatt alle radene (`drawRest` i `flights.js`), fordi søket
+der skjuler rader i siden, og den har hundrevis, ikke tusenvis.
 
 Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som
 kjøres straks en modul lastes, bruker bare egne verdier og `base.js` og `links.js`, som ikke importerer andre deler.
