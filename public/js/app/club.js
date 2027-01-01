@@ -450,6 +450,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
   const top = (title, key, fmt) => `<div class="top"><h3>${title}</h3><ol>${[...P].filter((q) => q[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 5)
     .map((q) => `<li class="${q.id === ME ? 'mine' : ''}"><div><span><a href="${esc(pilotHref(q.id))}">${esc(q.name)}</a></span><b>${fmt(q[key], q)}</b></div></li>`).join('') || '<li class="muted">Ingen ennå</li>'}</ol></div>`;
   const actions = `${clubSrcSeg('x')}${xclubs.length > 1 ? `<select id="xclub" aria-label="Velg klubb">${xclubs.map((c) => `<option value="${esc(c.id)}" ${c === x ? 'selected' : ''}>${esc(c.name || c.short || c.id)}</option>`).join('')}</select>` : ''}
+      <a class="btn sm" href="#/vinger/hvem/${esc(String(x.id))}" title="De mest flydde vingene i klubben, sammenlignet med de andre">Vingene</a>
       <select id="cyear" aria-label="Velg år"><option value="alle" ${year ? '' : 'selected'}>Alle år</option>${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
   // Alle år med flere turer enn lista har plass til: tallene fra summene per pilot, så de ikke kortes ned
   const T = year || !fx.limited ? { n: F.length, sec: F.reduce((t, f) => t + secOf(f), 0), km: F.reduce((t, f) => t + kmOf(f), 0) }

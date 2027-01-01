@@ -286,6 +286,14 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   Filene kopieres aldri til oss. Modeller uten egne lenker får produsentens nedlastingsside (`MAKER_DOCS`) når den
   finnes, og uten egen lineplan står det at den som regel er bakerst i håndboka.
   [beslutning 0039](decisions/0039-vingefakta-og-testlenker.md)).
+- **Hvem flyr hva:** `#/vinger/hvem` viser de mest flydde modellene eller produsentene per klubb, fylke, landsdel eller
+  land, med gren og år (året gjelder klubbene). Sammenligningen har de største vingene som rader og de største gruppene
+  som kolonner, med andelen av turene i hver gruppe. Lista over gruppene har de tre mest flydde, og et klikk på en gruppe
+  viser alle vingene der (turer, andel, piloter og timer for klubbene). Klubben er klubben piloten hører til, fylket,
+  landsdelen og landet er der turen startet. Modellsiden og produsentsiden har kortene **Klubbene** og **Fylkene**, og
+  klubbsiden for klubbpilotene har knappen Vingene. Turene per startsted står i summene per pilot (`sums.gs`), og
+  `fillGliderSites` teller dem opp i timesjobben for piloter fra før. Tallene kommer fra `GET /api/ext/wings?more=1`
+  ([beslutning 0052](decisions/0052-hvem-flyr-hva.md)).
 - **Produsentene:** `#/vinger/produsenter` viser alle produsentene i vingeregisteret med logo, hjemland, antall modeller,
   modeller i bruk, turer, andel og modellen det flys mest med, med valget Norge, Norden eller Verden (turene er fra de
   norske klubbene, så Verden er hvor norske klubbpiloter har fløyet). Hver produsent (`#/vinger/produsent/<slug>`) har
