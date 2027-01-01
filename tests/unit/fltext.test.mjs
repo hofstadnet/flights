@@ -43,6 +43,12 @@ test('kontrollen: stopper tall som ikke står der, manglende stengt landing, niv
   // Utløpt restriksjon tatt ut med grunn: teller som dekket
   assert.deepEqual(checkFlText({ ...GOOD, hazards: [{ title: 'Luftrom', text: 'TMA over starten.' }], dropped: ['R901 gjaldt bare til 11.06.2026.'] }, SRC), []);
 });
+test('kontrollen: retter tekst der det skal være liste, og stopper den felles radiofrekvensen og tekst som ikke er norsk', () => {
+  assert.match(checkFlText({ ...GOOD, notice: 'Ring 12 34 56 78 før du flyr, landingen er stengt.' }, SRC).join(), /telefonnummer/);
+  assert.match(checkFlText({ ...GOOD, rules: ['Bruk 154.175 MHz.'] }, SRC + ' 154.175 MHz').join(), /radiofrekvensen/);
+  assert.match(checkFlText({ ...GOOD, lead: 'Ett litet hang och det är inte högt, men finns landning.' }, SRC).join(), /ikke på norsk/);
+  assert.equal(toSiteText({ ...GOOD, notice: 'Landingen er stengt.' }, { start_id: '1', details: '{}' }).hazards[0].text, 'Landingen er stengt.');
+});
 test('startretningene fra vindrosebildet (bitmaske N = 128 … NW = 1), og datoene', () => {
   assert.deepEqual(dirsOf({ directions: [], photos: ['https://start.example.invalid/fl.html?rqtid=17&w=12&r=30'] }), ['S', 'SW']);
   assert.deepEqual(dirsOf({ photos: [] }), []);

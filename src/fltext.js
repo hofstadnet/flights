@@ -70,6 +70,20 @@ const SAFETY = [
 const TOKENS = [/\b(?:PP|SP|SPG|HPS)\s?-?\d\b/gi, /\bR[- ]?\d{2,4}\b/g, /\b(?:TMA|CTR|TIZ|NOTAM|ATZ|RMZ|TMZ)\b/g];
 const tok = (s) => s.toUpperCase().replace(/[\s-]/g, '');
 const PHONE = /(?:\+\d{2}\s?)?\b\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\b|\b\d{3}\s?\d{2}\s?\d{3}\b/;
+// Modellen svarer av og til med tekst der det skal være en liste, eller omvendt. Rettes før kontrollen, så den ser alt.
+const arr = (x) => (Array.isArray(x) ? x : typeof x === 'string' && x.trim() ? [x] : []).map((y) => (typeof y === 'string' ? y : '')).filter((y) => y.trim());
+const str = (x) => (typeof x === 'string' ? x : Array.isArray(x) ? x.filter((y) => typeof y === 'string').join(' ') : '').replace(/^[\s"'\[\]]+$/, '');
+/** Svaret i riktig form: listene som lister og tekstene som tekst. */
+export function normalize(o) {
+  if (!o || typeof o !== 'object') return null;
+  return { lead: str(o.lead), notice: arr(o.notice), level: str(o.level), landing_closed: o.landing_closed === true,
+    hazards: (Array.isArray(o.hazards) ? o.hazards : []).filter((h) => h && typeof h === 'object').map((h) => ({ title: str(h.title), text: str(h.text) })),
+    start: arr(o.start), landing: arr(o.landing), parking: str(o.parking), way_up: str(o.way_up), time: str(o.time), rules: arr(o.rules), dropped: arr(o.dropped) };
+}
+// Vanlige småord på svensk, finsk og engelsk som nesten aldri står i norsk tekst
+const FOREIGN = /\b(och|inte|är|finns|från|mycket|också|että|the|and|with|should)\b/gi;
+// Den felles radiofrekvensen for hele landet er ikke noe spesielt for stedet
+const COMMON_RADIO = /154[.,]175/;
 /** Alle tekstene i svaret, til kontrollen. */
 const allText = (o) => [...(Array.isArray(o.dropped) ? o.dropped : []), o.lead, ...(o.notice || []), o.level, ...(o.hazards || []).flatMap((h) => [h.title, h.text]), ...(o.start || []), ...(o.landing || []),
   o.parking, o.way_up, o.time, ...(o.rules || [])].filter((x) => typeof x === 'string').join('\n');
@@ -77,8 +91,9 @@ const allText = (o) => [...(Array.isArray(o.dropped) ? o.dropped : []), o.lead, 
 /** Problemene med en omskrevet tekst mot originalen. Tom liste: den kan vises. */
 export function checkFlText(o, src) {
   const issues = [];
-  if (!o || typeof o !== 'object') return ['ikke et svar'];
-  const text = allText(o);
+  o = normalize(o);
+  if (!o) return ['ikke et svar'];
+  const text = allText(o), shown = allText({ ...o, dropped: [] });
   if (!text.trim()) return ['tom'];
   const have = nums(src), extra = [...nums(text)].filter((n) => !have.has(n) && !/^[0-8]$/.test(n));
   if (extra.length) issues.push('tall som ikke står i originalen: ' + extra.slice(0, 5).join(', '));
@@ -86,8 +101,10 @@ export function checkFlText(o, src) {
   const out = new Set(TOKENS.flatMap((re) => (text.match(re) || []).map(tok)));
   const miss = [...new Set(TOKENS.flatMap((re) => (src.match(re) || []).map(tok)))].filter((t) => !out.has(t));
   if (miss.length) issues.push('mangler: ' + miss.slice(0, 5).join(', '));
-  if (PHONE.test(text)) issues.push('telefonnummer');
-  if (/https?:\/\/|www\./i.test(text)) issues.push('lenke');
+  if (PHONE.test(shown)) issues.push('telefonnummer');
+  if (/https?:\/\/|www\./i.test(shown)) issues.push('lenke');
+  if (COMMON_RADIO.test(shown)) issues.push('den felles radiofrekvensen');
+  if ((shown.match(FOREIGN) || []).length >= 3) issues.push('ikke på norsk');
   if (text.length > 4000) issues.push('for lang');
   return issues;
 }
@@ -97,6 +114,7 @@ const s = (x, max = 600) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim
 const list = (x, n = 6, max = 600) => (Array.isArray(x) ? x.map((y) => s(y, max)).filter(Boolean).slice(0, n) : []);
 /** Teksten til stedssiden (samme felt som site_texts.data), med startretningene og posisjonen fra databasen. */
 export function toSiteText(o, row) {
+  o = normalize(o) || {};
   const dirs = dirsOf(row.details);
   const hazards = [
     ...list(o.notice, 3).map((t) => ({ title: 'Viktig', text: t, notice: true })),
@@ -122,13 +140,15 @@ export const PROMPT = `Du skriver om beskrivelsen av et startsted for paraglider
 
 Regler:
 - Bare det som står i originalen. Aldri gjett, aldri fyll inn. Mangler noe, la feltet være tomt ("" eller []).
-- Skriv på norsk bokmål, kort og saklig, i hele setninger. Ingen overskrifter, lister med tegn eller store bokstaver for trykk.
+- Skriv alltid på norsk bokmål, også når originalen er på svensk, finsk eller engelsk. Kort og saklig, i hele setninger. Ingen overskrifter, lister med tegn eller store bokstaver for trykk.
 - Bare det som er spesielt for dette stedet. Ta ut det som gjelder likt for alle som flyr i landet: den felles radiofrekvensen, generelle råd om flyging, vikeregler og trafikkregler, «sjekk NOTAM» uten noe om stedet. En frekvens som avviker (tårn, lokal avtale) er spesiell og tas med.
 - Høyde, høydeforskjell, startretninger og nivåkrav har egne felt på siden. Nivåkravet skrives bare i level (f.eks. «PP3/SP3»), og høyder og retninger gjentas ikke i teksten.
 - Midlertidige opplysninger som er utløpt før i dag (datoen står i meldingen), tas ut av teksten og føres i dropped med kort grunn. Stående restriksjonsområder beholdes.
 - Alt annet som gjelder sikkerhet skal med: stengt landing eller start, avtaler med grunneier som er sagt opp, forbud, krav til nivå (PP3, SP3 …), luftrom og restriksjonsområder (skriv navnene som i originalen, f.eks. R138, TMA), NOTAM, kraftlinjer, turbulens, dyr og folk. Det viktigste og det som gjelder nå (f.eks. stengt landing) står i notice.
 - Tall, høyder, datoer og navn på luftrom skrives nøyaktig som i originalen.
-- Ikke ta med telefonnumre, e-post, lenker eller navn på privatpersoner. Skriv heller «kontakt grunneieren» eller «se NOTAM».
+- Ikke ta med telefonnumre, e-post, lenker eller navn på privatpersoner, heller ikke den som skrev teksten. Skriv heller «kontakt grunneieren», «meld fra til tårnet» eller «se NOTAM».
+- Skill mellom stående restriksjonsområder (f.eks. «R138 Lommedalen») og midlertidige områder med start- og sluttdato. Bare de midlertidige som er utløpt, tas ut.
+- notice, start, landing, rules og dropped er lister med setninger. lead, level, parking, way_up og time er tekst.
 - Er originalen utdatert eller motstridende, ta med begge deler som står, og si at det er uklart.
 Svar bare med verktøyet site_text.`;
 
@@ -156,7 +176,8 @@ async function callModel(env, model, src, name, fetcher) {
   const body = { model, max_tokens: 2000, system: [{ type: 'text', text: PROMPT, cache_control: { type: 'ephemeral' } }], tools: [TOOL],
     tool_choice: { type: 'tool', name: 'site_text' }, messages: [{ role: 'user', content: `I dag: ${new Date().toISOString().slice(0, 10)}\nStartsted: ${name || 'ukjent'}\n\nOriginalen:\n${src.slice(0, MAX_IN)}` }] };
   const r = await fetcher(API_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': keyOf(env) } });
-  if (!r.ok) throw Object.assign(new Error(`svar ${r.status}`), { status: r.status });
+  // Feilmeldingen fra API-et (type og melding, aldri nøkkelen) tas vare på i prøven, så en feil kan rettes
+  if (!r.ok) { let why = ''; try { const e = (await r.json()).error || {}; why = `${e.type || ''} ${String(e.message || '').slice(0, 200)}`.trim(); } catch { /* uten tekst */ } throw Object.assign(new Error(`svar ${r.status} ${why}`.trim()), { status: r.status }); }
   const j = await r.json();
   const u = j.usage || {}, inTok = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
   const p = PRICES[model];
@@ -212,7 +233,12 @@ export async function flTextJob(env, { fetcher = defaultFetch, clock = Date.now 
         await db.prepare(`INSERT INTO fl_text_trial (start_id, model, data, ok, issues, in_tok, out_tok, usd, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
           ON CONFLICT(start_id, model) DO UPDATE SET data = ?3, ok = ?4, issues = ?5, in_tok = ?6, out_tok = ?7, usd = ?8, at = ?9`)
           .bind(k, m, JSON.stringify({ text: r.data, raw: r.input }), r.ok ? 1 : 0, JSON.stringify(r.issues), r.in, r.out, r.usd, clock()).run();
-      } catch (e) { await spend(db, 'prove-' + month, false, {}); if (e.status === 429 || e.status === 401) break; }
+      } catch (e) {
+        await spend(db, 'prove-' + month, false, {});
+        await db.prepare(`INSERT INTO fl_text_trial (start_id, model, ok, issues, at) VALUES (?1, ?2, 0, ?3, ?4)
+          ON CONFLICT(start_id, model) DO UPDATE SET data = NULL, ok = 0, issues = ?3, at = ?4`).bind(k, m, JSON.stringify([String(e.message).slice(0, 300)]), clock()).run();
+        if (e.status === 429 || e.status === 401) break;
+      }
     }
     if (queue.length) await db.prepare("UPDATE app_kv SET value = ?1 WHERE key = 'fltext_trial'").bind(JSON.stringify({ models, keys: [...new Set(queue.map((x) => x[0]))] })).run();
     else await db.prepare("DELETE FROM app_kv WHERE key = 'fltext_trial'").run();
