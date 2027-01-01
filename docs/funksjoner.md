@@ -512,8 +512,11 @@ vanlig tekst, f.eks. «lengste tur med speedvinge» eller «alle turer fra A mot
 - Forbruket per måned i `ask_usage` (spørsmål reservert, ferdige, feilet, tokens og USD), `GET /api/ask/usage`, og antall
   spørsmål per person og måned i `ask_user` (intern id og et tall). Under hvert svar står modellen, tokens og et
   anslag i øre. Selve spørsmålene lagres og logges ikke.
-- Prøve uten siden: legg `{ "questions": [...], "models": [...] }` i `app_kv` `ask_trial`. Jobben `ask` (hvert femte
-  minutt, bare med nøkkelen) stiller dem som eieren, sletter raden og legger svarene i `ask_trial_result`.
+- Prøve uten siden: legg `{ "questions": [tekst | { "id", "q", "prev" }], "models": [...] }` i `app_kv` `ask_trial`.
+  Jobben `ask` (hvert femte minutt, bare med nøkkelen) stiller hvert spørsmål med hver modell, som eieren, så mange som
+  rekker på 70 s, og legger resten tilbake til neste kjøring. Svarene legges til i `ask_trial_result` (høyst 400).
+  Prøvene telles på egen rad i `ask_usage` (`prove-ÅÅÅÅ-MM`), ikke i taket til brukerne, og stopper når de har kostet
+  `trial_usd` i oppsettet (standard 10 dollar) den måneden.
 
 ## Flystedsdatabase fra kilden
 
