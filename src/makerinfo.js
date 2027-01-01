@@ -42,7 +42,7 @@ export const PROFILES = {
   Axis: { country: 'Tsjekkia', site: 'https://axispara.cz/', logo: 'axis', bg: 'light' },
   'Triple Seven': { country: 'Slovenia', site: 'https://777gliders.com/', logo: 'triple-seven', bg: 'dark' },
   Dudek: { country: 'Polen', site: 'https://dudek.eu/', logo: 'dudek', bg: 'light' },
-  Aircross: {},
+  Aircross: { logo: 'aircross', bg: 'light' },
   'Little Cloud': { country: 'Frankrike', site: 'https://littlecloud.fr/', logo: 'little-cloud', bg: 'dark' },
   Flow: { country: 'Australia', site: 'https://www.flowparagliders.com.au/', logo: 'flow', bg: 'dark' },
   AirDesign: { country: 'Østerrike', site: 'https://ad-gliders.com/', logo: 'airdesign', bg: 'light' },
