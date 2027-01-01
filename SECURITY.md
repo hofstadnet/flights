@@ -38,6 +38,9 @@ https://flights.hofstad.net/.well-known/security.txt.
 - `npm install` only picks versions released at least 7 days ago, for transitive dependencies too (`min-release-age` in
   `.npmrc`, from npm 11.10). Dependabot security updates do not wait. An urgent fix added by hand exempts only that
   package, with `--min-release-age-exclude=<package>` (from npm 11.17).
+- `overrides` in `package.json` raises `ws` in `miniflare` (through `wrangler`), which itself requires an older version.
+  It is a minimum version (`^`), so the lockfile can move on without changing it. It is removed once `miniflare`
+  itself requires at least that version.
 - CodeQL runs on pull requests and `main`, and OpenSSF Scorecard runs every week.
 - Secrets live in GitHub environments limited to `main`, never in the code. Cloudflare changes from OpenTofu require
   approval in the `cloudflare` environment.
