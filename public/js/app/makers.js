@@ -8,6 +8,7 @@
 import { $, $$, esc, fmtDate, hours, kpi, num, view } from './base.js';
 import { wings } from './wings.js';
 import { byVal, flCountry, saveWingList, sortClick, sortHead } from './source.js';
+import { whereCard } from './whoflies.js';
 
 // Nordiske land hos kilden (samme som NORDIC i src/makerinfo.js)
 const NORDIC = new Set(['160', '203', '57', '72', '98', '201', '70', '85']);
@@ -38,7 +39,8 @@ function makerLogo(m, size = 'sm') {
 }
 
 // Klubbvingene (tallene), eller null for dem som ikke har dem
-const clubWings = () => Store.ext.wings('').then((d) => (d && !d.error ? d.wings || [] : null)).catch(() => null);
+// Med klubbene og fylkene per modell (?more=1), og klubbnavnene på lista (clubs)
+const clubWings = () => Store.ext.wingsMore().then((d) => (d && !d.error ? Object.assign(d.wings || [], { clubs: d.clubs || [] }) : null)).catch(() => null);
 
 /** Oversikten over produsentene: logo, land, modeller og turene i området. */
 async function pageMakers(tabs, stale) {
@@ -100,7 +102,8 @@ async function pageMaker(slug, tabs, stale) {
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › <a class="crumb" href="#/vinger/produsenter">Produsenter</a> › ${esc(m.name)}</h1></header>
     <section class="card mhead">${makerLogo(m, 'lg')}<div class="mfacts">${facts}</div></section>
     ${ws ? `<div class="mreg-bar">${regionSeg(region())}</div><section class="kpis" id="mkpi"></section>
-      <section class="card flush"><div class="card-head pad"><h2>Hvor de flys</h2></div><div id="mland"></div><p class="muted small pad">${REGION_NOTE}</p></section>` : ''}
+      <section class="card flush"><div class="card-head pad"><h2>Hvor de flys</h2></div><div id="mland"></div><p class="muted small pad">${REGION_NOTE}</p></section>
+      ${makerWhere(stats, ws.clubs)}` : ''}
     ${d.families.length ? `<section class="card flush"><div class="card-head pad"><h2>Generasjoner</h2></div><div id="mfam"></div>
       <p class="muted small pad">Modellene med samme navn og nytt nummer, eldste først.${ws ? ' Tallet er turene i området, og de som flys mest, står først.' : ''}</p></section>` : ''}
     <section class="card flush"><div class="card-head pad"><h2>Modellene</h2><span class="sp"></span>
@@ -173,6 +176,19 @@ async function pageMaker(slug, tabs, stale) {
   if ($('#mmk')) $('#mmk').onchange = (e) => { st.kind = e.target.value; draw(); };
   if (ws) bindRegion(draw);
   draw();
+}
+
+// Klubbene og fylkene som flyr produsentens vinger, summert over modellene (alle år)
+function makerWhere(stats, clubs) {
+  const names = new Map((clubs || []).map((c) => [String(c.id), c.short || c.name]));
+  const cl = new Map(), f = new Map();
+  let none = 0;
+  for (const w of stats.values()) {
+    for (const [ck, n, sec] of w.byClub || []) { const c = cl.get(ck) || [ck, 0, 0, null]; c[1] += n; c[2] += sec; cl.set(ck, c); }
+    for (const [k, n] of (w.geo || {}).f || []) f.set(k, (f.get(k) || 0) + n);
+    none += (w.geo || {}).none || 0;
+  }
+  return whereCard([...cl.values()], (id) => (id ? names.get(id) || `Klubb ${id}` : 'Uten klubb'), { f: [...f], none });
 }
 
 // Seler og nødskjermer: fra sjekken av produsentens side og testlista, og dine egne under Utstyr

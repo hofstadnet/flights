@@ -1974,3 +1974,16 @@ a.chip:hover { text-decoration: underline; }
 .mfams { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px 20px; padding: 4px 14px 12px; }
 .mgear-h { font-size: 13px; margin: 12px 0 0; color: var(--soft); text-transform: uppercase; letter-spacing: .05em; }
 @media (max-width: 560px) { .mlogo-lg { width: 160px; height: 64px; } .mbar { padding: 10px 12px; } }
+
+/* Hvem flyr hva (#/vinger/hvem) og Klubbene/Fylkene på modell- og produsentsiden */
+.whoctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.whobar p { margin: 8px 0 0; }
+.linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--link, inherit); cursor: pointer; text-align: left; }
+.linkish:hover { text-decoration: underline; }
+.linkish.on { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.whocmp td.c { white-space: nowrap; }
+.whocmp .hx1 { background: rgb(46 125 175 / .12); } .whocmp .hx2 { background: rgb(46 125 175 / .24); }
+.whocmp .hx3 { background: rgb(46 125 175 / .38); } .whocmp .hx4 { background: rgb(46 125 175 / .52); }
+.whocmp .hx5 { background: rgb(46 125 175 / .68); }
+.wwhere { margin-bottom: 0; }
+@media (max-width: 760px) { .wwhere { grid-template-columns: 1fr; } }

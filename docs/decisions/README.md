@@ -54,3 +54,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0049](0049-bilder-pa-klubbturene.md) | Bildene på klubbturene og startstedene lagres hos oss, i to størrelser | Vedtatt |
 | [0050](0050-vingedokumenter-som-lenker.md) | Lineplan og håndbøker til vingene som lenker til produsenten, ikke kopier | Vedtatt |
 | [0051](0051-produsentsider-og-logoer.md) | Egne sider for produsentene, med logoen deres | Vedtatt |
+| [0052](0052-hvem-flyr-hva.md) | Hvem flyr hva: vingene per klubb, fylke, landsdel og land | Vedtatt |

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { matchGlider, parseRegister, parseChecked, modelById, tokens } from '../../src/wings.js';
-import { extSchema, refreshSums, extRoutes, wingMatches, fillGliders, fillGliderCountries } from '../../src/ext.js';
+import { extSchema, refreshSums, extRoutes, wingMatches, fillGliders, fillGliderCountries, fillGliderSites } from '../../src/ext.js';
 import { syncSchema } from '../../src/extsync.js';
 
 const id = (t, fix) => matchGlider(t, fix).id;
@@ -119,6 +119,14 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   assert.equal(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g, before);
   assert.deepEqual(JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.gc') AS gc FROM ext_pilots WHERE id = 'fl-2'`).get().gc), { 'ozone zeolite 2 ml': { 160: 1 } });
   assert.equal(await fillGliderCountries(db), 0, 'talt opp én gang');
+  // Turene per startsted for hver vingetekst (sums.gs), og for piloter med vingetall fra før startstedene
+  assert.deepEqual(JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.gs') AS gs FROM ext_pilots WHERE id = 'fl-1'`).get().gs),
+    { 'ozone zeolite 2 ms': { 7: 1 }, zeolite2: { 7: 1 }, skolevinge: { 7: 1 } });
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gs')`);
+  assert.ok(await fillGliderSites(db) >= 2);
+  assert.equal(db.raw.prepare(`SELECT json_extract(sums, '$.g') AS g FROM ext_pilots WHERE id = 'fl-1'`).get().g, before);
+  assert.deepEqual(JSON.parse(db.raw.prepare(`SELECT json_extract(sums, '$.gs') AS gs FROM ext_pilots WHERE id = 'fl-2'`).get().gs), { 'ozone zeolite 2 ml': { 7: 1 } });
+  assert.equal(await fillGliderSites(db), 0, 'talt opp én gang');
 
   const h = { json: (b, s = 200) => ({ status: s, body: b }), err: (s, e) => ({ status: s, body: { error: e } }), readBody: async (r) => r.body };
   const env = { DB: db, TRACKS: {} };
@@ -148,6 +156,19 @@ test('summene har turene per vingetekst, og /ext/wings kobler dem til registeret
   assert.deepEqual(one.body.countries, [{ id: '160', n: 2, pilots: 2 }, { id: '204', n: 1, pilots: 1 }]);
   assert.equal((await call('/ext/wings/finnes.ikke')).status, 404);
 
+  // ?more=1: klubbene, årene og stedsnivåene til startstedet per modell. Fylket og landet slås opp i flystedene.
+  db.raw.exec(`CREATE TABLE IF NOT EXISTS fl_sites (key TEXT PRIMARY KEY, start_id TEXT, country TEXT, region TEXT, county TEXT)`);
+  db.raw.exec(`INSERT INTO fl_sites (key, start_id) VALUES ('a', '7')`);
+  db.raw.exec(`INSERT INTO fl_sites (key, start_id, country, region, county) VALUES ('b', '7', 'Testland', 'Testdel', 'Testfylke')`);
+  db.raw.exec(`UPDATE ext_pilots SET fl_club = '11' WHERE id = 'fl-1'`);
+  const more = await extRoutes('/ext/wings', 'GET', {}, env, new URL('http://x/api/ext/wings?more=1'), { id: 'eier' }, h, false, { db, moving: false });
+  const zm = more.body.wings.find((w) => w.id === 'ozone.zeolite-2');
+  assert.deepEqual(zm.byClub, [['11', 2, 10800, 1, { 2026: 2 }], ['', 1, 1800, 1, { 2026: 1 }]]);
+  assert.deepEqual(zm.years, { 2026: [3, 12600] });
+  assert.deepEqual(zm.geo, { f: [['Testfylke|Testland', 3]], r: [['Testdel|Testland', 3]], c: [['Testland', 3]], none: 0 });
+  assert.equal(z.byClub, undefined, 'uten ?more=1 er lista som før');
+  assert.deepEqual((await call('/ext/wings/ozone.zeolite-2')).body.geo.c, [['Testland', 3]]);
+  db.raw.exec(`UPDATE ext_pilots SET fl_club = NULL WHERE id = 'fl-1'`);
   // Bare eieren av siden kan rette en kobling, og rettingen gjelder med en gang
   assert.equal((await call('/ext/wings-fix', { id: 'eier' }, 'PUT', { text: 'Skolevinge', id: 'ozone.mojo-6' })).status, 403);
   assert.equal((await call('/ext/wings-fix', { id: 'eier' }, 'PUT', { text: 'Skolevinge', id: 'finnes.ikke' }, true)).status, 400);

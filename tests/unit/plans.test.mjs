@@ -29,10 +29,11 @@ test('omregningene av summer, måneder, kvalitet og vinger slår opp hver pilot,
     }
   }
   // Landene per vingetekst for piloter med vingetall fra før landene var med
-  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc')`);
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc', '$.gs')`);
   db.sqls.length = 0;
   await refreshAllSums(db, { budget: Infinity });
   assert.ok(db.sqls.some((x) => /json_set\(sums, '\$\.gc'/.test(x)), 'landene ble ikke talt opp');
+  assert.ok(db.sqls.some((x) => /json_set\(sums, '\$\.gs'/.test(x)), 'startstedene ble ikke talt opp');
   for (const sql of new Set(db.sqls.filter((x) => /^\s*(SELECT|UPDATE)\b/i.test(x)))) {
     for (const r of db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all()) if (WHOLE_OWNER.test(r.detail) || JOINED_GROUP.test(r.detail)) bad.push(`${r.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 100)}`);
   }

@@ -300,12 +300,19 @@ const GLIDER_COUNTRIES = `json(COALESCE((SELECT json_group_object(cg, json(cj)) 
       FROM (SELECT ${GL('f4')} AS cg, f4.country_id AS cid, COUNT(*) AS cn FROM ext_flights f4 INDEXED BY ext_flights_pilot_date
         WHERE f4.owner = ext_pilots.owner AND f4.pilot_id = ext_pilots.id AND f4.copy_of IS NULL AND f4.country_id IS NOT NULL GROUP BY cg, cid HAVING cg <> '')
       GROUP BY cg)), '{}'))`;
+// Turene per startsted for hver vingetekst til piloten, som { tekst: { startsted-id hos kilden: turer } } i sums.gs. Samme
+// gjennomgang som landene. Fylket, landsdelen og landet til startstedet slås opp i flystedsdatabasen når vingesidene leses
+// (fl_sites), så et startsted som får stedsnivåene senere, telles med uten ny opptelling (beslutning 0052).
+const GLIDER_SITES = `json(COALESCE((SELECT json_group_object(sg, json(sj)) FROM (SELECT sg, json_group_object(sid, sn) AS sj
+      FROM (SELECT ${GL('f5')} AS sg, f5.start_id AS sid, COUNT(*) AS sn FROM ext_flights f5 INDEXED BY ext_flights_pilot_date
+        WHERE f5.owner = ext_pilots.owner AND f5.pilot_id = ext_pilots.id AND f5.copy_of IS NULL AND f5.start_id IS NOT NULL GROUP BY sg, sid HAVING sg <> '')
+      GROUP BY sg)), '{}'))`;
 // Kolonnene per vingetekst fra den første grupperingen. Årene (yj) og fartsfordelingen (hj) telles i hver sin gruppering og
 // samles med UNION ALL og GROUP BY på teksten. En LEFT JOIN mot dem regnet dem ut på nytt for hver vingetekst: en pilot med
 // 80 vingetekster leste hundretusener av rader, og én bolk tok 10 s alene og overbelastet databasen 31.12.2026.
 const G_COLS = ['n', 'sec', 'km', 'last', 'first', 'kmsum', 'maxsec', 'longk', 'firstk', 'lastk', 'alt', 'altk', 'fast', 'fastk', 'ntr', 'nfa', 'nga'];
 const G_NULLS = G_COLS.map((c) => `NULL AS ${c}`).join(', ');
-const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.gc', ${GLIDER_COUNTRIES}, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last, first, kmsum, maxsec,
+const gliderOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gv', ${G_VERSION}, '$.gc', ${GLIDER_COUNTRIES}, '$.gs', ${GLIDER_SITES}, '$.g', json(COALESCE((SELECT json_group_object(g, json_array(n, sec, km, last, first, kmsum, maxsec,
       substr(longk, 11), json(COALESCE(yj, '{}')), substr(firstk, 16), substr(lastk, 16), alt, substr(altk, 6), fast, substr(fastk, 7), ntr,
       CASE WHEN nga > 0 THEN json(hj) END, nfa, nga))
     FROM (SELECT g, ${G_COLS.map((c) => `MAX(${c}) AS ${c}`).join(', ')}, MAX(yj) AS yj, MAX(hj) AS hj FROM (
@@ -396,6 +403,23 @@ export async function fillGliderCountries(db, max = 1000) {
   }
   return results.length;
 }
+// Piloter som har vingetall fra før startstedene var med (sums.gs): bare startstedene telles, i bolker fra cron, som landene
+const gliderSitesOf = (db, owner, ids) => db.prepare(`UPDATE ext_pilots SET sums = json_set(sums, '$.gs', ${GLIDER_SITES})
+  WHERE owner = ?1 AND id IN (SELECT value FROM json_each(?2)) AND sums IS NOT NULL`).bind(owner, ids);
+export async function fillGliderSites(db, max = 1000) {
+  const { results } = await patient(() => db.prepare(`SELECT owner, id FROM ext_pilots WHERE sums IS NOT NULL AND json_type(sums, '$.g') = 'object'
+    AND json_type(sums, '$.gs') IS NULL AND merged_into IS NULL LIMIT ?1`).bind(max).all());
+  for (const owner of new Set(results.map((x) => x.owner))) {
+    const all = results.filter((x) => x.owner === owner).map((x) => x.id);
+    for await (const ids of sumBatches(db, owner, all)) {
+      if (calmStop()) return results.length;
+      const t = Date.now();
+      await patient(() => gliderSitesOf(db, owner, ids).run());
+      await wait(pace(Date.now() - t));
+    }
+  }
+  return results.length;
+}
 // Piloter som har summer fra før kvalitetsflaggene (eller sporflaggene, sums.qt) fantes: telles i bolker fra cron, høyst
 // `max` piloter per kjøring
 async function fillQuality(db, max = 2000) {
@@ -450,6 +474,7 @@ async function allSums(db) {
   await fillQuality(db);
   await fillGliders(db);
   await fillGliderCountries(db);
+  await fillGliderSites(db);
   await fillRecords(db);
 }
 
@@ -490,6 +515,32 @@ export async function clubList(db, owner) {
   const n = new Map(results.map((x) => [x.club_id, x.n]));
   return [...clubs.values()].map((c) => ({ ...c, pilots: n.get(c.id) || 0 }))
     .sort((a, b) => (b.harvest - a.harvest) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
+}
+// Landet, landsdelen og fylket til startstedene (fl_sites, fra posisjonen), som Map startsted-id → { c, r, f }
+async function siteGeo(main, ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 2000) {
+    const { results } = await main.prepare(`SELECT start_id AS sid, country AS c, region AS r, county AS f FROM fl_sites WHERE start_id IN (SELECT value FROM json_each(?1))`)
+      .bind(JSON.stringify(ids.slice(i, i + 2000))).all().catch(() => ({ results: [] }));
+    for (const x of results) if (!out.get(String(x.sid))?.c) out.set(String(x.sid), x); // flere rader per startsted: den med land
+  }
+  return out;
+}
+// Turene per fylke, landsdel og land (de 15 største av hver) fra turene per startsted: { f: [[«fylke|land», turer]], r, c, none }.
+// none er turene fra startsteder uten stedsnivåer ennå.
+function geoOf(sites, geo) {
+  const f = new Map(), r = new Map(), c = new Map();
+  let none = 0;
+  const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+  for (const [sid, n] of sites) {
+    const g = geo && geo.get(sid);
+    if (!g || !g.c) { none += n; continue; }
+    add(c, g.c, n);
+    if (g.r) add(r, `${g.r}|${g.c}`, n);
+    if (g.f) add(f, `${g.f}|${g.c}`, n);
+  }
+  const top = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  return { f: top(f), r: top(r), c: top(c), none };
 }
 const clubOf = (clubs, id) => { const c = id ? clubs.get(id) : null; return c ? { id: c.id, name: c.name, short: c.short, reg: c.reg } : null; };
 // Medlemskap ut fra klubben som står på piloten (fl_club), for piloter som fikk klubben uten å komme via importExt.
@@ -770,7 +821,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const fix = await wingFixes(main);
     const seen = wingMatches(fix), match = (g) => { if (!seen.has(g)) seen.set(g, matchGlider(g, fix)); return seen.get(g); };
     const club = /^\d{1,6}$/.test(url.searchParams.get('club') || '') ? url.searchParams.get('club') : null;
-    const { results } = await db.prepare(`SELECT id, name, fl_club, scope, json_extract(sums, '$.g') AS g, json_extract(sums, '$.gc') AS gc FROM ext_pilots
+    // ?more=1: også klubbene, årene og startstedene per modell (oversikten over hvem som flyr hva, og produsentsidene)
+    const more = !id && url.searchParams.get('more') === '1';
+    const { results } = await db.prepare(`SELECT id, name, fl_club, scope, json_extract(sums, '$.g') AS g, json_extract(sums, '$.gc') AS gc${more || id ? ", json_extract(sums, '$.gs') AS gs" : ''} FROM ext_pilots
       WHERE owner = ?1 AND merged_into IS NULL AND hidden = 0 AND sums IS NOT NULL AND (?2 IS NULL OR id IN ${IN_CLUB(2)})${viewSeen(me, '')}`).bind(me.id, club).all();
     const clubs = id ? await clubNames(db, me.id) : null;
     const per = new Map(), unknown = new Map(), pilots = [];
@@ -779,18 +832,23 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     // Turene per land for vingen: { land-id: [turer, piloter] } (bare på siden for én vinge), og for lista de 20 landene
     // med flest turer per modell
     const addLand = (to, c) => { for (const [cid, cn] of Object.entries(c || {})) if (/^\d{1,5}$/.test(cid) && +cn > 0) to.set(cid, (to.get(cid) || 0) + +cn); };
+    const addSite = (to, c) => { for (const [sid, sn] of Object.entries(c || {})) if (/^\d{1,9}$/.test(sid) && +sn > 0) to.set(sid, (to.get(sid) || 0) + +sn); };
+    const siteSum = new Map(); // turene per startsted for vingen (bare på siden for én vinge)
     for (const p of results) {
       if (p.g == null) { waiting++; continue; }
       let g; try { g = JSON.parse(p.g); } catch { continue; }
       let gc = null; try { gc = p.gc ? JSON.parse(p.gc) : null; } catch { /* uten land */ }
+      let gs = null; try { gs = p.gs ? JSON.parse(p.gs) : null; } catch { /* uten startsteder */ }
       const mine = new Map();
       for (const [text, [n, sec, km, last, first, kmSum, maxSec, longId, years, firstId, lastId, alt, altId, fast, fastId, tracks, airHist, airFlights, airGlides]] of Object.entries(g)) {
         total += n;
         const hit = match(text);
         if (!hit.id) { const u = unknown.get(text) || { text, n: 0, pilots: 0, why: hit.why }; u.n += n; u.pilots++; unknown.set(text, u); unknownBy[hit.why] = (unknownBy[hit.why] || 0) + n; continue; }
         linked += n;
-        const x = mine.get(hit.id) || { n: 0, sec: 0, km: 0, last: null, first: null, kmSum: 0, maxSec: 0, longest: null, alt: 0, altTrip: null, fast: 0, fastTrip: null, tracks: 0, sizes: new Set(), texts: new Set(), lands: new Map() };
+        const x = mine.get(hit.id) || { n: 0, sec: 0, km: 0, last: null, first: null, kmSum: 0, maxSec: 0, longest: null, alt: 0, altTrip: null, fast: 0, fastTrip: null, tracks: 0, sizes: new Set(), texts: new Set(), lands: new Map(), sites: new Map(), years: {} };
         if (gc && gc[text] && typeof gc[text] === 'object') addLand(x.lands, gc[text]);
+        if ((more || id) && gs && gs[text] && typeof gs[text] === 'object') addSite(x.sites, gs[text]);
+        if (more && years && typeof years === 'object') for (const [y, v] of Object.entries(years)) if (/^\d{4}$/.test(y) && Array.isArray(v)) { const a = x.years[y] || (x.years[y] = [0, 0]); a[0] += +v[0] || 0; a[1] += +v[1] || 0; }
         x.n += n; x.sec += sec || 0;
         const trip = (v) => (typeof v === 'string' ? v.slice(3) : null);
         // Høyest og raskest bare fra spor (src/quality.js), turer med brukbart spor talt for seg
@@ -818,11 +876,21 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         mine.set(hit.id, x);
       }
       for (const [mid, x] of mine) {
-        if (id) { if (mid === id) for (const [cid, cn] of x.lands) { const l = lands[cid] || (lands[cid] = [0, 0]); l[0] += cn; l[1]++; }
-          if (mid === id) pilots.push({ id: p.id, name: p.name, club: clubOf(clubs, p.fl_club), clubPilot: p.scope == null, n: x.n, sec: x.sec, maxKm: x.km, last: x.last, first: x.first, lastTrip: x.lastTrip || null, firstTrip: x.firstTrip || null, km: Math.round(x.kmSum * 10) / 10, maxSec: x.maxSec, longest: x.longest,
+        if (id) { if (mid === id) { for (const [cid, cn] of x.lands) { const l = lands[cid] || (lands[cid] = [0, 0]); l[0] += cn; l[1]++; } addSite(siteSum, Object.fromEntries(x.sites)); }
+          if (mid === id) pilots.push({ id: p.id, name: p.name, club: clubOf(clubs, p.fl_club), clubId: p.fl_club ? String(p.fl_club) : null, clubPilot: p.scope == null, n: x.n, sec: x.sec, maxKm: x.km, last: x.last, first: x.first, lastTrip: x.lastTrip || null, firstTrip: x.firstTrip || null, km: Math.round(x.kmSum * 10) / 10, maxSec: x.maxSec, longest: x.longest,
           alt: x.alt || null, altTrip: x.altTrip, fast: x.fast || null, fastTrip: x.fastTrip, tracks: x.tracks, sizes: [...x.sizes], texts: [...x.texts].slice(0, 5) }); continue; }
-        const t = per.get(mid) || { pilots: 0, n: 0, sec: 0, km: 0, maxKm: 0, longest: null, alt: 0, altTrip: null, fast: 0, fastTrip: null, tracks: 0, maxSec: 0, last: null, first: null, lastTrip: null, firstTrip: null, holders: {}, lands: new Map() };
+        const t = per.get(mid) || { pilots: 0, n: 0, sec: 0, km: 0, maxKm: 0, longest: null, alt: 0, altTrip: null, fast: 0, fastTrip: null, tracks: 0, maxSec: 0, last: null, first: null, lastTrip: null, firstTrip: null, holders: {}, lands: new Map(), sites: new Map(), byClub: new Map(), years: {} };
         for (const [cid, cn] of x.lands) t.lands.set(cid, (t.lands.get(cid) || 0) + cn);
+        if (more) {
+          for (const [sid, sn] of x.sites) t.sites.set(sid, (t.sites.get(sid) || 0) + sn);
+          for (const [y, [yn, ys]] of Object.entries(x.years)) { const a = t.years[y] || (t.years[y] = [0, 0]); a[0] += yn; a[1] += ys; }
+          // Klubben piloten hører til (den piloten ble hentet fra), med turene per år
+          const ck = p.fl_club ? String(p.fl_club) : '';
+          const c = t.byClub.get(ck) || { n: 0, sec: 0, pilots: 0, y: {} };
+          c.n += x.n; c.sec += x.sec; c.pilots++;
+          for (const [y, [yn]] of Object.entries(x.years)) c.y[y] = (c.y[y] || 0) + yn;
+          t.byClub.set(ck, c);
+        }
         t.pilots++; t.n += x.n; t.sec += x.sec; t.km += x.kmSum; t.tracks += x.tracks; t.maxSec = Math.max(t.maxSec, x.maxSec);
         // Første og siste tur med modellen blant pilotene, med turen og piloten
         if (x.last && (!t.last || x.last > t.last)) { t.last = x.last; t.lastTrip = x.lastTrip || null; t.holders.last = { id: p.id, name: p.name }; }
@@ -841,12 +909,17 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
         sizes: Object.entries(air).filter(([k]) => k).map(([size, a]) => ({ size, ...airSpeedSummary(a.hist, a.flights, a.glides), pilots: a.pilots.size }))
           .filter((x) => x.flights >= 3).sort((a, b) => b.flights - a.flights) } : null;
       return h.json({ wing: info(id), pilots: pilots.sort((a, b) => b.n - a.n), years: byYear, speeds, waiting,
-        countries: Object.entries(lands).map(([cid, [n0, ps]]) => ({ id: cid, n: n0, pilots: ps })).sort((a, b) => b.n - a.n) });
+        countries: Object.entries(lands).map(([cid, [n0, ps]]) => ({ id: cid, n: n0, pilots: ps })).sort((a, b) => b.n - a.n),
+        geo: geoOf(siteSum, await siteGeo(main, [...siteSum.keys()])) });
     }
     const clubList0 = await clubList(db, me.id).catch(() => []);
+    const geo = more ? await siteGeo(main, [...new Set([...per.values()].flatMap((t) => [...t.sites.keys()]))]) : null;
     return h.json({ club, clubs: clubList0.filter((c) => c.pilots).map((c) => ({ id: c.id, name: c.name, short: c.short, reg: c.reg, pilots: c.pilots })),
-      wings: [...per].map(([mid, { lands: tl, ...t }]) => ({ ...info(mid), ...t, km: Math.round(t.km * 10) / 10, alt: t.alt || null, fast: t.fast || null,
-        countries: [...tl].sort((a, b) => b[1] - a[1]).slice(0, 20) })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),
+      wings: [...per].map(([mid, { lands: tl, sites: ts, byClub, years: ty, ...t }]) => ({ ...info(mid), ...t, km: Math.round(t.km * 10) / 10, alt: t.alt || null, fast: t.fast || null,
+        countries: [...tl].sort((a, b) => b[1] - a[1]).slice(0, 20),
+        // Klubbene som flyr modellen: [klubb-id, turer, timer (sek), piloter, { år: turer }], de 15 største
+        ...(more ? { years: ty, byClub: [...byClub].sort((a, b) => b[1].n - a[1].n).slice(0, 15).map(([ck, c]) => [ck, c.n, c.sec, c.pilots, c.y]), geo: geoOf(ts, geo) } : {}),
+      })).sort((a, b) => b.pilots - a.pilots || b.n - a.n),
       unknown: [...unknown.values()].sort((a, b) => b.n - a.n).slice(0, 300), unknownBy, total, linked, waiting, canFix: isOwner });
   }
   // Rett koblingen for en vingetekst (bare eieren av siden): id = modell, '' = ikke en vinge, null = fjern rettingen

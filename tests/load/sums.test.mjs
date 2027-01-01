@@ -43,6 +43,11 @@ test('omregningene av summene og vingene holder hver bolk under grensen ved like
   db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gc') WHERE ${some}`);
   await refreshAllSums(db, { budget: Infinity });
   assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_type(sums, '$.gc') IS NULL`).get().n, 0);
+  // 3b) Startstedene per vingetekst (fillGliderSites), på samme måte
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_set(sums, '$.gs', json('{}')) WHERE NOT (${some})`);
+  db.raw.exec(`UPDATE ext_pilots SET sums = json_remove(sums, '$.gs') WHERE ${some}`);
+  await refreshAllSums(db, { budget: Infinity });
+  assert.equal(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE (${some}) AND json_type(sums, '$.gs') IS NULL`).get().n, 0);
   // 4) Rekordene per pilot (fillRecords) ble regnet ut i de samme kjøringene, høyst 1 000 piloter per kjøring
   assert.ok(db.raw.prepare(`SELECT COUNT(*) AS n FROM ext_pilots WHERE json_extract(sums, '$.rv') = ${R_VERSION}`).get().n >= 1000, 'rekordene ble ikke regnet ut');
   // Bolkene: en batch eller én skrivende setning
