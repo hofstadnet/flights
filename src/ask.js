@@ -21,6 +21,7 @@
 // og svaret viser resultatet koden har laget, uansett hvor det kommer fra.
 import './browserglobals.js';
 import '../public/js/parsers.js';
+import '../public/js/routes.js';
 import { extDb } from './extdb.js';
 import { extOf, viewSeen } from './extview.js';
 import { trackFor } from './tracktext.js';
@@ -28,7 +29,7 @@ import { km as kmBetween } from './places.js';
 import { fetchOut } from './outbound.js';
 import { trackKey } from './trackkey.js';
 
-const { Parsers } = globalThis;
+const { Parsers, Routes } = globalThis;
 export const API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
 // USD per million tokens (inn, ut), for anslaget av kostnaden per spørsmål
@@ -112,12 +113,9 @@ const clean = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').
 export const norm = (t) => String(t || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'a').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const r1 = (v) => (Number.isFinite(+v) && +v > 0 ? Math.round(+v * 10) / 10 : null);
 const isDate = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
-const okPt = (p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]) && Math.abs(+p[0]) <= 90 && Math.abs(+p[1]) <= 180;
 /** Ruta fra analysen (stats på egne turer, ext_track_stats på klubbturene): avgang, termikkene i rekkefølge og landing. */
-export function lineOf(st) {
-  if (!st || !okPt(st.to) || !okPt(st.ld)) return null;
-  return [st.to, ...(Array.isArray(st.th) ? st.th.filter(okPt) : []), st.ld].map((p) => ({ lat: +p[0], lon: +p[1] }));
-}
+// Samme linje som Sammenlign turer bruker (public/js/routes.js)
+export const lineOf = (st) => Routes.line(st);
 /** Linjen med punkter høyst step km fra hverandre, så «innom» kan sjekkes langs den og ikke bare i knekkpunktene. */
 export function densify(l, step = 0.25) {
   if (!l || l.length < 2) return l || [];
@@ -228,7 +226,8 @@ Regler:
 - «Lengste» uten mer betyr XC-distanse (sort distance). Si i svaret hva som er brukt, og nevn flytid som alternativ når det kan være ment.
 - «Fra A til B»: startsted A (takeoff) og via [B]. Si i svaret at «til» er lest som innom eller landet innen 1 km av B.
 - «Fra A mot C via B»: takeoff A, via [B] og toward C, sort goal. «Mot» er ikke det samme som å lande der: si hvor mange som nådde fram, og hvor nær de andre kom.
-- Fjell og steder som ikke er startsteder, finner du i names fra find_place. Bruk near med startstedet, så du velger stedet i samme område.
+- Fjell og steder som ikke er startsteder, finner du i names fra find_place. Bruk near med startstedet, så du velger stedet i samme område. Står stedet i register med samme navn i området, bruk det.
+- Startsteder med «PPG» i navnet er for paramotor. Ta dem bare med når spørsmålet gjelder paramotor.
 - Ruter og spørsmål om andre piloter, klubben eller «alle turer» gjelder scope alle.
 - Finn steder med find_place før du filtrerer på dem. Står det flere som passer, ta med alle id-ene i takeoff.
 - Turer uten spor teller i antall og flytid, men har ingen distanse, høyde eller spor. Si det når det betyr noe for svaret.
@@ -560,6 +559,11 @@ function unitValues(sources) {
     if (Array.isArray(v)) { v.forEach((x) => walk(x, key)); return; }
     if (v && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, k); return; }
     if (typeof v === 'number') { add(unitOfKey(key || ''), v); return; }
+    // Tekst fra oppslagene (filtrene og merknadene, f.eks. «innen 1 km»): tall med enhet der gjelder med den enheten
+    if (typeof v === 'string' && !/^duration$/.test(key || '')) {
+      for (const m of v.matchAll(/(\d+(?:[.,]\d+)?)\s?(km|m\/s|moh|m)\b/g)) add({ km: 'km', 'm/s': 'ms', moh: 'm', m: 'm' }[m[2]], toNum(m[1]));
+      return;
+    }
     if (typeof v === 'string' && /^duration$/.test(key || '')) {
       // durText: «1 t 25 min» eller «45 min»
       const h = /(\d+) t\b/.exec(v), mi = /(\d+) min/.exec(v);

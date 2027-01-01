@@ -280,3 +280,9 @@ test('oppfølging: de forrige spørsmålene går med som sammenheng', async () =
   await ask(env, new AskData(env, me), 'Og i fjor?', { fetcher, prev: [{ q: 'Hvor mange turer i år?', a: 'Du har 4 turer i år.' }] });
   assert.match(calls[0].messages[0].content, /Tidligere i samtalen:\nSpørsmål: Hvor mange turer i år\?\nSvar: Du har 4 turer i år\./);
 });
+
+test('kontrollen: tall med enhet fra filtrene og merknadene i oppslagene godtas («innen 1 km»)', () => {
+  const src = [{ filters: ['mot Toppen (nådd fram = innen 1 km)'], note: 'sjekket langs linjen (innen 1,5 km)', rows: [{ xc_km: 9.5 }] }];
+  assert.deepEqual(checkText('Nådd fram betyr innen 1 km, og linjen er sjekket innen 1,5 km. Lengste var 9,5 km.', src), []);
+  assert.notDeepEqual(checkText('Den kom 3 km fra.', src), []);
+});
