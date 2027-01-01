@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, TOOLS, MAX_TOOLS, routeCheck, densify } from '../../src/ask.js';
+import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, askTrialJob, TOOLS, MAX_TOOLS, routeCheck, densify } from '../../src/ask.js';
 
 // Ingen kall ut av testene: stedsnavnregisteret og modellen er falske
 globalThis.fetch = async () => { throw new Error('ingen nett i testene'); };
@@ -279,4 +279,36 @@ test('oppfølging: de forrige spørsmålene går med som sammenheng', async () =
   const { fetcher, calls } = fakeModel([[{ type: 'tool_use', id: 'a', name: 'answer', input: { text: 'Se tabellen.', result: '', map: false } }]]);
   await ask(env, new AskData(env, me), 'Og i fjor?', { fetcher, prev: [{ q: 'Hvor mange turer i år?', a: 'Du har 4 turer i år.' }] });
   assert.match(calls[0].messages[0].content, /Tidligere i samtalen:\nSpørsmål: Hvor mange turer i år\?\nSvar: Du har 4 turer i år\./);
+});
+
+test('prøven: hvert spørsmål med hver modell, resten til neste kjøring, egen rad i forbruket og stopp på beløpet', async () => {
+  const env = await setup();
+  const models = [];
+  const fetcher = async (url, init) => {
+    models.push(JSON.parse(init.body).model);
+    return new Response(JSON.stringify({ stop_reason: 'tool_use', usage: { input_tokens: 1e6, output_tokens: 0 }, content: [{ type: 'tool_use', id: 'a', name: 'answer', input: { text: 'Se tabellen.', result: '', map: false } }] }), { status: 200 });
+  };
+  const trial = { models: ['claude-haiku-5-5', 'claude-sonnet-5-6'], questions: ['Hvor mange turer?', { id: 'f1', q: 'Og i fjor?', prev: [{ q: 'Hvor mange i år?', a: 'Fire.' }] }] };
+  env.DB.raw.prepare("INSERT INTO app_kv VALUES ('ask_trial', ?)").run(JSON.stringify(trial));
+  // Klokka går 10 s hver gang den leses: to svar rekker før grensen, resten legges tilbake
+  let t = 0;
+  const msg = await askTrialJob(env, { fetcher, clock: () => (t += 10e3) });
+  assert.match(msg, /^2 svar, 1 igjen/);
+  assert.deepEqual(models, ['claude-haiku-5-5', 'claude-sonnet-5-6']);
+  const left = JSON.parse(env.DB.raw.prepare("SELECT value FROM app_kv WHERE key = 'ask_trial'").get().value);
+  assert.equal(left.questions.length, 1); assert.equal(left.questions[0].id, 'f1');
+  assert.equal((await usage(env.DB)).reserved, 0, 'brukernes tak er ikke brukt');
+  const row = env.DB.raw.prepare("SELECT usd FROM ask_usage WHERE month LIKE 'prove-%'").get();
+  assert.ok(Math.abs(row.usd - 2.1) < 1e-9);
+  // Neste kjøring: taket for prøvene (10 dollar) er ikke nådd, så begge modellene svarer
+  t = 0;
+  await askTrialJob(env, { fetcher, clock: () => (t += 1) });
+  const res = JSON.parse(env.DB.raw.prepare("SELECT value FROM app_kv WHERE key = 'ask_trial_result'").get().value);
+  assert.deepEqual(res.out.map((x) => [x.id, x.model]), [['1', 'claude-haiku-5-5'], ['1', 'claude-sonnet-5-6'], ['f1', 'claude-haiku-5-5'], ['f1', 'claude-sonnet-5-6']]);
+  // Over beløpet stopper prøven før modellen spørres
+  env.DB.raw.prepare("UPDATE ask_usage SET usd = 10 WHERE month LIKE 'prove-%'").run();
+  env.DB.raw.prepare("INSERT INTO app_kv VALUES ('ask_trial', ?)").run(JSON.stringify({ questions: ['Hvor mange turer?'] }));
+  const n = models.length;
+  assert.match(await askTrialJob(env, { fetcher }), /stoppet på beløpet/);
+  assert.equal(models.length, n);
 });

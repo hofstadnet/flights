@@ -32,7 +32,7 @@ const { Parsers } = globalThis;
 export const API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
 // USD per million tokens (inn, ut), for anslaget av kostnaden per spørsmål
-export const PRICES = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-6': [2, 10] };
+export const PRICES = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-6': [2, 10], 'claude-opus-5-6': [4, 20] };
 export const MAX_Q = 300, MAX_TEXT = 500, MAX_ROUNDS = 5, MAX_TOOLS = 4, MODEL_ROWS = 25, SHOW_ROWS = 50, MAP_MAX = 60;
 // Innom: sporet har vært innen så mange km fra stedet. Høyst så mange spor leses per spørsmål.
 export const VIA_KM = 1, VIA_MAX_TRACKS = 80, NEAR_KM = 1.5;
@@ -57,6 +57,7 @@ export function checkAskConf(c) {
     max_user: num(o.max_user, 0, 5000, 60),
     audience: ['off', 'owner', 'right', 'all'].includes(o.audience) ? o.audience : 'right',
     nok_per_usd: num(o.nok_per_usd, 1, 100, 11),
+    trial_usd: num(o.trial_usd, 0, 50, TRIAL_USD),
   };
 }
 export async function askConf(db) {
@@ -76,6 +77,9 @@ export function askSchema(db) {
     .then(() => db.prepare('CREATE TABLE IF NOT EXISTS ask_user (month TEXT NOT NULL, user_id TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (month, user_id)) WITHOUT ROWID').run());
 }
 const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
+// Prøvene telles på egen rad (prove-ÅÅÅÅ-MM), så de ikke bruker av taket til brukerne
+export const TRIAL_USD = 10;
+const usageKey = (now, trial) => (trial ? 'prove-' : '') + monthOf(now);
 /** Én plass i taket per person (ikke for eieren). Gir false når taket er nådd. */
 export async function reserveUser(db, conf, userId, owner, now = Date.now()) {
   if (owner) return true;
@@ -84,15 +88,18 @@ export async function reserveUser(db, conf, userId, owner, now = Date.now()) {
   const r = await db.prepare('UPDATE ask_user SET n = n + 1 WHERE month = ?1 AND user_id = ?2 AND n < ?3').bind(m, userId, conf.max_user).run();
   return (r.meta?.changes || 0) === 1;
 }
-export async function reserve(db, conf, now = Date.now()) {
-  const m = monthOf(now);
+export async function reserve(db, conf, now = Date.now(), trial = false) {
+  const m = usageKey(now, trial);
   await db.prepare('INSERT OR IGNORE INTO ask_usage (month) VALUES (?)').bind(m).run();
-  const r = await db.prepare('UPDATE ask_usage SET reserved = reserved + 1 WHERE month = ?1 AND reserved < ?2').bind(m, conf.max_month).run();
+  // Prøvene stopper på et beløp (conf.trial_usd), brukerne på antall spørsmål
+  const r = trial
+    ? await db.prepare('UPDATE ask_usage SET reserved = reserved + 1 WHERE month = ?1 AND usd < ?2').bind(m, conf.trial_usd ?? TRIAL_USD).run()
+    : await db.prepare('UPDATE ask_usage SET reserved = reserved + 1 WHERE month = ?1 AND reserved < ?2').bind(m, conf.max_month).run();
   return (r.meta?.changes || 0) === 1;
 }
-async function settle(db, now, ok, u) {
+async function settle(db, now, ok, u, trial = false) {
   await db.prepare(`UPDATE ask_usage SET ${ok ? 'done = done + 1' : 'failed = failed + 1'}, in_tok = in_tok + ?2, out_tok = out_tok + ?3, usd = usd + ?4 WHERE month = ?1`)
-    .bind(monthOf(now), u.in || 0, u.out || 0, u.usd || 0).run();
+    .bind(usageKey(now, trial), u.in || 0, u.out || 0, u.usd || 0).run();
 }
 export async function usage(db, now = Date.now()) {
   const m = monthOf(now);
@@ -614,13 +621,13 @@ const defaultFetch = (url, init) => fetchOut(url, init, { ms: 60000 });
  * Ett spørsmål. Gir { text, checked, result, map, used, model, tokens, usd, nok } eller { error, status }.
  * data: AskData for den som spør. Reserverer én plass i månedstaket før første kall.
  */
-export async function ask(env, data, question, { conf, fetcher = defaultFetch, now = Date.now(), today, prev = [] } = {}) {
+export async function ask(env, data, question, { conf, fetcher = defaultFetch, now = Date.now(), today, prev = [], trial = false } = {}) {
   conf ||= await askConf(env.DB);
   const q = clean(question, MAX_Q);
   if (q.length < 3) return { error: 'Skriv et spørsmål', status: 400 };
   if (!env.ASK_KEY) return { error: 'Spørsmålene er ikke slått på', status: 503 };
-  if (!(await reserveUser(env.DB, conf, data.me.id, data.owner, now))) return { error: `Du har brukt opp de ${conf.max_user} spørsmålene dine denne måneden`, status: 429 };
-  if (!(await reserve(env.DB, conf, now))) return { error: `Taket på ${conf.max_month} spørsmål denne måneden er nådd`, status: 429 };
+  if (!trial && !(await reserveUser(env.DB, conf, data.me.id, data.owner, now))) return { error: `Du har brukt opp de ${conf.max_user} spørsmålene dine denne måneden`, status: 429 };
+  if (!(await reserve(env.DB, conf, now, trial))) return { error: `Taket på ${conf.max_month} spørsmål denne måneden er nådd`, status: 429 };
   const model = conf.models[0], u = { in: 0, out: 0, usd: 0 }, seen = [q];
   // Oppfølging: de siste spørsmålene og svarene i samtalen (fra nettleseren), som sammenheng i samme melding
   const before = (Array.isArray(prev) ? prev : []).slice(-3).map((x) => ({ q: clean(x?.q, MAX_Q), a: clean(x?.a, MAX_TEXT) })).filter((x) => x.q);
@@ -652,11 +659,11 @@ export async function ask(env, data, question, { conf, fetcher = defaultFetch, n
     }
   } catch (e) {
     u.usd = costUsd(model, u.in, u.out);
-    await settle(env.DB, now, false, u);
+    await settle(env.DB, now, false, u, trial);
     return { error: 'Fikk ikke svar fra KI-en nå. Prøv igjen litt senere.', status: 502 };
   }
   u.usd = costUsd(model, u.in, u.out);
-  await settle(env.DB, now, !!final, u);
+  await settle(env.DB, now, !!final, u, trial);
   const res = final && data.results.get(String(final.result || '')) || [...data.results.values()].filter((x) => x.kind !== 'places').pop() || null;
   let text = clean(final?.text, MAX_TEXT + 100);
   // Navnene på klubbpilotene settes inn etter kontrollen (modellen så bare P1, P2 …)
@@ -703,10 +710,13 @@ export async function askRoutes(path, m, req, env, me, owner, h, extRead = false
 const osloDay = (now = Date.now()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date(now));
 
 /**
- * Prøven: spørsmål bestilt i app_kv 'ask_trial' (JSON { questions: [...] }, høyst 10), stilt som eieren. Svarene legges
- * i app_kv 'ask_trial_result' og raden med spørsmålene slettes. For å måle kostnad og kvalitet uten å bruke siden.
+ * Prøven: spørsmål bestilt i app_kv 'ask_trial' (JSON { questions: [tekst | { id, q, prev }], models }), stilt som eieren.
+ * Hvert spørsmål stilles med hver modell. Jobben tar så mange som rekker på TRIAL_MS og legger resten tilbake, så en lang
+ * prøve går over flere kjøringer. Svarene legges til i app_kv 'ask_trial_result'. Prøvene telles på egen rad i ask_usage
+ * (prove-ÅÅÅÅ-MM) og stopper på conf.trial_usd, så de ikke bruker av brukernes tak. For å måle kostnad og kvalitet.
  */
-export async function askTrialJob(env) {
+const TRIAL_MS = 70e3, TRIAL_KEEP = 400;
+export async function askTrialJob(env, { fetcher, clock = Date.now } = {}) {
   if (!env.ASK_KEY || !env.OWNER_ID) return 'av';
   const row = await env.DB.prepare("SELECT value FROM app_kv WHERE key = 'ask_trial'").first().catch(() => null);
   if (!row) return 'ingen prøve';
@@ -714,13 +724,30 @@ export async function askTrialJob(env) {
   let t; try { t = JSON.parse(row.value); } catch { return 'ugyldig prøve'; }
   const me = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(env.OWNER_ID).first();
   if (!me) return 'fant ikke eieren';
-  const conf = await askConf(env.DB);
-  if (Array.isArray(t.models) && t.models.length) conf.models = checkAskConf({ models: t.models }).models;
-  const out = [];
-  for (const q of (Array.isArray(t.questions) ? t.questions : []).slice(0, 10)) {
-    const r = await ask(env, new AskData(env, me, { owner: true }), q, { conf, today: osloDay() });
-    out.push({ q: clean(q, MAX_Q), ...r, result: r.result ? { ...r.result, rows: r.result.rows?.slice(0, 5), groups: r.result.groups?.slice(0, 5) } : null });
+  const base = await askConf(env.DB);
+  const models = Array.isArray(t.models) && t.models.length ? checkAskConf({ models: t.models }).models : base.models;
+  // Kø av par (spørsmål, modell). Et påbegynt spørsmål ligger igjen med de modellene som gjenstår.
+  const queue = (Array.isArray(t.questions) ? t.questions : []).map((x, i) => (typeof x === 'string' ? { id: String(i + 1), q: x } : { ...x, id: String(x?.id ?? i + 1) }))
+    .filter((x) => typeof x.q === 'string').map((x) => ({ ...x, models: Array.isArray(x.models) && x.models.length ? x.models : models }));
+  const start = clock(), out = [];
+  let stopped = null;
+  while (queue.length && clock() - start < TRIAL_MS) {
+    const x = queue[0], model = x.models[0];
+    const conf = { ...base, models: [model] };
+    const t0 = clock();
+    const r = await ask(env, new AskData(env, me, { owner: true }), x.q, { conf, today: osloDay(), prev: x.prev, trial: true, ...(fetcher ? { fetcher } : {}) });
+    if (r.status === 429) { stopped = r.error; break; }
+    out.push({ id: x.id, q: clean(x.q, MAX_Q), model, ms: clock() - t0, ...r, map: undefined,
+      result: r.result ? { ...r.result, lines: r.result.lines?.length || 0, rows: r.result.rows?.slice(0, 10), groups: r.result.groups?.slice(0, 10) } : null });
+    x.models = x.models.slice(1);
+    if (!x.models.length) queue.shift();
   }
-  await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('ask_trial_result', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(JSON.stringify({ at: Date.now(), model: conf.models[0], out })).run();
-  return `${out.length} spørsmål`;
+  // Resten tilbake til neste kjøring (uten stopp på beløpet)
+  if (queue.length && !stopped) await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('ask_trial', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1").bind(JSON.stringify({ models, questions: queue })).run();
+  const old = await env.DB.prepare("SELECT value FROM app_kv WHERE key = 'ask_trial_result'").first().catch(() => null);
+  let prevOut = []; try { prevOut = old ? JSON.parse(old.value).out || [] : []; } catch { /* ny */ }
+  const all = [...prevOut, ...out].slice(-TRIAL_KEEP);
+  await env.DB.prepare("INSERT INTO app_kv (key, value) VALUES ('ask_trial_result', ?1) ON CONFLICT(key) DO UPDATE SET value = ?1")
+    .bind(JSON.stringify({ at: Date.now(), left: stopped ? 0 : queue.length, stopped, out: all })).run();
+  return `${out.length} svar, ${stopped ? 'stoppet på beløpet' : queue.length + ' igjen'}`;
 }
