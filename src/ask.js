@@ -100,6 +100,17 @@ export async function usage(db, now = Date.now()) {
   return (await db.prepare('SELECT month, reserved, done, failed, in_tok, out_tok, usd FROM ask_usage WHERE month = ?').bind(m).first().catch(() => null))
     || { month: m, reserved: 0, done: 0, failed: 0, in_tok: 0, out_tok: 0, usd: 0 };
 }
+/**
+ * Forbruket denne og forrige måned til Status (detail.ai i hofstadnet-status/1): antall kall og tokens, aldri spørsmålene.
+ * Modellen er den første i oppsettet nå. Status regner kostnaden selv med sine priser.
+ */
+export async function aiUsage(db, now = Date.now()) {
+  const m = monthOf(now), d = new Date(now), prev = monthOf(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1));
+  const [conf, rows] = await Promise.all([askConf(db),
+    db.prepare('SELECT month, done, failed, in_tok, out_tok FROM ask_usage WHERE month IN (?1, ?2)').bind(m, prev).all().then((r) => r.results).catch(() => [])]);
+  return rows.map((r) => ({ id: 'ask', month: r.month, model: conf.models[0], calls: r.done || 0, failed: r.failed || 0,
+    in_tok: r.in_tok || 0, out_tok: r.out_tok || 0, tokens: 0, cap: r.month === m ? conf.max_month : null }));
+}
 export const costUsd = (model, inTok, outTok) => { const p = PRICES[model] || PRICES['claude-sonnet-5-6']; return (inTok * p[0] + outTok * p[1]) / 1e6; };
 
 // ---------- Oppslagene ----------
