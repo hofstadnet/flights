@@ -143,8 +143,7 @@ async function record(section, ctl, type, o, signal) {
     // Krediteringen fra oppsettet for kildene: kartlaget i 3D, terrenget og stedsnavnene når de vises
     const tex = section.querySelector('#tex')?.value || 'sat', S = window.Src;
     const credit = [S?.attr('tiles.' + tex), S?.attr('tiles.elev'), section.querySelector('#places3')?.checked ? S?.attr('geo.names') : '']
-      .filter(Boolean).map((x, k, all) => (k === all.length - 1 ? x + ' · Flylogg' : x));
-    if (!credit.length) credit.push('Flylogg');
+      .filter(Boolean);
     const name = o.names ? (ctl.pilots().find((p) => p.id === o.id)?.name || '') : '';
     const title = ctl.title();
     let T = t0;
