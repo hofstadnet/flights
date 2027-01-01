@@ -98,7 +98,7 @@ async function pageMaker(slug, tabs, stale) {
 
   const facts = [m.country ? `<span>Hjemland <b>${esc(m.country)}</b></span>` : '', `<span><b>${num(d.models.length)}</b> modeller i vingeregisteret</span>`,
     d.families.length ? `<span><b>${num(d.families.length)}</b> modeller med flere generasjoner</span>` : '',
-    m.site ? `<a href="${esc(m.site)}" target="_blank" rel="noopener noreferrer">Produsentens side ↗</a>` : '', m.gone ? '<span class="muted">Produsenten finnes ikke lenger</span>' : ''].filter(Boolean).join('');
+    m.site ? `<a href="${esc(m.site)}" target="_blank" rel="noopener noreferrer">Produsentens side ↗</a>` : '', m.gone ? '<span class="muted">Produsenten finnes ikke lenger</span>' : '', m.note ? `<span class="muted">${esc(m.note)}</span>` : ''].filter(Boolean).join('');
   view.innerHTML = `${tabs}<header class="page-head"><h1><a class="crumb" href="#/vinger">Vinger</a> › <a class="crumb" href="#/vinger/produsenter">Produsenter</a> › ${esc(m.name)}</h1></header>
     <section class="card mhead">${makerLogo(m, 'lg')}<div class="mfacts">${facts}</div></section>
     ${ws ? `<div class="mreg-bar">${regionSeg(region())}</div><section class="kpis" id="mkpi"></section>
