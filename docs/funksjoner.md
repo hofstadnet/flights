@@ -1372,6 +1372,19 @@ det vurderes på nytt mot beslutning 0004.
 - Avsnitt i den beskrivelsen som gjelder sikkerhet (stengt landing, oppsagt avtale, restriksjonsområder, krav til nivå)
   løftes fram i «Viktig fra beskrivelsen» øverst i kortet og under «Før du starter». Bare avsnitt som står i teksten,
   høyst fem, aldri noe siden finner på (`flWarnings` i `public/js/app/search.js`).
+- Egen tekst for startstedene uten tekst i registeret ([beslutning 0048](decisions/0048-egen-tekst-for-startstedene.md),
+  `src/fltext.js`): beskrivelsen skrives om maskinelt til samme felt som registeret og kontrolleres mot originalen (tall,
+  stengt landing, nivåkrav, luftrom, ingen telefonnumre eller lenker). Bare det som er spesielt for stedet tas med, ikke
+  den felles radiofrekvensen eller utløpte midlertidige opplysninger (de føres i `dropped`, som ikke vises). Nivåkrav og
+  høyde står som merker øverst. `GET /api/sitetext/fl?start=` gir den godkjente teksten. Nederst står «Opprettet» og
+  «Sist oppdatert» fra kilden, og «Kvalitetssjekket» når Admin har merket den, ellers at teksten er skrevet maskinelt.
+- Fanen «Kilde» (bare Admin, `?fane=kilde`): originalen uendret, de tidligere versjonene med hva som er endret, om den
+  egne teksten er godkjent, og knappen «Merk som kvalitetssjekket» (`GET /api/sitetext/fl/source`,
+  `POST /api/sitetext/fl/check`). Versjonene lagres i `fl_text_versions` bare når originalen faktisk endres.
+- Jobben `fltext` (hver time): nye versjoner, så en prøve hvis den er bestilt (`app_kv 'fltext_trial'` { keys, models } →
+  `fl_text_trial`, høyst 2 dollar i måneden), ellers noen omskrivinger innenfor taket (`app_kv 'fltext'` { on, model,
+  per_run, max_month_usd, countries }, av som standard). Forbruket i `fltext_usage` og til Status (`fltext`).
+  Nøkkelen er `FLTEXT_KEY`, ellers `ASK_KEY`.
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare

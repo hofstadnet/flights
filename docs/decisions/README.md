@@ -50,3 +50,4 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0045](0045-egne-turer-uten-nett.md) | Egne turer kan leses uten nett | Vedtatt |
 | [0046](0046-ruter-og-sporsmal-for-vip.md) | Ruter på tvers av alle turer, og spørsmål for VIP og Admin | Vedtatt |
 | [0047](0047-rask-publisering.md) | Rask publisering, med hele settet nettlesertester etter publiseringen | Vedtatt |
+| [0048](0048-egen-tekst-for-startstedene.md) | Egen tekst for startstedene, skrevet om maskinelt og kontrollert mot originalen | Vedtatt |
