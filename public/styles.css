@@ -345,7 +345,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .me .fine { color: var(--soft); }
 .avatar { background: linear-gradient(135deg, var(--ice), var(--blue)); color: #fff; font-size: 13px; }
 .reset { color: var(--soft); font-size: 12px; padding-left: 10px; }
-main { padding: 32px 40px 80px; max-width: var(--hn-max, 1480px); }
+main { padding: var(--hn-pad-top, 32px) var(--hn-pad, 40px) 80px; max-width: var(--hn-max, 1480px); }
 /* Innstillinger › Konto: tema, design, Logg ut og personvern */
 .acct-look { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0 4px; }
 .acct-look > div { display: flex; align-items: center; gap: 8px; }
@@ -1502,7 +1502,7 @@ body.hn-shell .shell > .side, body.hn-shell #tabbar { display: none; }
 .app-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 18px; padding: 18px 14px 28px; color: var(--soft); font-size: 13px; }
 .app-foot a, .app-foot .link { color: var(--soft); }
 /* Like bred som innholdet (main), så Personvern står midt under siden og ikke midt i hele skjermen */
-body.hn-shell .app-foot { margin-left: var(--hn-side-w, 232px); max-width: 1480px; padding-left: 40px; padding-right: 40px; }
+body.hn-shell .app-foot { margin-left: var(--hn-side-w, 232px); max-width: var(--hn-max, 1480px); padding-left: var(--hn-pad, 40px); padding-right: var(--hn-pad, 40px); }
 @media (max-width: 860px) { body.hn-shell .app-foot { margin-left: 0; padding-left: 14px; padding-right: 14px; padding-bottom: calc(var(--hn-bottom-h, 64px) + 20px + env(safe-area-inset-bottom)); } }
 /* Det som står fast når siden rulles, havner under det felles toppfeltet, ikke bak det */
 body.hn-shell .tbl th { top: var(--hn-top-h, 56px); }
@@ -1771,8 +1771,7 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .srec-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-t); font-weight: 600; }
 .srec-basis { margin: -4px 0 12px; }
 
-/* Brede skjermer: bruk mer av bredden */
-@media (min-width: 2000px) { main { max-width: 1880px; } }
+/* Bredden er låst og lik på alle sidene (--hn-max fra fellespakken), også på brede skjermer */
 
 /* Uten nett (js/app.js, beslutning 0045): stripen over sidene som sier hvor gamle turene er */
 .offline-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 28px 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
