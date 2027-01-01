@@ -1290,6 +1290,28 @@ export const SHAPES = {
     design: 'gradband', src: 'https://xcmag.com/news/bright4-gradients-new-school-paraglider/ (01.01.2027)',
     colors: [{ n: 'Blue', c: ['#F2F4F6', '#1E4FC8', '#F2F4F6'], u: '#F2F4F6' }, { n: 'Yellow', c: ['#F4D21E', '#E3262A', '#F4F4F4'], u: '#F4D21E' }],
   },
+  // Ozone, eldre modeller uten fargesoner på modellsidene: mønster og farger etter flybilder og fargetegninger i omtaler.
+  'ozone.swift-6': {
+    design: 'ozswoosh', src: 'https://xcmag.com/news/gear-news/ozone-swiftsix-released-lightweight-high-b/ (fargetegning fra Ozone, 01.01.2027)',
+    colors: [
+      { n: 'HTA-H', c: ['#C6F42B', '#EB33DD', '#506D85'], u: '#C6F42B' },
+      { n: 'LOY-L', c: ['#0697DE', '#FF9204', '#FFFD36'], u: '#0697DE' },
+      { n: 'WAP-W', c: ['#FFFFFF', '#506D85', '#9502D0'], u: '#FFFFFF' },
+      { n: 'UKA-U', c: ['#FFCB00', '#000000', '#506D85'], u: '#FFCB00' },
+    ],
+  },
+  'ozone.mantra-m4': {
+    design: 'ozsplit', src: 'https://xcmag.com/news/ozone-mantra-m4-serial-class-paraglider/ (01.01.2027)',
+    colors: [{ n: 'Yellow', c: ['#FFFFFF', '#FE0006', '#FE0006', '#E8D81E'], u: '#F4F4F4' }],
+  },
+  'ozone.magnum': {
+    design: 'ozsplit', src: 'https://xcmag.com/news/38-m-magnum/ (01.01.2027)',
+    colors: [{ n: 'Red', c: ['#FFFFFF', '#1A1A1A', '#1A1A1A', '#FE0006'], u: '#F4F4F4' }],
+  },
+  'ozone.rapido': {
+    design: 'ozsplit', src: 'https://xcmag.com/news/gear-news/ozone-rapido-speed-wing/ (01.01.2027)',
+    colors: [{ n: 'Blue', c: ['#0697DE', '#000000', '#000000', '#C6F42B'], u: '#0697DE' }],
+  },
 };
 
 // Vinger uten mål: en vanlig form for klassen (sideforhold og celler som er typiske for klassen), tydelig som standard.
