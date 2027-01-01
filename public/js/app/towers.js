@@ -5,7 +5,8 @@
 import './ready.js';
 import { $, esc, num, view } from './base.js';
 import { LAUNCHES, loadSites } from './sites.js';
-import { pageToken } from './router.js';
+import { cleanup, pageToken } from './router.js';
+import { mapFullscreen, standardLayers } from './layers.js';
 
 const NEAR_KM = 10; // flysteder så nær en sone regnes som «ved sonen»
 const KIND = { TWR: 'tårn', AFIS: 'AFIS', APP: 'innflyging' };
@@ -89,7 +90,8 @@ async function pageTowers() {
   const ours = units.filter((u) => u.sites.length).sort((a, b) => b.sites.length - a.sites.length || a.name.localeCompare(b.name, 'nb'));
   const rest = units.filter((u) => !u.sites.length);
   // Kort og tabellrad har de samme feltene i samme rekkefølge: telefon, luftrom, flysteder. Mangler et felt, står det.
-  const qOf = (u) => esc([u.name, u.icao, ...u.zones.map((z) => z.name), ...u.sites.map((s) => s.name)].join(' ').toLowerCase());
+  const rawQ = (u) => [u.name, kindOf(u.type), u.icao, ...u.zones.map((z) => z.name), ...u.sites.map((s) => s.name)].join(' ').toLowerCase();
+  const qOf = (u) => esc(rawQ(u));
   const card = (u) => `<article class="card tw-unit" data-q="${qOf(u)}">
     <div class="tw-top"><h3>${unitName(u)}</h3><span class="muted small">${esc(u.icao || '')}</span></div>
     <dl class="tw-dl"><dt>Telefon</dt><dd class="tw-phones">${phonesHtml(u)}</dd>
@@ -101,31 +103,53 @@ async function pageTowers() {
   // Tabellen er én tabell med en rad for hver del, så kolonnene står likt i begge delene
   const table = (parts) => `<section class="card flush"><div class="hscroll"><table class="tbl small tw-table"><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th><th>Flysteder</th></tr></thead>
     ${parts.map(([h, l]) => `<tbody>${h ? `<tr class="tw-sec"><th colspan="4">${h}</th></tr>` : ''}${l.map(row).join('') || '<tr><td colspan="4" class="muted">Ingen enheter her.</td></tr>'}</tbody>`).join('')}</table></div></section>`;
-  let mode = Store.LS.get('prefs', {}).towerView === 'tabell' ? 'tabell' : 'kort';
+  const MODES = ['kort', 'tabell', 'kart'];
+  let mode = MODES.includes(Store.LS.get('prefs', {}).towerView) ? Store.LS.get('prefs', {}).towerView : 'kort';
   const cards = (l) => (l.length ? `<div class="tw-list">${l.map(card).join('')}</div>` : '<div class="hn-empty"><p>Ingen enheter her.</p></div>');
+  const src = Object.values(r.sources || {})[0], edition = editionOf(src?.edition);
   view.innerHTML = `
     <header class="page-head"><div><div class="crumbs"><a href="#/flysteder">Flysteder</a></div><h1>Tårn og AFIS</h1>
       <div class="muted">Hvem du ringer før du flyr i en kontrollsone (CTR) eller informasjonssone (TIZ)</div></div>
-      <div class="tw-tools"><input type="search" id="twq" placeholder="Søk tårn, sone eller flysted" aria-label="Søk tårn, sone eller flysted">
-      <div class="seg" id="twview" role="group" aria-label="Visning"><button type="button" data-v="kort">Kort</button><button type="button" data-v="tabell">Tabell</button></div></div></header>
+      <div class="seg" id="twview" role="group" aria-label="Visning">${MODES.map((m) => `<button type="button" data-v="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div></header>
     <section class="card tw-note"><p><strong>Ring før start</strong> når du skal fly i eller nær en kontrollsone, og følg det tårnet sier. ${esc(r.contactNotice || '')}</p>
       <p class="muted small">${sourceLine(r)} ${r.stale ? 'Tjenesten svarte ikke, så dette er siste kjente liste. ' : ''}Sjekk alltid luftrom og NOTAM i <a href="https://ippc.no" target="_blank" rel="noopener">IPPC ↗</a>.</p></section>
+    <div class="tw-bar"><input type="search" id="twq" class="tw-q" placeholder="Søk tårn, sone, ICAO eller flysted" aria-label="Søk tårn, sone, ICAO eller flysted">
+      <span class="muted small" id="twcount" role="status"></span><span class="sp"></span>
+      <button type="button" class="btn" id="twprint" title="Skriv ut eller lagre som PDF. Tar med det søket viser.">Kontaktark (PDF)</button>
+      <button type="button" class="btn" id="twvcf" title="Kontaktfil for telefonen. Tar med det søket viser.">Til kontakter (vCard)</button></div>
     <div id="twunits"></div>
     ${missing.length ? `<h2 class="tw-h">Soner uten nummer i AIP</h2><section class="card"><p class="small muted">For disse sonene står det ingen enhet med telefon i AIP-utgaven vi har lest. Finn kontakten i AIP eller IPPC før du flyr der.</p>
       <ul class="tw-miss">${missing.map((z) => `<li data-q="${esc([z.name, ...z.sites.map((s) => s.name)].join(' ').toLowerCase())}"><strong>${esc(z.name)}</strong> <span class="muted small">${esc(z.typeLabel || z.type || '')}</span>${z.sites.length ? ` · ${z.sites.map((s) => `<a href="#/flysted/${encodeURIComponent(s.id)}?fane=info">${esc(s.name)}</a>`).join(', ')}` : ''}</li>`).join('')}</ul></section>` : ''}
     <p class="muted small">${units.length} enheter og ${missing.length} soner uten nummer.</p>`;
   const q = $('#twq');
+  const term = () => q.value.trim().toLowerCase();
+  const hit = (u) => !term() || rawQ(u).includes(term());
+  const shown = () => [...ours, ...rest].filter(hit);
+  let mapView = null;
   const filter = () => {
-    const t = q.value.trim().toLowerCase();
+    const t = term();
     view.querySelectorAll('[data-q]').forEach((el) => { el.hidden = !!t && !el.dataset.q.includes(t); });
+    const n = shown().length;
+    $('#twcount').textContent = t ? `Viser ${n} av ${units.length}` : `${units.length} enheter`;
+    $('#twprint').disabled = $('#twvcf').disabled = !n;
+    mapView?.show(shown(), missing.filter((z) => !t || z.name.toLowerCase().includes(t)));
   };
   const draw = () => {
+    mapView?.remove(); mapView = null;
     const parts = ours.length ? [['Ved flystedene', ours], ['Alle andre', rest]] : [['', rest]];
-    $('#twunits').innerHTML = mode === 'tabell' ? table(parts)
-      : parts.map(([h, l]) => `<h2 class="tw-h">${h || 'Alle'}</h2>${cards(l)}`).join('');
+    if (mode === 'kart') {
+      $('#twunits').innerHTML = `<section class="card flush kart-card tw-mapcard"><div id="twmap" class="kmap"></div></section>
+        <p class="muted small"><span class="kl tw-kl-u" aria-hidden="true"></span> Sone med tårn eller AFIS, trykk for nummeret · <span class="kl tw-kl-m" aria-hidden="true"></span> Sone uten nummer i AIP.
+        Enheter uten sone i AIP står i Kort og Tabell.</p>`;
+      mapView = towersMap($('#twmap'), $('.tw-mapcard'));
+    } else {
+      $('#twunits').innerHTML = mode === 'tabell' ? table(parts)
+        : parts.map(([h, l]) => `<h2 class="tw-h">${h || 'Alle'}</h2>${cards(l)}`).join('');
+    }
     view.querySelectorAll('#twview button').forEach((b) => { const on = b.dataset.v === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     filter();
   };
+  cleanup.push(() => { mapView?.remove(); mapView = null; });
   $('#twview').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b || b.dataset.v === mode) return;
@@ -134,7 +158,83 @@ async function pageTowers() {
     draw();
   };
   q.oninput = filter;
+  // Kontaktarket: en enkel tabell som bare vises på utskriften, med AIP-utgaven og datoen arket ble laget
+  $('#twprint').onclick = () => {
+    const l = shown();
+    document.getElementById('twsheet')?.remove();
+    const sheet = document.createElement('section');
+    sheet.id = 'twsheet';
+    sheet.className = 'tw-sheet';
+    sheet.innerHTML = `<h1>Tårn og AFIS</h1><p>${sourceLine(r)} Laget ${esc(fmtDay(Date.now()))}${term() ? `, søk «${esc(q.value.trim())}»` : ''}. Sjekk AIP og NOTAM før du flyr: numrene kan endres.</p>
+      <table><thead><tr><th>Enhet</th><th>Telefon</th><th>Luftrom</th><th>Flysteder</th></tr></thead><tbody>${l.map((u) => `<tr><td><b>${unitName(u)}</b><br>${esc(u.icao || '')}</td>
+        <td>${[...(u.phones || []).map((p) => esc(p.text)), ...(u.extra || []).map((p) => `${esc(p.text)} (${esc(p.label)})`)].join('<br>') || 'Nummer mangler i AIP'}</td>
+        <td>${u.zones.map((z) => `${esc(z.name)}${z.cls ? ` (${esc(z.cls)})` : ''} ${esc(heights(z))}`).join('<br>') || '–'}</td>
+        <td>${u.sites.map((x) => esc(x.name)).join(', ') || '–'}</td></tr>`).join('')}</tbody></table>`;
+    // Arket står rett under body, så resten av siden kan tas helt bort på utskriften
+    document.body.append(sheet);
+    document.body.classList.add('tw-printing');
+    const done = () => { document.body.classList.remove('tw-printing'); sheet.remove(); removeEventListener('afterprint', done); };
+    addEventListener('afterprint', done);
+    window.print();
+  };
+  $('#twvcf').onclick = () => {
+    const blob = new Blob([vcards(shown(), edition)], { type: 'text/vcard;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `tarn-og-afis${term() ? '-' + slug(term()) : ''}${edition ? '-' + edition : ''}.vcf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
   draw();
+}
+
+// Kartet: sonene til hver enhet med nummeret i et kort, og sonene uten nummer stiplet. Følger søket.
+function towersMap(el, box) {
+  const map = L.map(el, { zoomControl: true });
+  const units = L.layerGroup().addTo(map), miss = L.layerGroup().addTo(map);
+  standardLayers(map, { overlays: { 'Med nummer': units, 'Uten nummer': miss }, airspace: false });
+  mapFullscreen(el, map, box);
+  map.setView([65, 14], 5);
+  const ll = (poly) => poly.map(([lon, lat]) => [lat, lon]);
+  const pop = (u) => `<div class="kpop tw-pop"><b>${unitName(u)}</b> <span class="muted small">${esc(u.icao || '')}</span>
+    <div class="tw-phones">${phonesHtml(u)}</div><div class="small">${zonesHtml(u.zones)}</div>${u.sites.length ? `<div class="small">${sitesHtml(u.sites)}</div>` : ''}</div>`;
+  let first = true;
+  return {
+    show(list, missing) {
+      units.clearLayers(); miss.clearLayers();
+      const pts = [];
+      for (const u of list) for (const z of u.zones) {
+        if (!Array.isArray(z.poly) || z.poly.length < 3) continue;
+        const p = ll(z.poly); pts.push(...p);
+        L.polygon(p, { color: '#2E7D5B', weight: 2, fillOpacity: 0.12 }).bindTooltip(`${esc(u.name)} ${esc(kindOf(u.type))} · ${esc(z.name)}`)
+          .bindPopup(pop(u), { className: 'kpopw', autoPanPadding: [20, 20] }).addTo(units);
+      }
+      for (const z of missing) {
+        if (!Array.isArray(z.poly) || z.poly.length < 3) continue;
+        const p = ll(z.poly); pts.push(...p);
+        L.polygon(p, { color: '#B7791F', weight: 2, dashArray: '6 5', fillOpacity: 0.06 }).bindTooltip(esc(z.name))
+          .bindPopup(`<div class="kpop"><b>${esc(z.name)}</b><div class="tw-none">Nummer mangler i AIP</div><div class="muted small">Finn kontakten i AIP eller IPPC.</div></div>`, { className: 'kpopw' }).addTo(miss);
+      }
+      if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [25, 25], maxZoom: 10, animate: !first });
+      first = false;
+    },
+    remove() { map.remove(); },
+  };
+}
+
+// Filnavnet bare med a–z, tall og bindestrek
+const slug = (t) => t.replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+// Kontaktfil (vCard 3.0) med ett kort per enhet. Utgaven står i notatet, siden numrene kan endres.
+const vesc = (t) => String(t ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+function vcards(list, edition) {
+  return list.map((u, i) => {
+    const name = `${u.name} ${kindOf(u.type)}`;
+    const note = [`${u.icao || ''} ${u.zones.map((z) => z.name).join(', ')}`.trim(), `Fra AIP${edition ? `, utgaven fra ${edition}` : ''}. Sjekk AIP og NOTAM før du flyr.`].filter(Boolean).join('\n');
+    return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${vesc(name)}`, `N:;${vesc(name)};;;`, 'ORG:Tårn og AFIS', 'CATEGORIES:Tårn og AFIS',
+      ...(u.phones || []).map((p) => `TEL;TYPE=WORK,VOICE:${vesc(p.tel)}`),
+      ...(u.extra || []).map((p, j) => `item${i}x${j}.TEL:${vesc(p.tel)}\r\nitem${i}x${j}.X-ABLabel:${vesc(p.label)}`),
+      `NOTE:${vesc(note)}`, 'END:VCARD'].join('\r\n');
+  }).join('\r\n') + '\r\n';
 }
 
 // Kortet på stedssiden: sonene ved starten og hvem man ringer. Mangler nummeret, står det.

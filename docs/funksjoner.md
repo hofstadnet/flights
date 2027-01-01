@@ -1671,9 +1671,12 @@ Koden er i `src/tripwx.js` (serveren) og `public/js/tripwx.js` (radene og oppsum
   informasjonssone (TIZ). Numrene kommer fra den samme tjenesten, som leser dem fra AIP ved hver utgave og kobler hver
   enhet til sonene den har ansvaret for (RPC `units` og `contacts`). `GET /api/airspace/units?country=NO` gir hele lista
   med omrisset til sonene, så siden kan sette tårnene med flysteder i eller innen 10 km fra sonen øverst («Ved
-  flystedene»). Lista vises som kort eller tabell (valget `Kort | Tabell` huskes i `prefs.towerView`), og begge har de
-  samme feltene i samme rekkefølge: telefon, luftrom (sone, klasse og høyder) og flysteder. Mangler et felt, står det.
-  Søket filtrerer på tårn, sone og flysted. Soner uten enhet i AIP står for seg, med at nummeret mangler.
+  flystedene»). Lista vises som kort, tabell eller kart (valget `Kort | Tabell | Kart` huskes i `prefs.towerView`). Kort
+  og tabell har de samme feltene i samme rekkefølge: telefon, luftrom (sone, klasse og høyder) og flysteder. Mangler et
+  felt, står det. Kartet tegner sonene til hver enhet (trykk gir nummeret) og sonene uten nummer stiplet. Søket over lista
+  filtrerer på tårn, type, ICAO, sone og flysted i alle tre visningene, og viser hvor mange som passer. «Kontaktark (PDF)»
+  skriver ut en enkel tabell med AIP-utgaven og datoen (`#twsheet`, bare på utskriften), og «Til kontakter (vCard)» laster
+  ned en kontaktfil med ett kort per enhet og utgaven i notatet. Begge tar med det søket viser. Soner uten enhet i AIP står for seg, med at nummeret mangler.
   På stedssiden viser kortet «Ring før du flyr» sonene innen 10 km fra starten med tårnet og numrene som `tel:`-lenker
   (`GET /api/airspace/contacts?lat=&lon=&km=`). Kilde og utgave står under. Numre som ikke står i AIP (for eksempel et nummer
   klubben har fått oppgitt), legges i luftromstjenestens oppsett og vises etter AIP-numrene med merkelappen, aldri i
