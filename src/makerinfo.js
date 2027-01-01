@@ -56,7 +56,7 @@ export const PROFILES = {
   Flare: {},
   Davinci: { country: 'Sør-Korea' },
   Paramania: { country: 'Storbritannia', site: 'https://flyparamania.com/', logo: 'paramania', bg: 'light' },
-  'Air G': { country: 'Østerrike' },
+  'Air G': { country: 'Østerrike', logo: 'airg', bg: 'light' },
   'Flight Design': { country: 'Tyskland' },
 };
 
