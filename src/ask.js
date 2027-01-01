@@ -256,7 +256,8 @@ Regler:
 - Startsteder med «PPG» i navnet er for paramotor. Ta dem bare med når spørsmålet gjelder paramotor.
 - Ruter og spørsmål om andre piloter, klubben eller «alle turer» gjelder scope alle.
 - Finn steder med find_place før du filtrerer på dem. Står det flere som passer, ta med alle id-ene i takeoff.
-- flight_stats har total (antall grupper og summen over alle). Bruk den for «hvor mange startsteder» og «til sammen», og regn ikke selv.
+- flight_stats har total (antall grupper og summen over alle), avg_min (snitt flytid per tur) og without_track. Bruk dem for «hvor mange startsteder», «til sammen», «i snitt» og «uten spor», og regn ikke selv.
+- Står det i note at bare de nyeste klubbturene er med, er tallet for lavt: skriv «minst».
 - Står det implausible i oppslaget, er noen verdier feil i dataene og holdt utenfor. Si det kort.
 - Turer uten spor teller i antall og flytid, men har ingen distanse, høyde eller spor. Si det når det betyr noe for svaret.
 - scope mine er standard («mine turer», «jeg»). Bruk alle når spørsmålet gjelder andre, klubben, «alle» eller en rute uten «jeg».
@@ -444,7 +445,7 @@ async function filtered(data, a) {
   let list = [...data.flights];
   if (scope === 'alle') {
     list = list.concat(await data.others(f, starts ? [...starts] : null));
-    if (data.clubLimited) notes.push(`Uten startsted er bare de ${CLUB_MAX} nyeste klubbturene med.`);
+    if (data.clubLimited) notes.push(`Uten startsted er bare de ${CLUB_MAX} nyeste klubbturene med, så det virkelige tallet er høyere: skriv «minst».`);
   }
   used.push(scope === 'alle' ? (data.owner || data.extRead ? 'dine, delte og klubbturene' : 'dine og delte turer') : 'bare dine turer');
   if (f.category) { list = list.filter((x) => (x.category || x.wingCat) === f.category); used.push(CATS[f.category]); }
@@ -605,15 +606,16 @@ async function flightStats(data, a) {
   }
   const all = [...g.values()];
   const groups = all.sort((x, y) => (a.group_by === 'year' || a.group_by === 'month' ? y.group.localeCompare(x.group) : y.flights - x.flights)).slice(0, 40)
-    .map((s) => ({ group: s.group, flights: s.flights, starts: s.starts, hours: Math.round(s.sec / 360) / 10, xc_km_sum: Math.round(s.xc * 10) / 10, longest_xc_km: r1(s.best), with_track: s.tracks }));
+    .map((s) => ({ group: s.group, flights: s.flights, starts: s.starts, hours: Math.round(s.sec / 360) / 10, xc_km_sum: Math.round(s.xc * 10) / 10, longest_xc_km: r1(s.best), with_track: s.tracks, without_track: s.flights - s.tracks, avg_min: s.flights ? Math.round(s.sec / 60 / s.flights) : 0 }));
   const id = nextId(data);
   // Siden viser navnene på pilotene, modellen ser bare meg, P1, P2 …
   const names = new Map([...data.pilots].map(([name, alias]) => [alias, name]));
   const shownGroups = a.group_by === 'pilot' ? groups.map((x) => ({ ...x, group: x.group === 'meg' ? 'Deg' : names.get(x.group) || x.group })) : groups;
   data.results.set(id, { kind: 'stats', groups: shownGroups, used: r.used, by: a.group_by });
   // Summen over alle gruppene og antall grupper, så «hvor mange startsteder» og «til sammen» står i oppslaget
-  const sum = all.reduce((t, x) => ({ flights: t.flights + x.flights, starts: t.starts + x.starts, sec: t.sec + x.sec }), { flights: 0, starts: 0, sec: 0 });
-  const total = a.group_by === 'none' ? undefined : { groups: all.length, flights: sum.flights, starts: sum.starts, hours: Math.round(sum.sec / 360) / 10 };
+  const sum = all.reduce((t, x) => ({ flights: t.flights + x.flights, starts: t.starts + x.starts, sec: t.sec + x.sec, tracks: t.tracks + x.tracks }), { flights: 0, starts: 0, sec: 0, tracks: 0 });
+  const total = a.group_by === 'none' ? undefined : { groups: all.length, flights: sum.flights, starts: sum.starts, hours: Math.round(sum.sec / 360) / 10,
+    without_track: sum.flights - sum.tracks, avg_min: sum.flights ? Math.round(sum.sec / 60 / sum.flights) : 0 };
   return { id, kind: 'stats', filters: r.used, note: r.note || undefined, total, groups_shown: groups.length, groups };
 }
 
@@ -687,6 +689,9 @@ export function checkText(text, sources) {
   return issues;
 }
 
+// Svaret når teksten stoppes og ingen oppslag er gjort (spørsmål utenfor turene)
+export const OUTSIDE = 'Jeg svarer bare om turene i Flylogg ennå, for eksempel lengste tur, turer fra et startsted eller timer per år.';
+
 // ---------- Samtalen med modellen ----------
 async function callModel(env, conf, model, messages, fetcher) {
   const body = { model, max_tokens: 4000, system: PROMPT, tools: TOOLS, tool_choice: { type: 'auto' }, output_config: { effort: conf.effort }, messages };
@@ -707,7 +712,7 @@ export async function ask(env, data, question, { conf, fetcher = defaultFetch, n
   if (!env.ASK_KEY) return { error: 'Spørsmålene er ikke slått på', status: 503 };
   if (!trial && !(await reserveUser(env.DB, conf, data.me.id, data.owner, now))) return { error: `Du har brukt opp de ${conf.max_user} spørsmålene dine denne måneden`, status: 429 };
   if (!(await reserve(env.DB, conf, now, trial))) return { error: `Taket på ${conf.max_month} spørsmål denne måneden er nådd`, status: 429 };
-  const model = conf.models[0], u = { in: 0, out: 0, usd: 0 }, seen = [q];
+  const model = conf.models[0], u = { in: 0, out: 0, usd: 0 }, seen = [q, { near_km: 1, line_km: LINE_KM }];
   // Oppfølging: de siste spørsmålene og svarene i samtalen (fra nettleseren), som sammenheng i samme melding
   const before = (Array.isArray(prev) ? prev : []).slice(-3).map((x) => ({ q: clean(x?.q, MAX_Q), a: clean(x?.a, MAX_TEXT) })).filter((x) => x.q);
   for (const x of before) seen.push(x.q, x.a);
@@ -747,9 +752,14 @@ export async function ask(env, data, question, { conf, fetcher = defaultFetch, n
   let text = clean(final?.text, MAX_TEXT + 100);
   // Navnene på klubbpilotene settes inn etter kontrollen (modellen så bare P1, P2 …)
   const issues = final ? checkText(text, seen) : ['ingen svar'];
+  if (!issues.length) {
+    for (const [name, alias] of data.pilots) text = text.replace(new RegExp(`\\{?\\b${alias}\\b\\}?`, 'g'), () => name);
+    // Plassholdere modellen har laget selv ({P}, P7 som ikke finnes), slipper ikke ut
+    if (/\{[^}]{0,20}\}|\bP\d+\b/.test(text)) issues.push('plassholder');
+  }
   const checked = !issues.length;
-  if (!checked) text = res?.kind === 'flights' ? `Fant ${res.total} ${res.total === 1 ? 'tur' : 'turer'}. Se tabellen.` : 'Fant ikke noe svar. Prøv å spørre på en annen måte.';
-  else for (const [name, alias] of data.pilots) text = text.replace(new RegExp(`\\b${alias}\\b`, 'g'), () => name);
+  if (!checked) text = res?.kind === 'flights' ? `Fant ${res.total} ${res.total === 1 ? 'tur' : 'turer'}. Se tabellen.`
+    : res ? 'Se tabellen.' : OUTSIDE;
   return {
     text, checked, issues: checked ? undefined : issues, model, rounds,
     tokens: { in: u.in, out: u.out }, usd: Math.round(u.usd * 1e6) / 1e6, nok: Math.round(u.usd * conf.nok_per_usd * 1e4) / 1e4,
