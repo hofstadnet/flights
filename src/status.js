@@ -6,6 +6,7 @@
 import { patient, wait } from './ext.js';
 import { extDb } from './extdb.js';
 import { logError } from './log.js';
+import { aiUsage } from './ask.js';
 
 const DAY = 864e5, KEEP_DAYS = 90, DB_MAX = 10 * 1024 ** 3; // D1 tillater høyst 10 GB per database
 const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
@@ -288,6 +289,8 @@ export async function detail(env, rows, last, now = Date.now()) {
       return { id, state: jobState(id, j, now), last_at: isoMs(j?.at), ok_at: isoMs(j?.ok), ms: ms0(j?.ms), every_h: JOBS[id] <= 26 ? JOBS[id] : null, error: j?.error ? cleanError(j.error) : null };
     }),
     events,
+    // Bruken av språkmodellen i «Spør om turene», så Status kan vise KI-kostnaden (ingen spørsmål, bare tall)
+    ai: await aiUsage(db, now).catch(() => []),
     ...(backfill(days).length ? { backfill: backfill(days) } : {}),
   };
 }
