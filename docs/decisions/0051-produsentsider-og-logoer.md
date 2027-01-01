@@ -11,11 +11,11 @@ også knyttes til et land, og det skal gå an å se hva som flys hvor i Norge, N
 - Produsentsidene bygger på vingeregisteret (`src/wingdata.js`). Profilen (hjemland, side, logo) står i
   `src/makerinfo.js`. Generasjonene regnes ut av navnet: tallet er generasjonen, resten er familien.
 - Logoene er produsentenes egne merker, hentet én gang for hånd fra produsentens egen side eller brosjyre (AirDesign fra
-  logopakken deres, Gradient og Axis fra eieren, Advance fra en logosamling eieren pekte på, kontrollert mot merket)
-  og lagret som PNG i `public/img/makers/` (høyde 96 px, gjennomsiktig bakgrunn, vist på lys eller mørk flate). De
-  står bare for å vise hvem produsenten er, ved navnet. Produsenter som stenger for roboter, eller som vi ikke nådde,
-  står med navnet som tekst. Siden henter aldri noe fra produsentene når den vises: CSP-en slipper bare inn bilder fra
-  egen opprinnelse.
+  logopakken deres, Gradient, Axis og Windtech fra eieren, Advance fra en logosamling eieren pekte på, kontrollert mot
+  merket) og lagret som PNG i `public/img/makers/` (høyde 96 px, gjennomsiktig bakgrunn, vist på lys eller mørk
+  flate). De står bare for å vise hvem produsenten er, ved navnet. Produsenter som stenger for roboter, eller som vi
+  ikke nådde, står med navnet som tekst. Siden henter aldri noe fra produsentene når den vises: CSP-en slipper bare
+  inn bilder fra egen opprinnelse.
 - Tallene per produsent (turer, land, modeller i bruk) regnes i nettleseren fra summene som timesjobben alt lager per
   modell (`GET /api/ext/wings`, land i `sums.gc`). Ingen nye summer eller jobber. Samme innsyn som Klubb › Vinger.
 - Norden er Norge, Sverige, Danmark, Finland, Island, Svalbard, Færøyene og Grønland. Turene er fra pilotene i de
