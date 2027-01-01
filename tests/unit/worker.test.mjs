@@ -1147,3 +1147,61 @@ test('turlista: bare endringene siden kopien, og turer som er borte eller ikke d
   assert.ok(!other.delta && !other.same && other.flights.length === d2.revs.length);
   assert.ok(!(await call(EIER, '/flights?' + new URLSearchParams({ have: full.v, since: 'x' }))).json.delta, 'ugyldig since gir hele lista');
 });
+
+// Bildene på klubbturene (src/extphotos.js): bare turer merket med bilde, vasket, samme tilgang som turen, og borte med piloten
+test('bildene på klubbturene: lagres vasket, vises med samme tilgang som turen, og slettes med piloten', async () => {
+  const VIP = 'vip2@example.com';
+  konto.set(VIP, 'Test Vip'); kontoRights.set(VIP, ['clubflights']); clearKontoCache();
+  const pilots = [{ extId: 7401, name: 'Testpilot Bilde', flClub: 9904 }, { extId: 7402, name: 'Testpilot Skjult', flClub: 9904 }];
+  const flights = [
+    { tripId: 74001, pilotExtId: 7401, date: '2025-08-01', durationSec: 600, takeoff: 'Testheia', cls: 'PG', photo: true },
+    { tripId: 74002, pilotExtId: 7401, date: '2025-08-02', durationSec: 600, takeoff: 'Testheia', cls: 'PG' },
+    { tripId: 74003, pilotExtId: 7402, date: '2025-08-03', durationSec: 600, takeoff: 'Testheia', cls: 'PG', photo: true },
+  ];
+  assert.equal((await call(EIER, '/ext/import', { method: 'POST', body: { pilots, flights } })).status, 200);
+  assert.equal((await call(EIER, '/ext/pilots/fl-7402', { method: 'PUT', body: { hidden: true } })).status, 200);
+  // Bare turene med bilde venter, nyeste først. En ny import av samme tur gir ingen ny rad.
+  assert.deepEqual((await call(EIER, '/ext/missing-photos')).json.trips, ['74003', '74001']);
+  assert.equal((await call(EIER, '/ext/import', { method: 'POST', body: { pilots, flights } })).json.changed ?? 0, 0);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM ext_photos WHERE owner = 'eier'").get().n, 2);
+
+  const jpg = readFileSync(new URL('../fixtures/metaclean/test.jpg', import.meta.url));
+  // En tur uten bilde tar ikke imot noe, og tekst er ikke et bilde
+  assert.equal((await call(EIER, '/ext/photos/74002', { method: 'PUT', raw: jpg, headers: { 'Content-Type': 'image/jpeg' } })).status, 404);
+  assert.equal((await call(EIER, '/ext/photos/74001', { method: 'PUT', raw: '<html>', headers: { 'Content-Type': 'image/jpeg' } })).status, 415);
+  for (const [path, q] of [['/ext/photos/74001.s', ''], ['/ext/photos/74001', '?w=800&h=600'], ['/ext/photos/74003', '?w=10&h=10']]) {
+    assert.equal((await call(EIER, path + q, { method: 'PUT', raw: jpg, headers: { 'Content-Type': 'image/jpeg' } })).status, 200, path);
+  }
+  // Lagret uten metadata: EXIF/XMP fra testbildet er borte
+  const saved = env.TRACKS.m.get('xp/eier/74001').value;
+  assert.ok(saved.length < jpg.length, 'mindre enn originalen med metadata');
+  assert.equal(Buffer.from(saved).includes(Buffer.from('http://ns.adobe.com/xap')), false);
+  assert.deepEqual((await call(EIER, '/ext/missing-photos')).json.trips, []);
+  // Tursiden får vite at bildet er lagret, og målene
+  assert.deepEqual((await call(EIER, '/ext/flights?trip=74001&all=1')).json.flights[0].photoSaved, { w: 800, h: 600 });
+  assert.equal((await call(EIER, '/ext/flights?trip=74002&all=1')).json.flights[0].photo, undefined);
+
+  // Eieren og den som har klubbturene ser bildet, men ikke på en skjult pilot. Andre ser ingenting.
+  const r = await call(EIER, '/ext/photos/74001.s');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Content-Type'), 'image/jpeg');
+  assert.match(r.headers.get('Cache-Control'), /private/);
+  assert.equal((await call(VIP, '/ext/photos/74001')).status, 200);
+  assert.equal((await call(VIP, '/ext/photos/74003')).status, 404);
+  assert.equal((await call(VIP, '/ext/photos/74001', { method: 'PUT', raw: jpg, headers: { 'Content-Type': 'image/jpeg' } })).status, 403);
+  assert.equal((await call(VIP, '/ext/missing-photos')).status, 403);
+  assert.equal((await call(MEDLEM, '/ext/photos/74001')).status, 404);
+  assert.equal((await call(null, '/v1/ext/photos/74001')).status === 200, false);
+
+  // Kilden hadde ikke noe bilde likevel: hentes ikke igjen
+  env.DB.raw.prepare("UPDATE ext_photos SET state = 0 WHERE id = 'fl-74003'").run();
+  assert.equal((await call(EIER, '/ext/photos/74003?none=1', { method: 'PUT', body: {} })).json.state, -1);
+  assert.deepEqual((await call(EIER, '/ext/missing-photos')).json.trips, []);
+
+  // Piloten slettes: bildene og radene er borte
+  assert.equal((await call(EIER, '/ext/pilots/fl-7401', { method: 'DELETE' })).status, 200);
+  assert.equal(env.TRACKS.m.has('xp/eier/74001'), false);
+  assert.equal(env.TRACKS.m.has('xp/eier/74001.s'), false);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM ext_photos WHERE owner = 'eier' AND id IN ('fl-74001', 'fl-74002')").get().n, 0);
+  kontoRights.delete(VIP); konto.delete(VIP); clearKontoCache();
+});

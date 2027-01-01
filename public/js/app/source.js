@@ -11,11 +11,12 @@ import { fillMarket } from './market.js';
 import { APP_NAME, EXT_NAME, IN_APP, OWN, REG_CLUBS, linkTo, mapLink, ownOnly } from './links.js';
 import { EXT, buildCandidate, fileHints, manualMatch, saveCandidate } from './import.js';
 import { cleanup, flRunning, keepFocus, pageToken, route } from './router.js';
-import { bindFolds, catBadge, cbx, defaultVis, extPilotOf, firstVisChoice, flightKm, foldCard, isMine, myFlights, pageTabs, pilotTabs, usersTable } from './common.js';
+import { bindFolds, catBadge, photoIcon, cbx, defaultVis, extPilotOf, firstVisChoice, flightKm, foldCard, isMine, myFlights, pageTabs, pilotTabs, usersTable } from './common.js';
 import { mHide, airTogether, togetherCell } from './overview.js';
 import { LIST_FIRST, drawRest } from './flights.js';
 import { markShared, shareKey } from './pgapp.js';
 import { extStartHref } from './club.js';
+import { savePhoto } from './photos.js';
 
 // ---------- Kilden (bokmerke til de har et API) ----------
 // Opprinnelsen, forsiden og lenkene til kilden står i oppsettet (ext i js/sources.js). Uten oppsettet godtas ingen
@@ -765,7 +766,7 @@ async function pageClubPilot(pid, yearArg) {
     const mh = mHide(fs.sort);
     const siteCell = (f) => { const h = extStartHref(f.startId), t = esc(startLabel(f.takeoff) || '–'); return h ? `<a class="inlink" href="${esc(h)}">${t}</a>` : t; };
     $('#ptrips').innerHTML = !rows.length ? '<p class="hn-empty">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
-      ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
+      ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}${photoIcon(f)}</td>
         <td>${f.cls ? catBadge(f.cls) : ''}</td>
         <td data-m="a">${siteCell(f)}</td>
         <td class="fwing${f.glider ? '' : ' m-hide'}" title="${esc(f.glider || '')}">${wingLink(esc(f.glider || '–'), wingOf.get(f.glider), { pilot: pid })}</td>
@@ -983,7 +984,7 @@ async function pageSource() {
   let list = [], plan = null;
   const show = (t) => { res.innerHTML = `<section class="card"><p class="muted">${t}</p>${flRunning() ? '<p class="muted small">La dette vinduet stå på denne siden til hentingen er ferdig. Andre sider åpnes i en ny fane så lenge.</p>' : ''}</section>`; };
   if (!window.opener) { sharedFromOthers(); return; }
-  let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], tracksPace = pacer(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0;
+  let total = 0, dbSaved = 0, clubQ = Promise.resolve(), clubP = new Set(), clubActive = 0, clubWait = [], tracksPace = pacer(), clubN = 0, clubTracks = 0, clubSaved = 0, clubFail = 0, clubOn = false, bmV = 0, photoQ = Promise.resolve(), photoSaved = 0, photoFail = 0, photoN = 0;
   let clubSites = new Map(), sitesOk = 0, sitesNo = 0, detailsSaved = 0, detailsLeft = 0;
   const clubsDone = [], clubsPrev = [];
   // Gjennomgangen av egne turer er vist (bokmerket sier fra når egne turer er hentet, før klubbene)
@@ -1088,10 +1089,15 @@ async function pageSource() {
       await clubQ;
       const miss = (await Store.ext.missingTracks()).trips;
       clubTracks = miss.length;
+      // Bildene på turene som ikke er hentet ennå, nyeste først (src/extphotos.js). Bokmerket henter dem etter sporene.
+      const photos = await Store.ext.missingPhotos().catch(() => []);
+      // Og bildene på startstedene, som bare eieren henter (src/flphotos.js)
+      const sitePhotos = await Store.flSites.missingPhotos().catch(() => []);
+      photoN = photos.length + sitePhotos.length;
       // Startstedene klubbturene bruker, men som mangler i flystedsdatabasen. Bare det nye bokmerket (v3) slår dem opp.
       const sites = bmV >= 3 ? await Store.ext.missingSites().catch(() => []) : [];
       clubSites = new Map(sites.map((s) => [s.startId, s]));
-      window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
+      window.opener.postMessage({ type: 'flylogg-club-want', tracks: miss, photos, sitePhotos, sites: sites.map((s) => ({ startId: s.startId, countryId: s.countryId })) }, FL);
       show(`Klubbenes turer: ${num(clubN)} nye eller endrede. Slår opp ${num(sites.length)} startsteder og henter ${num(miss.length)} spor …`);
     } else if (d.type === 'flylogg-club-site' && d.site && clubSites.has(String(d.site.startId))) {
       const s = clubSites.get(String(d.site.startId));
@@ -1115,6 +1121,14 @@ async function pageSource() {
       })();
       clubP.add(p); p.finally(() => clubP.delete(p));
       if (clubSaved % 10 === 0) show(`Klubbenes spor: ${num(clubSaved)} av ${num(clubTracks)} lagret${clubFail ? `, ${num(clubFail)} feilet` : ''} …`);
+    } else if (d.type === 'flylogg-club-photo' && (/^\d{1,9}$/.test(String(d.tripId)) || /^\d{1,9}$/.test(String(d.startId)))) {
+      // Ett bilde om gangen: siden gjør det mindre og lagrer to størrelser (js/app/photos.js). Bokmerket får kvittering
+      // for hvert bilde, og venter når det ligger for langt foran.
+      const buf = d.buf instanceof ArrayBuffer && d.buf.byteLength <= 25e6 ? d.buf : null;
+      const p = photoQ = photoQ.then(() => (d.startId != null ? savePhoto(String(d.startId), buf, true) : savePhoto(String(d.tripId), buf))).then(() => { photoSaved++; }, () => { photoFail++; })
+        .then(() => { window.opener?.postMessage({ type: 'flylogg-photo-saved', n: photoSaved + photoFail }, FL); });
+      clubP.add(p); p.finally(() => clubP.delete(p));
+      if ((photoSaved + photoFail) % 10 === 0) show(`Bilder på turene og startstedene: ${num(photoSaved)} av ${num(photoN)} lagret${photoFail ? `, ${num(photoFail)} feilet` : ''} …`);
     } else if (d.type === 'flylogg-club-track') {
       // Et spor som ikke kan lagres (f.eks. for stort), telles som feilet, så bokmerket ikke venter på kvittering for det
       clubFail++;
@@ -1123,7 +1137,7 @@ async function pageSource() {
     else if (d.type === 'flylogg-error') { appState.flRunAt = 0; res.innerHTML = `<div class="alert">${esc(String(d.message || 'Ukjent feil'))}</div>`; }
     else if (d.type === 'flylogg-done' && plan) { appState.flRunAt = 0; window.removeEventListener('message', onMsg); await clubQ; await Promise.allSettled([...clubP]); if (clubOn) await Store.ext.syncDone(clubsDone, clubsPrev).catch(() => {}); if (clubOn) await estimateSites((t) => show(t)); Store.ext.clubs().then(renderFlClubs).catch(() => {});
       if (!ownShown) { ownShown = true; await review(true); }
-      const clubMsg = `Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}`;
+      const clubMsg = `Klubbenes turer: ${num(clubN)} nye eller endrede turer og ${num(clubSaved)} spor lagret${clubFail ? `. ${num(clubFail)} spor ble ikke lagret og hentes neste gang du kjører bokmerket` : ''}${photoSaved ? `. ${num(photoSaved)} bilder lagret` : ''}`;
       if (clubOn) show(clubMsg); else res.innerHTML = '';
       if (clubOn && clubSaved) xsRun(); if (clubOn) toast(clubMsg); }
   };

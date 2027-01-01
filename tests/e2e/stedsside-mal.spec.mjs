@@ -100,6 +100,38 @@ test('bildene i flere størrelser: småbildene og fullskjerm henter størrelsen 
   await expect(page.locator('#st-lb img')).toHaveAttribute('sizes', '96vw');
 });
 
+// Bildene brukerne hos kilden har lagt på startstedet (src/flphotos.js): etter registerets, med kreditering, og også når
+// registeret ikke har noen tekst om stedet. Oppdiktede start-id-er og bilder.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+async function srcPhotos(page, have) {
+  await page.route(/\/api\/flsites\/photos\?ids=/, (r) => {
+    const ids = new URL(r.request().url()).searchParams.get('ids').split(',');
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ photos: ids.filter((i) => have.includes(i)).map((startId) => ({ startId, w: 1600, h: 1200 })) }) });
+  });
+  await page.route(/\/api\/flsites\/photos\/\d+/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await page.route(/\/api\/sitetext\/img\//, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+}
+
+test('bildet av startstedet fra kilden står etter registerets bilder, i to størrelser og med kreditering', async ({ page }) => {
+  await srcPhotos(page, ['99031']);
+  const photos = [{ src: 'api/sitetext/img/r1-800-a.webp', big: 'api/sitetext/img/r1-1600-a.webp', set: [{ src: 'api/sitetext/img/r1-800-a.webp', w: 800 }], caption: 'Fra registeret', alt: 'Fra registeret' }];
+  await open(page, 'kildebildeheia', { ...thin, photos, photosTotal: 1, startIds: ['99031', '99032'] }, { stations: [], cameras: [] });
+  await expect(page.locator('#stphotos h2')).toContainText('2');
+  await expect(page.locator('#stphotos figcaption')).toHaveText(['Fra registeret', /^Fra brukerne hos /]);
+  const img = page.locator('#stphotos .st-photos img').nth(1);
+  await expect(img).toHaveAttribute('src', 'api/flsites/photos/99031.s');
+  await expect(img).toHaveAttribute('srcset', 'api/flsites/photos/99031.s 480w, api/flsites/photos/99031 1600w');
+  await page.locator('#stphotos a.st-zoom').nth(1).click();
+  await expect(page.locator('#st-lb img')).toHaveAttribute('srcset', /99031 1600w/);
+});
+
+test('uten tekst i registeret vises bildet fra kilden likevel', async ({ page }) => {
+  await srcPhotos(page, ['99041']);
+  await open(page, 'bareheia', null, { stations: [], cameras: [] }, { extStartId: '99041' });
+  await expect(page.locator('#stphotos .st-photos img')).toHaveCount(1);
+  await expect(page.locator('#stphotos figcaption')).toHaveText(/^Fra brukerne hos /);
+});
+
 test('peker man på en landing eller parkeringen i lista, lyser merket opp på kartet', async ({ page }) => {
   const text = { ...thin, landing: { text: ['Stor myr.'], glide: null }, access: { ...thin.access, facts: [{ label: 'Parkering', text: 'Ved veien.' }] },
     points: { launches: [{ lat: 61.52, lon: 10.61, own: true, dirs: ['S'], cats: [], ok: true, q: 'p', text: null }], landings: [{ lat: 61.51, lon: 10.62, name: 'Myra', main: true }], parking: [{ lat: 61.505, lon: 10.625, name: 'P' }], route: [] } };

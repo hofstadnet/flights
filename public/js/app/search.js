@@ -6,7 +6,7 @@ import { LANDINGS, LAUNCHES, SITE_IDS, START_NAMES, loadSites, siteMain, siteNam
 import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, WX_BASE, WX_TGT, wxStationHref } from './links.js';
 import { cleanup, pageToken, route } from './router.js';
-import { catBadge, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, scopeSeg, sortFlights, tripLink } from './common.js';
+import { catBadge, photoIcon, flightKm, hasExtPilots, hikeBadge, isMine, osloDate, pilotHrefOf, press, scopeSeg, sortFlights, tripLink } from './common.js';
 import { pilotKey, pilotName } from './club.js';
 import { lookupRegions, regionOf } from './takeoffs.js';
 import { WIND_DIRS, WIND_NO, windText } from './pgapp.js';
@@ -64,7 +64,7 @@ function extStartTable(box, list) {
   let shown = 100;
   const draw = () => {
     box.innerHTML = !list.length ? '<p class="hn-empty">Ingen klubbturer herfra.</p>' : `<div class="hscroll"><table class="tbl small rows"><thead><tr><th>Dato</th><th>Pilot</th><th>Klubb</th><th>Klasse</th><th class="r">Tid</th><th class="r">km</th></tr></thead><tbody>
-      ${list.slice(0, shown).map((f) => `<tr><td class="nowrap" data-m="a">${/^\d{1,9}$/.test(tid(f)) ? `<a class="rowlink" href="#/tur/x-${tid(f)}">${extDate(f.date)}</a>` : extDate(f.date)}${f.time ? ` <span class="muted small">${esc(f.time)}</span>` : ''}</td>
+      ${list.slice(0, shown).map((f) => `<tr><td class="nowrap" data-m="a">${/^\d{1,9}$/.test(tid(f)) ? `<a class="rowlink" href="#/tur/x-${tid(f)}">${extDate(f.date)}</a>` : extDate(f.date)}${f.time ? ` <span class="muted small">${esc(f.time)}</span>` : ''}${photoIcon(f)}</td>
         <td data-m="b">${/^fl-\d{1,9}$/.test(f.pilotId || '') ? `<a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot || '')}</a>` : esc(f.pilot || '')}</td><td>${esc(f.club || '')}</td>
         <td>${esc(EXT_CLS[f.cls] || f.cls || '')}</td><td class="r">${f.durationSec ? fmtDur(f.durationSec) : ''}</td><td class="r">${f.distanceKm ? num(f.distanceKm, 1) : ''}</td></tr>`).join('')}</tbody></table></div>
       ${list.length > shown ? `<p class="pad2"><button class="btn sm" data-more>Vis alle ${num(list.length)}</button></p>` : ''}`;
@@ -418,10 +418,13 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   if (ids.length && Store.me?.admin && $('#stsrctab')) { $('#stsrctab').hidden = false; $('#stsrctab').dataset.ids = ids.join(','); if ($('#st-src') && !$('#st-src').hidden) sourceTab(); }
   // Lite tekst i registeret (eller ingen): beskrivelsen fra startstedsdatabasen tas med
   const thin = !t || (!t.hazards?.length && !t.start?.text?.length && !t.start?.launches?.some((l) => l.text));
-  const fl = thin && ids.length ? await flDescription(ids) : null;
+  const [fl, flPh] = await Promise.all([thin && ids.length ? flDescription(ids) : null, ids.length ? Store.flSites.photos(ids).catch(() => []) : []]);
   if (stale() || !$('#st-info')) return;
   if (fl) $('#stfl').innerHTML = flCard(fl);
+  // Bildene fra brukerne hos kilden (src/flphotos.js) kommer etter bildene i registeret
+  const srcPh = flPh.map(flPhoto);
   if (!t) {
+    showPhotos(srcPh);
     // Ingen beskrivelse i registeret: delene sier det i stedet for å stå tomme
     if (fl?.warn?.length) $('#sthaz').innerHTML = `<p class="small">Fra beskrivelsen øverst på siden:</p>${flWarnList(fl.warn)}<p class="st-empty">Ellers er ingen farer beskrevet. Spør lokale piloter før første tur.</p>`;
     else {
@@ -529,11 +532,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
       : rRows.length || stats.length ? '' : '<p class="st-empty">Adkomsten er ikke beskrevet ennå.</p>'}
     ${drive.length ? `<div class="st-drive">${drive.join('')}</div>` : ''}</section>`;
 
-  const ph = t.photos || [];
-  // Bildene: det første stort, de andre under. Alle åpnes i den felles bildevisningen, der man blar i dem.
-  if (ph.length) $('#stphotos').innerHTML = `<section class="card st-gal"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
-    <div class="st-photos" data-gallery="bilder">${ph.map((p, i) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-set="${esc(srcset(p.set))}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}"${p.set?.length ? ` srcset="${esc(srcset(p.set))}" sizes="${i ? '(max-width: 900px) 50vw, 190px' : '(max-width: 900px) 100vw, 380px'}"` : ''} alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
-    ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
+  showPhotos([...(t.photos || []), ...srcPh]);
   // Lenkene fra beskrivelsen (vær, mer om stedet), gruppert som der. Åpnes i ny fane.
   const links = (t.links || []).filter((g) => g.items?.length);
   $('#stlinks').innerHTML = links.length ? `<section class="card st-links"><h2>Lenker</h2>${links.map((g) => `<p class="st-now-group">${esc(g.title)}</p><ul class="st-links-l">${g.items.map((x) => `<li><a href="${esc(x.href)}" target="_blank" rel="noopener"><span>${esc(x.text)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span aria-hidden="true">↗</span></a></li>`).join('')}</ul>`).join('')}</section>` : '';
@@ -776,11 +775,28 @@ async function siteAirspace(m, stale) {
     ${head}${svg}<p class="muted small">${a.stale ? 'Siste kjente luftrom. ' : ''}Fra den felles luftromstjenesten. Veiledende: sjekk NOTAM og IPPC før du flyr.</p></section>`;
 }
 
+// Bildet av startstedet fra brukerne hos kilden: to størrelser, lagret av bokmerket (src/flphotos.js)
+function flPhoto(p) {
+  const big = `api/flsites/photos/${p.startId}`, k = p.w && p.h ? Math.min(1, 480 / Math.max(p.w, p.h)) : 0;
+  const cap = `Fra brukerne hos ${EXT_NAME}`;
+  return { src: big + '.s', big, set: p.w ? [{ src: big + '.s', w: Math.round(p.w * k) }, { src: big, w: p.w }] : [], alt: 'Bilde av startstedet', caption: cap };
+}
+
+// Bildene: det første stort, de andre under. Alle åpnes i den felles bildevisningen, der man blar i dem.
+function showPhotos(ph) {
+  const box = $('#stphotos');
+  if (!box || !ph.length) return;
+  const cr = ph.find((p) => p.credit);
+  box.innerHTML = `<section class="card st-gal"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
+    <div class="st-photos" data-gallery="bilder">${ph.map((p, i) => `<figure><a class="st-zoom" href="${esc(p.big || p.src)}" data-set="${esc(srcset(p.set))}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}"${p.set?.length ? ` srcset="${esc(srcset(p.set))}" sizes="${i ? '(max-width: 900px) 50vw, 190px' : '(max-width: 900px) 100vw, 380px'}"` : ''} alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+    ${cr ? `<p class="muted small">Foto: ${esc(cr.credit)}${cr.license ? ', ' + esc(cr.license) : ''}</p>` : ''}</section>`;
+}
+
 // Bildene på stedssiden (stedsbildene og webkameraene) åpnes store i ett felles vindu over siden, og man blar i bildene
 // i samme gruppe (data-gallery, ellers kortet de står i): sveip på mobil, piltastene eller knappene på PC, med «2 / 5».
 // Trykk på bildet eller utenfor, ✕ eller Esc lukker. Lenken til bildet virker som før om skriptet ikke kjører.
-// Bildene i flere størrelser (fra registeret, 400–2400 px): nettleseren henter den som passer plassen og skjermen
-const srcset = (l) => (Array.isArray(l) ? l.filter((x) => x && /^api\/sitetext\/img\/[A-Za-z0-9_-]+\.webp$/.test(x.src) && Number.isInteger(x.w)).map((x) => `${x.src} ${x.w}w`).join(', ') : '');
+// Bildene i flere størrelser (fra registeret, 400–2400 px, og fra kilden, 480 og 1600 px): nettleseren henter den som passer plassen og skjermen
+const srcset = (l) => (Array.isArray(l) ? l.filter((x) => x && /^api\/(sitetext\/img\/[A-Za-z0-9_-]+\.webp|flsites\/photos\/\d{1,9}(\.s)?)$/.test(x.src) && Number.isInteger(x.w)).map((x) => `${x.src} ${x.w}w`).join(', ') : '');
 const LB = { list: [], i: 0 };
 function lbShow(d) {
   const a = LB.list[LB.i]; if (!a) return;

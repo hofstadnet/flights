@@ -13,6 +13,7 @@ import { extStatsSchema, RECORDS } from './extstats.js';
 import { regMatch, regShort, shortFor } from './club.js';
 import { suggest, siteStmt } from './flsites.js';
 import { forgetRaw } from './extsync.js';
+import { photoSchema, notePhotos, forgetPhotos, photoRoutes, savedPhotos } from './extphotos.js';
 import { QUALITY_SQL, QUALITY_COUNTS, TRACK_COUNTS, SEC_SQL, ALT_SQL, FAST_SQL, TRACK_OK, flagsOf, sumQuality } from './quality.js';
 import { fill, loadSources, pick as cfgAt } from './sources.js';
 import { matchGlider, modelById, modelName, CLASSES, airSpeedSummary } from './wings.js';
@@ -77,6 +78,8 @@ export async function extSchema(db) {
   await addColumn(db, 'ext_flights', `quality INTEGER GENERATED ALWAYS AS (${QUALITY_SQL}) VIRTUAL`);
   // Analysen av klubbsporene, lagret fra nettleseren med versjon (src/extstats.js, beslutning 0014)
   await extStatsSchema(db);
+  // Bildene på turene (src/extphotos.js)
+  await photoSchema(db);
 }
 
 // Samme tur kan være registrert flere ganger hos kilden, for eksempel når en pilot laster opp loggen sin på nytt. To turer
@@ -462,6 +465,8 @@ function cleanFlight(f) {
     takeoff: s(f.takeoff, 200), startId: /^\d{1,9}$/.test(String(f.startId || '')) ? String(f.startId) : null,
     countryId: /^\d{1,5}$/.test(String(f.countryId || '')) ? String(f.countryId) : null, hasTrack: !!f.hasTrack,
     icon: /^\w{3}$/.test(String(f.icon || '')) ? f.icon : null, // klasseikonet hos kilden, for senere omklassifisering
+    // Piloten har lagt et bilde på turen (src/extphotos.js). Bare med når det finnes, så de andre turene er uendret.
+    ...(f.photo === true ? { photo: true } : {}),
   };
 }
 
@@ -511,7 +516,7 @@ async function clubsOfPilots(db, owner, id = null) {
 // ikke (WHERE i DO UPDATE), og første punkt i sporet (data.p0) følger med når turen endres, så det ikke må leses fra R2
 // igjen. Svaret er antall turer som er nye eller endret.
 export async function importExt(db, owner, pilots, flights, scope = null) {
-  const now = Date.now(), st = [], fl = [], ids = [];
+  const now = Date.now(), st = [], fl = [], ids = [], photos = [];
   const blocked = new Set((await db.prepare('SELECT id FROM ext_blocked WHERE owner = ?').bind(owner).all()).results.map((x) => x.id));
   // Sammenslåtte piloter: turene havner på piloten de er slått sammen med
   const alias = new Map((await db.prepare('SELECT id, merged_into FROM ext_pilots WHERE owner = ? AND merged_into IS NOT NULL').bind(owner).all()).results.map((x) => [x.id, x.merged_into]));
@@ -540,6 +545,7 @@ export async function importExt(db, owner, pilots, flights, scope = null) {
     const f = cleanFlight(f0);
     const pid = alias.get('fl-' + f0.pilotExtId) || 'fl-' + f0.pilotExtId;
     ids.push(['fl-' + f.tripId, pid]);
+    if (f.photo) photos.push(f.tripId);
     fl.push(db.prepare(`INSERT INTO ext_flights (id, owner, pilot_id, date, time, data, has_track, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
       ON CONFLICT(owner, id) DO UPDATE SET pilot_id = ?3, has_track = ?7, updated_at = ?8,
         date = CASE WHEN ${keep} THEN date ELSE ?4 END, time = CASE WHEN ${keep} THEN time ELSE ?5 END, data = CASE WHEN ${keep} THEN data ELSE ${merged} END
@@ -547,6 +553,9 @@ export async function importExt(db, owner, pilots, flights, scope = null) {
       .bind('fl-' + f.tripId, owner, pid, f.date, f.time, JSON.stringify(f), f.hasTrack ? 1 : 0, now));
   }
   for (let i = 0; i < st.length; i += 100) await db.batch(st.slice(i, i + 100));
+  // Turene med bilde får en rad i ext_photos, så bokmerket henter bildet (src/extphotos.js). Finnes raden, skrives ingenting.
+  const ph = notePhotos(db, owner, photos, now);
+  for (let i = 0; i < ph.length; i += 100) await db.batch(ph.slice(i, i + 100));
   // D1 svarer med meta.changes per setning: 1 for en ny eller endret tur, 0 når den var lik
   let changed = 0;
   for (let i = 0; i < fl.length; i += 100) {
@@ -985,6 +994,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const ids = [r[1], ...(await db.prepare('SELECT id FROM ext_pilots WHERE owner = ? AND merged_into = ?').bind(me.id, r[1]).all()).results.map((x) => x.id)];
     // Rådataene fra kilden først (src/extsync.js), mens de sammenslåtte pilotene fortsatt kan slås opp
     await forgetRaw(env, me.id, ids);
+    // Bildene på turene (src/extphotos.js)
+    const withPhoto = (await db.prepare(`SELECT x.id FROM ext_photos x JOIN ext_flights f ON f.owner = x.owner AND f.id = x.id WHERE x.owner = ?1 AND f.pilot_id = ?2`).bind(me.id, r[1]).all()).results.map((x) => x.id);
+    await forgetPhotos(env, db, me.id, withPhoto);
     await db.batch([
       db.prepare('DELETE FROM ext_track_stats WHERE owner = ?1 AND id IN (SELECT id FROM ext_flights WHERE owner = ?1 AND pilot_id = ?2)').bind(me.id, r[1]),
       db.prepare('DELETE FROM ext_flights WHERE owner = ? AND pilot_id = ?').bind(me.id, r[1]),
@@ -1091,6 +1103,9 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
       sec: r.sec, last: r.last, lat: pos[r.sid]?.[0] ?? null, lon: pos[r.sid]?.[1] ?? null, fromTracks: !!pos[r.sid]?.[2],
       url: extLink('start', { id: r.sid, country: r.cid }) })) });
   }
+  // Bildene på turene (src/extphotos.js)
+  const phr = await photoRoutes(path, m, req, env, url, me, h, db);
+  if (phr) return phr;
   if (path === '/ext/missing-tracks' && m === 'GET') {
     // Klubbpilotene først (scope IS NULL), nyeste først, deretter piloter utenfor klubbene. To oppslag som begge følger
     // indeksen ext_flights_missing og stopper ved grensen, i stedet for én sortering av alle turene som mangler spor.
@@ -1185,10 +1200,14 @@ export async function extRoutes(path, m, req, env, url, me, h, isOwner = false, 
     const limit = int(q.get('limit') || 5000, 5000, 1, 20000);
     sql += ` ORDER BY f.date DESC, f.time DESC LIMIT ${limit}`;
     const [{ results }, clubs, tot] = await Promise.all([db.prepare(sql).bind(...args).all(), clubNames(db, me.id), totals]);
+    // Én tur: om bildet er hentet, og målene, så tursiden kan vise det (src/extphotos.js)
+    const pics = q.get('trip') ? await savedPhotos(db, me.id, results.filter((x) => x.data.includes('"photo":true')).map((x) => x.id)) : new Map();
     return h.json({ ...(tot ? { totals: { flights: tot.n, pilots: tot.pilots, sec: tot.sec, best: tot.best ? JSON.parse(tot.best) : null } } : {}),
       ...(results.length === limit ? { limited: limit } : {}),
       flights: results.map((x) => ({ id: x.id, pilotId: x.pilot_id, pilot: x.pilot_name, club: clubOf(clubs, x.fl_club)?.short || null, hidden: !!x.hidden, trackSaved: x.track_saved === 1, ...JSON.parse(x.data),
       ...(x.track_sec > 0 ? { durationSec: x.track_sec, durationFrom: 'spor' } : {}),
+      // Lagret: målene. Kilden hadde ikke noe bilde likevel: photoNone.
+      ...(pics.get(x.id)?.state === 1 ? { photoSaved: { w: pics.get(x.id).w, h: pics.get(x.id).h } } : pics.get(x.id)?.state === -1 ? { photoNone: true } : {}),
       quality: x.quality ?? null, flags: [...(x.quality == null ? [] : flagsOf(x.quality)), ...(x.track_sec > 0 ? ['durFromTrack'] : [])],
       url: extLink('trip', { id: x.id.slice(3) }) })) });
   }

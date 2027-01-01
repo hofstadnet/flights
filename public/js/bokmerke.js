@@ -4,6 +4,7 @@
 // 3. Henter bare de startstedsidene og KML-sporene, og sender dem med postMessage. Så sier det fra (flylogg-own-done), og
 //    flyloggen viser de nye turene dine med en gang.
 // 4. Klubbene og startstedene der du har fløyet: sidene sendes til flyloggen, som tolker og lagrer dem.
+// 5. Etter klubbsporene: bildene pilotene har lagt på turene og startstedene, som flyloggen gjør mindre og lagrer (src/extphotos.js).
 // Høyst tre forespørsler mot kilden går samtidig, så hentingen går raskere uten å belaste kilden mer enn en
 // person som blar. Svarer kilden med en feil, venter bokmerket og prøver igjen.
 // Bokmerket venter på svarene fra flyloggen med meldinger, ikke med tidtakere, så hentingen går like fort når fanen
@@ -74,7 +75,7 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
   };
   var doc = function (t) { return new DOMParser().parseFromString(t, 'text/html'); };
   var send = function (msg) { w.postMessage(msg, origin); };
-  var started = false, want = null, clubWant = null, busyAt = 0, appErr = null, acked = 0, ackAt = 0;
+  var started = false, want = null, clubWant = null, busyAt = 0, appErr = null, acked = 0, ackAt = 0, packed = 0;
   // En feil som gjelder hele hentingen (flyloggen har meldt en feil, svarer ikke, eller vinduet er borte): alle delene stopper
   var stopped = null;
   var alive = function () {
@@ -90,6 +91,7 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
     if (e.data.type === 'flylogg-want' && Array.isArray(e.data.tracks)) { want = e.data; return; }
     if (e.data.type === 'flylogg-busy') { busyAt = Date.now(); return; }
     if (e.data.type === 'flylogg-club-saved') { acked = Math.max(acked, +e.data.n || 0); ackAt = Date.now(); return; }
+    if (e.data.type === 'flylogg-photo-saved') { packed = Math.max(packed, +e.data.n || 0); ackAt = Date.now(); return; }
     // Vises med en gang, også om en forespørsel mot kilden står og venter. Hentingen stopper når den er ferdig.
     if (e.data.type === 'flylogg-error') { appErr = String(e.data.message || 'Ukjent feil'); say(appErr); return; }
     if (e.data.type === 'flylogg-club-want' && Array.isArray(e.data.tracks)) { clubWant = e.data; return; }
@@ -381,6 +383,26 @@ window.HN_BOOKMARKLET = function (dest, opened, cfg) {
           catch (err) { send({ type: 'flylogg-fail', what: 'klubbspor', id: tid, message: String(err.message) }); }
           if (kml !== null) { sent++; send({ type: 'flylogg-club-track', tripId: tid, kml: kml }); }
           cdone++; say('Henter spor fra klubbene … ' + cdone + ' av ' + ct.length + ' (' + acked + ' lagret)');
+        });
+        // Bildene piloten har lagt på turene (ett per tur), nyeste først. To om gangen, og høyst 4 foran det flyloggen
+        // har lagret, så et tregt svar fra kilden eller en treg lagring ikke hoper seg opp.
+        // Så bildene på startstedene (ett per sted), som bare eieren får liste over.
+        var cp = (clubWant && Array.isArray(clubWant.photos) ? clubWant.photos.map(String).filter(ok).map(function (x) { return ['trip_id', x]; }) : [])
+          .concat(clubWant && Array.isArray(clubWant.sitePhotos) ? clubWant.sitePhotos.map(String).filter(ok).map(function (x) { return ['start_id', x]; }) : []), pdone = 0, psent = 0;
+        ackAt = Date.now();
+        await each(cp, 2, async function (item) {
+          var tid = item[1];
+          while (psent - packed >= 4) {
+            check();
+            if (Date.now() - ackAt > 120000) { stopped = new Error('Flyloggen lagrer ikke bildene. Se vinduet med flyloggen, og trykk på bokmerket igjen.'); throw stopped; }
+            await nap(1000);
+          }
+          check();
+          var buf = null;
+          try { buf = await get(P + '?rqtid=3&' + item[0] + '=' + tid, true); }
+          catch (err) { send({ type: 'flylogg-fail', what: 'bilde', id: tid, message: String(err.message) }); }
+          if (buf !== null) { psent++; w.postMessage(item[0] === 'start_id' ? { type: 'flylogg-club-photo', startId: tid, buf: buf } : { type: 'flylogg-club-photo', tripId: tid, buf: buf }, origin, [buf]); }
+          pdone++; say('Henter bildene på turene og startstedene … ' + pdone + ' av ' + cp.length + ' (' + packed + ' lagret)');
         });
       }
     }

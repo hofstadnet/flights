@@ -350,6 +350,11 @@
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       // Det samme uten turene som alt er i Flylogg (exclude: tur-ID-ene hos kilden), til Kart
       siteStatsSkip: (year, exclude) => call('POST', '/ext/site-stats', { year: year || null, exclude }).then((x) => x.sites),
+      // Bildene på turene (src/extphotos.js): turene med bilde som ikke er hentet, og lagring av en størrelse.
+      // q: { w, h } for det store bildet, { none: 1 } når kilden ikke hadde noe bilde likevel
+      missingPhotos: () => call('GET', '/ext/missing-photos').then((x) => x.trips || []),
+      putPhoto: (tripId, blob, small, q = {}) => upload('/ext/photos/' + tripId + (small ? '.s' : '') + '?' + new URLSearchParams(q), blob),
+      noPhoto: (tripId) => call('PUT', '/ext/photos/' + tripId + '?none=1', {}),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = [], prevYear = []) => call('POST', '/ext/sync/done', { clubs, prevYear }), syncYears: (years) => call('POST', '/ext/sync/done', { years }),
@@ -401,7 +406,10 @@
     flSites: { save: (sites) => call('POST', '/flsites', { sites }), near: (lat, lon, km = 2) => call('GET', `/flsites?lat=${lat}&lon=${lon}&km=${km}`),
       byStart: (ids) => call('GET', '/flsites?start=' + ids.join(',')), search: (q) => call('GET', '/flsites?q=' + encodeURIComponent(q)), all: () => call('GET', '/flsites?all=1'), box: (b, z) => call('GET', `/flsites?bbox=${b.map((v) => v.toFixed(3)).join(',')}&z=${z}`), stats: () => call('GET', '/flsites/stats'),
       missingDetails: (countries, limit = 20000) => call('GET', `/flsites/details?countries=${countries.join(',')}&limit=${limit}`), saveDetails: (sites) => call('POST', '/flsites/details', { sites }),
-      suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
+      suggestions: (limit = 20) => call('GET', '/flsites/suggestions?limit=' + limit),
+      // Bildene på startstedene (src/flphotos.js): de som mangler, de som er lagret, og lagring av en størrelse
+      missingPhotos: () => call('GET', '/flsites/missing-photos').then((x) => x.sites || []), photos: (ids) => call('GET', '/flsites/photos?ids=' + ids.join(',')).then((x) => x.photos || []),
+      putPhoto: (id, blob, small, q = {}) => upload('/flsites/photos/' + id + (small ? '.s' : '') + '?' + new URLSearchParams(q), blob), noPhoto: (id) => call('PUT', '/flsites/photos/' + id + '?none=1', {}), decide: (action, by) => call('POST', '/flsites/suggestions', { action, all: true, by }) },
     // Steder med startene under (src/places.js): alle innloggede leser, eieren lager, endrer og ser turer per retning
     places: { byStart: (ids) => call('GET', '/places?start=' + ids.join(',')), byId: (id) => call('GET', '/places?id=' + encodeURIComponent(id)), all: () => call('GET', '/places'),
       suggestions: (min = 20) => call('GET', '/places/suggestions?min=' + min), save: (p) => call('POST', '/places', p), remove: (id) => call('POST', '/places/delete', { id }),

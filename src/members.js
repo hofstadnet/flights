@@ -183,7 +183,7 @@ export async function memberRoutes(path, m, req, env, me, isOwner, h) {
     const xdel = (sql) => ext.db.prepare(sql).bind(id, JSON.stringify(mine));
     await ext.db.batch([
       xdel(`UPDATE ext_pilots SET linked_user = NULL WHERE linked_user = ?1 OR linked_user IN (SELECT value FROM json_each(?2))`),
-      ...['ext_blocked', 'ext_sync', 'ext_start_scans', 'ext_clubs', 'ext_track_stats'].map((t) => ext.db.prepare(`DELETE FROM ${t} WHERE owner = ?1`).bind(id)),
+      ...['ext_blocked', 'ext_sync', 'ext_start_scans', 'ext_clubs', 'ext_track_stats', 'ext_photos'].map((t) => ext.db.prepare(`DELETE FROM ${t} WHERE owner = ?1`).bind(id)),
     ]);
     const del = (sql) => db.prepare(sql).bind(id);
     await db.batch([

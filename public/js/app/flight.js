@@ -43,13 +43,24 @@ async function extFlight(tripId) {
   const f = { id: 'x-' + tripId, extId: x.id, ext: true, own: false, pilot: { name: x.pilot, me: false, club: x.club }, pilotId: x.pilotId, sharedBy: x.pilot, url: x.url,
     date: x.date, start: null, duration: x.durationSec, starts: x.starts, category: x.cls, cls: x.cls, launchName: x.takeoff || '', landingName: '',
     gliderInFile: x.glider, visibility: 'privat', flDate: x.flDate, dateFrom: x.dateFrom, distanceKm: x.distanceKm, hasTrack: x.hasTrack,
+    tripId, photo: !!x.photo && !x.photoNone, photoSaved: x.photoSaved || null,
     track: x.trackSaved ? { format: 'KML', device: `${EXT_NAME}` } : null };
   let tr = null;
   if (f.track) { const kml = await Store.ext.track(tripId); if (kml) tr = { name: tripId + '.kml', text: kml }; else f.track = null; }
   return { f, tr };
 }
+// Bildet piloten har lagt på turen hos kilden (src/extphotos.js). Lagret: det lille bildet, som åpnes stort. Ikke hentet
+// ennå: en linje om det, med lenke til turen hos kilden.
+function extPhoto(f) {
+  if (!f.photo || !/^\d{1,9}$/.test(String(f.tripId))) return '';
+  const p = f.photoSaved, src = 'api/ext/photos/' + f.tripId;
+  if (!p) return `<p class="muted small">${esc(f.pilot.name)} har lagt et bilde på turen. Det hentes neste gang klubbturene hentes fra ${EXT_NAME}.</p>`;
+  const w = +p.w || 0, h = +p.h || 0, sw = w && h ? Math.min(480, w) : 0, sh = sw ? Math.round(h * sw / w) : 0;
+  return `<figure class="trip-photo" data-gallery="tur"><a class="st-zoom" href="${esc(src)}" data-cap="${esc('Bilde: ' + f.pilot.name)}"><img src="${esc(src + '.s')}" alt="Bilde fra turen" loading="lazy" decoding="async"${sw ? ` width="${sw}" height="${sh}"` : ''}></a>
+    <figcaption class="muted small">Bilde: ${esc(f.pilot.name)}, fra turen på <a href="${esc(f.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>. Trykk for stort bilde.</figcaption></figure>`;
+}
 function extInfoCard(f) {
-  return `<section class="card"><h2>Fra ${EXT_NAME}</h2><dl class="facts">
+  return `<section class="card"><h2>Fra ${EXT_NAME}</h2>${extPhoto(f)}<dl class="facts">
     <dt>Pilot</dt><dd><a href="#/klubbpiloter/${esc(f.pilotId)}">${esc(f.pilot.name)}</a>${f.pilot.club ? ` <span class="badge">${esc(f.pilot.club)}</span>` : ''}</dd>
     <dt>Klasse</dt><dd>${esc(EXT_CLS[f.cls] || f.cls)}</dd><dt>Vinge</dt><dd id="xwing">${esc(f.gliderInFile || '–')}</dd>
     <dt>Startsted</dt><dd>${f.launchName ? nameLink(extStartHref(f.startId), esc(startLabel(f.launchName))) : '<span class="muted">Startsted ikke oppgitt</span>'}</dd><dt>Starter</dt><dd>${f.starts}</dd><dt>Flytid hos ${EXT_NAME}</dt><dd>${fmtDur(f.duration)}${f.starts > 1 ? ` <span class="muted">samlet for ${f.starts} starter${f.hasTrack ? '' : ', ført uten spor'}</span>` : ''}</dd>

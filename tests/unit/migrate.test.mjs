@@ -101,7 +101,8 @@ test('de gamle klubbtabellene i hoveddatabasen slettes bare når klubbdataene er
   local.raw.prepare(`INSERT INTO app_kv (key, value) VALUES ('ext:db', '{"mode":"ext"}')`).run();
   await step.run(local);
   await MAIN.find((x) => x.id === '2026-12-26-slett-gamle-klubbmedlemskap').run(local); // tabellen som kom senere
-  assert.deepEqual(tables(local), []);
+  // ext_photos kom etter flyttingen og ligger bare tom i hoveddatabasen (src/extphotos.js)
+  assert.deepEqual(tables(local).filter((t) => t !== 'ext_photos'), []);
   assert.ok(local.raw.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'app_kv'`).get());
   await step.run(local); // tåler å kjøres på nytt
 });
