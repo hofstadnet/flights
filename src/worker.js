@@ -24,7 +24,8 @@ import { addColumn } from './db.js';
 import { models, matchGlider, CLASSES } from './wings.js';
 import { shapeFor, cleanPick, colorKey, wingColors, pilotFigures, cleanFigureChoice, figureFor } from './wingshapes.js';
 import { wingInfo } from './wingspecs.js';
-import { marketRoutes, marketJob } from './market.js';
+import { marketRoutes, marketJob, loadWatch } from './market.js';
+import { makerList, makerPage } from './makerinfo.js';
 import { askRoutes, askSchema, askConf, askAllowed, askTrialJob } from './ask.js';
 import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
@@ -479,6 +480,14 @@ async function api(req, env, url) {
       ...(names.length ? { match: names.map((n) => ({ name: n, ...matchGlider(n, fix) })) } : {}) }, 200, { 'Cache-Control': names.length ? 'private, no-store' : 'private, max-age=3600' });
   }
 
+  // Produsentene i vingeregisteret (src/makerinfo.js): lista, og siden for én produsent med modellene, generasjonene og
+  // seler og nødskjermer fra sjekken av markedet. Ingen data om piloter: tallene på sidene kommer fra /ext/wings.
+  if (path === '/wings/makers' && m === 'GET') return json({ makers: makerList() }, 200, { 'Cache-Control': 'private, max-age=3600' });
+  if (path.startsWith('/wings/makers/') && m === 'GET') {
+    const slug = path.slice(14);
+    const page = /^[a-z0-9_-]{1,40}$/.test(slug) ? makerPage(slug, (id) => wingInfo(id), await loadWatch(env.DB)) : null;
+    return page ? json(page, 200, { 'Cache-Control': 'private, max-age=3600' }) : err(404, 'Ukjent produsent');
+  }
   // Nytt utstyr på markedet fra testlista og produsentene (src/market.js), bare for eieren
   if (path.startsWith('/wings/market')) { const r = await marketRoutes(path, m, req, env, isOwner, { json, err, readBody }); if (r) return r; }
   // Fakta om én modell i vingeregisteret (src/wingspecs.js): produsentens side, størrelser, vekt, klasse og testene

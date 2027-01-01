@@ -42,7 +42,7 @@ test('vingesiden viser hvem som flyr en modell, uansett skrivemåte', async ({ p
   await page.fill('#wq', 'zeol');
   await expect(page.locator('#wl tbody tr')).toHaveCount(1);
   await row.locator('a.rowlink').click();
-  await expect(page.locator('#view h1')).toContainText('Ozone Zeolite 2');
+  await expect(page.locator('#view h1')).toContainText('Vinger › Ozone › Zeolite 2');
   await expect(page.locator('#wpilots tbody tr').first()).toContainText('Prøvepilot Alfa');
   await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Lengste"]')).toHaveText('61 km');
   await expect(page.locator('#wpilots tbody tr').first().locator('td[data-l="Størrelse"]')).toHaveText('MS');
