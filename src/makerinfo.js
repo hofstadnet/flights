@@ -48,7 +48,7 @@ export const PROFILES = {
   AirDesign: { country: 'Østerrike', site: 'https://ad-gliders.com/', logo: 'airdesign', bg: 'light' },
   Freex: { country: 'Tyskland', site: 'https://freex.de/', logo: 'freex', bg: 'light' },
   Aerodyne: { country: 'Frankrike', site: 'https://aerodyne.fr/', logo: 'aerodyne', bg: 'light' },
-  Windtech: { country: 'Spania', site: 'https://www.windtech.es/' },
+  Windtech: { country: 'Spania', site: 'https://www.windtech.es/', logo: 'windtech', bg: 'light' },
   Team5: {},
   'Pro-Design': { country: 'Østerrike', site: 'https://www.pro-design.at/', logo: 'pro-design', bg: 'light' },
   ITV: { country: 'Frankrike', site: 'https://www.itv-wings.com/', logo: 'itv', bg: 'dark' },
