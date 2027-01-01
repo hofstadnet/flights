@@ -60,8 +60,8 @@ test('ulike modeller holdes fra hverandre', () => {
 
 test('usikre tekster blir stående som ukjent', () => {
   assert.equal(matchGlider('').why, 'tom');
-  assert.equal(matchGlider('skolevinge').why, 'ukjent');
-  assert.equal(matchGlider('Ozone').why, 'ukjent');
+  assert.equal(matchGlider('skolevinge').why, 'generell');
+  assert.equal(matchGlider('Ozone').why, 'merke');
   assert.equal(matchGlider('Ozone Rush 4 og Gin Bolero 6').why, 'flere');
   // Samme modellnavn hos flere produsenter krever merket
   assert.equal(matchGlider('atlas').why, 'ukjent');
@@ -242,4 +242,16 @@ test('hangglidere står som hangglider, og Icaro 2000 blandes ikke med Icaro', (
   }
   const { models } = parseRegister();
   assert.equal(models.find((m) => m.id === 'moyes.litesport').kind, 'HG');
+});
+
+test('tekster som ikke sier hvilken vinge, og skrivemåter, samles', () => {
+  for (const t of ['skolevinge', 'Skole vinge', 'elevskjerm', 'school wing', 'tandem', 'unknown', 'nn', 'l']) assert.equal(matchGlider(t).why, 'generell', t);
+  for (const t of ['ozone', 'Gradient', 'swing rød', 'UP M', 'sup air']) assert.equal(matchGlider(t).why, 'merke', t);
+  assert.equal(matchGlider('ozone skolevinge test').why, 'ukjent');
+  for (const [t, id] of [
+    ['ozone russsssh six', 'ozone.rush-6'], ['ozone alpna3', 'ozone.alpina-3'], ['ozone mantram2', 'ozone.mantra-2'], ['skywalk teqila 2', 'skywalk.tequila-2'],
+    ['advance oxa2 24', 'advance.omega-xalps-2'], ['ozone r3x 11', 'ozone.rapido-3-x'], ['ozone zero 2 15', 'ozone.zero-2'], ['gin boom12', 'gin.boomerang-12'],
+    ['icaro piuma 186 l', 'icaro-2000.piuma'], ['icaro falco', 'icaro.falco'], ['moyes litespeed 5', 'moyes.litespeed'], ['wills wing t2c-154', 'wills-wing.t2c'],
+    ['topless ii', 'la-mouette.topless-2'], ['paramania revolution 26', 'paramania.revo'], ['sky paragliders appollo 2', 'sky.apollo-2'],
+  ]) assert.equal(matchGlider(t).id, id, t);
 });

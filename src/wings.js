@@ -12,11 +12,15 @@ const KIND = { T: 'TANDEM', S: 'SPG', P: 'PPG', H: 'HG' };
 // i registeret, er teksten ukjent.
 const VARIANTS = new Set(['gt', 'light', 'rs', 'xalps', 'dls', 'uls', 'plus', 'race', 'sport', 'evo', 'p', 'r', 'pro', 'te', 'ez', 'hq', 'bi', 'x', 'air', 'one', 'pwr']);
 // Faste feilskrivinger som gjelder mange modeller
-const WORDS = { ultralight: 'ultralite', rushsix: 'rush 6', swiftsix: 'swift 6' };
+const WORDS = { ultralight: 'ultralite', rushsix: 'rush 6', swiftsix: 'swift 6', russsssh: 'rush', rusch: 'rush', alpna: 'alpina', teqila: 'tequila', tequilla: 'tequila', syntheis: 'synthesis', tatto: 'tattoo', pioner: 'pioneer', artic: 'artik', articr: 'artik', nivuk: 'niviuk', niviuc: 'niviuk', skaywalke: 'skywalk', buss: 'buzz', lightening: 'lightning', appollo: 'apollo', effekt: 'effect', mantram: 'mantra', wintek: 'windtech', wils: 'wills', sonta: 'sonata', moxi: 'moxie', chilli: 'chili', infinty: 'infinity', infinti: 'infinity' };
 const SIZE = /^(xxs|xs|s|ms|sm|m|ml|l|xl|xxl)$/;
 const ROMAN = { ii: '2', ll: '2', iii: '3', lll: '3', iv: '4', six: '6', five: '5', four: '4', three: '3', two: '2' };
 // Vanlige ord som bare er en modell når merket står i teksten
 const COMMON = new Set(['skin', 'escape', 'line', 'space', 'sport', 'magic', 'wave', 'lift', 'step', 'green', 'blue', 'red', 'black', 'prime', 'fun', 'kiss', 'live', 'control', 'mountain', 'eagle', 'choice', 'spirit', 'leaf', 'base', 'atlas', 'zero', 'grid', 'twin', 'duo', 'action', 'link', 'speed']);
+// Tekster som ikke sier hvilken vinge det er: skolevinge, lånt vinge, tandem, ukjent. De står som egen gruppe ('generell'),
+// ikke som mangler i registeret. Tekst med bare produsenten (og størrelse eller farge) er 'merke'.
+const GENERIC = /^((skole|skule|kurs|elev|school|student|klubb|club|leie|lane|laane|lant|laant)( ?(vinge|vinga|skjerm|sjerm|wing|glider|paraglider))?|tandem( ?(vinge|skjerm|sjerm|wing))?|tandemvinge|tandemskjerm|tandemsjerm|unknown|ukjent|vet ikke|annen|other|diverse|div|nn|na|n a|[a-z0-9])$/;
+const FILLER = new Set(['paraglider', 'paragliders', 'glider', 'wing', 'vinge', 'skjerm', 'gliders', 'paragliding', 'rod', 'rød', 'bla', 'blå', 'gronn', 'grønn', 'gul', 'svart', 'hvit', 'orange', 'oransje', 'red', 'blue', 'green', 'yellow', 'black', 'white', 'og', 'and', 'med']);
 const KEYCAP = /([0-9])\uFE0F?\u20E3/g;
 
 /** Teksten som ord: små bokstaver, uten tegn, farger i parentes, klasse og årstall. Samme regler for registeret og turene. */
@@ -114,7 +118,8 @@ export const modelById = (id) => index().byId.get(id) || null;
 const at = (t, k, i) => k.every((w, j) => t[i + j] === w);
 
 /**
- * Modellen i registeret for en vingetekst. Gir { id, size } eller { id: null, why }, der why er 'tom', 'ukjent' eller
+ * Modellen i registeret for en vingetekst. Gir { id, size } eller { id: null, why }, der why er 'tom', 'ukjent', 'generell'
+ * (skolevinge, tandem, ukjent o.l.), 'merke' (bare produsenten) eller
  * 'flere' (flere vinger i feltet). overrides: rettede koblinger, tekst (små bokstaver, trimmet) → id eller '' (ikke en vinge).
  */
 export function matchGlider(text, overrides = null) {
@@ -126,12 +131,14 @@ export function matchGlider(text, overrides = null) {
   }
   const { brandKeys, byKey, keys } = index();
   const t = tokens(raw), used = new Array(t.length).fill(false);
-  const present = new Set();
+  const present = new Set(), brandAt = new Map();
   let brandsSeen = 0;
   for (const b of brandKeys) {
     for (let i = 0; i + b.t.length <= t.length; i++) {
-      if (used.slice(i, i + b.t.length).some(Boolean) || !at(t, b.t, i)) continue;
-      present.add(b.brand); brandsSeen++;
+      if (!at(t, b.t, i)) continue;
+      // Samme ord kan være navnet på flere produsenter (Icaro og Icaro 2000): da gjelder det alle
+      if (used.slice(i, i + b.t.length).some(Boolean)) { if (brandAt.get(i) === b.t.join(' ')) present.add(b.brand); continue; }
+      present.add(b.brand); brandsSeen++; brandAt.set(i, b.t.join(' '));
       for (let j = 0; j < b.t.length; j++) used[i + j] = true;
     }
   }
@@ -143,7 +150,7 @@ export function matchGlider(text, overrides = null) {
       const cands = byKey.get(k.join(' '));
       // Et tall etter navnet er en annen generasjon (Rush 4 er ikke Rush), et ord som GT en annen utgave. Speedvinger har
       // små størrelser (Mirage RS 11), så der er bare tall til og med 6 en generasjon. «Arcus 1» er Arcus.
-      const gen = cands.every((c) => c.cls === 'S') ? 6 : 12;
+      const gen = cands.every((c) => c.cls === 'H') ? 0 : cands.every((c) => c.cls === 'S') ? 6 : 12; // hangglidere: tallet er størrelsen (Litespeed 4)
       if (next != null && next !== '1' && ((/^\d{1,2}$/.test(next) && +next <= gen) || VARIANTS.has(next))) continue;
       let m = cands.filter((c) => present.has(c.brand));
       // Uten merke i teksten: bare et modellnavn som finnes hos én produsent, og som er tydelig nok (har et tall eller er langt)
@@ -162,7 +169,11 @@ export function matchGlider(text, overrides = null) {
     if (own.length) ids = [...new Set(own.map((h) => h.m.id))];
     if (ids.length > 1 && own.length && brandsSeen === 1) ids = [own[0].m.id];
   }
-  if (!ids.length) return { id: null, why: 'ukjent' };
+  if (!ids.length) {
+    if (GENERIC.test(t.join(' '))) return { id: null, why: 'generell' };
+    if (present.size && t.every((w, i) => used[i] || SIZE.test(w) || /^\d/.test(w) || FILLER.has(w))) return { id: null, why: 'merke' };
+    return { id: null, why: 'ukjent' };
+  }
   if (ids.length > 1) return { id: null, why: 'flere' };
   const h = hits.find((x) => x.m.id === ids[0]);
   return { id: ids[0], size: sizeOf(t, h.end) };
