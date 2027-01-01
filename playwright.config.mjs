@@ -43,8 +43,9 @@ export default defineConfig({
   webServer: {
     // Egen database i .state-e2e, som tømmes før hver kjøring. DEV_LOGIN slår på testbrukerne, bare på localhost.
     // SOURCES er det oppdiktede oppsettet for kildene (tests/support/sources.mjs).
-    // TOKEN_KEY er en nøkkel som bare finnes her, for appkoblingen. Ingen ekte hemmeligheter eller adresser.
-    command: `node -e "require('fs').rmSync('.state-e2e',{recursive:true,force:true})" && npx wrangler dev --persist-to .state-e2e --port ${PORT} --var DEV_LOGIN:1 --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --var 'SOURCES:${SOURCES_JSON}'`,
+    // TOKEN_KEY er en nøkkel som bare finnes her, for appkoblingen. ASK_KEY slår på «Spør om turene», og svarene fra
+    // modellen lages i testene (spor.spec.mjs), så ingen kall går ut. Ingen ekte hemmeligheter eller adresser.
+    command: `node -e "require('fs').rmSync('.state-e2e',{recursive:true,force:true})" && npx wrangler dev --persist-to .state-e2e --port ${PORT} --var DEV_LOGIN:1 --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --var ASK_KEY:bare-i-testene --var 'SOURCES:${SOURCES_JSON}'`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,

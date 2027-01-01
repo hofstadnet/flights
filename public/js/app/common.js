@@ -39,7 +39,7 @@ const usersTable = (pilots) => pilots.length ? `<table class="tbl rows"><thead><
     ${pilots.map((p) => `<tr data-href="#/piloter/${encodeURIComponent(p.id)}" class="${p.me ? 'mine' : ''}"><td class="avcell" data-m="v">${avatarHtml(p.id, p.avatar, p.name, 'sm')}</td>
       <td data-m="a" data-go><a class="rowlink" href="#/piloter/${encodeURIComponent(p.id)}"><b>${esc(p.name)}</b></a>${p.me ? ` <span class="muted small">(${esc(STATS_VIS[p.statsVis])})</span>` : ''}</td><td>${esc(p.club || '–')}</td>
       <td class="r" data-m="b" data-u="${p.n === 1 ? 'tur' : 'turer'}">${p.n}</td><td class="r" data-u="timer">${hours(p.sec)}</td><td class="r" data-u="km XC">${num(p.km, 0)}</td><td class="r${p.best ? '' : ' m-hide'}" data-l="Lengste">${p.best ? num(p.best, 1) + ' km' : '–'}</td>
-      <td class="nowrap" data-l="Siste">${p.last ? fmtDate(p.last) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Ingen piloter viser statistikken sin ennå.</p>';
+      <td class="nowrap" data-l="Siste">${p.last ? fmtDate(p.last) : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="hn-empty">Ingen piloter viser statistikken sin ennå.</p>';
 // Klubbpiloten som er samme person som brukeren: koblet av eieren (linkedUser) eller, for deg selv, din egen konto hos
 // kilden (selfId). Aldri ut fra navnet. pilots: fra Store.ext.pilots, sync: fra Store.ext.sync
 const extPilotOf = (userId, pilots, sync, isMe) => pilots.find((x) => x.linkedUser === userId)

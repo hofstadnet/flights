@@ -89,7 +89,7 @@ test('«Trenger ikke fylles ut» gjelder hele turen, og kan vises og angres', as
   await expect(row.getByRole('button', { name: 'Trenger ikke fylles ut' })).toHaveCount(1);
   await row.locator('[data-gok="lang"]').click();
   await expect(page.locator('.gaps')).toHaveCount(0);
-  await expect(page.locator('#list .empty')).toContainText('Ingen hull i loggen');
+  await expect(page.locator('#list .hn-empty')).toContainText('Ingen hull i loggen');
   expect((await own()).lang.gapsOk).toEqual(['flytid']);
   await page.locator('#gshow').check();
   await page.locator('tr[data-gid="lang"] [data-gundo="lang"]').click();

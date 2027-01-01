@@ -1,7 +1,7 @@
 // Flylogg: konkurranser og lista over flysteder.
 // Del av appen (js/app.js), som modul. Oversikten over delene står i docs/funksjoner.md, «Koden i nettleseren».
 import './ready.js';
-import { $, $$, MONTHS, esc, fmtDate, hours, nOf, num, toast, view } from './base.js';
+import { $, $$, MONTHS, ago, esc, fmtDate, hours, nOf, num, toast, view } from './base.js';
 import { LAUNCHES, SITE_IDS, loadSites, nearest, siteMain } from './sites.js';
 import { climbLegend, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, REG_NAME, creditsHtml, ownOnly, srcClass } from './links.js';
@@ -46,7 +46,6 @@ async function pageComps() {
   const f = { q: '', region: '', kind: '', cat: '', src: '', nye: false, ...(prefs.compFilter || {}) };
   const countries = [...new Map(all.filter((c) => c.country).map((c) => [c.country, countryLabel(c)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'nb'));
   const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  const ago = (t) => { if (!t) return 'aldri'; const h = (Date.now() - t) / 3600e3; return h < 1 ? 'for under en time siden' : h < 48 ? `for ${Math.round(h)} timer siden` : `for ${Math.round(h / 24)} dager siden`; };
   const broken = data.sources.filter((s) => s.emptyRuns >= 3);
   // Konkurransene endres bare på Flyloggs egen adresse (src/appguard.js). Under den samlede siden lenker eieren dit.
   const owner = !!Store.me?.owner && !IN_APP;
@@ -106,7 +105,7 @@ async function pageComps() {
         <td>${esc([c.place, countryLabel(c)].filter(Boolean).join(', ')) || '<span class="muted">–</span>'}</td>
         <td class="muted">${c.category ? esc(COMP_CATS[c.category] || '') : '–'}</td><td class="r">${c.pilots ? num(c.pilots) : '<span class="muted">–</span>'}</td>
         <td class="nowrap">${c.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(srcName(l.source))}</a>`).join(' · ')}</td></tr>`;
-    }).join('')}</tbody></table>` : `<p class="muted pad">${all.length ? 'Ingen konkurranser passer med utvalget.' : 'Ingen konkurranser er hentet ennå. De hentes hver 6. time.'}</p>`;
+    }).join('')}</tbody></table>` : `<p class="hn-empty">${all.length ? 'Ingen konkurranser passer med utvalget.' : 'Ingen konkurranser er hentet ennå. De hentes hver 6. time.'}</p>`;
     $$('[data-cedit]').forEach((b) => b.onclick = () => openForm(b.dataset.cedit));
     layer.clearLayers();
     const pts = list.filter((c) => c.lat != null && c.lon != null).map((c) => {

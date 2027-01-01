@@ -243,7 +243,7 @@ async function pageWings(id) {
         <td class="r" data-l="Høyest">${cell(w, w.alt, w.altTrip, num(w.alt) + ' moh')}</td><td class="r" data-l="Raskest">${cell(w, w.fast, w.fastTrip, num(w.fast, 1) + ' km/t')}</td>
         ${own ? '' : `<td data-l="Mest i">${topLand(w) ? esc(flCountry(topLand(w))) : '<span class="muted">–</span>'}</td>`}
         <td class="nowrap" data-l="Første">${dateCell(w, w.first, w.firstTrip)}</td><td class="nowrap" data-l="Siste">${dateCell(w, w.last, w.lastTrip)}</td></tr>`).join('')}
-      </tbody></table></div>${list.length > 400 ? `<p class="muted small pad">Viser 400 av ${num(list.length)}. Søk for å finne flere.</p>` : ''}` : '<p class="muted pad">Ingen vinger med det navnet.</p>';
+      </tbody></table></div>${list.length > 400 ? `<p class="muted small pad">Viser 400 av ${num(list.length)}. Søk for å finne flere.</p>` : ''}` : '<p class="hn-empty">Ingen vinger med det navnet.</p>';
     $$('#wl [data-wls]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wl')); sortClick(st, b.dataset.wls, ['brand', 'model', 'cls', 'kind', 'land']); saveWingList({ sort: st.sort, dir: st.dir }); draw(); focus(); });
     drawStats(list);
   };
@@ -268,7 +268,7 @@ async function pageWings(id) {
     all.sort((a, b) => cmp(a, b) || b.n - a.n);
     const name = (STAT_BY.find(([k]) => k === st.stat) || [])[1] || '';
     const COLS = [['key', name], ['wings', 'Vinger', 'r', 'Modeller med turer'], ['n', 'Turer', 'r'], ...(land ? [] : [['sec', 'Timer', 'r']]), ['share', 'Andel', '', 'Andel av turene i lista'], ['top', 'Mest flydd', '', 'Vingen med flest turer i gruppen']];
-    $('#wstat').innerHTML = !all.length ? `<p class="muted pad">${land ? 'Ingen land ennå. Landene telles opp i bakgrunnen.' : 'Ingen vinger.'}</p>` : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, ss, 'wss')}</tr></thead><tbody>
+    $('#wstat').innerHTML = !all.length ? `<p class="hn-empty">${land ? 'Ingen land ennå. Landene telles opp i bakgrunnen.' : 'Ingen vinger.'}</p>` : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, ss, 'wss')}</tr></thead><tbody>
       ${all.slice(0, 200).map((g) => { const pct = Math.round((g.n / tot) * 1000) / 10; return `<tr><td data-l="${esc(name)}"><b>${esc(g.key)}</b></td><td class="r" data-l="Vinger">${num(g.wings)}</td><td class="r" data-l="Turer">${num(g.n)}</td>
         ${land ? '' : `<td class="r" data-l="Timer">${hours(g.sec)}</td>`}<td class="nowrap" data-l="Andel"><meter class="wshare" min="0" max="100" value="${pct}" aria-hidden="true"></meter> ${num(pct, 1)} %</td>
         <td data-l="Mest flydd">${g.top ? `<a href="${esc(wingHref(g.top))}">${esc(g.top.name)}</a> <span class="muted small">${num(g.topN)}</span>` : '–'}</td></tr>`; }).join('')}
@@ -364,7 +364,7 @@ async function pageWing(id, tabs, stale) {
   const draw = () => {
     const get = val[st.sort] || ((p) => p[st.sort] || 0), cmp = byVal(get, st.dir);
     const list = ps.filter((p) => !st.club || p.club?.id === st.club).sort((a, b) => cmp(a, b) || String(a.name || '').localeCompare(String(b.name || ''), 'nb'));
-    $('#wpilots').innerHTML = !list.length ? '<p class="muted pad">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th><th class="col3"${paint ? '' : ' hidden'}>Figur i 3D</th></tr></thead><tbody>
+    $('#wpilots').innerHTML = !list.length ? '<p class="hn-empty">Ingen klubbpiloter med denne vingen.</p>' : `<div class="hscroll"><table class="tbl"><thead><tr>${sortHead(COLS, st, 'ws')}<th class="col3"${paint ? '' : ' hidden'}>Farge i 3D</th><th class="col3"${paint ? '' : ' hidden'}>Figur i 3D</th></tr></thead><tbody>
       ${list.map((p) => `<tr><td data-l="Pilot"><a class="rowlink" href="#/klubbpiloter/${esc(p.id)}"><b>${esc(p.name || '–')}</b></a>${p.clubPilot ? '' : ' <span class="muted small" title="Funnet på et startsted, ikke i klubbene du henter">utenfor klubben</span>'}</td>
         <td data-l="Klubb">${p.club ? `<a href="#/klubb?klubb=${encodeURIComponent(p.club.id)}" title="${esc(p.club.name || '')}">${esc(p.club.short || p.club.name)}</a>` : ''}</td><td class="r" data-l="Turer">${num(p.n)}</td><td class="r" data-l="Timer">${hours(p.sec)}</td>
         <td class="r" data-l="Km">${p.km ? num(p.km, 0) : '–'}</td><td class="r" data-l="Lengste">${p.maxKm ? kmLink(p) : '–'}</td>
@@ -579,7 +579,7 @@ async function pageClubPilots(pid, arg2) {
         <td class="nowrap" data-m="end"><a class="small" href="${esc(p.url)}" target="_blank" rel="noopener">${EXT_NAME} ↗</a>${ro ? '' : ` <button class="btn sm" data-pdel="${esc(p.id)}">Slett</button>`}</td></tr>`;
     const first = window.scrollY > 200 && $('#ptbl tbody') ? list.length : LIST_FIRST;
     appState.drawing++;
-    $('#ptbl').innerHTML = !list.length ? `<p class="muted pad">Ingen av pilotene har turer i utvalget (${esc(what)}).</p>` : `
+    $('#ptbl').innerHTML = !list.length ? `<p class="hn-empty">Ingen av pilotene har turer i utvalget (${esc(what)}).</p>` : `
       <p class="muted small pad2">${num(list.length)} ${list.length === 1 ? 'pilot' : 'piloter'} · ${num(T.n)} turer · ${hours(T.sec)} timer${T.km ? ` · ${num(T.km, 0)} km` : ''}${narrowed ? ` i utvalget (${esc(what)})` : ''}.${plist.length > list.length ? ` ${num(plist.length - list.length)} uten turer i utvalget vises ikke.` : ''} Klikk på en kolonne for å sortere.</p>
       <div class="hscroll"><table class="tbl small rows"><thead><tr>${ro ? '' : '<th>Vis</th>'}${sortHead(PCOLS, ps, 'ps')}<th></th></tr></thead><tbody>
       ${list.slice(0, first).map(row).join('')}
@@ -732,7 +732,7 @@ async function pageClubPilot(pid, yearArg) {
     const draw = () => {
       const cmp = byVal(gval(st.sort), st.dir), list = [...rows].sort((a, b) => cmp(a, b) || String(a[0]).localeCompare(String(b[0]), 'nb'));
       const shown = st.all ? list : list.slice(0, limit);
-      $(id).innerHTML = !list.length ? '<p class="muted pad">Ingen turer.</p>' : `<div class="hscroll"><table class="tbl small"><thead><tr>${sortHead(cols, st, 'ts')}</tr></thead><tbody>
+      $(id).innerHTML = !list.length ? '<p class="hn-empty">Ingen turer.</p>' : `<div class="hscroll"><table class="tbl small"><thead><tr>${sortHead(cols, st, 'ts')}</tr></thead><tbody>
         ${shown.map(row).join('')}${foot}</tbody></table></div>${list.length > shown.length ? `<p class="pad2"><button class="btn sm" data-tall>Vis alle ${num(list.length)}</button></p>` : ''}`;
       $$(`${id} [data-ts]`).forEach((b) => b.onclick = () => { const focus = keepFocus($(id)); sortClick(st, b.dataset.ts, ['k']); draw(); focus(); });
       const all = $(`${id} [data-tall]`); if (all) all.onclick = () => { st.all = true; draw(); };
@@ -764,7 +764,7 @@ async function pageClubPilot(pid, yearArg) {
     const rows = [...l].sort((a, b) => cmp(a, b) || fval.date(b).localeCompare(fval.date(a)));
     const mh = mHide(fs.sort);
     const siteCell = (f) => { const h = extStartHref(f.startId), t = esc(startLabel(f.takeoff) || '–'); return h ? `<a class="inlink" href="${esc(h)}">${t}</a>` : t; };
-    $('#ptrips').innerHTML = !rows.length ? '<p class="muted pad">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
+    $('#ptrips').innerHTML = !rows.length ? '<p class="hn-empty">Ingen turer i utvalget.</p>' : `<div class="hscroll"><table class="tbl rows"><thead><tr>${sortHead(FCOLS, fs, 'fs')}<th>Spor</th></tr></thead><tbody>
       ${rows.slice(0, fs.shown).map((f) => `<tr data-href="#/tur/x-${esc(f.tripId)}"><td data-go class="fdate"><a href="#/tur/x-${esc(f.tripId)}"><span class="nowrap">${extDate(f.date)}</span>${f.time ? ` <span class="muted nowrap">${esc(f.time)}</span>` : ''}</a>${f.dateFrom === 'spor' ? ` <span class="muted" title="Datoen mangler hos ${EXT_NAME} (${esc(f.flDate)}) og er hentet fra sporet">*</span>` : ''}</td>
         <td>${f.cls ? catBadge(f.cls) : ''}</td>
         <td data-m="a">${siteCell(f)}</td>

@@ -390,7 +390,7 @@
       },
     },
     // «Spør om turene» (src/ask.js): ett spørsmål, svaret med treffene fra databasen
-    ask: (q) => call('POST', '/ask', { q }),
+    ask: (q, prev = []) => call('POST', '/ask', { q, prev }),
     // Startretningene per sted i registeret (GET /sitetext/sectors): [{ id, sectors: [{ from, to, quality }] }]
     siteSectors: () => call('GET', '/sitetext/sectors'),
     // Sammendraget av teksten per sted (retninger, kategorier, nivå, farer, gangrute) til filtrene på Flysteder

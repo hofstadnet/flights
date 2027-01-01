@@ -16,6 +16,6 @@ const mapRemove = L.Map.prototype.remove;
 L.Map.include({ remove() { mapRemove.call(this); this._animatingZoom = false; this._loaded = false; return this; } });
 
 // ---------- Formatering (js/format.js) ----------
-const { esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, MONTHS } = window.Format;
+const { esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, ago, MONTHS } = window.Format;
 
-export { $, $$, toast, kpi, NARROW, view, TZ, CATS, WING_TYPES, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, MONTHS };
+export { $, $$, toast, kpi, NARROW, view, TZ, CATS, WING_TYPES, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, ago, MONTHS };

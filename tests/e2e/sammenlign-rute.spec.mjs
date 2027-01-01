@@ -18,10 +18,11 @@ test.beforeAll(async ({ browser }) => {
   await page.waitForFunction(() => window.Store?.me);
   await page.evaluate(() => { location.hash = '#/logg'; });
   const nordøst = [{ climbTo: 1800, glideKm: 4, bearing: 45 }], sørvest = [{ climbTo: 1800, glideKm: 4, bearing: 225 }];
-  // To turer mot nordøst (den andre fra et sted 1,5 km unna) og én mot sørvest, på hver sin dag
-  const file = (d, legs, offset, seed) => ({ name: `rute-${d}.igc`, mimeType: 'application/octet-stream',
-    buffer: Buffer.from(igc(track({ minutes: 40, legs, offset, seed, t0: Date.UTC(2025, 5, d, 11) }))) });
-  await page.setInputFiles('#files', [file(3, nordøst, [0, 0], 61), file(10, nordøst, [-1500, 0], 62), file(17, sørvest, [0, 0], 63)]);
+  // To turer mot nordøst (den andre fra et sted 1,5 km unna), én mot sørvest, og en kort mot nordøst som landet
+  // tidligere, på hver sin dag
+  const file = (d, legs, offset, seed, minutes = 40) => ({ name: `rute-${d}.igc`, mimeType: 'application/octet-stream',
+    buffer: Buffer.from(igc(track({ minutes, legs, offset, seed, t0: Date.UTC(2025, 5, d, 11) }))) });
+  await page.setInputFiles('#files', [file(3, nordøst, [0, 0], 61), file(10, nordøst, [-1500, 0], 62), file(17, sørvest, [0, 0], 63), file(20, nordøst, [0, 0], 65, 20)]);
   await page.locator('#saveAll').click();
   await page.waitForFunction(() => location.hash === '#/turer');
   // En klubbpilot på samme rute fra et oppdiktet startsted 2 km unna, med analysert spor
@@ -50,6 +51,7 @@ test('samme rute viser dine turer og klubbpiloten som fløy samme vei, ikke ture
   await expect(route).toContainText('10. juni');
   await expect(route).not.toContainText('17. juni');
   await expect(route).toContainText('avvik');
+  await expect(route.locator('label', { hasText: '20. juni' })).toContainText('landet tidligere');
 });
 
 test('klubbpiloten velges og sammenlignes i samme graf og tabell', async () => {
@@ -61,4 +63,32 @@ test('klubbpiloten velges og sammenlignes i samme graf og tabell', async () => {
   // Ruta er der fortsatt når «Velg turer» åpnes igjen etter at sporene er lest
   await page.locator('#cmpchoose summary').click();
   await expect(page.locator('#cmproute [data-xpick="8501"]')).toBeChecked();
+});
+
+test('tursiden foreslår turene som fløy samme vei, og ett trykk sammenligner med de likeste', async () => {
+  const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.date === '2025-06-03').id);
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.evaluate((i) => { location.hash = '#/tur/' + encodeURIComponent(i); }, id);
+  const card = page.locator('#simroute');
+  await expect(card.locator('.simtbl tr')).toHaveCount(3, { timeout: 60_000 });
+  await expect(card).toContainText('Test Rutepilot');
+  await expect(card).toContainText('10. juni');
+  await expect(card).toContainText('landet tidligere');
+  await expect(card).not.toContainText('17. juni');
+  await card.locator('#simtop').click();
+  await expect(page.locator('.cmptbl tbody tr')).toHaveCount(4, { timeout: 60_000 });
+  const hash = decodeURIComponent(await page.evaluate(() => location.hash));
+  expect(hash).toContain('t=' + id + ',');
+  expect(hash).toContain('x=8501');
+});
+
+test('«Sammenlign» på tursiden tar med de to likeste på samme vei, ikke de nyeste fra samme sted', async () => {
+  const id = await page.evaluate(async () => (await Store.allFlights()).find((f) => f.date === '2025-06-03').id);
+  await page.evaluate((i) => { location.hash = '#/tur/' + encodeURIComponent(i); }, id);
+  await page.locator('#cmpbtn').click();
+  await expect(page.locator('.cmptbl tbody tr')).toHaveCount(3, { timeout: 60_000 });
+  // Den nyeste herfra (20. juni, kort) og turen motsatt vei (17. juni) er ikke blant de to likeste
+  await expect(page.locator('.cmptbl')).not.toContainText('17. juni');
+  await expect(page.locator('.cmptbl')).not.toContainText('20. juni');
+  expect(decodeURIComponent(await page.evaluate(() => location.hash))).toContain('sted=');
 });

@@ -3,7 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, TOOLS, MAX_TOOLS } from '../../src/ask.js';
+import { AskData, ask, askSchema, checkAskConf, checkText, runTool, askAllowed, costUsd, usage, TOOLS, MAX_TOOLS, routeCheck, densify } from '../../src/ask.js';
+
+// Ingen kall ut av testene: stedsnavnregisteret og modellen er falske
+globalThis.fetch = async () => { throw new Error('ingen nett i testene'); };
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -48,13 +51,16 @@ async function setup() {
 }
 const me = { id: 'u1', club: null };
 
-test('oppsettet: standard er Haiku først, bare eieren, tak 300', () => {
+test('oppsettet: standard er Haiku først, eieren og rettigheten «ask», tak 1000 og 60 per person', () => {
   const c = checkAskConf(null);
   assert.deepEqual(c.models, ['claude-haiku-5-5', 'claude-sonnet-5-6']);
-  assert.equal(c.audience, 'owner'); assert.equal(c.max_month, 300); assert.equal(c.effort, 'low');
-  assert.equal(checkAskConf({ models: ['ugyldig modell!'], audience: 'alle', max_month: -1 }).audience, 'owner');
+  assert.equal(c.audience, 'right'); assert.equal(c.max_month, 1000); assert.equal(c.max_user, 60); assert.equal(c.effort, 'low');
+  assert.equal(checkAskConf({ models: ['ugyldig modell!'], audience: 'alle', max_month: -1 }).audience, 'right');
   assert.equal(askAllowed({ ASK_KEY: 'x' }, c, true), true);
   assert.equal(askAllowed({ ASK_KEY: 'x' }, c, false), false);
+  assert.equal(askAllowed({ ASK_KEY: 'x' }, c, false, { rights: ['ask'] }), true, 'VIP og Admin med rettigheten');
+  assert.equal(askAllowed({ ASK_KEY: 'x' }, c, false, { rights: ['clubflights'] }), false);
+  assert.equal(askAllowed({ ASK_KEY: 'x' }, checkAskConf({ audience: 'owner' }), false, { rights: ['ask'] }), false);
   assert.equal(askAllowed({}, c, true), false, 'uten nøkkel er det av');
   assert.equal(askAllowed({ ASK_KEY: 'x' }, checkAskConf({ audience: 'off' }), true), false);
   assert.ok(Math.abs(costUsd('claude-haiku-5-5', 1e6, 1e6) - 0.6) < 1e-9);
@@ -193,4 +199,84 @@ test('høyst MAX_TOOLS oppslag per runde, og hvert kall får et resultat', async
   const res = calls[1].messages.at(-1).content.filter((c) => c.type === 'tool_result');
   assert.equal(res.length, many.length);
   assert.equal(res.filter((c) => c.is_error).length, 3);
+});
+
+// ---------- Ruter på tvers av klubbturene ----------
+// Oppdiktet: klubbturer fra startstedet hos kilden ved Toppen, innom Knausen og mot Storknuten
+const KN = { lat: 60.52, lon: 10.05 }, SK = { lat: 60.55, lon: 10.1 };
+async function clubSetup() {
+  const env = await setup();
+  env.DB.raw.exec(`CREATE TABLE ext_pilots (id TEXT, owner TEXT, name TEXT, hidden INTEGER DEFAULT 0, linked_user TEXT, scope TEXT, PRIMARY KEY (owner, id));
+    CREATE TABLE ext_flights (id TEXT, owner TEXT, pilot_id TEXT, date TEXT, time TEXT, takeoff TEXT, start_id TEXT, cls TEXT, sec INTEGER, km REAL, starts INTEGER,
+      has_track INTEGER, copy_of TEXT, data TEXT, PRIMARY KEY (owner, id));
+    CREATE TABLE ext_track_stats (owner TEXT, id TEXT, v INTEGER, data TEXT, at INTEGER, PRIMARY KEY (owner, id));`);
+  env.DB.raw.prepare('INSERT INTO fl_sites VALUES (?,?,?,?,?)').run('k77', '77', 'Toppen hos kilden', 60.5, 10.0);
+  env.DB.raw.prepare('INSERT INTO ext_pilots VALUES (?,?,?,?,?,?)').run('fl-1', 'u1', 'Oppdiktet Klubbpilot', 0, null, null);
+  env.DB.raw.prepare('INSERT INTO ext_pilots VALUES (?,?,?,?,?,?)').run('fl-2', 'u1', 'Skjult Pilot', 1, null, null);
+  const add = (id, pilot, date, line, track = 1) => {
+    env.DB.raw.prepare('INSERT INTO ext_flights VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id, 'u1', pilot, date, '12:00', 'Toppen', '77', 'PG', 3600, 9.5, 1, track, null, JSON.stringify({ glider: 'Oppdiktet Vinge' }));
+    if (line) env.DB.raw.prepare('INSERT INTO ext_track_stats VALUES (?,?,?,?,?)').run('u1', id, 1, JSON.stringify({ to: line[0], th: line.slice(1, -1), ld: line.at(-1), maxDist: 8000, maxAlt: 1400, xc: { km: 9.5 } }), 0);
+  };
+  add('fl-101', 'fl-1', '2026-06-10', [[60.5, 10.0], [60.52, 10.05], [60.549, 10.099], [60.56, 10.1]]); // nådde fram
+  add('fl-102', 'fl-1', '2026-06-11', [[60.5, 10.0], [60.52, 10.05], [60.535, 10.07]]); // mot, 2,3 km igjen
+  add('fl-103', 'fl-1', '2026-06-12', [[60.5, 10.0], [60.48, 9.95]]); // andre veien
+  add('fl-104', 'fl-1', '2026-06-13', [[60.5, 10.0], [60.52, 10.05], [60.5, 10.0]]); // innom, så tilbake
+  add('fl-105', 'fl-2', '2026-06-14', [[60.5, 10.0], [60.52, 10.05], [60.55, 10.1]]); // skjult pilot
+  add('fl-106', 'fl-1', '2026-06-15', null, 0); // uten spor
+  return env;
+}
+const names = async (q) => (/knaus/i.test(q) ? [{ name: 'Knausen', type: 'Fjell', kommune: 'Langt unna', lat: 62, lon: 8 }, { name: 'Knausen', type: 'Fjell', kommune: 'Oppdiktet', ...KN }]
+  : /storknut/i.test(q) ? [{ name: 'Storknuten', type: 'Fjell', kommune: 'Oppdiktet', ...SK }, { name: 'Storknutveien', type: 'Adressenavn', kommune: 'Oppdiktet', ...SK }] : []);
+
+test('ruta: innom stedene i rekkefølge, og hvor nær målet turen kom', () => {
+  const l = densify([{ lat: 60.5, lon: 10 }, { lat: 60.52, lon: 10.05 }, { lat: 60.535, lon: 10.07 }]);
+  assert.equal(routeCheck(l, [KN], SK, 1.5).reached, false);
+  assert.equal(routeCheck(l, [KN], SK, 1.5).goalKm, 2.3);
+  assert.equal(routeCheck(l, [SK], null, 1.5), null, 'ikke innom');
+  assert.equal(routeCheck([...l].reverse(), [{ lat: 60.5, lon: 10 }, KN], null, 1.5), null, 'feil rekkefølge');
+  assert.ok(densify([{ lat: 60.5, lon: 10 }, { lat: 60.52, lon: 10.05 }]).length > 10, 'punkter langs linjen');
+});
+
+test('fjell fra stedsnavnregisteret: nærmest startstedet først, ikke adresser', async () => {
+  const env = await clubSetup(), d = new AskData(env, me, { owner: true, names });
+  const p = await runTool(d, 'find_place', { q: 'Knausen', near: 'toppen' });
+  assert.equal(p.names[0].kommune, 'Oppdiktet'); assert.equal(p.names.length, 1, 'over 150 km unna er ikke med');
+  const g = await runTool(d, 'find_place', { q: 'Storknuten' });
+  assert.deepEqual(g.names.map((n) => n.name), ['Storknuten']);
+});
+
+test('fra A via B mot C på tvers av klubbturene: nådd fram, hvor nær de andre kom, uten pilotnavn til modellen', async () => {
+  const env = await clubSetup(), d = new AskData(env, me, { owner: true, names });
+  const kn = (await runTool(d, 'find_place', { q: 'Knausen', near: 'toppen' })).names[0].id;
+  const sk = (await runTool(d, 'find_place', { q: 'Storknuten', near: 'toppen' })).names[0].id;
+  const r = await runTool(d, 'find_flights', { scope: 'alle', takeoff: ['toppen'], via: [kn], toward: sk, sort: 'goal' });
+  assert.deepEqual(r.rows.map((x) => x.id), ['x-101', 'x-102']);
+  assert.equal(r.reached_goal, 1);
+  assert.equal(r.rows[0].reached_goal, true); assert.equal(r.rows[1].goal_km_left, 2.3);
+  assert.match(r.note, /linjen fra avgangen/); assert.match(r.note, /uten spor/);
+  const sent = JSON.stringify(r);
+  assert.ok(!sent.includes('Oppdiktet Klubbpilot') && !sent.includes('Skjult'), 'bare P1, P2 … til modellen');
+  assert.equal(r.rows[0].pilot, 'P1');
+  const res = d.results.get(r.id);
+  assert.equal(res.lines.length, 2); assert.equal(res.marks.map((m) => m.kind).join(), 'start,via,goal');
+});
+
+test('klubbturene bare for eieren og dem med rettigheten, og taket per person', async () => {
+  const env = await clubSetup();
+  const other = { id: 'u2', club: null };
+  env.DB.raw.prepare('INSERT INTO users VALUES (?,?,?,?)').run('u2', 'Annen', 'Annen Pilot', null);
+  const d = new AskData(env, other, { owner: false, extRead: false, names });
+  const r = await runTool(d, 'find_flights', { scope: 'alle', takeoff: ['fl-77'], sort: 'date' });
+  assert.equal(r.total, 0, 'ingen klubbturer uten tilgang');
+  const conf = checkAskConf({ max_user: 1 });
+  const { fetcher } = fakeModel([[{ type: 'tool_use', id: 'a', name: 'answer', input: { text: 'Se tabellen.', result: '', map: false } }]]);
+  assert.ok(!(await ask(env, new AskData(env, other), 'Hvor mange turer?', { fetcher, conf })).error);
+  assert.equal((await ask(env, new AskData(env, other), 'Hvor mange turer?', { fetcher, conf })).status, 429);
+});
+
+test('oppfølging: de forrige spørsmålene går med som sammenheng', async () => {
+  const env = await setup();
+  const { fetcher, calls } = fakeModel([[{ type: 'tool_use', id: 'a', name: 'answer', input: { text: 'Se tabellen.', result: '', map: false } }]]);
+  await ask(env, new AskData(env, me), 'Og i fjor?', { fetcher, prev: [{ q: 'Hvor mange turer i år?', a: 'Du har 4 turer i år.' }] });
+  assert.match(calls[0].messages[0].content, /Tidligere i samtalen:\nSpørsmål: Hvor mange turer i år\?\nSvar: Du har 4 turer i år\./);
 });

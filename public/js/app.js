@@ -40,6 +40,7 @@ async function start() {
   if (Store.offline) showOffline(Store.offline.at);
   // Debrief er bare for Admin (eieren eller Admin i Konto). Lenken tas bort før menylinja nederst kopierer menyen.
   if (!me.admin) $('.side [data-nav="debrief"]')?.remove();
+  if (!me.ask) $('.side [data-nav="spor"]')?.remove(); // Spør om turene bare for dem som kan spørre (src/ask.js)
   $('#me-name').textContent = me.name;
   $('#me-sso').textContent = (me.club ? (me.clubShort || 'Klubben') + ' · ' : 'Ikke i klubben · ') + 'via ' + me.provider;
   setSidebarAvatar(null);
