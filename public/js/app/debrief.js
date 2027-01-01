@@ -6,6 +6,7 @@ import { siteName, startLabel } from './sites.js';
 import { climbLegend, mapFullscreen, thermalMarker, standardLayers } from './layers.js';
 import { cleanup, pageToken, route } from './router.js';
 import { isMine } from './common.js';
+import { go as openHref } from './preview.js';
 import { activityDays, dayTracks, pageDay } from './day.js';
 
 // ---------- Samlinger: debrief for flere dager og piloter ----------
@@ -190,7 +191,7 @@ async function pageGathering(id) {
     const canvas = L.canvas({ padding: 0.3 });
     [...th].sort((a, b) => a.avg - b.avg).forEach((t) => {
       const m = thermalMarker(t, ` · ${fmtDate(t.date)} · ${esc(t.me ? 'Meg' : t.name)}`); m.options.renderer = canvas;
-      m.on('click', () => { location.hash = '#/tur/' + t.id; }); m.addTo(map);
+      m.on('click', (e) => openHref('#/tur/' + t.id, e)); m.addTo(map);
     });
     climbLegend().addTo(map);
     const pts = th.length ? th : shown;

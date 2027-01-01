@@ -1003,6 +1003,13 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 - **Brødsmuler** over overskriften har › mellom leddene.
 - **Vind** står i m/s overalt (også vinden anslått fra sirklene og modellvinden time for time), fart over bakken i km/t.
 - Kartlaget heter «Kart» og «Flyfoto» både i 2D og 3D.
+- **Ny fane og forhåndsvisning** (`js/app/preview.js`): rader i tabellene som åpner noe (`tr[data-href]`), åpner i ny
+  fane med Ctrl/⌘-klikk, Shift-klikk og midtklikk, og i samme fane med vanlig klikk. Det samme gjelder turene på kartene
+  (Kart, Debrief, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
+  langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i litt under et halvt sekund: kartet
+  med sporet (start grønn, landing rød), høydeprofilen, flytid, distanse, maks høyde og termikker, og knappene «Åpne» og
+  «Ny fane». Sporet hentes først når kortet vises, forenkles til rundt 400 punkter og huskes for de 40 siste turene i
+  side-økten. Kortet lukkes med Esc, når musa går bort, ved rulling og ved ny side. Det vises ikke på berøringsskjerm.
 
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur
@@ -1761,6 +1768,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `tasks.js`, `comps.js`, `map.js`, `search.js` | Oppgaver, konkurranser og flystedslista, Kart, og Søk med sidene for flysteder. |
 | `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
+| `preview.js` | Rader og kart som åpner i ny fane med Ctrl/⌘-klikk og midtklikk (`go`), og kortet med forhåndsvisning av en tur. |
 
 Delene importerer hverandre i ring. Det går fordi koden på toppnivå bare lager funksjoner og faste verdier: det som
 kjøres straks en modul lastes, bruker bare egne verdier og `base.js` og `links.js`, som ikke importerer andre deler.

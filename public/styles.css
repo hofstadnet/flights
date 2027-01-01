@@ -1766,3 +1766,27 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .offline-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 28px 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
 
 @media (max-width: 760px) { .offline-bar { margin: 8px 12px 0; } }
+
+/* Forhåndsvisning av en tur når musa holdes over lenken (js/app/preview.js). Bare med mus; plassen settes fra skriptet. */
+.tprev { position: fixed; z-index: 1200; width: 300px; background: var(--surface); color: var(--text); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 12px 32px -8px rgb(0 0 0 / .35); overflow: hidden; }
+.tprev[hidden] { display: none; }
+.tprev-map { height: 170px; background: var(--hover); }
+.tprev.nomap .tprev-map { display: none; }
+.tprev.loading .tprev-map { opacity: .5; }
+.tprev .leaflet-control-attribution { font-size: 11px; line-height: 1.3; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tprev-body { padding: 10px 12px 12px; }
+.tprev-title { font-weight: 600; color: var(--ink); font-size: var(--fs-md, 15px); line-height: 1.3; }
+.tprev-sub { margin-top: 2px; }
+.tprev-kpis { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+.tprev-kpis:empty { display: none; }
+.tprev-kpis div { display: flex; flex-direction: column; }
+.tprev-kpis b { color: var(--ink); font-size: var(--fs-base); white-space: nowrap; }
+.tprev-kpis span { color: var(--soft); font-size: var(--fs-sm); }
+.tprev-prof { margin-top: 8px; }
+.tprev-prof:empty { display: none; }
+.tprev-svg { display: block; width: 100%; height: 44px; }
+.tprev-svg .a { fill: var(--lime-soft); }
+.tprev-svg .l { fill: none; stroke: #F28B3D; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.tprev-note { margin: 6px 0 0; }
+.tprev-note:empty { display: none; }
+.tprev-act { display: flex; gap: 8px; margin-top: 10px; }

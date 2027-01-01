@@ -244,7 +244,6 @@ async function pageWings(id) {
         ${own ? '' : `<td data-l="Mest i">${topLand(w) ? esc(flCountry(topLand(w))) : '<span class="muted">–</span>'}</td>`}
         <td class="nowrap" data-l="Første">${dateCell(w, w.first, w.firstTrip)}</td><td class="nowrap" data-l="Siste">${dateCell(w, w.last, w.lastTrip)}</td></tr>`).join('')}
       </tbody></table></div>${list.length > 400 ? `<p class="muted small pad">Viser 400 av ${num(list.length)}. Søk for å finne flere.</p>` : ''}` : '<p class="muted pad">Ingen vinger med det navnet.</p>';
-    $$('#wl tr[data-href]').forEach((tr) => tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = tr.dataset.href; });
     $$('#wl [data-wls]').forEach((b) => b.onclick = () => { const focus = keepFocus($('#wl')); sortClick(st, b.dataset.wls, ['brand', 'model', 'cls', 'kind', 'land']); saveWingList({ sort: st.sort, dir: st.dir }); draw(); focus(); });
     drawStats(list);
   };
