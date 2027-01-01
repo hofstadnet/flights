@@ -150,7 +150,7 @@ async function pageSite(id) {
   view.innerHTML = `
     <header class="page-head st-head" id="sthead"><div class="st-head-text"><div class="crumbs"><a href="#/flysteder">Flysteder</a>${g ? ` › ${esc(g.country)}${g.county ? ' › ' + esc(g.county) : ''}${g.muni ? ' › ' + esc(g.muni) : ''}` : ''}</div>
       <h1>${esc(m.siteName)}${Places.area(place)}</h1><div class="muted" id="stsub">${m.ele != null ? num(m.ele) + ' moh' : ''}${m.custom ? (m.ele != null ? ' · ' : '') + esc(m.source || 'eget sted') : ''}${windText(m.wind)}</div></div><div id="strose" class="st-head-rose"></div></header>
-    <div class="st-bar"><div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button></div>
+    <div class="st-bar"><div class="seg st-tabs" id="sttabs" role="tablist" aria-label="Visning"><button role="tab" data-tab="info">Info</button><button role="tab" data-tab="stat">Statistikk</button><button role="tab" data-tab="kilde" id="stsrctab" hidden title="Originalteksten fra startstedsdatabasen med tidligere versjoner, bare for Admin">Kilde</button></div>
       <nav class="st-jump" id="stjump" aria-label="Gå til på siden" hidden></nav>
       <div class="st-pick" id="stpick" hidden>${scopeSeg('stf', '', { alle: '', klubb: 'klubb', mine: 'mine' }, { titles: { alle: 'Dine, de andre har delt med deg, og klubbturene' } })}
       <select id="styr" aria-label="År"><option value="">Alle år</option></select></div></div>
@@ -188,6 +188,7 @@ async function pageSite(id) {
     ${Places.sourceCard(place, EXT_NAME)}
     <p class="muted small" id="stmeta"></p>
     </div>
+    <div id="st-src" role="tabpanel" hidden></div>
     <div id="st-stat" role="tabpanel" hidden>
     <div id="stdirs"></div>
     <section class="kpis" id="stkpis"></section>
@@ -309,7 +310,8 @@ async function pageSite(id) {
   // Kartet tegnes på nytt når Info vises.
   const showTab = (tab) => {
     $$('#sttabs button').forEach((x) => { const on = x.dataset.tab === tab; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); x.setAttribute('aria-selected', String(on)); });
-    $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat';
+    $('#st-info').hidden = tab !== 'info'; $('#st-stat').hidden = tab !== 'stat'; $('#st-src').hidden = tab !== 'kilde';
+    if (tab === 'kilde') sourceTab();
     // Hoppene gjelder delene på Info, så de står bare der
     $('#stjump')?.classList.toggle('off', tab !== 'info');
     $('#stpick').hidden = tab !== 'stat';
@@ -319,10 +321,11 @@ async function pageSite(id) {
   $$('#sttabs [data-tab]').forEach((b) => b.onclick = () => {
     showTab(b.dataset.tab);
     const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
-    sp.set('fane', b.dataset.tab === 'info' ? 'info' : 'statistikk');
+    sp.set('fane', b.dataset.tab === 'info' ? 'info' : b.dataset.tab === 'kilde' ? 'kilde' : 'statistikk');
     history.replaceState(history.state, '', path + '?' + sp);
   });
-  showTab(new URLSearchParams(location.hash.split('?')[1] || '').get('fane') === 'info' ? 'info' : 'stat');
+  const fane = new URLSearchParams(location.hash.split('?')[1] || '').get('fane');
+  showTab(fane === 'info' ? 'info' : fane === 'kilde' && Store.me?.admin ? 'kilde' : 'stat');
   // Valget av hvem og år står i adressen (?vis=mine&ar=2025) sammen med fanen
   const setQs = () => {
     const [path, qs] = location.hash.split('?'), sp = new URLSearchParams(qs || '');
@@ -408,10 +411,13 @@ async function pageSite(id) {
 async function siteText(id, map, stale, flIds = [], m = {}) {
   let j = null;
   if (id) try { const r = await fetch('api/sitetext?' + new URLSearchParams({ site: id }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (r.ok) j = await r.json(); } catch { /* uten tekst */ }
-  const t = (j && j.text) || null;
+  let t = (j && j.text) || null, own = null;
+  const ids = [...new Set([...(t?.startIds || []), ...flIds].map(String))].filter((x) => /^\d{1,9}$/.test(x)).slice(0, 10);
+  // Uten tekst i registeret: egen tekst skrevet om fra beskrivelsen i startstedsdatabasen, i samme form (src/fltext.js)
+  if (!t && ids.length) try { const r = await fetch('api/sitetext/fl?' + new URLSearchParams({ start: ids.join(',') }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (r.ok) { own = await r.json(); t = own.text || null; if (!t) own = null; } } catch { /* uten */ }
+  if (ids.length && Store.me?.admin && $('#stsrctab')) { $('#stsrctab').hidden = false; $('#stsrctab').dataset.ids = ids.join(','); if ($('#st-src') && !$('#st-src').hidden) sourceTab(); }
   // Lite tekst i registeret (eller ingen): beskrivelsen fra startstedsdatabasen tas med
   const thin = !t || (!t.hazards?.length && !t.start?.text?.length && !t.start?.launches?.some((l) => l.text));
-  const ids = [...new Set([...(t?.startIds || []), ...flIds].map(String))].filter((x) => /^\d{1,9}$/.test(x)).slice(0, 10);
   const [fl, flPh] = await Promise.all([thin && ids.length ? flDescription(ids) : null, ids.length ? Store.flSites.photos(ids).catch(() => []) : []]);
   if (stale() || !$('#st-info')) return;
   if (fl) $('#stfl').innerHTML = flCard(fl);
@@ -470,6 +476,9 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   $('#stjump')?.addEventListener('click', (e) => { const b = e.target.closest('[data-jump]'); if (b) $('#' + b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 
   if (t.lead) $('#stlead').innerHTML = `<p class="st-lead">${esc(t.lead)}</p>`;
+  const notices = (t.hazards || []).filter((h) => h.notice).map((h) => h.text);
+  if (t.landing?.closed && !notices.some((x) => /landing/i.test(x))) notices.unshift('Landingen er stengt ifølge beskrivelsen.');
+  if (notices.length) $('#stfl').innerHTML = `<div class="st-fl-imp" role="note"><strong>Viktig</strong>${flWarnList(notices)}</div>`;
   // Før du starter: farene med hele teksten, i samme kort som luftrommet. Uten farer i beskrivelsen står det, og at det
   // ikke betyr at stedet er trygt. Siden finner aldri på farer, regler eller landing.
   $('#sthaz').innerHTML = t.hazards?.length ? `<div class="st-haz" role="note">${t.hazards.map((h) => `<div class="st-haz-one"><strong>${esc(h.title)}</strong>${h.text ? `<p>${esc(h.text)}</p>` : ''}</div>`).join('')}</div>`
@@ -493,6 +502,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     ${dark ? '<p class="st-sun small">☀ Sola kommer ikke over horisonten i dag.</p>' : ''}${sRows.length ? `<p class="st-now-group">Starter per vindretning</p><ul class="st-dirs">${sRows.join('')}</ul>` : ''}
     <div id="stflown"></div>
     <h3>Landing</h3>
+    ${t.landing?.closed ? '<p class="st-closed">⚠ Landingen er stengt ifølge beskrivelsen. Finn en annen landing før du flyr.</p>' : ''}
     ${t.landing?.glide ? `<p class="st-glide"><span>Glid til landing</span> <strong>${esc(t.landing.glide)}</strong></p>` : ''}
     ${lRows.length ? `<ul class="st-dirs">${lRows.join('')}</ul>` : '<p class="st-empty">Landingen er ikke beskrevet ennå. Se over landingen før du flyr.</p>'}
     ${moreLand.length ? moreLand.map(para).join('') : ''}</div>`;
@@ -526,8 +536,11 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
   // Lenkene fra beskrivelsen (vær, mer om stedet), gruppert som der. Åpnes i ny fane.
   const links = (t.links || []).filter((g) => g.items?.length);
   $('#stlinks').innerHTML = links.length ? `<section class="card st-links"><h2>Lenker</h2>${links.map((g) => `<p class="st-now-group">${esc(g.title)}</p><ul class="st-links-l">${g.items.map((x) => `<li><a href="${esc(x.href)}" target="_blank" rel="noopener"><span>${esc(x.text)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span aria-hidden="true">↗</span></a></li>`).join('')}</ul>`).join('')}</section>` : '';
-  const when = [t.reviewed && 'gjennomgått ' + t.reviewed, t.updated && 'endret ' + t.updated].filter(Boolean).join(', ');
-  $('#stmeta').textContent = `${when ? 'Beskrivelsen er ' + when + '. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
+  // Datoene som på kilden: opprettet og sist oppdatert, og om et menneske har kvalitetssjekket teksten. Den egne teksten
+  // er skrevet maskinelt og er ikke kontrollert før Admin har merket den.
+  const checked = own ? (own.checkedAt ? shortDay(own.checkedAt) : null) : t.reviewed;
+  const when = [t.created && 'Opprettet ' + t.created, t.updated && 'Sist oppdatert ' + t.updated, checked && 'Kvalitetssjekket ' + checked].filter(Boolean).join(' · ');
+  $('#stmeta').textContent = `${when ? when + '. ' : ''}${own && !own.checkedAt ? 'Teksten er skrevet maskinelt fra beskrivelsen i startstedsdatabasen og er ikke kontrollert. ' : ''}Veiledende: hver pilot vurderer selv stedet og forholdene.`;
   jump(); setTimeout(jump, 2500);
 
   // Punktene fra registeret på kartet, med de samme merkene som lista: S1.., L1.., P og gangrutene
@@ -941,6 +954,38 @@ const rose = (list, ok = true) => `<svg class="st-rose${ok ? '' : ' off'}" viewB
   const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180, f = (v) => v.toFixed(2);
   return `<path d="M0,0 L${f(11 * Math.cos(a0))},${f(11 * Math.sin(a0))} A11,11 0 0 1 ${f(11 * Math.cos(a1))},${f(11 * Math.sin(a1))} Z" class="${(list || []).includes(d) ? 'on' : ''}"/>`;
 }).join('')}</svg>`;
+// Dato som i registeret: 23.06.2024, i norsk tid
+const shortDay = (ms) => new Date(ms).toLocaleDateString('nb-NO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Oslo' });
+// Fanen «Kilde» (bare Admin): originalteksten fra startstedsdatabasen uendret, med de tidligere versjonene og hva som er
+// endret fra forrige (linjer som er nye er merket +, linjer som er borte −), og om den egne teksten er godkjent av
+// kontrollen og kvalitetssjekket. Knappen merker teksten som kvalitetssjekket etter at man har lest den mot originalen.
+async function sourceTab() {
+  const box = $('#st-src'), ids = ($('#stsrctab')?.dataset.ids || '').split(',').filter(Boolean);
+  if (!box || box.dataset.done === '1' || !ids.length) return;
+  box.dataset.done = '1';
+  box.innerHTML = '<section class="card"><p class="st-empty small">Henter originalen …</p></section>';
+  let j = null;
+  try { const r = await fetch('api/sitetext/fl/source?' + new URLSearchParams({ start: ids[0] }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (r.ok) j = await r.json(); } catch { /* uten */ }
+  if (!j) { box.dataset.done = ''; box.innerHTML = '<section class="card"><p class="st-empty">Fikk ikke hentet originalen. Prøv igjen om litt.</p></section>'; return; }
+  const v = j.versions || [], t = j.text;
+  const lines = (x) => String(x || '').split(/\n+/).map((y) => y.trim()).filter(Boolean);
+  const diff = (cur, prev) => { const a = new Set(lines(prev)), b = new Set(lines(cur));
+    return [...lines(cur).filter((x) => !a.has(x)).map((x) => `<li class="st-src-add">+ ${esc(x)}</li>`), ...lines(prev).filter((x) => !b.has(x)).map((x) => `<li class="st-src-del">− ${esc(x)}</li>`)].join(''); };
+  const status = !t ? 'Ingen egen tekst ennå. Siden viser originalen.'
+    : t.ok ? `Egen tekst skrevet ${shortDay(t.writtenAt)}${t.model ? ' (' + esc(t.model) + ')' : ''}, godkjent av kontrollen mot originalen.${t.checkedAt ? ' Kvalitetssjekket ' + shortDay(t.checkedAt) + '.' : ' Ikke kvalitetssjekket.'}${v[0] && v[0].seenAt > t.versionAt ? ' Originalen er endret etterpå, så teksten skrives om på nytt.' : ''}`
+    : `Egen tekst ble ikke godkjent av kontrollen (${esc((t.issues || []).join('; '))}). Siden viser originalen.`;
+  box.innerHTML = `<section class="card st-src"><h2>Kilde</h2><p class="small">${status}</p>
+    ${t?.ok ? `<p><button type="button" class="btn" id="stcheck">${t.checkedAt ? 'Fjern «Kvalitetssjekket»' : 'Merk som kvalitetssjekket'}</button></p>` : ''}
+    ${v.length ? v.map((x, i) => `<details${i ? '' : ' open'}><summary>${i ? 'Tidligere versjon' : 'Nåværende'}, sett ${shortDay(x.seenAt)}${x.srcUpdated ? ' · oppdatert hos kilden ' + esc(x.srcUpdated.slice(0, 10)) : ''}</summary>
+      ${v[i + 1] ? `<p class="st-now-group">Endret fra forrige</p><ul class="st-src-diff">${diff(x.descr, v[i + 1].descr) || '<li class="muted">Bare mellomrom eller rekkefølge</li>'}</ul>` : ''}
+      <div class="st-src-text">${lines(x.descr).map((y) => `<p>${esc(y)}</p>`).join('')}</div></details>`).join('') : '<p class="st-empty">Ingen original er lagret ennå.</p>'}</section>`;
+  const b = $('#stcheck');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    const r = await fetch('api/sitetext/fl/check?' + new URLSearchParams({ start: j.startId, ...(t.checkedAt ? { off: '1' } : {}) }), { method: 'POST', credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }).catch(() => null);
+    if (r?.ok) { t.checkedAt = (await r.json()).checkedAt; box.dataset.done = ''; sourceTab(); } else { b.disabled = false; b.textContent = 'Fikk ikke lagret. Prøv igjen'; }
+  };
+}
 // Beskrivelsen fra startstedsdatabasen (fl_sites) for startstedene: den lengste, uten HTML
 async function flDescription(ids) {
   let sites = [];

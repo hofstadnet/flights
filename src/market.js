@@ -14,7 +14,7 @@ import { MAKERS, robotsAllows, modelLinks } from './makers.js';
 import { fetchOut } from './outbound.js';
 import { loadSources, pick } from './sources.js';
 
-const UA = 'flights.hofstad.net vingeregister (+https://flights.hofstad.net/personvern)';
+const UA = 'flights.hofstad.net vingeregister (+https://app.hofstad.net/personvern/)';
 const KEY = 'market:watch';
 const WEEK = 7 * 864e5;
 const MAX_ITEMS = 3000;

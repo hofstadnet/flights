@@ -1,4 +1,3 @@
-# Personvernet for Flylogg står på den felles personvernsiden på hofstad.net (hofstadnet-web, beslutning 0013 der og
-# 0029 her). Den gamle adressen er registrert hos innloggingen og i User-Agent, så den sendes videre.
-/personvern https://hofstad.net/personvern/#flylogg 301
-/personvern.html https://hofstad.net/personvern/#flylogg 301
+# Personvernet for Flylogg står på personvernsiden til appen (hofstadnet/app, beslutning 0005 der og 0029 her). Den gamle adressen er registrert hos innloggingen og i User-Agent, så den sendes videre.
+/personvern https://app.hofstad.net/personvern/#flylogg 301
+/personvern.html https://app.hofstad.net/personvern/#flylogg 301

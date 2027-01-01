@@ -91,7 +91,7 @@ async function pageSettings() {
       <div class="acct-look">
         <div><span class="muted small">Tema</span> <div class="design" role="group" aria-label="Tema">${[['light', 'Lyst'], ['auto', 'Som systemet'], ['dark', 'Mørkt']].map(([v, t]) => `<button type="button" data-theme-pick="${v}" aria-pressed="false">${t}</button>`).join('')}</div></div>
       </div>
-      <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="https://hofstad.net/personvern/#flylogg" target="_blank" rel="noopener">Personvern</a></p>
+      <p class="acct-actions"><button type="button" class="btn" id="setlogout">Logg ut</button> <a href="https://app.hofstad.net/personvern/#flylogg" target="_blank" rel="noopener">Personvern</a></p>
     </section>
     ${profileCard(pr)}
     <section class="card flush"><div class="card-head"><h2>Koblinger</h2></div>

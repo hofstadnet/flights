@@ -31,8 +31,8 @@ test('forsiden vises uten innlogging, med innlogging og lenke til personvern', a
   await expect(page.locator('#login-dev')).toBeVisible();
   await expect(page.locator('.pub-nav a[aria-current="page"]')).toHaveText('Forside');
 
-  // Personvernet står på den felles personvernsiden på hofstad.net, og den gamle adressen sendes dit
-  const privacy = 'https://hofstad.net/personvern/#flylogg';
+  // Personvernet står på personvernsiden til appen (app.hofstad.net), og den gamle adressen sendes dit
+  const privacy = 'https://app.hofstad.net/personvern/#flylogg';
   await expect(page.locator('.pub-nav a', { hasText: 'Personvern' })).toHaveAttribute('href', privacy);
   await expect(page.locator('.pub-foot a', { hasText: 'Personvern' })).toHaveAttribute('href', privacy);
   for (const path of ['/personvern', '/personvern.html']) {
@@ -62,7 +62,7 @@ test('etter innloggingen åpnes siden man var på, og sidemenyen lenker til pers
   await expect(page.locator('#app')).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('flylogg.next'))).toBeNull();
   const link = page.locator('.side-foot a');
-  await expect(link).toHaveAttribute('href', 'https://hofstad.net/personvern/#flylogg');
+  await expect(link).toHaveAttribute('href', 'https://app.hofstad.net/personvern/#flylogg');
   await expect(link).toHaveAttribute('target', '_blank');
   expect(problems).toEqual([]);
 });

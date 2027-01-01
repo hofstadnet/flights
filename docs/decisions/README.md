@@ -31,7 +31,7 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0026](0026-malt-skybase-fra-stasjonene.md) | Målt skybase og temperaturfall fra værstasjonene | Vedtatt |
 | [0027](0027-analyse-av-klubbspor-paa-serveren.md) | Analysen av klubbsporene går også på serveren | Vedtatt |
 | [0028](0028-felles-innlogging-pa-tvers.md) | Felles innlogging på tvers av sidene med et hint | Vedtatt |
-| [0029](0029-personvern-pa-hofstad-net.md) | Personvernet står på den felles personvernsiden på hofstad.net | Vedtatt |
+| [0029](0029-personvern-pa-hofstad-net.md) | Personvernet står på den felles personvernsiden på hofstad.net | Vedtatt, siden flyttet til appen 1.1.2027 |
 | [0030](0030-flydager-til-vaertjenesten.md) | Tall per startsted og dag fra klubbturene går til værtjenesten | Vedtatt |
 | [0031](0031-kildene-star-utenfor-repoet.md) | Navnene og adressene på kildene står utenfor repoet | Vedtatt |
 | [0032](0032-luftrom-fra-felles-tjeneste.md) | Luftrommet kommer fra den felles luftromstjenesten | Vedtatt |
@@ -50,4 +50,5 @@ Valg som binder flyloggen for lengre tid. Nye notater får neste nummer og følg
 | [0045](0045-egne-turer-uten-nett.md) | Egne turer kan leses uten nett | Vedtatt |
 | [0046](0046-ruter-og-sporsmal-for-vip.md) | Ruter på tvers av alle turer, og spørsmål for VIP og Admin | Vedtatt |
 | [0047](0047-rask-publisering.md) | Rask publisering, med hele settet nettlesertester etter publiseringen | Vedtatt |
-| [0048](0048-bilder-pa-klubbturene.md) | Bildene på klubbturene og startstedene lagres hos oss, i to størrelser | Vedtatt |
+| [0048](0048-egen-tekst-for-startstedene.md) | Egen tekst for startstedene, skrevet om maskinelt og kontrollert mot originalen | Vedtatt |
+| [0049](0049-bilder-pa-klubbturene.md) | Bildene på klubbturene og startstedene lagres hos oss, i to størrelser | Vedtatt |

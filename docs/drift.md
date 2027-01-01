@@ -105,7 +105,7 @@ setninger som leser alle turene eller analysene til eieren for å finne én pilo
 
 ## Gå tilbake til forrige versjon
 
-Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden (`/?egen`, som aldri sendes videre til den samlede siden), at `/personvern` sendes videre til den felles personvernsiden, `/api/v1/health` og at
+Røyktesten etter hver publisering (`scripts/smoke.sh`) sjekker forsiden (`/?egen`, som aldri sendes videre til den samlede siden), at `/personvern` sendes videre til personvernsiden til appen, `/api/v1/health` og at
 `/api/v1/me` svarer 401 uten token. Den sjekker også Flylogg der brukerne bruker den, på den samlede siden:
 `app.hofstad.net/flylogg/` og `/flylogg/sources.json` (svar fra Workeren over bindingen, uten innlogging). Feiler den, går Workeren tilbake til versjonen fra før av seg selv, og Build blir rød.
 

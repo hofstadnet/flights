@@ -1,7 +1,7 @@
 // Bildene piloten har lagt på en tur hos kilden (ett per tur). Kilden merker turen med et eget ikon i turlistene
 // (PHOTO_ICON i src/extsync.js), og turen får data.photo = true. Bokmerket henter bildet i eierens nettleser, siden
 // gjør to størrelser av det (public/js/app/photos.js), og Workeren lagrer dem uten metadata i R2. Serveren henter
-// aldri noe fra kilden selv (beslutning 0004 og 0048).
+// aldri noe fra kilden selv (beslutning 0004 og 0049).
 //
 //   ext_photos (klubbdatabasen): én rad per tur med bilde. state: 0 = ikke hentet, 1 = lagret, -1 = kilden hadde ikke
 //     noe bilde likevel (hentes ikke igjen). w, h: målene på det store bildet. bytes: begge størrelsene til sammen.

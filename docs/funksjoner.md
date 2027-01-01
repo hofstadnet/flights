@@ -91,11 +91,11 @@ Forsiden er åpen for alle ([beslutning 0006](decisions/0006-apen-forside-og-per
 - Logger brukeren ut, eller er innloggingen borte (svar 401 eller videresending fra Access), lastes siden på nytt og
   viser forsiden. Svar som kommer etterpå, gis ikke videre (`leaving` i `store.js`), så det ikke dukker opp
   feilmeldinger mens siden lastes.
-- Personvernet står i avsnittet Flylogg på den felles personvernsiden, https://hofstad.net/personvern/#flylogg
+- Personvernet står i avsnittet Flylogg på personvernsiden til appen, https://app.hofstad.net/personvern/#flylogg
   ([beslutning 0029](decisions/0029-personvern-pa-hofstad-net.md)): hva som lagres, hvem som ser det, hvilke tjenester
   siden bruker, og sletting. Den lenkes fra forsiden, fra sidemenyen i appen og fra Innstillinger › Turene dine, og
   `/personvern` sendes dit (`public/_redirects`). Endres det som lagres eller hvilke tjenester siden bruker, lages en
-  pull request i hofstadnet-web samtidig.
+  pull request i hofstadnet/app samtidig (`src/personvern-tekst.js`).
 
 ## Appkoblingen
 
@@ -660,7 +660,7 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   ikonet for klassen (T er PG tandem, P er paramotor med og uten tandem, stive hangglidere er HG2, ukjente blir «Annet»), om turen har bilde, starter, varighet, distanse, åpen distanse og om turen har spor. Kommentarene lagres ikke.
   Dine egne turer hoppes over (kilde-ID-en din kommer fra bokmerket). Noen gamle turer har dato `0000-00-00` eller
   `2000-00-00` og vises som «ukjent dato» eller bare året.
-- Bilder ([beslutning 0048](decisions/0048-bilder-pa-klubbturene.md), `src/extphotos.js`): turer der piloten har lagt et
+- Bilder ([beslutning 0049](decisions/0049-bilder-pa-klubbturene.md), `src/extphotos.js`): turer der piloten har lagt et
   bilde hos kilden, har bildeikonet i turlistene der, og får `photo: true` og en rad i `ext_photos` (0 = ikke hentet,
   1 = lagret, -1 = ikke noe bilde likevel). Turlistene i Flylogg viser et lite bildeikon uten tekst (`photoIcon` i
   `js/app/common.js`). Etter sporene henter bokmerket bildene som mangler, to om gangen og høyst 400 per kjøring,
@@ -1389,6 +1389,19 @@ det vurderes på nytt mot beslutning 0004.
 - Avsnitt i den beskrivelsen som gjelder sikkerhet (stengt landing, oppsagt avtale, restriksjonsområder, krav til nivå)
   løftes fram i «Viktig fra beskrivelsen» øverst i kortet og under «Før du starter». Bare avsnitt som står i teksten,
   høyst fem, aldri noe siden finner på (`flWarnings` i `public/js/app/search.js`).
+- Egen tekst for startstedene uten tekst i registeret ([beslutning 0048](decisions/0048-egen-tekst-for-startstedene.md),
+  `src/fltext.js`): beskrivelsen skrives om maskinelt til samme felt som registeret og kontrolleres mot originalen (tall,
+  stengt landing, nivåkrav, luftrom, ingen telefonnumre eller lenker). Bare det som er spesielt for stedet tas med, ikke
+  den felles radiofrekvensen eller utløpte midlertidige opplysninger (de føres i `dropped`, som ikke vises). Nivåkrav og
+  høyde står som merker øverst. `GET /api/sitetext/fl?start=` gir den godkjente teksten. Nederst står «Opprettet» og
+  «Sist oppdatert» fra kilden, og «Kvalitetssjekket» når Admin har merket den, ellers at teksten er skrevet maskinelt.
+- Fanen «Kilde» (bare Admin, `?fane=kilde`): originalen uendret, de tidligere versjonene med hva som er endret, om den
+  egne teksten er godkjent, og knappen «Merk som kvalitetssjekket» (`GET /api/sitetext/fl/source`,
+  `POST /api/sitetext/fl/check`). Versjonene lagres i `fl_text_versions` bare når originalen faktisk endres.
+- Jobben `fltext` (hver time): nye versjoner, så en prøve hvis den er bestilt (`app_kv 'fltext_trial'` { keys, models } →
+  `fl_text_trial`, høyst 2 dollar i måneden), ellers noen omskrivinger innenfor taket (`app_kv 'fltext'` { on, model,
+  per_run, max_month_usd, countries }, av som standard). Forbruket i `fltext_usage` og til Status (`fltext`).
+  Nøkkelen er `FLTEXT_KEY`, ellers `ASK_KEY`.
 - Har du hentet klubbpiloter, teller Statistikk på flystedet også klubbturene: turene fra startstedene hos kilden som er
   koblet til flystedet, fra alle piloter (`GET /api/ext/flights?start=`, høyst 20 startsteder), er med i tallene, i
   turer per måned og under «Alle» i «Alle turer herfra», nyeste først, med lenke til turen og piloten. «Mine» viser bare
@@ -1814,7 +1827,7 @@ tid og samlet høydegevinst, tid i termikk og glid for turene i perioden.
 | `src/publicapi.js` | Åpent API: personlige tokener, REST under `/api/v1` og MCP under `/api/mcp`. Bare lesing. |
 | `src/applink.js` | Appkoblingen: OAuth, krypterte tokener, turer, IGC og startsteder. |
 | `index.html` | Forsiden med innloggingen og appen. Åpen uten innlogging. |
-| `_redirects` | Sender `/personvern` videre til den felles personvernsiden på hofstad.net. |
+| `_redirects` | Sender `/personvern` videre til personvernsiden til appen på app.hofstad.net. |
 | `js/store.js` | Klient mot API-et. Turene hentes én gang og holdes i minnet. |
 | `js/parsers.js` | IGC (B-poster, H-header, G-signatur), GPX (trkpt) og KML (gx:Track eller LineString, også GpsDump). ZIP via fflate. |
 | `js/analysis.js` | Start/landing, høyder (filtrerer GPS-hopp og ødelagt baro), stig, fart, termikk, glid og XC-poeng. |

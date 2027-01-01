@@ -3,7 +3,7 @@
 Flyloggen på [flights.hofstad.net](https://flights.hofstad.net): loggbok for paragliding og speedflying med
 import av IGC, KML, GPX og ZIP, analyse, XC-poeng, 3D, barogram, statistikk, utstyr, kommende konkurranser og klubbenes turer fra
 en annen flylogg. Siden heter «Flylogg» og er bare for eieren og pilotene eieren har gitt tilgang. Forsiden er åpen
-for alle, og personvernet står på den [felles personvernsiden](https://hofstad.net/personvern/#flylogg).
+for alle, og personvernet står på den [personvernsiden til appen](https://app.hofstad.net/personvern/#flylogg).
 
 ## Oppsett
 

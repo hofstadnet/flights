@@ -1,4 +1,4 @@
-# 0048: Bildene på klubbturene og startstedene lagres hos oss, i to størrelser
+# 0049: Bildene på klubbturene og startstedene lagres hos oss, i to størrelser
 
 - **Status:** Vedtatt
 

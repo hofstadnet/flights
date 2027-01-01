@@ -79,7 +79,7 @@ De fleste driftsproblemene har kommet fra spørringer som leste mye mer enn vent
 - Tittelen blir commit-meldingen: hva som er endret, på norsk, uten eksterne tjenester og uten detaljer om sårbarheter.
 - Beslutningsnotat: ta nummeret rett før pull requesten lages (høyeste på `main` + 1). Parallelle økter tar ofte samme
   nummer, og `npm run check` stopper det.
-- Oppdater `docs/funksjoner.md`, `README.md` og personvernsiden i hofstadnet-web i samme omgang når det trengs.
+- Oppdater `docs/funksjoner.md`, `README.md` og personvernsiden i hofstadnet/app (`src/personvern-tekst.js`) i samme omgang når det trengs.
 - Slå på auto-merge. Køen tester grenen sammen med det som ligger foran, så grenen trenger ikke være oppdatert.
 - Pull requesten kjører bare et utvalg nettlesertester (`rask`). Kjør testfilene for det du har endret lokalt først, og
   legg nye tester i en fil som heter som koden (`src/x.js` → `tests/e2e/x.spec.mjs`), så tas de med i utvalget.

@@ -54,6 +54,7 @@ import { capFlight, sumOf, sumText, trackSummary } from './trackcheck.js';
 import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute, contactsRoute, unitsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
+import { flTextSchema, flTextRoutes, flTextJob } from './fltext.js';
 import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
 import { siteWxRoutes, launchesNear, whoOf } from './sitewx.js';
 import { startNamesJob } from './startnames.js';
@@ -96,7 +97,7 @@ const coreSchema = (db) => db.batch([
     // Rester fra eksempeldataene i prototypen
     db.prepare("DELETE FROM kv WHERE key IN ('seeded', 'seededDay', 'seededMine', 'seededClub')"),
 ]);
-const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema, askSchema, flPhotoSchema];
+const SCHEMAS = [coreSchema, lastSeenSchema, flightKeySchema, appSchema, apiSchema, flSchema, extSchema, syncSchema, clubSchema, membersSchema, compSchema, statusSchema, auditSchema, wxSchema, fcSchema, rawSchema, siteTextSchema, placesSchema, askSchema, flTextSchema, flPhotoSchema];
 
 // Skjemaene er over 30 kall til databasen, så de kjøres bare når koden deres er endret siden sist (app_kv «schema»).
 // Merket er en sjekksum av koden, så ingen versjon må oppdateres for hånd.
@@ -459,6 +460,9 @@ async function api(req, env, url) {
   }
   const stx = await siteTextRoutes(path, m, env, url, { json, err });
   if (stx) return stx;
+  // Egen tekst for startstedene i startstedsdatabasen, og originalene med historikken for Admin (src/fltext.js)
+  const flt = await flTextRoutes(path, m, env, url, isOwner || me.admin === true, { json, err });
+  if (flt) return flt;
   // Været nå rundt et sted: de nærmeste stasjonene og webkameraene fra værtjenesten (src/sitewx.js)
   if (m === 'GET' && (path === '/sitewx' || path.startsWith('/sitewx/'))) { const r = await siteWxRoutes(env, path, url, { json, err }, Date.now(), whoOf(me, isOwner)); if (r) return r; }
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
@@ -808,6 +812,8 @@ export default {
       ['fitdays', later((db) => fitDaysJob(env, db))],
       // Teksten om flystedene fra startstedsregisteret, noen sider per time, hver side én gang i døgnet (src/sitetext.js)
       ['sitetext', () => siteTextJob(env)],
+      // Versjonene av beskrivelsene i startstedsdatabasen, og omskrivingen av dem til stedssiden (src/fltext.js)
+      ['fltext', () => flTextJob(env)],
       // Land, fylke, kommune og sted for stedene, fra værtjenesten (src/places.js)
       ['places', () => placesGeoJob(env)],
       // Vårt navn og stedsnivåene for alle startene hos kilden (src/startnames.js)

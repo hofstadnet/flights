@@ -1,4 +1,4 @@
-// Bildene på klubbturene (beslutning 0048): bildeikonet i turlistene, bildet på tursiden i to størrelser, og stort ved
+// Bildene på klubbturene (beslutning 0049): bildeikonet i turlistene, bildet på tursiden i to størrelser, og stort ved
 // trykk. Alle piloter, turer og bilder er oppdiktede (bildet tegnes i nettleseren).
 import { test, expect } from '@playwright/test';
 import { resetData } from './reset.mjs';

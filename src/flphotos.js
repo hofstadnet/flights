@@ -1,7 +1,7 @@
 // Bildene brukerne hos kilden har lagt på startstedene (ett per sted). Adressen står i detaljene fra startstedssiden
 // (fl_sites.details.photos, med start_id, src/flsites.js), med et tidsstempel som endres når bildet byttes. Bokmerket
 // henter bildet i eierens nettleser, siden gjør to størrelser av det (public/js/app/photos.js), og Workeren lagrer dem
-// uten metadata i R2. Serveren henter aldri noe fra kilden selv (beslutning 0004 og 0048).
+// uten metadata i R2. Serveren henter aldri noe fra kilden selv (beslutning 0004 og 0049).
 //
 //   fl_photos: én rad per startsted som er hentet. v: adressen bildet ble hentet fra (et nytt tidsstempel betyr nytt
 //     bilde). state: 1 = lagret, -1 = kilden hadde ikke noe bilde likevel. w, h: målene på det store bildet.
