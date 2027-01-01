@@ -40,9 +40,9 @@ test('produsenten har egen side med logo, modellene og generasjonene, og lenker 
   // Logoen er lastet fra egen opprinnelse
   await expect.poll(() => oz.locator('.mlogo img').evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
   // Produsenter uten logo står med navnet
-  await page.fill('#mq', 'davinci');
+  await page.fill('#mq', 'flight design');
   await expect(page.locator('#ml tbody tr')).toHaveCount(1);
-  await expect(page.locator('#ml .mlogo-text')).toHaveText('Davinci');
+  await expect(page.locator('#ml .mlogo-text')).toHaveText('Flight Design');
   await page.fill('#mq', '');
   await oz.locator('a.rowlink').click();
   // Siden for produsenten

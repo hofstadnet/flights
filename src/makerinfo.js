@@ -54,7 +54,7 @@ export const PROFILES = {
   ITV: { country: 'Frankrike', site: 'https://www.itv-wings.com/', logo: 'itv', bg: 'dark' },
   Skyman: { country: 'Tyskland', site: 'https://www.skyman.aero/', logo: 'skyman', bg: 'dark' },
   Flare: {},
-  Davinci: { country: 'Sør-Korea' },
+  Davinci: { country: 'Sør-Korea', logo: 'davinci', bg: 'light' },
   Paramania: { country: 'Storbritannia', site: 'https://flyparamania.com/', logo: 'paramania', bg: 'light' },
   'Air G': { country: 'Østerrike', logo: 'airg', bg: 'light' },
   'Flight Design': { country: 'Tyskland' },
