@@ -261,7 +261,8 @@ er den ukjent. Nye modeller legges inn i fila, med test i `tests/unit/wings.test
   skjulte piloter (`GET /api/ext/wings`, `GET /api/ext/wings/<id>`). Har du selv turer med en egen vinge under Utstyr som er
   koblet til modellen, står du i pilotlista merket «deg» og med i tallene øverst og per år, også når du ikke er
   klubbpilot hos kilden. Raden regnes ut i nettleseren fra dine egne turer (`ownModelRow` i `js/app/source.js`),
-  og navnet lenker til turene dine med vingen.
+  og navnet lenker til turene dine med vingen. I oversikten (`#/vinger`, alle klubbpilotene) telles du på samme måte som
+  én pilot til på modellen (`addOwnToModels`), også på modeller bare du flyr. Valget av én klubb viser bare klubben.
   Under kortet «Om vingen» står vingen i 3D (`View3D.wingPreview`) med produsentens fargevalg som knapper. Kommer man fra en pilot
   (`?pilot=`) eller en egen vinge (`?vinge=`), vises den i fargen og størrelsen til den. Vingen svinger sakte (står stille
   ved redusert bevegelse), kan dras rundt og tegnes bare mens den er på skjermen. 3D-koden hentes først der.
