@@ -94,6 +94,24 @@ export const PATTERNS = {
     { t: 'poly', z: 1, p: [[0.62, -0.01], [1.01, -0.01], [1.01, 1.01], [0.5, 1.01]] },
     { t: 'box', z: 2, a: [-0.01, 0.18], v: [-0.01, 0.05] },
   ],
+  // Vril One: hvit V midt på framkanten med spissen mot bakkanten, et bånd i farge 2 utenfor V-en, og to vinkelstriper
+  // (farge 1 og 2) fra framkanten midt på hver halvdel ut mot bakkanten ved tuppen. Hvit bakkant. Etter fargetegningen
+  // fra Vril.
+  vrilv: [
+    { t: 'poly', z: 3, p: [[-0.01, 0.66], [0.5, 0.7], [1.01, 0.9], [1.01, 1.01], [-0.01, 1.01]] },
+    { t: 'seg', z: 2, w: 0.08, p: [[0.56, -0.01], [0.62, 0.42], [1.01, 0.68]] },
+    { t: 'seg', z: 1, w: 0.08, p: [[0.42, -0.01], [0.48, 0.55], [1.01, 0.84]] },
+    { t: 'poly', z: 1, p: [[0.2, -0.01], [0.33, -0.01], [0.1, 1.01], [0.03, 1.01]] },
+    { t: 'poly', z: 0, p: [[0.1, -0.01], [0.2, -0.01], [0.03, 1.01], [-0.01, 1.01]] },
+    { t: 'poly', z: 3, p: [[-0.01, -0.01], [0.1, -0.01], [-0.01, 0.95]] },
+  ],
+  // Apco Force SP: framkanten i farge 1, smal midt på og bredere mot tuppene, et bånd i farge 2 bak den med et takket
+  // hakk nær midten, og en tynn linje i farge 3 mot resten av vingen. Etter fargesidene fra Apco.
+  apcoforce: [
+    { t: 'poly', z: 2, p: [[-0.01, -0.01], [-0.01, 0.42], [0.12, 0.4], [0.16, 0.62], [0.22, 0.42], [0.5, 0.55], [0.8, 0.7], [1.01, 0.82], [1.01, -0.01]] },
+    { t: 'seg', z: 3, w: 0.03, p: [[-0.01, 0.43], [0.12, 0.41], [0.16, 0.63], [0.22, 0.43], [0.5, 0.56], [0.8, 0.71], [1.01, 0.83]] },
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [-0.01, 0.18], [0.5, 0.3], [1.01, 0.55], [1.01, -0.01]] },
+  ],
   // Nova Mentor 3 og Ion 3: aksentfargen ut mot tuppene med en takket grense (lyn), og en lys stripe langs den
   novatips: [
     { t: 'poly', z: 1, p: [[0.5, -0.01], [0.42, 0.35], [0.55, 0.42], [0.47, 0.75], [0.6, 1.01], [1.01, 1.01], [1.01, -0.01]] },
@@ -267,6 +285,24 @@ export const SHAPES = {
     cells: 71, def: 'MS', design: 'zeolite', src: OZ + 'zeolite-2 (28.12.2026)',
     sizes: { XS: [18.9, 11.3, 8.9, 2.09], S: [20.4, 11.8, 9.3, 2.17], MS: [22, 12.2, 9.6, 2.26], ML: [23.5, 12.6, 9.9, 2.33] },
     colors: [ozc('HRK-W'), ozc('WRK-W'), ozc('HIK-H')],
+  },
+  'vril.one': {
+    cells: 25, def: '14', design: 'vrilv', src: 'https://vril-wings.com/vrilone/ (01.01.2027)',
+    sizes: { '12': [12, 8.12, 6.35, 1.81, null, 0.36], '14': [14, 8.77, 6.86, 1.95, null, 0.39], '16': [16, 9.38, 7.34, 2.09, null, 0.42] },
+    colors: [
+      { n: 'BlueV', c: ['#1A0DA8', '#2E7C96', '#F4F4F4', '#F4F4F4'], u: '#1A0DA8' },
+      { n: 'RedV', c: ['#D81212', '#E8E62A', '#F08A12', '#F4F4F4'], u: '#D81212' },
+    ],
+  },
+  'apco.force-sp': {
+    cells: 52, def: 'M', design: 'apcoforce', src: 'https://www.apcoaviation.com/ (arkivsiden for Force SP på den gamle nettsiden til Apco, tekniske data og fargevalg, 01.01.2027)',
+    sizes: { S: [25.48, 11.88, 9.91, 2.56, null, 0.43], M: [27, 12.48, 10.41, 2.56, null, 0.43], L: [28.52, 13.08, 10.91, 2.56, null, 0.43] },
+    colors: [
+      { n: 'Batman', c: ['#C4C4C4', '#F2E31C', '#111111', '#D6201C'], u: '#C4C4C4' },
+      { n: 'Patriot', c: ['#1C1F8A', '#D9191C', '#F4F4F4', '#D9191C'], u: '#1C1F8A' },
+      { n: 'Emerald', c: ['#3E9E2A', '#111111', '#F4F4F4', '#111111'], u: '#1E5A1E' },
+      { n: 'Flame', c: ['#E01B1B', '#111111', '#F2E31C', '#111111'], u: '#E01B1B' },
+    ],
   },
   'nova.bantam': {
     cells: 33, def: '14', design: 'bands', src: 'https://www.nova.eu/en/gliders/bantam (28.12.2026)',
