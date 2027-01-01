@@ -29,6 +29,7 @@ import { migrate, pending, MAIN, EXT } from './migrate.js';
 import { extSchema, extRoutes, markAllCopies, refreshAllSums, refreshStale, sitesJob, overloaded, patient, wingFixes } from './ext.js';
 import { braked, noteOverload } from './brake.js';
 import { syncSchema, syncRoutes, fixClasses, scrubRaw, rawSchema } from './extsync.js';
+import { photoScanJob } from './extphotos.js';
 import { accessEmail, accessUser, isDev } from './access.js';
 import { clubSchema, clubRoutes, ensureClub, loadClubs } from './club.js';
 import { membersSchema, memberRoutes } from './members.js';
@@ -792,7 +793,7 @@ export default {
     // Jobbene for klubbdata venter til flyttingen er ferdig, så kopien blir lik
     // og står over mens bremsen er på (src/brake.js)
     const later = (run) => braking(env, async () => { const x = await extDb(env); return x.moving ? 'venter på flyttingen' : run(x.db); });
-    const jobs = [['migrate', () => migrateAll(env)], ['copies', later((db) => markAllCopies(db, 500, env.DB))], ['sums', later((db) => refreshAllSums(db))], ['classes', later((db) => fixClasses(db, 500, env.DB))], ['gzip', () => compressOld(env)], ['raw', () => scrubRaw(env)],
+    const jobs = [['migrate', () => migrateAll(env)], ['copies', later((db) => markAllCopies(db, 500, env.DB))], ['sums', later((db) => refreshAllSums(db))], ['classes', later((db) => fixClasses(db, 500, env.DB))], ['photos', later((db) => photoScanJob(env, db, env.DB))], ['gzip', () => compressOld(env)], ['raw', () => scrubRaw(env)],
       // Slettinger av turer der sporene ikke ble ryddet (src/flightdelete.js)
       ['trash', () => finishDeletes(env)],
       ['weather', async () => { const x = await extDb(env); return weatherJob(env, { ext: x.moving ? null : x.db }); }],

@@ -801,6 +801,13 @@ h2.pad, .card-head.pad { padding: 18px 22px 10px; }
 .v3d-legend-lab { display: flex; justify-content: space-between; margin-top: 3px; }
 .badge.hike { background: #e6f4ea; color: #1e6b34; }
 :root[data-theme=dark] .badge.hike { background: #1f3a28; color: #9fe0b0; }
+/* Turen har bilde: lite ikon i listene (photoIcon i js/app/common.js) */
+.photo-ic { width: 1.05em; height: 1.05em; vertical-align: -.15em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; color: var(--muted, #667); flex: none; }
+.photo-ic circle { fill: currentColor; stroke: none; }
+/* Bildet på tursiden */
+.trip-photo { margin: 0 0 .75rem; }
+.trip-photo img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.trip-photo figcaption { margin-top: .35rem; }
 /* Stablede søyler (Fordeling på Statistikk): samme skrift og farger som de andre søylediagrammene (.bars) */
 .stackbars { display: block; }
 .stackbars text { font: 11px var(--body); fill: var(--chart-text); }

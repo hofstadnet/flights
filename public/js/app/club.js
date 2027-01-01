@@ -7,7 +7,7 @@ import { wingById } from './wings.js';
 import { mapFullscreen, standardLayers } from './layers.js';
 import { EXT_NAME, IN_APP, REG_CLUBS, REG_CLUBS_URL, kontoLink, ownOnly } from './links.js';
 import { cleanup, keepFocus, pageToken, route } from './router.js';
-import { catBadge, clubTabs, extPilotOf, flightKm, flightTitle, hasExtPilots, isMine, pilotTabs, nameLink, pilotHrefOf, siteHrefOf, sortFlights, totals, tripLink, usersTable } from './common.js';
+import { catBadge, photoIcon, clubTabs, extPilotOf, flightKm, flightTitle, hasExtPilots, isMine, pilotTabs, nameLink, pilotHrefOf, siteHrefOf, sortFlights, totals, tripLink, usersTable } from './common.js';
 import { EXT_CLS, extDate, flSiteMap, sortClick, sortHead } from './source.js';
 import { avatarHtml, ratingsLine, shrinkImage } from './settings.js';
 
@@ -470,7 +470,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
       <div id="xrecentl"></div></section>
     <section class="card flush"><h2 class="pad">Lengste turer${inYear || ', alle år'}</h2>
       ${longest.length ? `<div class="hscroll"><table class="tbl small rows" id="xlong"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-        ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a></td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td>
+        ${longest.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${photoIcon(f)}</td><td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td>
           <td>${esc(EXT_CLS[f.cls] || '')}</td><td class="r" data-m="b" data-u="km"><b>${num(kmOf(f), 1)}</b></td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
       </tbody></table></div>` : `<p class="hn-empty">Ingen turer med distanse${year ? ' dette året' : ''}.</p>`}</section>
     <div class="grid2">
@@ -500,7 +500,7 @@ async function pageClubExt(cl, join, xclubs, yearArg, stale) {
     const l = F.slice(0, shown), box = $('#xrecentl');
     if (!box) return;
     box.innerHTML = l.length ? `<div class="hscroll"><table class="tbl small rows" id="xrecentt"><thead><tr><th>Dato</th><th>Pilot</th><th>Startsted</th><th>Klasse</th><th class="r">km</th><th class="r">Tid</th></tr></thead><tbody>
-        ${l.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ` <span class="muted">${esc(f.time)}</span>` : ''}</td>
+        ${l.map((f) => `<tr class="${f.own ? 'mine' : ''}"><td class="nowrap"><a href="${esc(tripHref(f))}">${extDate(f.date)}</a>${/^\d{1,2}:\d{2}$/.test(f.time || '') ? ` <span class="muted">${esc(f.time)}</span>` : ''}${photoIcon(f)}</td>
           <td data-m="a"><a href="${esc(pilotHref(f.pilotId))}">${esc(f.pilot)}</a></td><td>${siteCell(f)}</td><td>${esc(EXT_CLS[f.cls] || '')}</td>
           <td class="r" data-m="b" data-u="km">${kmOf(f) ? num(kmOf(f), 1) : ''}</td><td class="r" data-m="end">${durCell(f)}</td></tr>`).join('')}
       </tbody></table></div>${F.length > shown ? `<p class="pad"><button type="button" class="btn sm" id="xrecentm">Vis flere (${num(Math.min(RECENT_ROWS, F.length - shown))} til)</button> <span class="muted small">${num(shown)} av ${num(F.length)}</span></p>` : ''}`

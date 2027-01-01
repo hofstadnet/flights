@@ -657,9 +657,19 @@ på året det flys), og navn på pilotene når du sammenligner turer du selv var
   borte. Slettes en bruker, slettes rådataene (`raw/<bruker>/`) og klubbsporene (`x/<bruker>/`) også. Filene er med i
   sikkerhetskopien.
 - Per tur lagres: pilot (navn og kilde-ID), dato, klokkeslett, startsted (navn og ID), land, vinge, klasse,
-  ikonet for klassen (T er PG tandem, P er paramotor med og uten tandem, stive hangglidere er HG2, ukjente blir «Annet»), starter, varighet, distanse, åpen distanse og om turen har spor. Kommentarene lagres ikke.
+  ikonet for klassen (T er PG tandem, P er paramotor med og uten tandem, stive hangglidere er HG2, ukjente blir «Annet»), om turen har bilde, starter, varighet, distanse, åpen distanse og om turen har spor. Kommentarene lagres ikke.
   Dine egne turer hoppes over (kilde-ID-en din kommer fra bokmerket). Noen gamle turer har dato `0000-00-00` eller
   `2000-00-00` og vises som «ukjent dato» eller bare året.
+- Bilder ([beslutning 0048](decisions/0048-bilder-pa-klubbturene.md), `src/extphotos.js`): turer der piloten har lagt et
+  bilde hos kilden, har bildeikonet i turlistene der, og får `photo: true` og en rad i `ext_photos` (0 = ikke hentet,
+  1 = lagret, -1 = ikke noe bilde likevel). Turlistene i Flylogg viser et lite bildeikon uten tekst (`photoIcon` i
+  `js/app/common.js`). Etter sporene henter bokmerket bildene som mangler, to om gangen og høyst 400 per kjøring,
+  nyeste først (`GET /api/ext/missing-photos`). Siden tegner hvert bilde på nytt i to størrelser, høyst 1600 og 480 px
+  (`js/app/photos.js`), og sender dem til `PUT /api/ext/photos/<tur>` og `…/<tur>.s`, der de vaskes for metadata og
+  lagres i R2 (`xp/<eier>/<tur>` og `.s`). Tursiden viser det lille bildet, som åpnes stort i den felles bildevisningen,
+  med navnet på piloten og lenke til turen hos kilden. Bildene har samme tilgang som sporet, og slettes med piloten og
+  brukeren. Turer som ble hentet før bildene kom med, merkes av den faste jobben «photos» fra rådataene (250 sider per
+  kjøring, framdrift i `app_kv` «photos:raw»). Filene er med i sikkerhetskopien.
 - Sporene hentes som KML for turer som har spor og ikke er lagret fra før, tre om gangen. Bokmerket ligger høyst 12 spor
   foran det flyloggen har lagret, og kvitteringen for hvert lagret spor vekker det med en gang. Klubbpilotene kommer
   først og piloter utenfor klubbene etterpå, nyeste først i hver gruppe, høyst 20 000 spor per kjøring (`GET /api/ext/missing-tracks`). Resten hentes ved neste kjøring. Har kilden

@@ -5,7 +5,7 @@
 import './ready.js';
 import { $, $$, esc, fmtClock, fmtDate, fmtDur, num, view } from './base.js';
 import { pageToken } from './router.js';
-import { LIST_PAGE, catBadge, flightKm, growRows, hasExtPilots, isMine, myFlights, pilotHrefOf, scopeSeg, sortFlights, tripLink } from './common.js';
+import { LIST_PAGE, catBadge, photoIcon, flightKm, growRows, hasExtPilots, isMine, myFlights, pilotHrefOf, scopeSeg, sortFlights, tripLink } from './common.js';
 import { pilotName } from './club.js';
 import { EXT_CLS, extDate } from './source.js';
 import { siteName, startLabel } from './sites.js';
@@ -48,10 +48,10 @@ export async function pageClubTrips(vis) {
       pilot: pilotName(f), pilotHref: pilotHrefOf(f), site: f.siteId ? siteName(f.siteId) : f.launchName || '', cls: catBadge(f.category), km: flightKm(f), sec: f.duration })),
     ...ext.map((f) => ({ date: f.date, time: /^\d{1,2}:\d{2}$/.test(f.time || '') ? f.time : '', mine: false, href: '#/tur/x-' + f.tripId, dateText: extDate(f.date),
       pilot: f.pilot || 'Ukjent', pilotHref: /^fl-\d{1,9}$/.test(f.pilotId || '') ? '#/klubbpiloter/' + f.pilotId : '', site: startLabel(f.takeoff || ''),
-      cls: esc(EXT_CLS[f.cls] || ''), km: +f.distanceKm || 0, sec: +f.durationSec || 0 })),
+      cls: esc(EXT_CLS[f.cls] || ''), km: +f.distanceKm || 0, sec: +f.durationSec || 0, photo: !!f.photo })),
   ].sort((a, b) => (a.date === b.date ? (a.time < b.time ? 1 : -1) : a.date < b.date ? 1 : -1));
   // Radene tegnes i sider (growRows): de første straks, resten når du ruller ned eller trykker «Vis N til»
-  const row = (r) => `<tr class="${r.mine ? 'mine' : ''}" data-href="${esc(r.href)}"><td class="nowrap">${tripLink(r.href.replace('#/tur/', ''), esc(r.dateText))}${r.time ? ` <span class="muted">${esc(r.time)}</span>` : ''}</td>
+  const row = (r) => `<tr class="${r.mine ? 'mine' : ''}" data-href="${esc(r.href)}"><td class="nowrap">${tripLink(r.href.replace('#/tur/', ''), esc(r.dateText))}${r.time ? ` <span class="muted">${esc(r.time)}</span>` : ''}${photoIcon(r)}</td>
         <td data-m="a">${r.pilotHref ? `<a href="${esc(r.pilotHref)}">${esc(r.pilot)}</a>` : esc(r.pilot)}</td><td>${esc(r.site)}</td><td>${r.cls}</td>
         <td class="r" data-m="b" data-u="km">${r.km ? num(r.km, 1) : ''}</td><td class="r" data-m="end">${r.sec ? fmtDur(r.sec) : ''}</td></tr>`;
   const box = $('#tlist'); if (!box) return;

@@ -77,6 +77,10 @@ const text = (h) => stripTags(String(h || '').replace(/<br\s*\/?>/gi, '\n'))
 const rows = (html) => html.split(/<tr[\s>]/i).slice(1).map((r) => r.split(/<\/tr>/i)[0]);
 const cells = (row) => row.split(/<td\b[^<>]*>/i).slice(1).map((c) => c.split(/<\/td>/i)[0]);
 const icons = (h) => [...h.matchAll(/h7=(\w{3})/g)].map((x) => x[1]);
+// Ikonet for at piloten har lagt et bilde på turen hos kilden. Bare turer med bilde får feltet (photo: true), så data
+// for alle de andre turene er uendret og ikke skrives om.
+export const PHOTO_ICON = 'c2m';
+const photoOf = (ic) => (ic.includes(PHOTO_ICON) ? { photo: true } : {});
 const dur = (t) => { const m = t.match(/(\d{1,5}):(\d{1,5})(?:\s*\/\s*(\d+))?/); return m ? { sec: (+m[1] * 60 + +m[2]) * 60, starts: m[3] ? +m[3] : 1 } : { sec: 0, starts: 1 }; };
 const km = (t) => { const m = t.match(/([\d.]{1,12})\s{0,9}km/); return m ? +m[1] : 0; };
 function startOf(h) {
@@ -129,7 +133,7 @@ export function parsePilotPage(html, uid) {
     const ic = icons(c[0]), d = text(c[1]).match(/(\d{4}-\d{2}-\d{2})\s*(\d{1,2}:\d{2})?/), du = dur(text(c[3]));
     if (!d) continue;
     out.push({ tripId: trip[2], pilotExtId: uid, date: d[1], time: d[2] || '', durationSec: du.sec, starts: du.starts, distanceKm: km(text(c[4])), odKm: km(text(c[5])),
-      ...gliderOf(text(c[2])), cls: CLS[ic[ic.length - 1]] || 'ANNET', icon: ic[ic.length - 1] || null, hasTrack: ic.includes('k9r') || ic.includes('p3t'), ...startOf(c[1]) });
+      ...gliderOf(text(c[2])), cls: CLS[ic[ic.length - 1]] || 'ANNET', icon: ic[ic.length - 1] || null, hasTrack: ic.includes('k9r') || ic.includes('p3t'), ...startOf(c[1]), ...photoOf(ic) });
   }
   return { rows: n, flights: out };
 }
@@ -152,7 +156,7 @@ export function parseClubList(html) {
     const ic = icons(c[1]), du = dur(text(c[3])), parts = c[2].split(/<br\s*\/?>/i);
     out.push({ tripId: trip[2], pilotExtId: trip[1], date, time: (text(c[0]).match(/\d{1,2}:\d{2}/) || [''])[0], durationSec: du.sec, starts: du.starts,
       distanceKm: km(text(c[4])), ...gliderOf(text(parts[1] || '')), cls: CLS[ic[ic.length - 1]] || 'ANNET', icon: ic[ic.length - 1] || null,
-      hasTrack: ic.includes('k9r') || ic.includes('p3t'), ...(start || {}) });
+      hasTrack: ic.includes('k9r') || ic.includes('p3t'), ...(start || {}), ...photoOf(ic) });
   }
   return { rows: n, flights: out, pilots: [...pilots].map(([extId, p]) => ({ extId, ...p })) };
 }
@@ -270,7 +274,7 @@ export async function forgetRaw(env, owner, ids) {
 export async function forgetOwner(env, owner) {
   await env.DB.batch(['raw_scrub', 'raw_scrub_pos'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(owner)));
   if (!env.TRACKS) return;
-  for (const p of [`raw/${owner}/`, `x/${owner}/`]) await deletePrefix(env.TRACKS, p);
+  for (const p of [`raw/${owner}/`, `x/${owner}/`, `xp/${owner}/`]) await deletePrefix(env.TRACKS, p);
 }
 /** Fjerner linjene med pilotene fra én side. Svarer med teksten, eller null når ingenting er endret. */
 export function scrubText(raw, uids) {

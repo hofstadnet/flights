@@ -133,7 +133,7 @@ slettes av jobben «orphans» når de er over to døgn gamle, merket med en eier
 |---|---|---|
 | D1 `flights` | Brukere, tilganger, egne turer, innstillinger, startsteder, vær, lagrede varsler, målinger og revisjonslogg | Brukertabellene hver dag, startstedene hver uke. Resten regnes ut eller hentes på nytt, eller er bevisst utelatt. Varslene (`wx_fc`) er ikke med ennå. |
 | D1 `flights-ext` | Klubbpiloter, klubbturer og analysen av sporene | Full kopi hver uke |
-| R2 `flights-tracks` | Spor (`t/<id>` fra før, `t/<id>/<versjon>` for nye, se [0044](decisions/0044-spor-i-versjoner.md), og `x/`), bilder (`img/`) og rådata fra kilden (`raw/`) | Speiles til `flights-backup`. Slettede filer blir liggende i 30 dager. |
+| R2 `flights-tracks` | Spor (`t/<id>` fra før, `t/<id>/<versjon>` for nye, se [0044](decisions/0044-spor-i-versjoner.md), og `x/`), bilder (`img/`), bildene på klubbturene (`xp/`, [0048](decisions/0048-bilder-pa-klubbturene.md)) og rådata fra kilden (`raw/`) | Speiles til `flights-backup`. Slettede filer blir liggende i 30 dager. |
 | R2 `flights-backup` | Kopiene over | Ingen. Ligger på samme konto ([0011](decisions/0011-sikkerhetskopi.md)). |
 
 Gjenoppretting står i [funksjoner.md](funksjoner.md#sikkerhetskopi).

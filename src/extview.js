@@ -13,7 +13,7 @@ export const CLUB_RIGHT = 'clubflights';
 // Det den som bare leser, kan hente. Alt annet under /ext/ gir 403. POST-ene her bare leser (lange lister i kroppen).
 const READ = [
   ['GET', /^\/ext\/clubs$/], ['GET', /^\/ext\/pilots$/], ['GET', /^\/ext\/wings(\/[^/]+)?$/], ['GET', /^\/ext\/club-stats$/],
-  ['GET', /^\/ext\/days$/], ['GET', /^\/ext\/flights$/], ['GET', /^\/ext\/tracks(\/\d{1,9})?$/], ['GET', /^\/ext\/track-stats\/(site|records|route|best)$/],
+  ['GET', /^\/ext\/days$/], ['GET', /^\/ext\/flights$/], ['GET', /^\/ext\/tracks(\/\d{1,9})?$/], ['GET', /^\/ext\/photos\/\d{1,9}(\.s)?$/], ['GET', /^\/ext\/track-stats\/(site|records|route|best)$/],
   ['GET', /^\/ext\/site-stats$/], ['POST', /^\/ext\/site-stats$/], ['POST', /^\/ext\/times$/],
 ];
 // Det som alltid gjelder personen selv, også for den som leser eierens klubbturer

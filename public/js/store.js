@@ -350,6 +350,11 @@
       siteStats: (q = {}) => call('GET', '/ext/site-stats?' + new URLSearchParams(q)).then((x) => x.sites),
       // Det samme uten turene som alt er i Flylogg (exclude: tur-ID-ene hos kilden), til Kart
       siteStatsSkip: (year, exclude) => call('POST', '/ext/site-stats', { year: year || null, exclude }).then((x) => x.sites),
+      // Bildene på turene (src/extphotos.js): turene med bilde som ikke er hentet, og lagring av en størrelse.
+      // q: { w, h } for det store bildet, { none: 1 } når kilden ikke hadde noe bilde likevel
+      missingPhotos: () => call('GET', '/ext/missing-photos').then((x) => x.trips || []),
+      putPhoto: (tripId, blob, small, q = {}) => upload('/ext/photos/' + tripId + (small ? '.s' : '') + '?' + new URLSearchParams(q), blob),
+      noPhoto: (tripId) => call('PUT', '/ext/photos/' + tripId + '?none=1', {}),
       flights: (q = {}) => call('GET', '/ext/flights?' + new URLSearchParams(q)), putTrack: (tripId, kml) => call('PUT', '/ext/tracks/' + tripId, { kml }, { timeout: 60000, noReload: true }),
       sync: () => call('GET', '/ext/sync').then((x) => x.sync), setSync: (b) => call('PUT', '/ext/sync', b).then((x) => x.sync),
       page: (b) => call('POST', '/ext/sync/page', b), startScans: () => call('GET', '/ext/sync/starts'), syncDone: (clubs = [], prevYear = []) => call('POST', '/ext/sync/done', { clubs, prevYear }), syncYears: (years) => call('POST', '/ext/sync/done', { years }),

@@ -55,6 +55,8 @@ const flightTitle = (f) => `${esc(f.siteId ? siteName(f.siteId) : startLabel(f.l
 // Hike & fly: valgt på turen, ellers automatisk når sporet viser minst 100 m stigning til fots over 300 m før start
 const isHike = (f) => f.hike === 'ja' ? true : f.hike === 'nei' ? false : !!(f.stats?.hike && f.stats.hike.gain >= 100 && f.stats.hike.d >= 300 && f.stats.hike.sec < 6 * 3600);
 const hikeBadge = (f) => isHike(f) ? ' <span class="badge hike" title="Hike & fly">H&amp;F</span>' : '';
+// Turen har et bilde fra piloten (klubbturene fra kilden, src/extphotos.js). Bare et lite bildeikon i listene, ingen tekst.
+const photoIcon = (f) => (f && f.photo ? ' <svg class="photo-ic" viewBox="0 0 16 16" role="img" aria-label="Har bilde"><title>Har bilde</title><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><circle cx="5.5" cy="6.5" r="1.4"/><path d="M2 12.5 6.5 8.5 9 10.5 11.5 8 14 10.5"/></svg>' : '');
 const catBadge = (c) => `<span class="badge cat-${esc(c)}">${c === 'TANDEM' ? 'Tandem' : esc(c)}</span>`;
 const flightKm = (f) => (f.stats && f.stats.score ? f.stats.score.km : 0);
 function totals(list) {
@@ -173,4 +175,4 @@ function growRows(tbody, list, at, row, { page = LIST_PAGE, onMore = null } = {}
   if (io) io.observe(foot);
 }
 
-export { LIST_PAGE, growRows, scopeSeg, pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
+export { LIST_PAGE, growRows, scopeSeg, pageTabs, pilotTabs, hasExtPilots, clubTabs, usersTable, extPilotOf, foldCard, bindFolds, flightTitle, isHike, hikeBadge, photoIcon, catBadge, flightKm, totals, isMine, pilotHrefOf, siteHrefOf, dayHrefOf, nameLink, VIS_TEXT, VIS_ICON, visBadge, defaultVis, visChosen, firstVisChoice, saveDefaultVis, visEntries, visOpts, isOwner, myFlights, osloDate, LOG_PARTS, missingLog, sortFlights, cbx, press, tripLink };
