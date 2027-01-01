@@ -34,9 +34,12 @@ jobs:
         run: |
           set -uo pipefail
           problems=""
-          # Forsiden skal svare 200, og API-et uten token 401
-          front=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 20 --max-time 20 https://flights.hofstad.net/)
+          # Forsiden skal svare 200, og API-et uten token 401. Forsiden sjekkes med ?egen, fordi / sendes videre til
+          # den samlede siden (APP_REDIRECT, src/redirect.js). Adressen den sendes til, skal også svare 200.
+          front=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 20 --max-time 20 'https://flights.hofstad.net/?egen')
           [ "$front" = "200" ] || problems="$problems- Forsiden svarte $front"$'\n'
+          moved=$(curl -sL -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 20 --max-time 30 https://flights.hofstad.net/)
+          [ "$moved" = "200" ] || problems="$problems- Forsiden svarte $moved etter videresendingen"$'\n'
           api=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://flights.hofstad.net/api/v1/me)
           [ "$api" = "401" ] || problems="$problems- /api/v1/me uten token svarte $api (ventet 401)"$'\n'
           if body=$(curl -sf --retry 2 --retry-delay 20 --max-time 20 https://flights.hofstad.net/api/v1/health); then
