@@ -1396,7 +1396,7 @@ det vurderes på nytt mot beslutning 0004.
 - Egen tekst for startstedene uten tekst i registeret ([beslutning 0048](decisions/0048-egen-tekst-for-startstedene.md),
   `src/fltext.js`): beskrivelsen skrives om maskinelt til samme felt som registeret og kontrolleres mot originalen (tall,
   stengt landing, nivåkrav, luftrom, ingen telefonnumre eller lenker). Bare det som er spesielt for stedet tas med, ikke
-  den felles radiofrekvensen eller utløpte midlertidige opplysninger (de føres i `dropped`, som ikke vises). Nivåkrav og
+  den felles radiofrekvensen eller utløpte midlertidige opplysninger (de føres i `dropped`, som ikke vises). Svaret rettes til riktig form før kontrollen (tekst der det skal være liste), og kontrollen stopper også den felles radiofrekvensen og tekst som ikke er på norsk. Nivåkrav og
   høyde står som merker øverst. `GET /api/sitetext/fl?start=` gir den godkjente teksten. Nederst står «Opprettet» og
   «Sist oppdatert» fra kilden, og «Kvalitetssjekket» når Admin har merket den, ellers at teksten er skrevet maskinelt.
 - Fanen «Kilde» (bare Admin, `?fane=kilde`): originalen uendret, de tidligere versjonene med hva som er endret, om den
