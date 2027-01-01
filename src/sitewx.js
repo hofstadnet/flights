@@ -31,12 +31,51 @@ export function trimNow(list, now = Date.now()) {
         credit: str(s.credit, 120), credit_url: web(s.credit_url),
       });
     }
+    // Bare kameraene ved stasjoner på selve starten: et kamera ved en stasjon lenger unna viser sjelden starten
+    if (!(num(s.distance_km) != null && s.distance_km <= LAUNCH_NEAR_KM)) continue;
     for (const c of Array.isArray(s.cameras) ? s.cameras : []) {
-      if (cameras.length >= MAX_CAMERAS || c?.mode !== 'image' || !ID.test(String(c.id)) || seen.has(String(c.id))) continue;
+      if (c?.near_m != null || cameras.length >= MAX_CAMERAS || c?.mode !== 'image' || !ID.test(String(c.id)) || seen.has(String(c.id))) continue;
       seen.add(String(c.id));
       cameras.push({ id: String(c.id), name: str(c.name, 60) || 'Webkamera', image: `api/sitewx/cam/${encodeURIComponent(c.id)}`,
         credit: str(c.credit, 120), credit_url: web(c.credit_url) });
     }
+  }
+  return { stations, cameras };
+}
+
+// Været nå ved et flysted (RPC takeoffNow i Været, wx schema/v1/takeoffnow.json): stasjonene innen 15 km og bare
+// kameraene som hører til stedet, koblet for hånd i Været eller på stasjonene på selve starten. Kvalitetsflaggene følger
+// målingen, så siden kan si «Mulig ising» i stedet for å vise vinden som ekte.
+const QUALITY = new Set(['icing', 'calm_cold']);
+const SITE_ID = /^[a-z0-9-]{1,64}$/;
+
+/** Hvem som ser på, til Været: eieren, eller rettighetene og unntakene fra Konto. Aldri navn eller adresse. */
+export function whoOf(me, isOwner) {
+  if (isOwner) return { owner: true };
+  const list = (x) => (Array.isArray(x) ? x.filter((r) => typeof r === 'string').slice(0, 200) : []);
+  return { owner: false, rights: list(me?.rights), deny: list(me?.deny) };
+}
+
+/** Svaret fra takeoffNow til det siden trenger: { stations, cameras }, samme form som trimNow, med on_start, quality og view. */
+export function trimTakeoffNow(r, now = Date.now()) {
+  const stations = [], cameras = [];
+  for (const s of Array.isArray(r?.stations) ? r.stations : []) {
+    if (!s || !ID.test(String(s.id)) || !str(s.name, 80)) continue;
+    const l = s.latest, t = Date.parse(l?.time || '');
+    const fresh = Number.isFinite(t) && t <= now + 10 * 60e3 && now - t <= MAX_AGE_MS;
+    if (!fresh || stations.length >= MAX_STATIONS + 1 || (num(l.wind_ms) == null && num(l.temp_c) == null)) continue;
+    stations.push({
+      id: String(s.id), no: Number.isInteger(s.number) && s.number > 0 ? s.number : null, name: str(s.name, 80),
+      km: num(s.distance_km), masl: num(s.elevation_m), time: new Date(t).toISOString(), on: s.on_start === true,
+      wind_ms: num(l.wind_ms), gust_ms: num(l.gust_ms), dir_deg: num(l.dir_deg), temp_c: num(l.temp_c),
+      quality: (Array.isArray(l.quality) ? l.quality : []).filter((q) => QUALITY.has(q)),
+      credit: s.kind === 'private' ? null : str(s.credit, 120), credit_url: null,
+    });
+  }
+  for (const c of Array.isArray(r?.cameras) ? r.cameras : []) {
+    if (cameras.length >= MAX_CAMERAS * 2 || !c || !ID.test(String(c.id))) continue;
+    cameras.push({ id: String(c.id), name: str(c.name, 60) || 'Webkamera', image: `api/sitewx/cam/${encodeURIComponent(c.id)}`,
+      view: str(c.view, 120), on: c.on_start === true, linked: c.linked === true, credit: str(c.credit, 120), credit_url: null });
   }
   return { stations, cameras };
 }
@@ -113,10 +152,12 @@ export function trimTrack(x) {
  * GET /api/sitewx/now?sites=<a,b,…>: «Kan det passe nå?» for mange flysteder fra lagret varsel ({ sites } eller { down: true }).
  * GET /api/sitewx/fit?site=<flysted>: «Kan det passe nå?» ({ fit } eller { fit: null }), { down: true } når Været
  * ikke svarer.
- * GET /api/sitewx?lat=&lon=: { stations, cameras } rundt punktet, eller { down: true } når værtjenesten ikke svarer.
- * GET /api/sitewx/cam/<id>: siste bilde fra kameraet gjennom Workeren (samme opprinnelse, så CSP-en holder).
+ * GET /api/sitewx?lat=&lon=[&site=&ele=]: { stations, cameras } rundt punktet, eller { down: true } når værtjenesten ikke
+ * svarer. Med site: stasjonene og bare kameraene som hører til flystedet (RPC takeoffNow), etter hvem som spør (who).
+ * GET /api/sitewx/cam/<id>: siste bilde fra kameraet gjennom Workeren (samme opprinnelse, så CSP-en holder), det personen
+ * i who ser.
  */
-export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
+export async function siteWxRoutes(env, path, url, h, now = Date.now(), who = null) {
   if (path === '/sitewx/fit' && url.searchParams.has('lat')) {
     // Et eget startsted: posisjonen, høyden og retningene går til Været (RPC positionFit), som ikke lagrer dem
     const place = placeOf(url.searchParams);
@@ -148,6 +189,14 @@ export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
   if (path === '/sitewx') {
     const q = url.searchParams, lat = +q.get('lat'), lon = +q.get('lon');
     if (!q.get('lat') || !q.get('lon') || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return h.err(400, 'Mangler posisjon');
+    // Et flysted: Været velger stasjonene og kameraene som hører til stedet, etter hvem som spør
+    const site = q.get('site') || '', ele = q.get('ele');
+    if (SITE_ID.test(site) && typeof env.WX?.takeoffNow === 'function') {
+      const e = ele == null || ele === '' ? null : Number(ele);
+      let r;
+      try { r = await env.WX.takeoffNow(site, { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4, elevation_m: Number.isFinite(e) ? Math.round(e) : null }, who || { owner: false }); } catch { return h.json({ down: true }); }
+      return h.json(trimTakeoffNow(r, now), 200, { 'Cache-Control': 'private, max-age=60' });
+    }
     if (!env.WX || typeof env.WX.stationsNear !== 'function') return h.json({ down: true });
     let list;
     try { list = await env.WX.stationsNear(Math.round(lat * 1000) / 1000, Math.round(lon * 1000) / 1000, RADIUS_KM); } catch { return h.json({ down: true }); }
@@ -157,7 +206,7 @@ export async function siteWxRoutes(env, path, url, h, now = Date.now()) {
   if (m) {
     if (!env.WX || typeof env.WX.cameraImage !== 'function') return h.err(404, 'Ukjent kamera');
     let r;
-    try { r = await env.WX.cameraImage(m[1]); } catch { return h.err(502, 'Værtjenesten svarer ikke'); }
+    try { r = await env.WX.cameraImage(m[1], who || undefined); } catch { return h.err(502, 'Værtjenesten svarer ikke'); }
     if (!r || !IMAGE.test(r.type || '') || !r.body?.byteLength) return h.err(404, 'Ukjent kamera');
     const headers = { 'Content-Type': r.type, 'Cache-Control': 'private, max-age=60', 'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox" };

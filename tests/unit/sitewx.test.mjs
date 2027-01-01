@@ -1,7 +1,7 @@
 // Været nå på stedssiden (src/sitewx.js), med oppdiktede stasjoner og kameraer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trimNow, trimSitesNow, siteWxRoutes, trimFit, trimTrack, placeOf } from '../../src/sitewx.js';
+import { trimNow, trimTakeoffNow, whoOf, trimSitesNow, siteWxRoutes, trimFit, trimTrack, placeOf } from '../../src/sitewx.js';
 
 const NOW = Date.UTC(2026, 11, 27, 12, 0, 0);
 const iso = (minAgo) => new Date(NOW - minAgo * 60e3).toISOString();
@@ -12,16 +12,16 @@ const h = {
   err: (status, message) => new Response(JSON.stringify({ error: message }), { status }),
 };
 
-test('bare ferske, åpne stasjoner, høyst tre, og kameraene ved dem én gang', () => {
+test('bare ferske, åpne stasjoner, høyst tre, og bare kameraene ved stasjonene på starten, én gang', () => {
   const cam = { id: 'kam-1', name: 'Mot nord', mode: 'image', image: '/api/v1/cameras/kam-1/image', page_url: null };
   const r = trimNow([
-    st('a', { cameras: [cam, { id: 'kam-2', name: 'Bare lenke', mode: 'link', page_url: 'https://example.invalid/kam' }] }),
+    st('a', { distance_km: 0.2, cameras: [cam, { id: 'kam-2', name: 'Bare lenke', mode: 'link', page_url: 'https://example.invalid/kam' }, { ...cam, id: 'kam-5', near_m: 900 }] }),
     st('b', { visibility: 'vip' }),
     st('c', { latest: { time: iso(4 * 60), wind_ms: 3 } }),
-    st('d', { cameras: [cam] }), st('e'), st('f'),
+    st('d', { cameras: [cam, { ...cam, id: 'kam-9', name: 'Veien 1,2 km unna' }] }), st('e'), st('f'),
   ], NOW);
   assert.deepEqual(r.stations.map((s) => s.id), ['a', 'd', 'e']);
-  assert.deepEqual(r.stations[0], { id: 'a', no: 7, name: 'Prøvetoppen a', km: 1.24, masl: 540, time: iso(5), wind_ms: 4.2, gust_ms: 6.1, dir_deg: 225,
+  assert.deepEqual(r.stations[0], { id: 'a', no: 7, name: 'Prøvetoppen a', km: 0.2, masl: 540, time: iso(5), wind_ms: 4.2, gust_ms: 6.1, dir_deg: 225,
     temp_c: -3.4, credit: 'Testkilden', credit_url: 'https://example.invalid/kilde' });
   // Kildens adresse til bildet går ikke videre: siden henter det gjennom Workeren
   assert.deepEqual(r.cameras, [{ id: 'kam-1', name: 'Mot nord', image: 'api/sitewx/cam/kam-1', credit: null, credit_url: null }]);
@@ -41,6 +41,43 @@ test('API-et spør værtjenesten med avrundet punkt og sier fra når den ikke sv
   assert.equal((await siteWxRoutes(env, '/sitewx', new URL('https://example.invalid/api/sitewx?lat=&lon=1'), h, NOW)).status, 400);
   const down = await siteWxRoutes({ WX: { stationsNear: async () => { throw new Error('nede'); } } }, '/sitewx', new URL('https://example.invalid/api/sitewx?lat=1&lon=1'), h, NOW);
   assert.deepEqual(await down.json(), { down: true });
+});
+
+test('flystedet: Været velger stasjoner og kameraer etter hvem som spør, og isingen følger målingen', async () => {
+  const calls = [];
+  const answer = { v: 1, stations: [
+    { id: 'privat-9', number: 3, name: 'Toppen (A)', kind: 'private', distance_km: 0.1, elevation_m: 540, on_start: true, credit: 'Eier Testesen',
+      latest: { time: iso(5), wind_ms: 0, gust_ms: 0, dir_deg: null, temp_c: -4, quality: ['icing', 'calm_cold', 'ukjent'] } },
+    { id: 'dal-1', number: 4, name: 'Dalen', kind: 'official', distance_km: 2.1, elevation_m: 50, on_start: false, credit: 'Åpen kilde',
+      latest: { time: iso(5), wind_ms: 2.1, gust_ms: 3, dir_deg: 200, temp_c: -1, quality: [] } },
+    { id: 'gammel', number: 5, name: 'Gammel', kind: 'road', distance_km: 3, elevation_m: 50, on_start: false, credit: null,
+      latest: { time: iso(5 * 60), wind_ms: 2, gust_ms: 3, dir_deg: 200, temp_c: -1, quality: [] } },
+  ], cameras: [
+    { id: 'vei-4', name: 'Veien mot byen', credit: 'Veikilden', view: 'Ser mot toppen', linked: true, on_start: false },
+    { id: 'kam-1', name: 'Toppen mot nord', credit: null, view: null, linked: false, on_start: true },
+    { id: '../x', name: 'Ugyldig', view: null },
+  ] };
+  const env = { WX: { takeoffNow: async (...a) => { calls.push(a); return answer; }, stationsNear: async () => { throw new Error('skal ikke brukes'); } } };
+  const who = whoOf({ rights: ['private', 5], deny: ['station:9'] }, false);
+  const r = await (await siteWxRoutes(env, '/sitewx', new URL('https://example.invalid/api/sitewx?lat=68.803891&lon=16.36667&site=toppen&ele=563'), h, NOW, who)).json();
+  assert.deepEqual(calls, [['toppen', { lat: 68.8039, lon: 16.3667, elevation_m: 563 }, { owner: false, rights: ['private'], deny: ['station:9'] }]]);
+  assert.deepEqual(r.stations.map((s) => [s.id, s.on, s.quality]), [['privat-9', true, ['icing', 'calm_cold']], ['dal-1', false, []]]);
+  assert.equal(r.stations[0].credit, null, 'ingen eier for private stasjoner');
+  assert.deepEqual(r.cameras, [
+    { id: 'vei-4', name: 'Veien mot byen', image: 'api/sitewx/cam/vei-4', view: 'Ser mot toppen', on: false, linked: true, credit: 'Veikilden', credit_url: null },
+    { id: 'kam-1', name: 'Toppen mot nord', image: 'api/sitewx/cam/kam-1', view: null, on: true, linked: false, credit: null, credit_url: null },
+  ]);
+  assert.deepEqual(whoOf({ rights: ['private'] }, true), { owner: true });
+  assert.deepEqual(trimTakeoffNow(null, NOW), { stations: [], cameras: [] });
+  const down = await siteWxRoutes({ WX: { takeoffNow: async () => { throw new Error('nede'); } } }, '/sitewx', new URL('https://example.invalid/api/sitewx?lat=1&lon=1&site=toppen'), h, NOW);
+  assert.deepEqual(await down.json(), { down: true });
+});
+
+test('kamerabildet spør Været med hvem som ser på', async () => {
+  const seen = [];
+  const env = { WX: { cameraImage: async (id, who) => { seen.push(who); return { type: 'image/jpeg', body: new Uint8Array([1]).buffer, at: null }; } } };
+  await siteWxRoutes(env, '/sitewx/cam/kam-1', null, h, NOW, { owner: false, rights: ['private'], deny: [] });
+  assert.deepEqual(seen, [{ owner: false, rights: ['private'], deny: [] }]);
 });
 
 test('kamerabildet kommer gjennom Workeren, bare som bilde', async () => {

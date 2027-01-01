@@ -53,7 +53,7 @@ import { validTasks } from './tasks.js';
 import { airspaceRoute, airspaceGeo, notamsRoute, contactsRoute, unitsRoute } from './airspace.js';
 import { siteTextSchema, siteTextRoutes, siteTextJob } from './sitetext.js';
 import { placesSchema, placeRoutes, placesGeoJob } from './places.js';
-import { siteWxRoutes, launchesNear } from './sitewx.js';
+import { siteWxRoutes, launchesNear, whoOf } from './sitewx.js';
 import { startNamesJob } from './startnames.js';
 import { loadSources, pick as cfgAt } from './sources.js';
 import { basemapRoute } from './basemap.js';
@@ -455,7 +455,7 @@ async function api(req, env, url) {
   const stx = await siteTextRoutes(path, m, env, url, { json, err });
   if (stx) return stx;
   // Været nå rundt et sted: de nærmeste stasjonene og webkameraene fra værtjenesten (src/sitewx.js)
-  if (m === 'GET' && (path === '/sitewx' || path.startsWith('/sitewx/'))) { const r = await siteWxRoutes(env, path, url, { json, err }); if (r) return r; }
+  if (m === 'GET' && (path === '/sitewx' || path.startsWith('/sitewx/'))) { const r = await siteWxRoutes(env, path, url, { json, err }, Date.now(), whoOf(me, isOwner)); if (r) return r; }
   // Værvarsel for en rute og en dag, og det som var varslet for dager som har vært (src/forecast.js)
   if (path === '/forecast' && m === 'GET') return forecastRoute(env, url, { json, err }, me);
   // Målt temperaturfall og skybase fra værstasjonene rundt et punkt, fra værtjenesten (src/stations.js)

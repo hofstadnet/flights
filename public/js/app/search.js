@@ -464,7 +464,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
 
   const ph = t.photos || [];
   if (ph.length) $('#stphotos').innerHTML = `<section class="card"><h2>Bilder <span class="muted small">${num(ph.length)}</span></h2>
-    <div class="st-photos">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
+    <div class="st-photos" data-gallery="bilder">${ph.map((p) => `<figure><a class="st-zoom" href="${esc(p.src)}" data-cap="${esc(p.caption || p.alt || '')}"><img src="${esc(p.src)}" alt="${esc(p.alt || '')}" loading="lazy" decoding="async" width="800" height="450"></a><figcaption>${esc(p.caption || '')}</figcaption></figure>`).join('')}</div>
     ${ph[0].credit ? `<p class="muted small">Foto: ${esc(ph[0].credit)}${ph[0].license ? ', ' + esc(ph[0].license) : ''}</p>` : ''}</section>`;
   // «Ny her?»: det viktigste for en som ikke har vært her før, på ett sted øverst, med hopp til delene under
   $('#stnew').innerHTML = newHere(t, { launches, routes, park: park || pt.parking?.length, glide: t.landing?.glide, landing: pt.landings?.[0]?.name });
@@ -547,7 +547,10 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
 async function siteNow(m, stale) {
   if (m?.lat == null || m?.lon == null) return;
   let r = null;
-  try { const x = await fetch('api/sitewx?' + new URLSearchParams({ lat: m.lat, lon: m.lon }), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten været */ }
+  // Med flystedet velger Været stasjonene og bare kameraene som hører til stedet, etter hvem som ser på (src/sitewx.js)
+  const q = { lat: m.lat, lon: m.lon };
+  if (!m.custom && /^[a-z0-9-]{1,64}$/.test(m.site || '')) { q.site = m.site; if (m.ele != null) q.ele = Math.round(m.ele); }
+  try { const x = await fetch('api/sitewx?' + new URLSearchParams(q), { credentials: 'same-origin', headers: { 'X-Flylogg': '1' } }); if (x.ok) r = await x.json(); } catch { /* uten været */ }
   if (stale() || !$('#stnow') || !r || r.down || (!r.stations?.length && !r.cameras?.length)) return;
   const pt = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const from = (d) => (Number.isFinite(d) ? WIND_NO[pt[Math.round(((d % 360) + 360) % 360 / 45) % 8]] : '');
@@ -559,14 +562,17 @@ async function siteNow(m, stale) {
   const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
   // Stasjoner på starten (samme regel som lenken fra Været: innen 500 m og høyst 150 m i høyde) er startens egne
   // målinger. De andre er bare i nærheten, med avstand og høyde.
-  const isOn = (x) => x.km != null && x.km <= 0.5 && (m.ele == null || x.masl == null || Math.abs(x.masl - m.ele) <= 150);
+  const isOn = (x) => (typeof x.on === 'boolean' ? x.on : x.km != null && x.km <= 0.5 && (m.ele == null || x.masl == null || Math.abs(x.masl - m.ele) <= 150));
   const onStart = r.stations.filter(isOn), near = r.stations.filter((x) => !isOn(x));
+  // Målinger med kvalitetsflagg fra Været (ising, frosset måler): vinden vises ikke som ekte, bare grunnen
+  const QTXT = { icing: 'Mulig ising', calm_cold: 'Mulig fastfrosset måler' };
+  const doubt = (s) => (s.quality || []).map((k) => QTXT[k]).find(Boolean) || '';
   const stRow = (s) => `<li><a href="${esc(wxLink(s))}"${tgt}><span class="st-now-name">${esc(s.name)}</span><span class="muted">${s.km != null ? one(s.km) + ' km' : ''}${s.masl != null ? ' · ' + num(s.masl) + ' moh' : ''}</span>
-      <span class="st-now-val">${s.wind_ms != null ? `${arrow(s.dir_deg)}<strong>${one(s.wind_ms)}</strong>${s.gust_ms != null ? ` (${one(s.gust_ms)})` : ''} m/s ${esc(from(s.dir_deg))}` : ''}${s.temp_c != null ? ` · ${one(s.temp_c)} °C` : ''}</span><span class="muted">${mins(s.time)} siden</span></a></li>`;
+      <span class="st-now-val">${doubt(s) ? `<span class="st-now-flag" title="${esc(doubt(s))}. Vinden herfra vises ikke">${esc(doubt(s))}</span>` : s.wind_ms != null ? `${arrow(s.dir_deg)}<strong>${one(s.wind_ms)}</strong>${s.gust_ms != null ? ` (${one(s.gust_ms)})` : ''} m/s ${esc(from(s.dir_deg))}` : ''}${s.temp_c != null ? ` · ${one(s.temp_c)} °C` : ''}</span><span class="muted">${mins(s.time)} siden</span></a></li>`;
   $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
     ${onStart.length ? `<p class="st-now-group">På starten</p><ul class="st-now-list">${onStart.map(stRow).join('')}</ul>` : ''}
     ${near.length ? `<p class="st-now-group">I nærheten</p><ul class="st-now-list">${near.map(stRow).join('')}</ul>` : ''}
-    ${r.cameras.length ? `<div class="st-now-cams">${r.cameras.map((c) => `<figure><a class="st-zoom" href="${esc(c.image)}" data-cap="${esc(c.name)}"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>` : ''}
+    ${r.cameras.length ? `<div class="st-now-cams" data-gallery="kamera">${r.cameras.map((c) => { const note = c.view || (c.on ? 'På starten' : ''); return `<figure><a class="st-zoom" href="${esc(c.image)}" data-cap="${esc(c.name + (note ? ' · ' + note : ''))}"><img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy"></a><figcaption>${esc(c.name)}${note ? `<span class="st-now-view">${esc(note)}</span>` : ''}</figcaption></figure>`; }).join('')}</div>` : ''}
     ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
   // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
   $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
@@ -649,22 +655,46 @@ async function siteAirspace(m, stale) {
     ${head}${svg}<p class="muted small">${a.stale ? 'Siste kjente luftrom. ' : ''}Fra den felles luftromstjenesten. Veiledende: sjekk NOTAM og IPPC før du flyr.</p></section>`;
 }
 
-// Bildene på stedssiden (fra flystedssiden og webkameraene) åpnes store i et vindu over siden. Trykk hvor som helst,
-// ✕ eller Esc lukker. Lenken til bildet virker som før om skriptet ikke kjører.
+// Bildene på stedssiden (stedsbildene og webkameraene) åpnes store i ett felles vindu over siden, og man blar i bildene
+// i samme gruppe (data-gallery, ellers kortet de står i): sveip på mobil, piltastene eller knappene på PC, med «2 / 5».
+// Trykk på bildet eller utenfor, ✕ eller Esc lukker. Lenken til bildet virker som før om skriptet ikke kjører.
+const LB = { list: [], i: 0 };
+function lbShow(d) {
+  const a = LB.list[LB.i]; if (!a) return;
+  const img = d.querySelector('img');
+  img.src = a.getAttribute('href'); img.alt = a.querySelector('img')?.alt || '';
+  d.querySelector('.st-lb-cap').textContent = a.dataset.cap || '';
+  const many = LB.list.length > 1;
+  d.querySelector('.st-lb-n').textContent = many ? `${LB.i + 1} / ${LB.list.length}` : '';
+  d.querySelectorAll('.st-lb-nav').forEach((b) => { b.hidden = !many; });
+}
+function lbStep(d, k) { if (LB.list.length < 2) return; LB.i = (LB.i + k + LB.list.length) % LB.list.length; lbShow(d); }
+function lightbox() {
+  let d = document.getElementById('st-lb');
+  if (d) return d;
+  d = document.createElement('dialog'); d.id = 'st-lb'; d.className = 'st-lb'; d.setAttribute('aria-label', 'Bilde');
+  const img = document.createElement('img'), cap = document.createElement('p'), n = document.createElement('p'), x = document.createElement('button');
+  cap.className = 'st-lb-cap'; n.className = 'st-lb-n muted';
+  x.type = 'button'; x.className = 'st-lb-x'; x.textContent = '✕'; x.title = 'Lukk (Esc)'; x.setAttribute('aria-label', 'Lukk');
+  const nav = (k, t, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = `st-lb-nav st-lb-${k < 0 ? 'prev' : 'next'}`; b.textContent = t; b.title = label; b.setAttribute('aria-label', label);
+    b.addEventListener('click', (e) => { e.stopPropagation(); lbStep(d, k); }); return b; };
+  d.append(x, nav(-1, '‹', 'Forrige bilde (←)'), img, nav(1, '›', 'Neste bilde (→)'), cap, n); document.body.append(d);
+  d.addEventListener('click', () => d.close());
+  d.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); lbStep(d, -1); } else if (e.key === 'ArrowRight') { e.preventDefault(); lbStep(d, 1); } });
+  // Sveip: minst 40 px sideveis og mer sideveis enn opp/ned. Et sveip lukker ikke vinduet.
+  let sx = null, sy = 0, swiped = false;
+  d.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; swiped = false; });
+  d.addEventListener('pointerup', (e) => { if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { swiped = true; lbStep(d, dx < 0 ? 1 : -1); } });
+  d.addEventListener('click', (e) => { if (swiped) { e.stopImmediatePropagation(); swiped = false; } }, true);
+  return d;
+}
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a.st-zoom'); if (!a) return;
   e.preventDefault();
-  let d = document.getElementById('st-lb');
-  if (!d) {
-    d = document.createElement('dialog'); d.id = 'st-lb'; d.className = 'st-lb';
-    const img = document.createElement('img'), cap = document.createElement('p'), x = document.createElement('button');
-    x.type = 'button'; x.className = 'st-lb-x'; x.textContent = '✕'; x.title = 'Lukk (Esc)'; x.setAttribute('aria-label', 'Lukk');
-    d.append(x, img, cap); document.body.append(d);
-    d.addEventListener('click', () => d.close());
-  }
-  const img = d.querySelector('img');
-  img.src = a.getAttribute('href'); img.alt = a.querySelector('img')?.alt || '';
-  d.querySelector('p').textContent = a.dataset.cap || '';
+  const group = a.closest('[data-gallery]') || a.closest('section') || document;
+  LB.list = [...group.querySelectorAll('a.st-zoom')]; LB.i = Math.max(0, LB.list.indexOf(a));
+  const d = lightbox();
+  lbShow(d);
   d.showModal();
 });
 // Startretningen fra klubbsporene under «Start og landing» på Info: rosen og den vanligste retningen, så man ser både

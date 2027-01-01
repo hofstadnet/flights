@@ -1280,12 +1280,20 @@ det vurderes på nytt mot beslutning 0004.
   Vær, luftrom og turer tas ikke fra registeret, de kommer fra Været, luftromstjenesten og Flylogg.
   Starter som ikke er egnet (bare de lista i registeret merker slik), står grå og har ikke merke på kartet. Merker som
   ville ligget oppå hverandre på kartet, flyttes ut i en ring med en strek tilbake til punktet.
-- «Nå» øverst på Info: de tre nærmeste værstasjonene innen 15 km med en måling fra de siste tre timene (vind, kast,
-  retning, temperatur og alder, lenke til stasjonen i Været) og opptil tre webkameraer ved dem. Alt kommer fra Været
-  over bindingen (RPC `stationsNear` og `cameraImage`, `src/sitewx.js`), bare stasjoner og kameraer alle innloggede
-  ser der. `GET /api/sitewx?lat=&lon=` gir `{ stations, cameras }`, og `GET /api/sitewx/cam/<id>` bildet gjennom
-  Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner. Stasjonene står i to grupper: «På starten»
-  (samme regel som under, startens egne målinger) og «I nærheten» (med avstand og høyde).
+- «Nå» øverst på Info: værstasjonene innen 15 km med en måling fra de siste tre timene (vind, kast, retning,
+  temperatur og alder, lenke til stasjonen i Været) og webkameraene som hører til stedet. Været velger (RPC
+  `takeoffNow` og `cameraImage`, `src/sitewx.js`): kameraene som er koblet for hånd til flystedet i Været (tabellen
+  `camera_takeoffs`, med hva kameraet viser, f.eks. «Ser mot …»), så kameraene ved stasjonene på selve starten.
+  Aldri et kamera bare fordi det er innen en viss avstand. Hvem som ser på (eier, eller rettighetene og unntakene fra
+  Konto, `whoOf`) går med, så private stasjoner og kameraene deres vises for dem som ser dem i Været, og ikke for
+  andre. Eiernavn og kreditering for private stasjoner kommer ikke med. Har målingen et kvalitetsflagg fra Været
+  (ising, fastfrosset måler), står grunnen i stedet for vinden. `GET /api/sitewx?lat=&lon=&site=&ele=` gir
+  `{ stations, cameras }` (uten `site`: stasjonene rundt punktet, og bare kameraer ved stasjoner innen 500 m), og
+  `GET /api/sitewx/cam/<id>` bildet gjennom Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner.
+  Stasjonene står i to grupper: «På starten» (innen 500 m og 150 m i høyde, startens egne målinger) og «I nærheten»
+  (med avstand og høyde).
+- Bildene på stedssiden (stedsbildene og kamerabildene) åpnes i ett felles vindu. Man blar i bildene i samme gruppe
+  med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Trykk på bildet, ✕ eller Esc lukker.
 - «Kan det passe nå?» under «Nå» på Info: varselet de neste to døgnene mot startretningene, time for time i dagslys
   mellom 10 og 18. Været vurderer med samme regel som Flyvær (RPC `takeoffFit`, beslutning 0020 i wx), og bare id-en
   til stedet sendes dit (`GET /api/sitewx/fit?site=<id>`, `src/sitewx.js`, som bare slipper gjennom kjente koder og
