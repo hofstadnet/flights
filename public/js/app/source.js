@@ -133,7 +133,7 @@ const byVal = (v, dir) => (a, b) => { const x = v(a), y = v(b); return (typeof x
 // ---------- Vinger ----------
 // Vingene klubbpilotene flyr, koblet til vingeregisteret (src/wings.js). Vingeteksten fra kilden er fritekst; koblingen
 // gjøres på serveren når siden leses, så turene skrives aldri om. Usikre tekster står som ukjent, og eieren kan rette dem.
-const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor' };
+const WING_KIND = { PG: 'PG', TANDEM: 'Tandem', SPG: 'Speed', PPG: 'Paramotor', HG: 'Hang' };
 // Figuren piloten vises som i 3D (bare et valg av figur)
 const FIG_OPTS = [['', 'Etter navnet'], ['f', 'Kvinne'], ['m', 'Mann'], ['n', 'Nøytral']];
 // Klassen er bare sikker når den er kontrollert mot produsenten (checked). Ellers vises den med spørsmålstegn.

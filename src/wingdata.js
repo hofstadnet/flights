@@ -5,7 +5,7 @@
 // Format: én blokk per produsent. Første linje er «Navn = andre skrivemåter» (kommaseparert). Linjene under starter
 // med klassen og lister modellene:
 //   A, B, C, D: EN-klassen · CCC: konkurranse · T: tandem · S: speedvinge · X: akro · M: minivinge eller enkeltflate
-//   P: paramotorvinge · ?: klassen er ikke kontrollert
+//   P: paramotorvinge · H: hangglider · ?: klassen er ikke kontrollert
 // «Mantra M7 / M7» er modellen med en annen skrivemåte etter skråstreken. «Rush 2-6» blir Rush 2, Rush 3 … Rush 6, og «Buzz Z3-7» blir Buzz Z3 … Buzz Z7. Første generasjon står uten tall.
 // Ulike utgaver (GT, Light, X-Alps, RS) er egne modeller og må stå hver for seg, ellers blir de stående som ukjent.
 // Nye modeller legges til her. Tester: tests/unit/wings.test.mjs.
@@ -158,6 +158,33 @@ P: Force SP / Force Sport
 Vril = vril wings
 M: One / Vrilone / Vril One
 
+Moyes = moyes delta gliders
+H: Litesport / Litesport 4 / Litesport 5, Litespeed / Litespeed 4 / Litespeed 5 / Litespeed 3.5 / Litespeed 4.5, Litespeed S / LS S / Litespeed S4 / Litespeed S5 / Litespeed 4S, Litespeed RS / LS RS, Litespeed RX / RX / LS RX / RX 3.5 / RX 4 / RX3.5 / RX4, Gecko, Malibu, Malibu 2, Sonic, Xtralite, Mars, Shark, SX4, CSX, XT
+
+Wills Wing = willswing, wills, ww
+H: U2, T2, T2C, T3, Falcon, Falcon 2-4, Sport, Sport 2, Sport 2C, Sport 3, Alpha, Condor, Eagle, Ram Air, Talon, HPAT, Fusion, Attack Duck
+
+Icaro2000 = icaro 2000
+H: Laminar, Laminar Z9 / Z9, Laminar Zero7 / Zero7, Laminar MR, Orbiter, Relax, Stratos
+
+Aeros = aeros delta
+H: Discus, Combat, Combat L, Combat GT, Target, Stalker, Fox, Ant, Still
+
+Airborne = airborne windsports
+H: Fun, C4, Sting, Sting 2, Sting 3, Climax, Rev, Blade
+
+Avian = avian hang gliders
+H: Amour, Rio, Java, Cheetah, Elan, Evo
+
+Seedwings = seed wings
+H: Vertigo, Spyder, Sensor, Funfex
+
+Bautek = bautek drachen
+H: Kiss, Pamir, Astir, Twist, Fizz
+
+La Mouette = lamouette
+H: Top Secret, Cosmos, Ghost, Racer
+
 Sol = sol paragliders
 A: Ellus / Elus, Ellus 2-5
 B: Synergy, Synergy 2-6
@@ -165,7 +192,7 @@ C: Tracer, Tracer 2
 T: Kangaroo, Kangaroo 2-5
 ?: Torck, Torck 2, Torck 3, Supersonic, Sonic, Sonic 2, Prymus, Lunix
 
-Icaro = icaro paragliders, icaro 2000
+Icaro = icaro paragliders
 ?: Instinct, Gravis, Gravis 2, Cyber, Cyber TE, Wildcat, Wildcat TE, Wildcat 2, Nikita, Nikita 2-5, Maverick, Maverick 2, Maverick 3, Pandion, Falco, Incanto, Aura
 
 Axis = axis paragliders
@@ -231,7 +258,7 @@ T: Tango, Tango 2, Tango 3
 ?: Rondo, Rondo 2, Funky, Ruby
 
 Paramania
-P: Revo, Revo 2, Revo 3, Action, Action GT, Fusion, GTR, GTR 2, Gearbox
+P: Revo, Revo 2, Revo 3, Action, Action GT, Fusion, GTR, GTR 2, Gearbox, GTX
 
 Air G = airg, air g products
 ?: Emilie, Emilie Peace, Emilie Peace 2, Sophie, Sophie High
