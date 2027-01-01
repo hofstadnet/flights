@@ -1285,8 +1285,9 @@ det vurderes på nytt mot beslutning 0004.
      i en ring med en strek tilbake), hver start med en liten vindrose, kategoriene, når sola står på starten i dag
      (`js/sun.js`) og teksten, startene per vindretning, glidet til landing og landingene.
      På brede skjermer (fra 1200 px) står kartet til høyre for start, landing og adkomsten og blir stående mens man
-     ruller. Peker man på en start i lista (eller går dit med tastaturet), blir retningene dens tydelige på kartet og de
-     andre dempet; et trykk viser starten på kartet. Stasjonene under «Vinden nå» ser ut som «Favoritter nå» på I dag:
+     ruller. Peker man på en start, en landing eller parkeringen i lista (eller går dit med tastaturet), blir merket
+     stort og oransje på kartet, og for en start blir retningene tydelige og de andre dempet; et trykk (også på mobil)
+     viser stedet på kartet. Stasjonene under «Vinden nå» ser ut som «Favoritter nå» på I dag:
      en skive med stedets startretninger og pila, navnet med retning, temperatur og alder, og vind og kast til høyre.
   3. Til høyre (på mobil rett etter «Vinden nå»): «Før du starter» med hele teksten for hver fare og luftrommet over
      starten som en tegning sett fra siden, så Bilder og «Flyaktivitet» (antall turer herfra, piloter, siste tur og de
@@ -1325,8 +1326,9 @@ det vurderes på nytt mot beslutning 0004.
   Stasjonene står i to grupper: «På starten» (innen 500 m og 150 m i høyde, startens egne målinger) og «I nærheten»
   (med avstand og høyde).
 - Bildene på stedssiden (stedsbildene og kamerabildene) åpnes i ett felles vindu. Man blar i bildene i samme gruppe
-  med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Bildet fyller vinduet, og stedsbildene
-  hentes da i større utgave (1600 px bredt) enn på siden (800 px). Trykk på bildet, ✕ eller Esc lukker.
+  med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Bildet fyller vinduet. Stedsbildene og toppbildet
+  har alle størrelsene fra registeret (400–2400 px, `set` i `src/sitetext.js`) i `srcset`, så nettleseren henter den
+  som passer: små på siden og på mobil, store i fullskjerm. Flylogg lagrer ingen egne kopier. Trykk på bildet, ✕ eller Esc lukker.
 - «Kan det passe nå?» under «Nå» på Info: varselet de neste to døgnene mot startretningene, time for time i dagslys
   mellom 10 og 18. Været vurderer med samme regel som Flyvær (RPC `takeoffFit`, beslutning 0020 i wx), og bare id-en
   til stedet sendes dit (`GET /api/sitewx/fit?site=<id>`, `src/sitewx.js`, som bare slipper gjennom kjente koder og

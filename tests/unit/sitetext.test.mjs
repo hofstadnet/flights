@@ -52,6 +52,9 @@ test('leser det nødvendige fra en side', () => {
   assert.equal(r.access.gpx, '/flysteder/testheia/testheia-route.gpx');
   assert.equal(r.photos[0].src, '/img/t-1-800-a.webp');
   assert.equal(r.photos[0].big, '/img/t-1-1600-a.webp');
+  // Alle størrelsene, minst først, så nettleseren kan velge
+  assert.deepEqual(r.photos[0].set.map((x) => x.w), [400, 800, 1600]);
+  assert.deepEqual(r.hero.set, [{ src: '/img/t-o-800-a.webp', w: 800 }, { src: '/img/t-o-1200-a.webp', w: 1200 }]);
   assert.equal(r.photosTotal, 4);
   // Lenkene: gruppene som på siden, bare https, uten skjulte, uten lenken til startstedet hos kilden og uten registeret selv
   const l = parseSitePage(page(), 'https://register.example.invalid').links;
@@ -66,7 +69,7 @@ test('leser det nødvendige fra en side', () => {
   assert.deepEqual(r.routes, [{ name: 'fra veien', km: 1.23, up: 412, from: 300, to: 712, walkMin: 40, gpx: '/flysteder/testheia/testheia-route.gpx',
     line: [[61.091, 10.121], [61.095, 10.111], [61.1, 10.1]], prof: [[0, 300], [10, 305], [20, 712]] }]);
   assert.equal(r.landingEle, 120);
-  assert.deepEqual(r.hero, { area: 'Prøvekommune', chips: ['712 moh', '400 m ned', 'PG'], img: '/img/t-o-1200-a.webp' });
+  assert.deepEqual(r.hero, { area: 'Prøvekommune', chips: ['712 moh', '400 m ned', 'PG'], img: '/img/t-o-1200-a.webp', set: [{ src: '/img/t-o-800-a.webp', w: 800 }, { src: '/img/t-o-1200-a.webp', w: 1200 }] });
   assert.deepEqual(r.points.launches, [{ lat: 61.10012, lon: 10.10034, own: true, dirs: ['S', 'SW'], cats: ['PG'], ok: true, q: null, text: 'Fra toppen.' }, { lat: 61.1, lon: 10.1, own: false, dirs: ['N'], cats: [], ok: false, q: 'n', text: 'Ikke egnet.' }]);
   assert.ok(!JSON.stringify(r).includes('<'));
 });
@@ -145,6 +148,7 @@ test('API-et gir teksten med bildene og GPX-filene gjennom Workeren', async () =
   const j = await res.json();
   assert.equal(j.text.photos[0].src, 'api/sitetext/img/t-1-800-a.webp');
   assert.equal(j.text.photos[0].big, 'api/sitetext/img/t-1-1600-a.webp');
+  assert.equal(j.text.photos[0].set[2].src, 'api/sitetext/img/t-1-1600-a.webp');
   assert.equal(j.text.access.gpx, undefined);
   assert.equal(j.text.routes[0].gpx, 'api/sitetext/gpx?site=s0&n=0');
   assert.ok(!JSON.stringify(j.text).includes('reg.example.invalid'));

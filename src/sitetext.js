@@ -173,7 +173,7 @@ export function parseSitePage(html, base = null) {
     const pick = (w) => { const v = (sizes.find(([, x]) => x === w) || [])[0]; return /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(v || '') ? v : null; };
     const src = pick('800w');
     // Det store bildet i bildevisningen: 1600 px bredt, ellers 1200, ellers det samme som på siden
-    return { src, big: pick('1600w') || pick('1200w') || null, caption: cut(attr(a, 'data-caption'), 80), alt: cut(attr(a, 'data-alt'), 160),
+    return { src, big: pick('1600w') || pick('1200w') || null, set: sizesOf(set), caption: cut(attr(a, 'data-caption'), 80), alt: cut(attr(a, 'data-alt'), 160),
       credit: cut(attr(a, 'data-credit'), 80), license: cut(attr(a, 'data-license'), 40) };
   }).filter((x, i, l) => x.src && l.findIndex((y) => y.src === x.src) === i);
 
@@ -187,6 +187,7 @@ export function parseSitePage(html, base = null) {
     area: cut(plain(block(heroB.html, 'hero__eyebrow')?.html, 60), 60),
     chips: (block(heroB.html, 'hero__chips')?.html.match(/<li>[\s\S]*?<\/li>/gi) || []).map((x) => cut(plain(x, 30), 30)).filter(Boolean).slice(0, 6),
     img: /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(heroSrc || '') ? heroSrc : null,
+    set: sizesOf(heroSet.split(',').filter((x) => /\.webp\s/.test(x + ' ')).join(',')),
   } : null;
 
   const meta = Object.fromEntries([...html.matchAll(/<dt>(Sist endret|Gjennomgått)<\/dt>\s*<dd>([^<]*)<\/dd>/g)].map((x) => [x[1] === 'Sist endret' ? 'updated' : 'reviewed', (/\d{2}\.\d{2}\.\d{4}/.exec(x[2]) || [])[0] || null]));
@@ -232,6 +233,13 @@ export function parseSitePage(html, base = null) {
     links,
     landingEle: num((/Landing (\d{1,4}) moh/.exec(block(html, 'airspace-profile')?.html || '') || [])[1]),
   };
+}
+
+/** Størrelsene i en srcset fra registeret: [{ src, w }] for bilder under /img/ i webp, høyst 2400 px, minst først. */
+export function sizesOf(set) {
+  return String(set || '').split(',').map((x) => x.trim().split(/\s+/)).map(([src, w]) => ({ src, w: +String(w || '').replace(/w$/, '') }))
+    .filter((x) => /^\/img\/[A-Za-z0-9_-]+\.webp$/.test(x.src || '') && Number.isInteger(x.w) && x.w >= 100 && x.w <= 2400)
+    .sort((a, b) => a.w - b.w).slice(0, 8);
 }
 
 // ---------- Henting ----------
@@ -331,8 +339,10 @@ export async function siteTextRoutes(path, m, env, url, { json, err }) {
     // GPX-filene lastes ned gjennom Workeren, så siden ikke lenker ut til registeret
     (text.routes || []).forEach((r, i) => { r.gpx = r.gpx ? 'api/sitetext/gpx?' + new URLSearchParams({ site, n: String(i) }) : null; });
     delete text.access?.gpx;
-    text.photos = (text.photos || []).map((p) => ({ ...p, src: 'api/sitetext/img/' + p.src.slice(5), big: p.big ? 'api/sitetext/img/' + p.big.slice(5) : null }));
-    if (text.hero?.img) text.hero.img = 'api/sitetext/img/' + text.hero.img.slice(5);
+    const via = (x) => 'api/sitetext/img/' + x.slice(5);
+    const setVia = (l) => (Array.isArray(l) ? l.map((x) => ({ src: via(x.src), w: x.w })) : []);
+    text.photos = (text.photos || []).map((p) => ({ ...p, src: via(p.src), big: p.big ? via(p.big) : null, set: setVia(p.set) }));
+    if (text.hero?.img) text.hero = { ...text.hero, img: via(text.hero.img), set: setVia(text.hero.set) };
     return json({ text, url: row.url, fetchedAt: row.ok_at }, 200, { 'Cache-Control': 'private, max-age=300' });
   }
   if (path === '/sitetext/gpx') {

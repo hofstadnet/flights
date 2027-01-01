@@ -1868,8 +1868,8 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .st-dial .arrow { fill: var(--ink); }
 .st-dial .calm-dot { fill: var(--soft); }
 /* Startene i lista som tenner retningene sine på kartet */
-.st-dirs li.st-hot { cursor: pointer; border-radius: 8px; }
-.st-dirs li.st-hot:hover, .st-dirs li.st-hot:focus-visible { background: var(--hover); outline: none; }
+.st-dirs li.st-hot, .st-acc-f > div.st-hot { cursor: pointer; border-radius: 8px; }
+.st-dirs li.st-hot:hover, .st-dirs li.st-hot:focus-visible, .st-acc-f > div.st-hot:hover, .st-acc-f > div.st-hot:focus-visible { background: var(--hover); outline: none; }
 
 /* Kart og tekst side om side: kartet til høyre blir stående under rullingen (st-geo i pageSite) */
 .st-geo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
