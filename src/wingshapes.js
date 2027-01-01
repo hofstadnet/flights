@@ -82,6 +82,19 @@ export const PATTERNS = {
     { t: 'poly', z: 1, p: [[0, 0.8], [0.12, 0.76], [0.2, 0.82], [0.32, 0.74], [0.42, 0.8], [0.55, 0.7], [0.65, 0.77], [0.78, 0.66], [0.88, 0.72], [1.01, 0.6], [1.01, 1.01], [0, 1.01]] },
     { t: 'seg', z: 2, w: 0.05, p: [[0, 0.79], [0.12, 0.75], [0.2, 0.81], [0.32, 0.73], [0.42, 0.79], [0.55, 0.69], [0.65, 0.76], [0.78, 0.65], [0.88, 0.71], [1.01, 0.59]] },
   ],
+  // Swing Spitfire 2: hovedfargen over det meste, et bånd i farge 2 langs framkanten som går bakover mot tuppen, en
+  // tynn kant i farge 3 helt foran og et lyn i farge 3 nær tuppen. Etter fargetegningen fra Swing (Sun, Surf).
+  spitbolt: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.75], [0.8, 0.5], [0.4, 0.32], [-0.01, 0.28]] },
+    { t: 'box', z: 2, a: [-0.01, 1.01], v: [-0.01, 0.06] },
+    { t: 'poly', z: 2, p: [[0.55, 0.42], [0.82, 0.5], [0.7, 0.55], [0.92, 0.72], [0.66, 0.6], [0.74, 0.56]] },
+  ],
+  // Advance Sigma 8: hvit framkant (farge 2) som blir bredere mot tuppen og ender i en pil bakover, med en tynn linje i
+  // farge 3 langs grensen og resten i hovedfargen. Etter flybilder.
+  sigma8: [
+    { t: 'poly', z: 1, p: [[-0.01, -0.01], [1.01, -0.01], [1.01, 0.5], [0.86, 0.46], [0.9, 0.62], [0.74, 0.44], [0.4, 0.36], [-0.01, 0.34]] },
+    { t: 'seg', z: 2, w: 0.025, p: [[-0.01, 0.35], [0.4, 0.37], [0.74, 0.45], [0.9, 0.63]] },
+  ],
   // Nova 2015–2022 (Ion 5, Mentor 5, Mentor 7 Light): hovedfargen foran, et jevnt bånd i farge 2 langs bakkanten og en
   // tynn linje i farge 3 mellom dem. Etter bildene på Novas arkivsider.
   novateband: [
@@ -595,7 +608,8 @@ export const SHAPES = {
   'advance.sigma-8': {
     cells: 61, def: '25', src: 'https://www.advance.swiss/en/services/downloads?p=60 (UserManual_SIGMA_8_EN.pdf, Technical details) (28.12.2026)',
     sizes: { '23': [22.5, 11.63, 9.03, 2.414, 7.07, 0.543], '25': [25, 12.25, 9.49, 2.544, 7.45, 0.573], '27': [27, 12.75, 9.9, 2.644, 7.74, 0.595], '29': [29, 13.21, 10.26, 2.74, 8.02, 0.617] },
-    colors: [],
+    design: 'sigma8',
+    colors: [{ n: 'Blue', c: ['#1F86D6', '#F4F4F4', '#E8D21C'], u: '#1F86D6' }, { n: 'Yellow', c: ['#E8D81E', '#F4F4F4', '#1F86D6'], u: '#E8D81E' }],
   },
   'advance.iota': {
     cells: 59, def: '26', design: 'advtips', src: 'https://www.advance.swiss/en/services/downloads?p=76 (Productpresentation_IOTA.pdf, 20161215_Handbuch_IOTA_EN.pdf) (28.12.2026)',
@@ -712,8 +726,9 @@ export const SHAPES = {
   },
   'swing.spitfire-2': {
     cells: 21, def: '11', src: 'https://www.swing.de/tl_files/content/produkte/gleitschirme/spitfire/spitfire%202/Downloads/SWING%20SPITFIRE%202%20-%20Betriebsanweisung%20Englisch%20V1_0%2030_10-2015.pdf (manual on swing.de, Technical Data p.12, 28.12.2026)',
+    design: 'spitbolt',
     sizes: { Comp: [8, 5.03, 4.5, null, null, null], '8.5': [8.5, 5.18, 4.21, null, null, null], '9.5': [9.5, 5.48, 4.52, null, null, null], '11': [11, 5.9, 4.86, null, null, null], '13': [13, 6.42, 5.43, null, null, null], '15': [15, 6.89, 5.83, null, null, null], Twin: [18, 7.54, 6.39, null, null, null] },
-    colors: [],
+    colors: [{ n: 'Sun', c: ['#E3221E', '#2528B2', '#F2CE1E'], u: '#E3221E' }, { n: 'Surf', c: ['#2528B2', '#F4F4F4', '#E3221E'], u: '#2528B2' }],
   },
   'swing.mirage-2-rs': {
     cells: 27, def: '11', design: 'mirage2', src: 'https://www.swing.de/produkte/mirage-2-rs/?lang=en (28.12.2026)',
@@ -1234,6 +1249,15 @@ export const SHAPES = {
       { n: 'Gold', c: ['#EDB327', '#17A396', '#F4F4F4'], u: '#E6E6E6' },
       { n: 'Fire', c: ['#E8471E', '#146B6E', '#F4F4F4'], u: '#E6E6E6' },
     ],
+  },
+  // U-Turn: bare mønster og farger (mål står i vingefaktaene). Etter flybilder i omtaler.
+  'uturn.blacklight': {
+    design: 'novateline', src: 'https://xcmag.com/news/in-issue-144-paraglider-review-blacklight-en-b/ (01.01.2027)',
+    colors: [{ n: 'Lime', c: ['#D6EA2C', '#1C1C1E', '#1C1C1E'], u: '#D6EA2C' }],
+  },
+  'uturn.blacklight-2': {
+    design: 'novateline', src: 'https://xcmag.com/news/u-turn-release-the-en-b-blacklight-2/ (01.01.2027)',
+    colors: [{ n: 'Blue', c: ['#1E73C8', '#B6E02E', '#142848'], u: '#1E73C8' }],
   },
 };
 
