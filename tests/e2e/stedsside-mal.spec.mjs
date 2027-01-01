@@ -14,7 +14,7 @@ const thin = {
   photos: [], photosTotal: 0, updated: '01.10.2026', reviewed: null, startIds: [],
 };
 
-async function open(page, site, text, now) {
+async function open(page, site, text, now, extra = {}) {
   await page.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   await page.route(/\/api\/sitetext\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(text ? { text } : { text: null }) }));
   await page.route(/\/api\/sitewx\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(now) }));
@@ -22,9 +22,9 @@ async function open(page, site, text, now) {
   await page.waitForFunction(() => window.Store);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => Store.login('eier', 'Test'))]);
   await page.waitForFunction(() => window.Store?.me);
-  await page.evaluate((id) => {
-    Store.LS.set('sites', [...Store.LS.get('sites', []), { site: id, siteName: id, lat: 61.52, lon: 10.61, ele: 300, kind: 'launch', main: true }]);
-  }, site);
+  await page.evaluate(([id, x]) => {
+    Store.LS.set('sites', [...Store.LS.get('sites', []), { site: id, siteName: id, lat: 61.52, lon: 10.61, ele: 300, kind: 'launch', main: true, ...x }]);
+  }, [site, extra]);
   await page.goto(`/#/flysted/${site}?fane=info`);
 }
 
@@ -128,4 +128,24 @@ test('viktige meldinger i beskrivelsen fra startstedsdatabasen (stengt landing, 
   await expect(page.locator('#sthaz .st-fl-warn li')).toHaveCount(3);
   await expect(page.locator('#sthazbox')).not.toHaveClass(/st-hazbox-none/);
   await expect(page.locator('#ststart')).toContainText('Landingen er ikke beskrevet ennå');
+});
+
+test('egen tekst skrevet om fra startstedsdatabasen: viktig øverst, stengt landing, datoene og fanen «Kilde» for Admin', async ({ page }) => {
+  const own = { ...thin, lead: 'Klippestart over en oppdiktet dal.', hazards: [{ title: 'Viktig', text: 'Landingen på jordet er stengt.', notice: true }], hero: { area: null, chips: ['315 moh', 'PP3'], img: null },
+    start: { text: ['Kort og bratt start.'], launches: [] }, landing: { text: [], glide: null, closed: true }, startIds: ['9901'], own: 'fl', created: '02.01.2010', updated: '12.06.2026' };
+  await page.route(/\/api\/sitetext\/fl\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: own, startId: '9901', writtenAt: Date.UTC(2027, 0, 1), checkedAt: null, changed: false }) }));
+  await page.route(/\/api\/sitetext\/fl\/source\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ startId: '9901',
+    versions: [{ seenAt: Date.UTC(2027, 0, 1), srcUpdated: '2026-06-12 08:00:00', descr: 'Landingen er stengt.\nKort og bratt start.' }, { seenAt: Date.UTC(2026, 0, 1), srcUpdated: '2025-01-01', descr: 'Landing på jordet.\nKort og bratt start.' }],
+    text: { ok: true, issues: [], writtenAt: Date.UTC(2027, 0, 1), versionAt: Date.UTC(2027, 0, 1), model: 'modell', checkedAt: null } }) }));
+  await page.route(/\/api\/sitetext\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: null }) }));
+  await open(page, 'klippestua', null, { stations: [], cameras: [] }, { extStartId: '9901' });
+  await expect(page.locator('#stfl .st-fl-imp li')).toHaveText(['⚠ Landingen på jordet er stengt.']);
+  await expect(page.locator('#stsub .st-chips li')).toHaveText(['315 moh', 'PP3']);
+  await expect(page.locator('#ststart .st-closed')).toContainText('Landingen er stengt ifølge beskrivelsen');
+  await expect(page.locator('#stmeta')).toContainText('Opprettet 02.01.2010 · Sist oppdatert 12.06.2026. Teksten er skrevet maskinelt');
+  await page.locator('#stsrctab').click();
+  await expect(page.locator('#st-src')).toContainText('godkjent av kontrollen mot originalen. Ikke kvalitetssjekket.');
+  await expect(page.locator('#st-src .st-src-add').first()).toHaveText('+ Landingen er stengt.');
+  await expect(page.locator('#st-src .st-src-del').first()).toHaveText('− Landing på jordet.');
+  await expect(page.locator('#stcheck')).toHaveText('Merk som kvalitetssjekket');
 });
