@@ -79,7 +79,7 @@ async function pageDebrief(date, site) {
       <select id="dby" aria-label="År">${years.map((y) => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <span class="muted small" id="dbn"></span></div></section>
     <section class="card flush"><div id="dbtable"></div>
-      <p class="muted small pad" id="dbnone" hidden>Ingen dager med minst to piloter fra samme sted${q0 ? ' som passer med søket' : ''}.</p></section>
+      <p class="muted small pad" id="dbnone" hidden>Ingen dager med minst to piloter fra samme sted i ${year}${q0 ? ' som passer med søket' : ''}.${q0 ? '' : ` <a href="#/debrief?aar=${year - 1}">Se ${year - 1}</a>`}</p></section>
     <section class="card"><div class="card-head flushhead"><h2>Samlinger</h2><span class="sp"></span><a class="btn sm" href="#/samlinger">Ny samling</a></div>
       <p class="muted">Flere dager med flere piloter samlet, for eksempel en camp. Du får tabeller over pilotene og dagene, og termikken fra alle.</p>
       ${gs.length ? `<ul class="plain">${gs.map((g) => `<li><a href="#/samling/${esc(g.id)}">${esc(g.name)}</a> <span class="muted small">${gatheringDates(g)}</span></li>`).join('')}</ul>` : ''}</section>`;
