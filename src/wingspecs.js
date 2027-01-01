@@ -27,6 +27,7 @@
 // Nye modeller: legg dem inn her, med kilde. Tester: tests/unit/wingspecs.test.mjs.
 import { modelById } from './wings.js';
 import { SHAPES } from './wingshapes.js';
+import { DOCS, DOCS_READ, DOC_KINDS, MAKER_DOCS } from './wingdocs.js';
 
 
 // Satt sammen 29.12.2026 fra produsentsidene og testlistene (beslutning 0039). Rettes for hånd, med kilde.
@@ -4664,9 +4665,10 @@ export function testLinks(s, t = null) {
 }
 
 /**
- * Det vi vet om en modell: { id, name, brand, model, cls, checked, kind, link, read, cells, sizes, first } eller
- * null når modellen ikke finnes i registeret. sizes: [{ size, w, kg, en, ltf, ar, area, span, tests }] i produsentens
- * rekkefølge. first: året for den første testen vi har lenke til. tests: oppsettet `links.wingtest` (se testLinks).
+ * Det vi vet om en modell: { id, name, brand, model, cls, checked, kind, link, read, cells, sizes, first, docs, docsRead,
+ * makerDocs } eller null når modellen ikke finnes i registeret. sizes: [{ size, w, kg, en, ltf, ar, area, span, pspan,
+ * chord, lines, tests }] i produsentens rekkefølge (pspan, chord og lines er projisert spenn, rotkorde og linelengde fra
+ * SHAPES). docs: se wingDocs. first: året for den første testen vi har lenke til. tests: oppsettet `links.wingtest` (se testLinks).
  */
 export function wingInfo(id, tests = null) {
   const m = modelById(id);
@@ -4676,12 +4678,28 @@ export function wingInfo(id, tests = null) {
   const sizes = names.map((size) => {
     const s = (sp.sizes || {})[size] || {}, d = (sh.sizes || {})[size] || [];
     const area = num(d[0]) ?? num(s.a), span = num(d[1]) ?? num(s.sp);
-    return { size, w: Array.isArray(s.w) ? s.w : null, kg: num(s.kg), en: s.en || null, ltf: s.ltf || null, ar: num(s.ar), area, span, tests: testLinks(s, tests) };
+    return {
+      size, w: Array.isArray(s.w) ? s.w : null, kg: num(s.kg), en: s.en || null, ltf: s.ltf || null, ar: num(s.ar), area, span,
+      pspan: num(d[2]), chord: num(d[3]), lines: num(d[4]), tests: testLinks(s, tests),
+    };
   });
   const years = sizes.flatMap((s) => s.tests.map((t) => t.date)).filter(Boolean).map((d) => +d.slice(0, 4));
   return {
     id, name: `${m.brand} ${m.model}`, brand: m.brand, model: m.model, cls: m.cls, checked: m.checked, kind: m.kind,
     link: makerLink(id), read: sp.read || null, year: num(sp.year), cells: num(sh.cells) ?? num(sp.cells), sizes,
-    first: years.length ? Math.min(...years) : null,
+    first: years.length ? Math.min(...years) : null, ...wingDocs(id, m.brand),
   };
+}
+
+/**
+ * Dokumentene til en modell (src/wingdocs.js): { docs: [{ k, url, lang, size }], docsRead, makerDocs }. docs står i
+ * rekkefølgen i DOC_KINDS (lineplan først). makerDocs er nedlastingssiden til produsenten når modellen ikke har egen
+ * håndbok, lineplan eller mappe her.
+ */
+export function wingDocs(id, brand) {
+  const rank = (k) => DOC_KINDS.indexOf(k);
+  const docs = (DOCS[id] || []).map((d) => ({ k: d.k, url: d.url, lang: d.lang || [], size: d.size || null }))
+    .sort((a, b) => rank(a.k) - rank(b.k));
+  const own = docs.some((d) => d.k === 'lines' || d.k === 'manual' || d.k === 'folder');
+  return { docs, docsRead: docs.length ? DOCS_READ : null, makerDocs: own ? null : MAKER_DOCS[brand] || null };
 }

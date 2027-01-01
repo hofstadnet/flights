@@ -1924,3 +1924,8 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 .st-links-l a:hover, .st-links-l a:focus-visible { border-color: var(--soft); }
 .st-links-l small { display: block; color: var(--soft); font-weight: 400; font-size: var(--fs-xs); }
 .st-report p { margin: 0 0 10px; }
+
+/* Lineplan og dokumenter i «Om vingen» (js/app/wingfacts.js) */
+.wdocs-l { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.wdocs-l li { line-height: 1.6; }
+.wdocs-l a { white-space: nowrap; }
