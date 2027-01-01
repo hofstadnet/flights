@@ -65,6 +65,34 @@ test('tårnlista: bytte til tabell, og valget huskes', async ({ page }) => {
   await expect(page.locator('.tw-table tbody tr[data-q]')).toHaveCount(2);
 });
 
+test('tårnlista: kart med sonene, og søket styrer kart, kontaktark og kontaktfil', async ({ page }) => {
+  await open(page, '/#/tarn');
+  await page.click('#twview button[data-v="kart"]');
+  // To soner: én med tårn, én uten nummer (enheten uten sone står ikke på kartet)
+  await expect(page.locator('#twmap path.leaflet-interactive')).toHaveCount(2);
+  await page.locator('#twmap path.leaflet-interactive').first().click({ force: true });
+  await expect(page.locator('.tw-pop a.tw-call').first()).toHaveAttribute('href', 'tel:+4700000001');
+  await page.fill('#twq', 'prøveby');
+  await expect(page.locator('#twcount')).toHaveText('Viser 1 av 2');
+  await expect(page.locator('#twmap path.leaflet-interactive')).toHaveCount(1);
+  // Kontaktfilen har bare det søket viser, med AIP-utgaven i notatet og klubbens nummer merket
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#twvcf')]);
+  expect(dl.suggestedFilename()).toBe('tarn-og-afis-proveby-2026-11-26.vcf');
+  const vcf = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+  expect(vcf.match(/BEGIN:VCARD/g)).toHaveLength(1);
+  expect(vcf).toContain('FN:Prøveby tårn');
+  expect(vcf).toContain('TEL;TYPE=WORK,VOICE:+4700000001');
+  expect(vcf).toContain('X-ABLabel:Oppgitt til klubben');
+  expect(vcf).toContain('utgaven fra 2026-11-26');
+  // Kontaktarket til utskrift følger søket og har utgaven
+  await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  await page.click('#twprint');
+  expect(await page.evaluate(() => window.__printed)).toBe(true);
+  await expect(page.locator('#twsheet tbody tr')).toHaveCount(1);
+  await expect(page.locator('#twsheet')).toContainText('utgaven fra 2026-11-26');
+  await expect(page.locator('#twsheet')).toContainText('+47 00 00 00 09 (Oppgitt til klubben)');
+});
+
 test('stedssiden: «Ring før du flyr» med tårnet og en sone uten nummer', async ({ page }) => {
   await open(page, '/#/flysted/tarntoppen?fane=info');
   const card = page.locator('#sttwr .tw-site');
