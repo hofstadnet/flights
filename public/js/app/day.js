@@ -197,7 +197,7 @@ async function pageDay(date, site, mode = {}) {
     const s = $('#dsite'); if (s) s.onchange = () => { const q = new URLSearchParams([['omr', omr], ['klubb', klubb], ['pilot', pilot]].filter(([, v]) => v)).toString(); location.hash = `#/${base}/${date}${s.value ? '/' + s.value : ''}${q ? '?' + q : ''}`; };
   };
   if (!tracks.length) {
-    view.innerHTML = title + `<p>${klubb || pilot || site ? 'Ingen turer med spor med dette utvalget.' : 'Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.'}</p>`;
+    view.innerHTML = title + `<p class="hn-empty">${klubb || pilot || site ? 'Ingen turer med spor med dette utvalget.' : 'Ingen turer med spor denne dagen. Dagene med turer er uthevet i kalenderen.'}</p>`;
     bindDayNav(date, act); bindFilters(); return;
   }
 

@@ -18,7 +18,7 @@ export function marketHtml(d, canHide) {
     <td class="nowrap" data-l="Dato">${day(x.date) || `<span class="muted">${day(x.first)}</span>`}</td>
     ${canHide ? `<td><button class="btn sm" data-mseen="${esc(x.key)}" data-to="${seen ? 'new' : 'seen'}">${seen ? 'Vis igjen' : 'Skjul'}</button></td>` : ''}</tr>`).join('');
   const table = (list, seen) => `<div class="hscroll"><table class="tbl"><thead><tr><th>Type</th><th>Modell</th><th>Funnet i</th><th>Dato</th>${canHide ? '<th></th>' : ''}</tr></thead><tbody>${rows(list, seen)}</tbody></table></div>`;
-  const body = `${fresh.length ? table(fresh, false) : '<p class="muted pad">Ingenting nytt siden sist.</p>'}
+  const body = `${fresh.length ? table(fresh, false) : '<p class="hn-empty">Ingenting nytt siden sist.</p>'}
     ${hidden.length ? `<details class="pad"><summary class="muted small">Skjulte (${num(hidden.length)})</summary>${table(hidden, true)}</details>` : ''}
     <p class="muted small pad">Sjekkes én gang i uka${d.at ? `, sist ${day(d.at)}` : ''}: vinger som mangler i vingeregisteret, og seler og nødskjermer som er kommet til siden første sjekk. Fra testlista og fra produsentene som tillater roboter. Ingenting legges inn i registeret av seg selv. Bare synlig for deg.</p>`;
   return foldCard('wmarket', 'Nytt på markedet', fresh.length ? `${num(fresh.length)} ${fresh.length === 1 ? 'nytt funn' : 'nye funn'}` : 'ingenting nytt', body);

@@ -53,5 +53,18 @@
     return ok.length ? Math.min(...ok) : wall - before;
   }
 
-  root.Format = { TZ, MONTHS, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, initials, zonedTime };
+  // Hvor lenge siden, likt på alle sidene (regelen «Siden» i docs/like-funksjoner.md i account, samme som ago() i
+  // Status): «nå nettopp», «for 12 min siden», «for 5 t siden», og datoen etter to døgn. t: ms eller ISO-tid.
+  const isoDay = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const ago = (t, now = Date.now()) => {
+    const ms = typeof t === 'number' ? t : Date.parse(t || '');
+    if (!Number.isFinite(ms) || !t) return 'aldri';
+    const s = Math.max(0, (now - ms) / 1000);
+    if (s < 90) return 'nå nettopp';
+    if (s < 3600) return `for ${Math.round(s / 60)} min siden`;
+    if (s < 48 * 3600) return `for ${Math.round(s / 3600)} t siden`;
+    return fmtDate(isoDay.format(ms));
+  };
+
+  root.Format = { TZ, MONTHS, esc, num, nOf, km, fmtDur, hours, fmtClock, fmtClockS, fmtDate, ago, initials, zonedTime };
 })(typeof window !== 'undefined' ? window : globalThis);
