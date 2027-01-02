@@ -13,6 +13,7 @@ import { GROUPS, groupTable } from './stats.js';
 import { ownOf } from './takeoffs.js';
 import { download } from './settings.js';
 import { bindWho, pageClubTrips, visOf, whoSeg } from './clubtrips.js';
+import { cardGrid, flightCard, sortSelect, stopCards, watchCards } from './tripcards.js';
 
 // ---------- Turer ----------
 // Søk, utvalg og plassering i lista mens du er inne på en tur (og på dagen eller flystedet derfra), så lista er som
@@ -140,11 +141,15 @@ async function pageFlights(arg, arg2) {
       </div>
     </details>
     <div class="sumrow"><div id="sum" class="sumline"></div><span class="sp"></span>
+      <span id="csortbox"></span>
+      <div class="seg" id="fview" role="group" aria-label="Visning av lista"><button type="button" data-fv="kort">Kort</button><button type="button" data-fv="tabell">Tabell</button></div>
       <div class="seg" id="grp" role="group" aria-label="Vis">${Object.entries(GROUPS).map(([k, [l]]) => `<button data-v="${k}">${k === 'tur' ? 'Turer' : 'Per ' + l.toLowerCase()}</button>`).join('')}</div></div>
     <section class="card flush" id="list"></section>`;
   let shown = all, together = null;
   // Hull i loggen (utvalget «hull»): gruppen som vises, om det som er merket greit vises, og de valgte turene
   const gap = { kind: 'alle', showOk: false, sel: new Set(), limit: GAP_PAGE, ctx: null, counts: null };
+  // Kort eller tabell for turene (prefs.flightView, følger personen mellom enheter). Standard tabell.
+  let look = Store.LS.get('prefs', {}).flightView === 'kort' ? 'kort' : 'tabell';
   let group = GROUPS[Store.LS.get('prefs', {}).flightGroup] ? Store.LS.get('prefs', {}).flightGroup : 'tur';
   const sort = { key: 'date', dir: -1, ...(Store.LS.get('prefs', {}).flightSort || {}) };
   const sortVal = {
@@ -171,9 +176,10 @@ async function pageFlights(arg, arg2) {
     $('#sum').innerHTML = `<b>${t.n}</b> ${t.n === 1 ? 'tur' : 'turer'} · <b>${t.starts}</b> ${t.starts === 1 ? 'start' : 'starter'} · <b>${hours(t.sec)}</b> timer · <b>${num(t.km, 1)}</b> km XC`;
     // Sider på LIST_PAGE rader (growRows). Like mange rader som før når plasseringen i lista skal beholdes: tilbake fra en
     // tur, rullet ned, eller en rad har fokus. Ellers (nytt søk eller utvalg) fra toppen.
-    const keep = whole === true || window.scrollY > 200 || document.activeElement?.closest('#list td');
+    const keep = whole === true || window.scrollY > 200 || document.activeElement?.closest('#list td, #list .fcard');
     const tg = together || new Map(), first = Math.max(LIST_PAGE, keep ? state.shown || 0 : 0);
     appState.drawing++;
+    const cards = lg !== 'hull' && group === 'tur' && look === 'kort';
     $('#grp').hidden = lg === 'hull';
     if (lg === 'hull') {
       // Tellingen per gruppe er for utvalget uten gruppevalget
@@ -181,9 +187,21 @@ async function pageFlights(arg, arg2) {
       const ids = new Set(shown.map((f) => f.id));
       [...gap.sel].forEach((id) => { if (!ids.has(id)) gap.sel.delete(id); });
       $('#list').innerHTML = gapTable(shown, gap);
-    } else $('#list').innerHTML = !shown.length ? noFlights(all.length) : group === 'tur' ? flightTable(shown.slice(0, first), tg, sort) : groupTable(shown, group);
+    } else $('#list').innerHTML = !shown.length ? noFlights(all.length) : group !== 'tur' ? groupTable(shown, group) : cards ? cardGrid(shown.slice(0, first), tg) : flightTable(shown.slice(0, first), tg, sort);
     state.shown = Math.min(first, shown.length);
-    if (lg !== 'hull' && group === 'tur' && shown.length > first) growRows($('#list tbody'), shown, first, flightRow(tg, sort), { onMore: (n) => { state.shown = n; } });
+    if (cards && shown.length) {
+      const grid = $('#list .fcards'), byId = new Map(shown.map((f) => [f.id, f]));
+      watchCards(grid, byId);
+      if (shown.length > first) growRows(grid, shown, first, flightCard(tg), { onMore: (n) => { state.shown = n; watchCards(grid, byId); } });
+    } else {
+      stopCards();
+      if (lg !== 'hull' && group === 'tur' && shown.length > first) growRows($('#list tbody'), shown, first, flightRow(tg, sort), { onMore: (n) => { state.shown = n; } });
+    }
+    // Kortene står rett på bakgrunnen, tabellen i et kort
+    $('#list').classList.toggle('card', !cards); $('#list').classList.toggle('flush', !cards); $('#list').classList.toggle('fcards-wrap', cards);
+    $('#fview').hidden = lg === 'hull' || group !== 'tur';
+    $('#csortbox').innerHTML = cards ? sortSelect(sort) : '';
+    press($$('#fview button'), (b) => b.dataset.fv === look);
     press($$('#grp button'), (b) => b.dataset.v === group);
     $('#vn').textContent = shown.length;
     focus();
@@ -196,6 +214,13 @@ async function pageFlights(arg, arg2) {
     if (next !== location.hash) { history.replaceState(history.state, '', next); state.hash = location.hash; }
   };
   $('#vdef').onchange = (e) => saveDefaultVis(e.target, () => { $('#vnow').textContent = VIS_TEXT[e.target.value]; toast('Nye turer blir ' + VIS_TEXT[e.target.value].toLowerCase()); });
+  $('#fview').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.dataset.fv === look) return; look = b.dataset.fv; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightView: look }); apply(); };
+  // Sorteringen på kortene: samme valg som en klikket kolonne i tabellen, og huskes likt
+  $('#csortbox').addEventListener('change', (e) => {
+    const [k, d] = e.target.value.split(':'); sort.key = k; sort.dir = Number(d) || -1;
+    Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightSort: { key: sort.key, dir: sort.dir } });
+    apply();
+  });
   $('#grp').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; group = b.dataset.v; Store.LS.set('prefs', { ...Store.LS.get('prefs', {}), flightGroup: group }); apply(); };
   $('#vapply').onclick = async () => {
     const v = $('#vbulk').value, list = shown.filter((f) => f.visibility !== v);

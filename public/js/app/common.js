@@ -146,10 +146,11 @@ const tripLink = (id, text) => `<a class="rowlink" href="#/tur/${id}">${text}</a
 // gjelder hele lista (de lages fra dataene, ikke fra radene). En ny tegning (appState.drawing++) stopper den forrige.
 // onMore(n) får antallet rader som står i tabellen etter hver side, så siden kan tegne like mange når du kommer tilbake.
 const LIST_PAGE = 100;
+// tbody kan også være en annen beholder (turkortene): da er hvert element fra row(f) ett barn av den.
 function growRows(tbody, list, at, row, { page = LIST_PAGE, onMore = null } = {}) {
   const mark = ++appState.drawing;
   if (!tbody || at >= list.length) return;
-  const after = tbody.closest('table');
+  const rows = tbody.tagName === 'TBODY', after = rows ? tbody.closest('table') : tbody;
   const foot = document.createElement('p'), btn = document.createElement('button'), info = document.createElement('span');
   foot.className = 'pad2 listmore'; btn.type = 'button'; btn.className = 'btn sm'; info.className = 'muted small';
   foot.append(btn, ' ', info);
@@ -161,8 +162,9 @@ function growRows(tbody, list, at, row, { page = LIST_PAGE, onMore = null } = {}
   function more() {
     if (mark !== appState.drawing || !tbody.isConnected) { io?.disconnect(); return; }
     const box = document.createElement('div');
-    box.innerHTML = `<table><tbody>${list.slice(at, at + page).map(row).join('')}</tbody></table>`;
-    tbody.append(...$$('tbody > tr', box));
+    const html = list.slice(at, at + page).map(row).join('');
+    if (rows) { box.innerHTML = `<table><tbody>${html}</tbody></table>`; tbody.append(...$$('tbody > tr', box)); }
+    else { box.innerHTML = html; tbody.append(...box.children); }
     at = Math.min(list.length, at + page);
     if (onMore) onMore(at);
     if (at >= list.length) { io?.disconnect(); foot.remove(); return; }

@@ -1207,6 +1207,15 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
   samme sammen med turene i Flylogg du kan se. Klubbturene hentes med datoindeksen (`GET /api/ext/flights?from=&to=`),
   høyst de 5 000 nyeste i året. «Klubb» vises for eieren, den som har klubbturene i Konto, og den som har hentet
   klubbpiloter selv.
+- **Kort eller tabell** på Turer › Mine (`js/app/tripcards.js`), som Stasjoner i Været: valget står ved «Turer / Per …»,
+  huskes i `prefs.flightView` (følger personen mellom enheter) og er tabell til du velger kort. Hvert kort er en vanlig
+  lenke til turen (Ctrl/⌘-klikk og midtklikk åpner i ny fane), med lite kart med sporet (start grønn, landing rød),
+  høydeprofilen, flytid, distanse og maks høyde, synlighet og andre i lufta samtidig. Turer ført for hånd får en like
+  høy flate med flytiden og antall starter, merket «Ført for hånd», så de ikke ser ut som om noe mangler. Kortene tegnes
+  i sider som radene (`growRows`). Sporet hentes og kartet lages først når kortet er nær skjermen, høyst tre om gangen,
+  og kartet fjernes igjen når kortet er langt utenfor (sporet huskes for 200 turer), så lista aldri har mer enn noen
+  titalls kart. Sorteringen velges i en liste over kortene og er den samme som kolonnen i tabellen (`prefs.flightSort`).
+  Forhåndsvisningen med musa kommer ikke over kortene (`data-noprev`), siden de viser kartet selv.
 - Hike & fly: settes på turen under Rediger (automatisk, ja eller nei). Automatisk regnes en tur som hike & fly når
   sporet viser minst 100 m stigning til fots over 300 m før start. Instrumentene logger som regel fra start, så dette
   slår sjelden til.
@@ -1935,6 +1944,7 @@ eksporterer det andre bruker, i bunnen av fila.
 | `towers.js` | Tårn og AFIS (`#/tarn`) og kortet «Ring før du flyr» på stedssiden. |
 | `pgapp.js`, `settings.js` | Appkoblingen og turer som gis til piloten, og eksport og Innstillinger. |
 | `preview.js` | Rader og kart som åpner i ny fane med Ctrl/⌘-klikk og midtklikk (`go`), og kortet med forhåndsvisning av en tur. |
+| `tripcards.js`, `trackthumb.js` | Turer som kort (valget «Kort / Tabell» på Turer › Mine), og sporet forenklet til lite kart og høydeprofil. |
 
 Lange lister tegnes i sider på 100 rader (`growRows` i `common.js`): Turer (Mine) og Turer med Klubb og Alle. Neste
 side legges til når knappen «Vis 100 til» under tabellen kommer nær skjermen, eller når den trykkes, og den viser hvor

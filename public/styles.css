@@ -2002,3 +2002,39 @@ a.chip:hover { text-decoration: underline; }
 .tw-sitegrid { display: grid; gap: 10px; }
 .tw-sitemap { height: 240px; border-radius: 10px; }
 @container (min-width: 640px) { .tw-sitegrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tw-sitemap { height: 280px; } }
+
+/* Turer som kort (Turer › Mine, «Kort / Tabell», js/app/tripcards.js). Hele kortet er lenken (.fcard-link::after), kartet
+   og flaten for turer ført for hånd er like høye, så rutenettet blir jevnt. Kartet tar ikke imot musa. */
+.fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.fcards-wrap .listmore { text-align: center; }
+.fcard { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--R, 12px); box-shadow: var(--shadow); overflow: hidden; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.fcard:hover, .fcard:focus-within { border-color: var(--accent); box-shadow: 0 8px 22px -10px rgb(0 0 0 / .35); }
+.fcard:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fcard-vis { position: relative; z-index: 0; height: 150px; background: var(--surface-2); }
+.fcard-map { position: absolute; inset: 0; pointer-events: none; background: var(--hover); }
+.fcard.loading .fcard-map { opacity: .55; }
+.fcard .leaflet-control-attribution { max-width: 70%; font-size: 10px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcard-prof { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; pointer-events: none; z-index: 500; }
+.fcard-prof:empty { display: none; }
+.fcard-svg { display: block; width: 100%; height: 34px; }
+.fcard-svg .a { fill: rgb(242 139 61 / .28); }
+.fcard-svg .l { fill: none; stroke: #F28B3D; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fcard-plate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: linear-gradient(160deg, var(--lime-soft), var(--surface-2) 70%); }
+.fcard-plate b { font: 700 28px/1.1 var(--body); color: var(--ink); letter-spacing: -.01em; }
+.fcard-plate span { color: var(--soft); font-size: var(--fs-sm); }
+.fcard-tag { position: absolute; left: 8px; top: 8px; z-index: 600; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; pointer-events: none; }
+.fcard.hand .fcard-tag { background: var(--surface); color: var(--soft); border: 1px solid var(--rule); }
+.fcard-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.fcard-title { margin: 0; font-size: var(--fs-md, 15px); font-weight: 600; line-height: 1.3; color: var(--ink); }
+.fcard-link { color: inherit; text-decoration: none; }
+.fcard-link::after { content: ''; position: absolute; inset: 0; z-index: 700; }
+.fcard-link:focus-visible { outline: none; }
+.fcard-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fcard-kpis { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.fcard-kpis div { display: flex; flex-direction: column; }
+.fcard-kpis b { color: var(--ink); font-size: var(--fs-base); white-space: nowrap; }
+.fcard-kpis span { color: var(--soft); font-size: var(--fs-sm); }
+.fcard-foot { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 760px) { .fcards { grid-template-columns: 1fr; gap: 10px; } .fcard-vis { height: 140px; } }
+@media (prefers-reduced-motion: reduce) { .fcard { transition: none; } }
