@@ -75,14 +75,28 @@ test('Ctrl-klikk og midtklikk på raden åpner turen i ny fane, vanlig klikk i s
   await page.waitForFunction((h) => location.hash === h, flightHash);
 });
 
-test('på berøringsskjerm kommer ikke kortet', async ({ browser }) => {
+test('på telefon kommer ikke kortet når du trykker på turen', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
   const p = await ctx.newPage();
   await p.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
   await p.goto('/#/turer');
   await expect(p.locator(`#view tr[data-href="${flightHash}"]`)).toBeVisible();
-  await p.locator(`#view tr[data-href="${flightHash}"] td`).first().hover();
-  await p.waitForTimeout(700);
+  await p.locator(`#view tr[data-href="${flightHash}"]`).tap();
+  await p.waitForFunction((h) => location.hash === h, flightHash);
   await expect(p.locator('.tprev')).toHaveCount(0);
+  await ctx.close();
+});
+
+// Feil fra drift 2.1.2027: kortet kom ikke på en Windows-PC. En PC med berøringsskjerm svarer nei på (hover: hover),
+// også når musa brukes, så kortet må styres av musa selv.
+test('på en PC med berøringsskjerm kommer kortet når musa holdes over turen', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 }, storageState: await page.context().storageState() });
+  const p = await ctx.newPage();
+  await p.route((url) => url.hostname !== 'localhost', (route) => route.fulfill({ status: 404, body: '' }));
+  await p.goto('/#/turer');
+  expect(await p.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(false);
+  await p.locator(`#view tr[data-href="${flightHash}"] td`).nth(4).hover();
+  await expect(p.locator('.tprev')).toBeVisible();
+  await expect(p.locator('.tprev .tprev-kpis')).toContainText('Flytid');
   await ctx.close();
 });

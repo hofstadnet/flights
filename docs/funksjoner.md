@@ -1117,10 +1117,10 @@ Like valg er like på alle sidene (samme regler i Været og Status, oversikten i
 - **Ny fane og forhåndsvisning** (`js/app/preview.js`): rader i tabellene som åpner noe (`tr[data-href]`), åpner i ny
   fane med Ctrl/⌘-klikk, Shift-klikk og midtklikk, og i samme fane med vanlig klikk. Det samme gjelder turene på kartene
   (Kart, Debrief, Spør om turene, termikken på flystedene). Lenkene i radene er vanlige lenker, så høyreklikk › «Åpne i ny fane» og et
-  langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i litt under et halvt sekund: kartet
+  langt trykk på telefonen virker. Med mus kommer et kort når du holder over en tur i en tredjedels sekund: kartet
   med sporet (start grønn, landing rød), høydeprofilen, flytid, distanse, maks høyde og termikker, og knappene «Åpne» og
   «Ny fane». Sporet hentes først når kortet vises, forenkles til rundt 400 punkter og huskes for de 40 siste turene i
-  side-økten. Kortet lukkes med Esc, når musa går bort, ved rulling og ved ny side. Det vises ikke på berøringsskjerm.
+  side-økten. Kortet lukkes med Esc, når musa går bort, ved rulling og ved ny side. Kortet kommer bare for musa, også på en PC med berøringsskjerm, og aldri ved trykk med fingeren.
 
 - **Milepæler** på Oversikt (`js/milestones.js`): de tre siste som er nådd, med dato og lenke til turen som tok deg over,
   og de tre nærmeste med framdrift. Typene er timer (10 til 1000), turer (1 til 1000), starter (100, 500, 1000), første tur

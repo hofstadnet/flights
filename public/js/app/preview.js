@@ -4,8 +4,8 @@
 // 1. Rader som er lenker (tr[data-href]): vanlig klikk åpner i samme fane som før. Ctrl/⌘-klikk, Shift-klikk og
 //    midtklikk åpner i ny fane, som på en vanlig lenke. Lenkene i radene er ekte <a>, så høyreklikk › «Åpne i ny fane»
 //    virker på dem.
-// 2. Forhåndsvisning (bare med mus, (hover: hover) and (pointer: fine)): hold over en lenke eller rad til en tur i
-//    litt under et halvt sekund, så kommer et kort med kartet og sporet, høydeprofilen og nøkkeltallene, og knappene
+// 2. Forhåndsvisning (bare med mus, pointerType «mouse»): hold over en lenke eller rad til en tur i
+//    en tredjedels sekund, så kommer et kort med kartet og sporet, høydeprofilen og nøkkeltallene, og knappene
 //    «Åpne» og «Ny fane». Sporet hentes først når kortet vises, og huskes for de siste turene i side-økten.
 //    På telefon og nettbrett vises ikke kortet: der gir et langt trykk på lenken nettleserens egen meny.
 import './ready.js';
@@ -35,8 +35,7 @@ view.addEventListener('mousedown', (e) => { if (e.button === 1 && rowOf(e)) e.pr
 
 // ---------- Forhåndsvisning ----------
 const TRIP = /^#\/tur\/((?:x-)?[\w-]{1,80})$/;
-const SHOW_MS = 450, HIDE_MS = 250, W = 300, H = 170;
-const canHover = matchMedia('(hover: hover) and (pointer: fine)');
+const SHOW_MS = 350, HIDE_MS = 250;
 const NS = 'http://www.w3.org/2000/svg';
 const pointsCache = new Map(); // id → [{ lat, lon, alt }] eller null (uten spor)
 
@@ -169,7 +168,8 @@ function hide() {
 function hideSoon() { clearTimeout(hideT); hideT = setTimeout(hide, HIDE_MS); }
 
 document.addEventListener('pointerover', (e) => {
-  if (e.pointerType !== 'mouse' || !canHover.matches) return;
+  // Bare musa avgjør, ikke (hover: hover): en PC med berøringsskjerm svarer ofte nei på den, selv med mus (1.1.2027)
+  if (e.pointerType !== 'mouse') return;
   if (card && card.contains(e.target)) return;
   const t = tripOf(e.target);
   if (!t) return;
