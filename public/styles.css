@@ -1875,21 +1875,26 @@ meter.wshare { width: 80px; height: 8px; vertical-align: middle; }
 /* Stasjonene på stedssiden som «Favoritter nå» på I dag: skive, navn og linje, vind og kast til høyre */
 .st-now-list { gap: 0 16px; }
 .st-now-list li + li { border-top: 0; }
-.st-now-list a.st-now-st { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 2px; color: inherit; text-decoration: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-.st-now-list a.st-now-st:hover { border-color: var(--line); } .st-now-st:hover .st-now-name { text-decoration: underline; }
+/* Stasjonsradene som «Favoritter nå» på I dag (hofstadnet/app public/style.css .st og .dial): samme mål og farger */
+.st-now-list a.st-now-st { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.st-now-list a.st-now-st:hover { border-color: var(--line); } .st-now-st:hover .st-now-name, .st-now-st:focus-visible .st-now-name { text-decoration: underline; }
 .st-now-nm { display: grid; min-width: 0; }
-.st-now-line { color: var(--soft); font-size: var(--fs-sm); line-height: 1.35; }
+.st-now-name { color: var(--ink); font-weight: 650; }
+.st-now-line { color: var(--soft); font-size: .84rem; line-height: 1.35; }
 .st-now-line > span { white-space: nowrap; }
-.st-now-warn { color: var(--warn-t, #F7C66B); font-size: var(--fs-sm); }
+.st-now-warn { color: var(--warn-t, #F7C66B); font-size: .8rem; }
 .st-now-w { display: grid; justify-items: end; line-height: 1.1; }
-.st-now-w strong { color: var(--ink); font: 800 1.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
-.st-now-w span { color: var(--soft); font-size: var(--fs-xs); white-space: nowrap; }
-.st-dial { width: 44px; height: 44px; display: block; }
+.st-now-w strong { color: var(--ink); font: 800 1.7rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.st-now-w span { color: var(--soft); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-now-li.tone-ok .st-now-w strong { color: var(--ok, #6BDB9A); } .st-now-li.tone-warn .st-now-w strong { color: var(--warn, #F7C66B); } .st-now-li.tone-bad .st-now-w strong { color: var(--bad, #FF8F85); }
+.st-dial { width: 46px; height: 46px; display: block; }
 .st-dial .ring { fill: var(--surface-2); stroke: var(--line); stroke-width: 9; }
-.st-dial .sector { fill: none; stroke: #49C77E; stroke-width: 10; }
-.st-dial .sector.marginal { stroke: #E9BE45; }
+.st-dial .sector { fill: none; stroke: var(--sector, #49C77E); stroke-width: 10; }
+.st-dial .sector.marginal { stroke: var(--sector-m, #E9BE45); }
 .st-dial .arrow { fill: var(--ink); }
+.st-dial.tone-ok .arrow { fill: var(--ok, #6BDB9A); }
 .st-dial .calm-dot { fill: var(--soft); }
+:root[data-theme="light"] .st-dial .sector { stroke: #2FA866; } :root[data-theme="light"] .st-dial .sector.marginal { stroke: #E0AE2A; }
 /* Startene i lista som tenner retningene sine på kartet */
 .st-dirs li.st-hot, .st-acc-f > div.st-hot { cursor: pointer; border-radius: 8px; }
 .st-dirs li.st-hot:hover, .st-dirs li.st-hot:focus-visible, .st-acc-f > div.st-hot:hover, .st-acc-f > div.st-hot:focus-visible { background: var(--hover); outline: none; }

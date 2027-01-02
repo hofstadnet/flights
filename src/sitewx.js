@@ -56,6 +56,17 @@ export function whoOf(me, isOwner) {
   return { owner: false, rights: list(me?.rights), deny: list(me?.deny) };
 }
 
+// Retningsringen slik Været har regnet den (stationOut i wx src/produkt.js), så ringen og fargene er de samme som på
+// stasjonskortet og «Favoritter nå»: sektorene til stasjonen, tone, fit og flag. Eldre svar uten dem gir null.
+const TONES = new Set(['ok', 'warn', 'bad', 'calm']);
+const FITS = new Set(['Rett inn', 'Grenseretning', 'Utenfor']);
+const deg = (v) => (typeof v === 'number' && v >= 0 && v <= 360 ? v : null);
+function ringOf(s) {
+  const sectors = Array.isArray(s.sectors) ? s.sectors.slice(0, 8).filter((x) => deg(x?.from) != null && deg(x?.to) != null)
+    .map((x) => ({ from: x.from, to: x.to, q: x.q === 'marginal' ? 'marginal' : 'good' })) : null;
+  return { sectors, tone: TONES.has(s.tone) ? s.tone : null, fit: FITS.has(s.fit) ? s.fit : null, flag: str(s.flag, 80) };
+}
+
 /** Svaret fra takeoffNow til det siden trenger: { stations, cameras }, samme form som trimNow, med on_start, quality og view. */
 export function trimTakeoffNow(r, now = Date.now()) {
   const stations = [], cameras = [];
@@ -70,6 +81,7 @@ export function trimTakeoffNow(r, now = Date.now()) {
       wind_ms: num(l.wind_ms), gust_ms: num(l.gust_ms), dir_deg: num(l.dir_deg), temp_c: num(l.temp_c),
       quality: (Array.isArray(l.quality) ? l.quality : []).filter((q) => QUALITY.has(q)),
       credit: s.kind === 'private' ? null : str(s.credit, 120), credit_url: null,
+      ...ringOf(s),
     });
   }
   for (const c of Array.isArray(r?.cameras) ? r.cameras : []) {

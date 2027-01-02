@@ -448,7 +448,7 @@ async function siteText(id, map, stale, flIds = [], m = {}) {
     if (/^api\/sitetext\/img\//.test(hero.img || '')) { head.classList.add('st-hero'); head.insertAdjacentHTML('afterbegin', `<img class="st-hero-img" src="${esc(hero.img)}"${hero.set?.length ? ` srcset="${esc(srcset(hero.set))}" sizes="100vw"` : ''} alt="" decoding="async">`); }
     $('#stsub').innerHTML = `${hero.area ? `<span class="st-eyebrow">${esc(hero.area)}</span>` : ''}<ul class="st-chips" aria-label="Nøkkelfakta">${chips.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
     if (Object.keys(q).length) $('#strose').innerHTML = bigRose(q);
-    if (Object.keys(q).length) { stSectors = q; $$('#stnow svg.st-dial .ring').forEach((c) => { if (!c.nextElementSibling?.classList.contains('sector')) c.insertAdjacentHTML('afterend', dialSectors(q)); }); }
+    if (Object.keys(q).length) { stSectors = q; $$('#stnow svg.st-dial[data-site] .ring').forEach((c) => { if (!c.nextElementSibling?.classList.contains('sector')) c.insertAdjacentHTML('afterend', dialSectors(siteSectors(q))); }); }
   }
   // Hopp til delene, som på flystedssiden: knapper, fordi adressen brukes av sidevalget
   const parts = [['stnowbox', 'Nå'], ['sthazbox', 'Før du starter'], ['stland', 'Start og landing'], ['staccess', 'Adkomst'], ['stphotos', 'Bilder'], ['stsum', 'Flyaktivitet'], ['stlinks', 'Lenker']];
@@ -653,11 +653,11 @@ async function siteNow(m, stale) {
   if (stale() || !$('#stnow')) return;
   if (!r || r.down) return none('Været svarer ikke akkurat nå. Prøv igjen om litt.');
   if (!r.stations?.length && !r.cameras?.length) return none('Ingen målestasjon innen 15 km har målt de siste tre timene, og ingen webkamera hører til stedet.');
-  const pt = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  const from = (d) => (Number.isFinite(d) ? WIND_NO[pt[Math.round(((d % 360) + 360) % 360 / 45) % 8]] : '');
-  const mins = (t) => { const n = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60e3)); return n < 60 ? `${n} min` : `${Math.round(n / 60)} t`; };
+  const from = (d) => (Number.isFinite(d) ? 'Fra ' + COMPASS16[Math.round((((d % 360) + 360) % 360) / 22.5) % 16] : '');
+  const mins = (t) => { const n = Math.max(1, Math.round((Date.now() - Date.parse(t)) / 60e3)); return n < 60 ? `${n} min siden` : `${Math.round(n / 60)} t siden`; };
+  // Én desimal på vind, kast og temperatur, som på stasjonskortet i Været og «Favoritter nå» på I dag
+  const one1 = (v) => (v == null ? '–' : (Math.round(v * 10) / 10 || 0).toLocaleString('nb-NO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
   const one = (v) => (v == null ? '' : (Math.round(v * 10) / 10).toLocaleString('nb-NO'));
-  const one1 = (v) => (Math.round(v * 10) / 10).toLocaleString('nb-NO', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const wxBase = WX_BASE, inApp = IN_APP, tgt = WX_TGT, wxLink = wxStationHref;
   const credits = [...new Set([...r.stations, ...r.cameras].map((x) => x.credit).filter(Boolean))];
   // Stasjoner på starten (samme regel som lenken fra Været: innen 500 m og høyst 150 m i høyde) er startens egne
@@ -667,12 +667,15 @@ async function siteNow(m, stale) {
   // Målinger med kvalitetsflagg fra Været (ising, frosset måler): vinden vises ikke som ekte, bare grunnen
   const QTXT = { icing: 'Mulig ising', calm_cold: 'Mulig fastfrosset måler' };
   const doubt = (s) => (s.quality || []).map((k) => QTXT[k]).find(Boolean) || '';
+  // Samme rad som «Favoritter nå» på I dag (hofstadnet/app public/app.js stationsEl): ringen med sektorene og pila,
+  // navnet med retning, hvordan den passer, temperatur og alder, og vind og kast til høyre i fargen Været har regnet ut
   const stRow = (s) => {
-    const flag = doubt(s), calm = s.wind_ms === 0 && !s.gust_ms;
-    const line = [flag ? '' : calm ? 'Stille' : s.dir_deg != null ? 'Fra ' + from(s.dir_deg) : '', s.temp_c != null ? one(s.temp_c) + ' °C' : '', mins(s.time) + ' siden', !isOn(s) && s.km != null ? one(s.km) + ' km unna' : ''].filter(Boolean);
-    return `<li><a class="st-now-st" href="${esc(wxLink(s))}"${tgt}>${dialSvg(flag ? null : s.dir_deg, calm || !!flag)}<span class="st-now-nm"><span class="st-now-name">${esc(s.name)}</span>
+    const flag = s.flag || doubt(s), calm = s.wind_ms === 0 && !s.gust_ms;
+    const line = [flag ? '' : calm ? 'Stille' : from(s.dir_deg), flag ? '' : s.fit || '', s.temp_c != null ? one1(s.temp_c) + ' °C' : '', mins(s.time), !isOn(s) && s.km != null ? one(s.km) + ' km unna' : ''].filter(Boolean);
+    const tone = flag ? 'calm' : s.tone;
+    return `<li class="st-now-li${tone ? ' tone-' + tone : ''}"><a class="st-now-st" href="${esc(wxLink(s))}"${tgt} data-wx="${esc(s.id)}">${dialSvg(flag ? null : s.dir_deg, calm || !!flag, s.sectors, tone)}<span class="st-now-nm"><span class="st-now-name">${esc(s.name)}</span>
       <span class="st-now-line">${line.map((x) => `<span>${esc(x)}</span>`).join(' · ')}</span>${flag ? `<span class="st-now-warn" title="Vinden herfra vises ikke">⚠ ${esc(flag)}</span>` : ''}</span>
-      <span class="st-now-w">${!flag && s.wind_ms != null ? `<strong>${one1(s.wind_ms)}</strong><span>kast ${s.gust_ms != null ? one1(s.gust_ms) : '–'} m/s</span>` : ''}</span></a></li>`;
+      <span class="st-now-w">${!flag && s.wind_ms != null ? `<strong>${one1(s.wind_ms)}</strong><span>kast ${one1(s.gust_ms)} m/s</span>` : ''}</span></a></li>`;
   };
   $('#stnow').innerHTML = `<section class="card st-now"><div class="st-now-head"><h2>Nå</h2><span class="sp"></span><a class="small" href="${wxBase}"${tgt}>Været${inApp ? '' : ' ↗'}</a></div>
     ${!onStart.length && !r.cameras.length ? '<p class="st-empty small">Ingen målestasjon på starten, og ingen webkamera hører til stedet.</p>' : ''}
@@ -682,20 +685,54 @@ async function siteNow(m, stale) {
     ${credits.length ? `<p class="st-now-credit muted">${credits.map(esc).join(' · ')}</p>` : ''}</section>`;
   // Kamerabilder som ikke kommer, skjules i stedet for å stå tomme
   $$('#stnow .st-now-cams img').forEach((img) => img.addEventListener('error', () => { const f = img.closest('figure'); if (f) f.hidden = true; }, { once: true }));
+  if (inApp) $$('#stnow a.st-now-st[data-wx]').forEach(wxViewer);
 }
 
-// Stasjonene på stedssiden ser ut som «Favoritter nå» på I dag og stasjonskortet i Været: en skive med startretningene
-// til stedet (grønn best, gul mulig) og pila dit vinden blåser, navnet med en kort linje, og vind og kast til høyre.
+// På den samlede siden åpner et trykk på en stasjon det samme vinduet fra Været som på I dag (vaeret/overlay.js, viewer i
+// hofstadnet/app docs/produkt.md), og peking med mus viser oversikten. Svarer ikke Været, følges lenken som før.
+let wxMod = null;
+const wxOverlay = () => (wxMod ??= import('/vaeret/overlay.js').catch(() => { wxMod = null; return null; }));
+const plainClick = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+function wxViewer(a) {
+  const what = { kind: 'station', id: a.dataset.wx, href: a.href };
+  a.addEventListener('click', async (e) => {
+    if (!plainClick(e)) return;
+    e.preventDefault();
+    const mod = await wxOverlay();
+    const ok = await mod?.open?.(what).catch(() => false);
+    if (!ok) location.href = a.href;
+  });
+  let timer = 0, hide = null;
+  a.addEventListener('pointerenter', (e) => {
+    wxOverlay();
+    if (e.pointerType !== 'mouse' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    timer = setTimeout(async () => { const mod = await wxOverlay(); hide = mod?.peek?.({ kind: 'station', id: what.id }, a) || null; }, 250);
+  });
+  const off = () => { clearTimeout(timer); hide?.(); hide = null; };
+  a.addEventListener('pointerleave', off);
+  a.addEventListener('click', off);
+}
+
+// Stasjonene på stedssiden ser ut som «Favoritter nå» på I dag og stasjonskortet i Været: samme ring (dirDial i wx
+// public/card.js, dial i hofstadnet/app public/app.js) med sektorene til stasjonen fra Været (grønn best, gul mulig) og
+// pila dit vinden blåser, grønn når Været sier at vinden står rett inn og er passe. Gir Været ingen sektorer (eldre
+// svar), brukes startretningene til stedet.
 let stSectors = null;
 const DIAL_DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-function dialSectors(q) {
-  if (!q) return '';
-  const pt = (a) => `${(50 + 42 * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(50 - 42 * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
-  return DIAL_DIRS.map((d, i) => (q[d] === 'p' || q[d] === 'm' ? `<path class="sector${q[d] === 'm' ? ' marginal' : ''}" d="M ${pt(i * 45 - 22)} A 42 42 0 0 1 ${pt(i * 45 + 22)}"/>` : '')).join('');
+const COMPASS16 = ['N', 'NNØ', 'NØ', 'ØNØ', 'Ø', 'ØSØ', 'SØ', 'SSØ', 'S', 'SSV', 'SV', 'VSV', 'V', 'VNV', 'NV', 'NNV'];
+const dialPt = (a) => `${(50 + 42 * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(50 - 42 * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
+// Startretningene til stedet (retning → p/m/n) som sektorer på 45°
+const siteSectors = (q) => (q ? DIAL_DIRS.flatMap((d, i) => (q[d] === 'p' || q[d] === 'm' ? [{ from: i * 45 - 22.5, to: i * 45 + 22.5, q: q[d] === 'm' ? 'marginal' : 'good' }] : [])) : []);
+function dialSectors(list) {
+  return (list || []).map((x) => {
+    const span = ((x.to - x.from) % 360 + 360) % 360 || 360;
+    return `<path class="sector${x.q === 'marginal' ? ' marginal' : ''}" d="M ${dialPt(x.from)} A 42 42 0 ${span > 180 ? 1 : 0} 1 ${dialPt(x.from + Math.min(span, 359.9))}"/>`;
+  }).join('');
 }
-function dialSvg(dir, calm) {
+function dialSvg(dir, calm, sectors, tone) {
   const needle = Number.isFinite(dir) && !calm ? `<g transform="rotate(${Math.round((dir + 180) % 360)} 50 50)"><path class="arrow" d="M 50 22 L 62 45 L 55 42.5 L 55 76 L 45 76 L 45 42.5 L 38 45 Z"/></g>` : '<circle class="calm-dot" cx="50" cy="50" r="5"/>';
-  return `<svg class="st-dial" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="42"/>${dialSectors(stSectors)}${needle}</svg>`;
+  const own = Array.isArray(sectors);
+  return `<svg class="st-dial${tone ? ' tone-' + tone : ''}"${own ? '' : ' data-site'} viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="42"/>${dialSectors(own ? sectors : siteSectors(stSectors))}${needle}</svg>`;
 }
 
 // «Kan det passe nå?»: varselet de neste to døgnene mot startretningene, fra Været (src/sitewx.js, js/sitefit.js).

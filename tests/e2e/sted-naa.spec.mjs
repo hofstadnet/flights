@@ -15,7 +15,8 @@ async function open(page, asked) {
     asked.push(new URL(r.request().url()).searchParams);
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       stations: [
-        { id: 'p1', no: 1, name: 'Nåtoppen (A)', km: 0.1, masl: 600, time: ago(4), on: true, wind_ms: 4.2, gust_ms: 6.1, dir_deg: 225, temp_c: -3, quality: [], credit: null },
+        { id: 'p1', no: 1, name: 'Nåtoppen (A)', km: 0.1, masl: 600, time: ago(4), on: true, wind_ms: 4.2, gust_ms: 6.1, dir_deg: 225, temp_c: -3, quality: [], credit: null,
+          sectors: [{ from: 180, to: 250, q: 'good' }, { from: 250, to: 280, q: 'marginal' }], tone: 'ok', fit: 'Rett inn', flag: null },
         { id: 'p2', no: 2, name: 'Nåtoppen (B)', km: 0.1, masl: 600, time: ago(4), on: true, wind_ms: 0, gust_ms: 0, dir_deg: null, temp_c: -3, quality: ['icing'], credit: null },
         { id: 'd1', no: 3, name: 'Dalen', km: 2.4, masl: 40, time: ago(9), on: false, wind_ms: 2, gust_ms: 3, dir_deg: 200, temp_c: -1, quality: [], credit: 'Åpen kilde' },
       ],
@@ -53,6 +54,23 @@ test('stedets egne målinger og kameraer, isingen merket og kameraet som er kobl
   await expect(card.locator('.st-now-cams figure')).toHaveCount(3);
   await expect(card.locator('.st-now-cams figure').nth(2)).toContainText('Ser mot Nåtoppen fra sør');
   await expect(card.locator('.st-now-cams figure').nth(0)).toContainText('På starten');
+});
+
+// Ringen og fargene som på stasjonskortet i Været og «Favoritter nå» på I dag: sektorene og tonen fra Været
+test('stasjonsradene: ringen med stasjonens sektorer, grønn pil når vinden står rett inn, og samme linje som på I dag', async ({ page }) => {
+  await open(page, []);
+  const first = page.locator('#stnow .st-now-list').first().locator('li').first();
+  await expect(first).toHaveClass(/tone-ok/);
+  const dial = first.locator('svg.st-dial');
+  await expect(dial).toHaveClass(/tone-ok/);
+  await expect(dial.locator('path.sector')).toHaveCount(2);
+  await expect(dial.locator('path.sector.marginal')).toHaveCount(1);
+  await expect(first.locator('.st-now-line')).toHaveText('Fra SV · Rett inn · −3,0 °C · 4 min siden');
+  await expect(first.locator('.st-now-w')).toContainText('4,2kast 6,1 m/s');
+  // Eldre svar uten sektorer fra Været: startretningene til stedet, og ingen farge
+  const dal = page.locator('#stnow .st-now-list').nth(1).locator('li').first();
+  await expect(dal.locator('svg.st-dial[data-site]')).toHaveCount(1);
+  await expect(dal).not.toHaveClass(/tone-/);
 });
 
 test('bildevisningen: stort bilde, bla med piltaster, knapper og sveip, og lukk', async ({ page }) => {

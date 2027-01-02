@@ -193,3 +193,18 @@ test('kan det passe nå for mange flysteder: bare stedene vi spurte om og gyldig
   const down = await siteWxRoutes({ WX: { takeoffsNow: async () => { throw new Error('nede'); } } }, '/sitewx/now', new URL('https://example.invalid/api/sitewx/now?sites=a'), h, NOW);
   assert.deepEqual(await down.json(), { down: true });
 });
+
+test('retningsringen kommer ferdig regnet fra Været, og ukjente verdier stoppes', () => {
+  const l = { time: iso(5), wind_ms: 2.1, gust_ms: 3, dir_deg: 200, temp_c: -1, quality: [] };
+  const r = trimTakeoffNow({ stations: [
+    { id: 'dal-1', name: 'Dalen', kind: 'official', distance_km: 2, latest: l, tone: 'ok', fit: 'Rett inn', flag: null,
+      sectors: [{ from: 180, to: 240, q: 'good' }, { from: 240, to: 260, q: 'marginal' }, { from: 'x', to: 10 }, { from: 400, to: 10 }] },
+    { id: 'gml', name: 'Eldre svar', kind: 'road', distance_km: 3, latest: l },
+    { id: 'rar', name: 'Rar', kind: 'road', distance_km: 4, latest: l, tone: 'grønn', fit: '<b>', flag: 'Mulig ising', sectors: 'feil' },
+  ] }, NOW);
+  assert.deepEqual(r.stations.map(({ sectors, tone, fit, flag }) => ({ sectors, tone, fit, flag })), [
+    { sectors: [{ from: 180, to: 240, q: 'good' }, { from: 240, to: 260, q: 'marginal' }], tone: 'ok', fit: 'Rett inn', flag: null },
+    { sectors: null, tone: null, fit: null, flag: null },
+    { sectors: null, tone: null, fit: null, flag: 'Mulig ising' },
+  ]);
+});
