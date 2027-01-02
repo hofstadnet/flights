@@ -1396,6 +1396,11 @@ det vurderes på nytt mot beslutning 0004.
   `GET /api/sitewx/cam/<id>` bildet gjennom Workeren. Flylogg lagrer ingenting av det. På mobil vises to stasjoner.
   Stasjonene står i to grupper: «På starten» (innen 500 m og 150 m i høyde, startens egne målinger) og «I nærheten»
   (med avstand og høyde).
+  Hver stasjon har samme rad som «Favoritter nå» på I dag og samme ring som stasjonskortet i Været: Været regner
+  sektorene til stasjonen, fargen (`tone`), hvordan retningen passer (`fit`, «Rett inn») og grunnen når målingen er
+  usikker (`flag`), og Flylogg tegner bare (`ringOf` i `src/sitewx.js`, `dialSvg` i `js/app/search.js`). Uten
+  sektorer fra Været brukes startretningene til stedet. På den samlede siden åpner et trykk på stasjonen vinduet fra
+  Været (`/vaeret/overlay.js`, som på I dag), og peking med mus viser oversikten.
 - Bildene på stedssiden (stedsbildene og kamerabildene) åpnes i ett felles vindu. Man blar i bildene i samme gruppe
   med sveip på mobil, piltastene eller knappene på PC, med «2 / 5» under bildet. Bildet fyller vinduet. Stedsbildene og toppbildet
   har alle størrelsene fra registeret (400–2400 px, `set` i `src/sitetext.js`) i `srcset`, så nettleseren henter den
