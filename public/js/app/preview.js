@@ -43,7 +43,8 @@ let card = null, map = null, lineLayer = null, cur = null, showT = 0, hideT = 0,
 
 function tripOf(el) {
   const a = el.closest && el.closest('a[href^="#/tur/"], tr[data-href^="#/tur/"]');
-  if (!a || (card && card.contains(a))) return null;
+  // Turkortene (js/app/tripcards.js, data-noprev) viser kartet selv
+  if (!a || (card && card.contains(a)) || a.closest('[data-noprev]')) return null;
   const m = (a.getAttribute('href') || a.dataset.href || '').match(TRIP);
   if (!m) return null;
   // En lenke inne i en rad viser samme tur som raden, så kortet hører til raden (flytter seg ikke mellom cellene)
