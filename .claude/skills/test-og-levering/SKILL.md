@@ -60,6 +60,9 @@ Fallgruver når hele Flylogg testes som piloten bruker den (målinger, mobil og 
   en feil; mål det «normale» med hele stakken koblet sammen.
 - En tjeneste som ikke svarer, skal gi 502/503, ikke 500, og «får ikke sjekket» skal skilles fra «nei» (503 mot 403).
 - Bredde-sjekker på dokumentet fanger ikke knapper som klippes inne i et kort: sjekk at knappene ligger innenfor kortet.
+- Noe som bare skal skje med mus (kort ved hover o.l.), styres av `e.pointerType === 'mouse'`, ikke av
+  `matchMedia('(hover: hover)')` eller `(pointer: fine)`: en PC med berøringsskjerm svarer nei på dem selv med mus. Test
+  med `hasTouch: true` og bred skjerm (`forhandsvisning.spec.mjs`).
 
 ## 3. Spørringer mot databasene
 
